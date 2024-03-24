@@ -1,10 +1,9 @@
-import { PrismaClient, type FoodItem } from '@prisma/client'
-import { NextRequest, NextResponse } from 'next/server'
+import { type NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
+import prisma from '@/lib/prisma'
 import { validateToken } from '@/utils/validate-token'
 import type { UpsertFoodItem } from '@/types'
-
-const prisma = new PrismaClient()
+import type { FoodItem } from '@prisma/client'
 
 export async function POST(req: NextRequest) {
   const token = validateToken(await getToken({ req }))

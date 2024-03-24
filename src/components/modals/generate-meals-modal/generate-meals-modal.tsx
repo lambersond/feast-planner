@@ -35,8 +35,8 @@ export function GenerateMealsModal({ onClose, open = true }: Readonly<GenerateMe
           className='mb-2'
           inputProps={{
             type: 'number',
-            defaultValue: 1,
-            min: 1,
+            defaultValue: 0,
+            min: 0,
             max: limit,
             required: true,
           }}
@@ -45,7 +45,7 @@ export function GenerateMealsModal({ onClose, open = true }: Readonly<GenerateMe
       </Label>
       <div className='flex flex-col gap-2 justify-center'>
         {generatedMeals.map(meal => (
-          <FoodItemCard foodItem={meal} key={meal.id} />
+          <FoodItemCard foodItem={meal} key={meal.id} readonly />
         ))}
       </div>
     </Modal>

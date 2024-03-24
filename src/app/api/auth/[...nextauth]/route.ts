@@ -16,26 +16,16 @@ const authOptions = {
     async signIn({ profile }) {
       assert(profile?.email && profile.sub, 'must be logged in with Google to authenticate.')
 
-      const foundUser = await prisma.user.findUnique({
-        where: {
+      await prisma.user.upsert({
+        where: { googleId: profile.sub },
+        update: { lastLogon: new Date() },
+        create: {
+          email: profile.email,
           googleId: profile.sub,
+          image: profile.image,
+          lastLogon: new Date(),
         },
       })
-
-      if (!foundUser) {
-        await prisma.user.create({
-          data: {
-            email: profile.email,
-            googleId: profile.sub,
-            lastLogon: new Date(),
-          },
-        })
-      } else {
-        await prisma.user.update({
-          where: { id: foundUser.id },
-          data: { lastLogon: new Date() },
-        })
-      }
 
       return true
     },
