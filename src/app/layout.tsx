@@ -10,7 +10,7 @@ const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
   title: 'Feast Picker',
-  description: 'Feast Picker - The ultimate solution to your culinary conundrums!',
+  description: 'The ultimate solution to your culinary conundrums!',
 }
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
