@@ -6,7 +6,7 @@ import type { FoodItemFormProps } from './types'
 import type { UpsertFoodItem } from '@/types'
 import type { FormEvent } from 'react'
 
-export function FoodItemForm({ foodItem, onSubmit }: FoodItemFormProps) {
+export function FoodItemForm({ foodItem, onSubmit }: Readonly<FoodItemFormProps>) {
   const handleOnSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 

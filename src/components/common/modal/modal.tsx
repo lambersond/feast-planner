@@ -28,7 +28,10 @@ export function Modal({ title, children, isOpen = false, onClose }: ModalProps) 
       ref={dialogRef}
       className='bg-slate-700 w-full lg:w-1/2 h-[fit-content] max-h-screen relative z-[1100] rounded-xl shadow-xl backdrop:bg-slate-950 backdrop:opacity-75'
     >
-      <div id='modal-header' className='flex justify-between items-center p-4 text-white text-xl'>
+      <div
+        id='modal-header'
+        className='flex justify-between items-center px-4 pt-4 text-white text-xl'
+      >
         {title}
         <IconButton onClick={handleClose}>
           <CloseIcon />

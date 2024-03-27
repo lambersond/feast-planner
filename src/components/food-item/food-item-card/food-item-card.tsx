@@ -9,9 +9,11 @@ export function FoodItemCard({ foodItem, onEdit, readonly = false }: Readonly<Fo
   return (
     <div className='bg-slate-800 p-4 rounded-xl shadow-xl min-w-80 flex justify-between items-center'>
       {foodItem.sourceUrl ? (
-        <a href={foodItem.sourceUrl} target='_blank' rel='noreferrer' className={headerClasses}>
-          {foodItem.title}
-        </a>
+        <>
+          <a href={foodItem.sourceUrl} target='_blank' rel='noreferrer' className={headerClasses}>
+            {foodItem.title}
+          </a>
+        </>
       ) : (
         <p className={headerClasses}>{foodItem.title}</p>
       )}

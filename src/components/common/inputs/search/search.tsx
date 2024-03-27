@@ -18,7 +18,7 @@ function _SearchInput({
   }
 
   return (
-    <div className={`flex p-2 gap-2 rounded-lg bg-gray-800 ${className}`}>
+    <div className={`flex gap-1 rounded-lg bg-gray-800 ${className}`}>
       <IconButton size='sm' onClick={handleIconClick}>
         <SearchIcon />
       </IconButton>
