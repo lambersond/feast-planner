@@ -46,7 +46,7 @@ const Actions = ({ hasAuth }: { hasAuth: boolean }) => {
       setPopups(prev => ({ ...prev, [popup]: state }))
     }
   return hasAuth ? (
-    <div className='flex gap-1 ml-4 mr-auto'>
+    <div className='flex gap-1 ml-4 pr-2 mr-auto'>
       <Button variant='text' onClick={handleState('create', true)}>
         add entry
       </Button>

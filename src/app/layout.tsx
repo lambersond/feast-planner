@@ -11,6 +11,9 @@ const inter = Inter({ subsets: ['latin'] })
 export const metadata: Metadata = {
   title: 'Feast Picker',
   description: 'The ultimate solution to your culinary conundrums!',
+  openGraph: {
+    images: '/public/logo.png',
+  },
 }
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

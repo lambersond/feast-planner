@@ -1,3 +1,5 @@
+'use server'
+
 import { load } from 'cheerio'
 import fetch from 'node-fetch'
 
@@ -7,7 +9,7 @@ export interface OpenGraphData {
   image?: string
   imageWidth?: string
   imageHeight?: string
-  url?: string
+  url: string
 }
 
 export async function fetchOpenGraph(url: string): Promise<OpenGraphData> {
@@ -22,6 +24,6 @@ export async function fetchOpenGraph(url: string): Promise<OpenGraphData> {
     image: $('meta[property="og:image"]').attr('content'),
     imageWidth: $('meta[property="og:image:width"]').attr('content'),
     imageHeight: $('meta[property="og:image:height"]').attr('content'),
-    url: $('meta[property="og:url"]').attr('content'),
+    url,
   }
 }

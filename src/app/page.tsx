@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { MouseEvent, useState } from 'react'
 import Image from 'next/image'
 import { signIn, useSession } from 'next-auth/react'
 import { Button } from '@/components/common/buttons/button'
@@ -16,7 +16,11 @@ export default function Home() {
 
   const [foodItem, setFoodItem] = useState<FoodItem | undefined>()
 
-  const onEdit = (item: FoodItem) => () => setFoodItem(item)
+  const onEdit = (item: FoodItem) => (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation()
+
+    setFoodItem(item)
+  }
   const onClose = () => setFoodItem(undefined)
 
   return (
