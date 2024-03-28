@@ -7,11 +7,11 @@ import { OpenGraphData } from '@/utils/fetch-open-graph'
 import type { FoodItemCardProps } from './types'
 
 const headerClasses =
-  'text-xl font-bold text-slate-100 hover:text-blue-400 transition-colors duration-200 ease-in-out overflow-hidden rounded-t-xl'
+  'flex items-center justify-between p-2 text-xl font-bold text-slate-100 hover:text-blue-400 transition-colors duration-200 ease-in-out overflow-hidden rounded-t-xl'
 
 const titleWrap =
   headerClasses +
-  ' p-2 top-0 left-0 flex justify-between items-center absolute w-full bg-gradient-to-b from-black/75 to-90% via-black/75 backdrop-blur-sm backdrop-filter backdrop-saturate-200 bg-opacity-90 text-white'
+  'top-0 left-0 absolute w-full bg-gradient-to-b from-black/75 to-black/50 backdrop-blur-sm backdrop-filter backdrop-saturate-200 bg-opacity-90 text-white'
 
 function _FoodItemCard({ foodItem, onEdit, readonly = false }: Readonly<FoodItemCardProps>) {
   const [metadata, setMetadata] = useState<OpenGraphData | null>(null)
@@ -36,7 +36,7 @@ function _FoodItemCard({ foodItem, onEdit, readonly = false }: Readonly<FoodItem
   }, [foodItem])
 
   return (
-    <div className='relative bg-slate-800 rounded-xl shadow-xl min-w-80 max-w-xs overflow-hidden'>
+    <div className='relative bg-slate-800 rounded-xl shadow-xl min-w-80 max-w-xs overflow-hidden h-fit'>
       {metadata?.image ? (
         <>
           <div className={titleWrap}>
