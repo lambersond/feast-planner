@@ -2,25 +2,25 @@ import { Button } from '@/components/common/buttons/button'
 import { SaveIcon } from '../../common/icons/save'
 import { TextInput } from '../../common/inputs/text'
 import { Label } from '../../common/label'
-import type { FoodItemFormProps } from './types'
-import type { UpsertFoodItem } from '@/types'
+import type { RecipeFormProps } from './types'
+import type { UpsertRecipe } from '@/types'
 import type { FormEvent } from 'react'
 
-export function FoodItemForm({ foodItem, onSubmit }: Readonly<FoodItemFormProps>) {
+export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
   const handleOnSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    const body: UpsertFoodItem = Object.values(event.target)
+    const body: UpsertRecipe = Object.values(event.target)
       .filter(item => !!item.value)
       .reduce(
         (builder, cur) => ({
           ...builder,
           [cur.id]: cur.value,
         }),
-        { id: foodItem?.id } as UpsertFoodItem,
+        { id: recipe?.id } as UpsertRecipe,
       )
 
-    const res = await fetch('/api/food-item', {
+    const res = await fetch('/api/recipe', {
       credentials: 'include',
       method: 'POST',
       headers: {
@@ -44,13 +44,13 @@ export function FoodItemForm({ foodItem, onSubmit }: Readonly<FoodItemFormProps>
       <Label text='Title:' required>
         <TextInput
           type='form'
-          inputProps={{ id: 'title', defaultValue: foodItem?.title, required: true }}
+          inputProps={{ id: 'title', defaultValue: recipe?.title, required: true }}
         />
       </Label>
       <Label text='Source URL:'>
         <TextInput
           type='form'
-          inputProps={{ id: 'sourceUrl', defaultValue: foodItem?.sourceUrl ?? undefined }}
+          inputProps={{ id: 'sourceUrl', defaultValue: recipe?.sourceUrl ?? undefined }}
         />
       </Label>
       <Button type='submit' startIcon={<SaveIcon color='white' />}>

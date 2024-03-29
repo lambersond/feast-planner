@@ -9,15 +9,15 @@ import {
 } from 'react'
 import { useSession } from 'next-auth/react'
 import { selectNUnique } from '@/utils/select-n-unique'
-import type { FoodItem } from '@prisma/client'
+import type { Recipe } from '@prisma/client'
 
-const DataContext = createContext<FoodItem[]>([])
-const ApiContext = createContext<Dispatch<SetStateAction<FoodItem[]>>>(() => [])
+const DataContext = createContext<Recipe[]>([])
+const ApiContext = createContext<Dispatch<SetStateAction<Recipe[]>>>(() => [])
 const FilterDataContext = createContext<string>('')
 const FilterApiContext = createContext<Dispatch<SetStateAction<string>>>(() => '')
 
-export function FoodItemsProvider({ children }: Readonly<{ children: ReactNode }>) {
-  const [data, setData] = useState<FoodItem[]>([])
+export function RecipesProvider({ children }: Readonly<{ children: ReactNode }>) {
+  const [data, setData] = useState<Recipe[]>([])
   const [filter, setFilter] = useState<string>('')
   const { status } = useSession()
 
@@ -31,9 +31,9 @@ export function FoodItemsProvider({ children }: Readonly<{ children: ReactNode }
         },
       })
 
-      const data: { posts: FoodItem[] } = await res.json()
+      const data: { recipes: Recipe[] } = await res.json()
 
-      setData(data.posts || [])
+      setData(data?.recipes || [])
     }
     status === 'authenticated' && fetchData()
   }, [status])
@@ -49,7 +49,7 @@ export function FoodItemsProvider({ children }: Readonly<{ children: ReactNode }
   )
 }
 
-export function useFoodItems() {
+export function useRecipes() {
   const filter = use(FilterDataContext)
 
   return filter.trim().length > 1
@@ -57,11 +57,11 @@ export function useFoodItems() {
     : use(DataContext)
 }
 
-export function useSetFoodItems() {
-  const setFoodItems = use(ApiContext)
+export function useSetRecipes() {
+  const setRecipes = use(ApiContext)
   const setFilter = use(FilterApiContext)
 
-  return { setFoodItems, setFilter }
+  return { setRecipes, setFilter }
 }
 
 export function useMealGeneration() {

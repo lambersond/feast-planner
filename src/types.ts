@@ -1,7 +1,7 @@
-import type { FoodItem } from '@prisma/client'
+import type { Recipe } from '@prisma/client'
 import type { Session } from 'next-auth'
 
-export type UpsertFoodItem = Pick<FoodItem, 'title' | 'sourceUrl'> & {
+export type UpsertRecipe = Pick<Recipe, 'title' | 'sourceUrl'> & {
   id?: number
 }
 

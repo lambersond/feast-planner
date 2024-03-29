@@ -2,25 +2,25 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import prisma from '@/lib/prisma'
 import { validateToken } from '@/utils/validate-token'
-import type { FoodItem } from '@prisma/client'
+import type { Recipe } from '@prisma/client'
 
 export async function GET(req: NextRequest, { params }: { params: { id: number } }) {
   const token = validateToken(await getToken({ req }))
 
-  const foodItem = await prisma.foodItem.findUnique({
+  const recipe = await prisma.recipe.findUnique({
     where: {
       id: params.id,
       authorId: token.id as number,
     },
   })
 
-  return new NextResponse<FoodItem>(JSON.stringify(foodItem))
+  return new NextResponse<Recipe>(JSON.stringify(recipe))
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: number } }) {
   const token = validateToken(await getToken({ req }))
 
-  await prisma.foodItem.delete({
+  await prisma.recipe.delete({
     where: {
       id: params.id,
       authorId: token.id as number,
@@ -35,7 +35,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: number }
 
   const data = await req.json()
 
-  const foodItem = await prisma.foodItem.update({
+  const recipe = await prisma.recipe.update({
     data,
     where: {
       id: params.id,
@@ -43,5 +43,5 @@ export async function PUT(req: NextRequest, { params }: { params: { id: number }
     },
   })
 
-  return new NextResponse<FoodItem>(JSON.stringify(foodItem))
+  return new NextResponse<Recipe>(JSON.stringify(recipe))
 }

@@ -8,22 +8,39 @@ datasource db {
 }
 
 model User {
-  id         Int        @id @default(autoincrement())
-  email      String     @unique
-  googleId   String?    @unique
-  image      String?
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
-  lastLogon  DateTime?  @updatedAt
-  posts      FoodItem[] 
+  id            Int       @id @default(autoincrement())
+  email         String    @unique
+  googleId      String?   @unique
+  image         String?   @default("")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastLogon     DateTime? @updatedAt
+  recipes       Recipe[]
+  sharedRecipes Recipe[]  @relation("SharedRecipes")
 }
 
-model FoodItem {
-  id        Int      @id @default(autoincrement())
-  title     String
-  sourceUrl String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  authorId  Int
-  author    User     @relation(fields: [authorId], references: [id])
+model Recipe {
+  id          Int          @id @default(autoincrement())
+  title       String
+  sourceUrl   String?      @default("")
+  imageUrl    String?      @default("")
+  description String?      @default("")
+  prepTime    Int?         @default(0)
+  cookTime    Int?         @default(0)
+  servings    Int?         @default(0)
+  ingredients Ingredient[]
+  shared      Boolean      @default(false)
+  sharedWith  User[]       @relation("SharedRecipes") 
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  authorId    Int
+  author      User         @relation(fields: [authorId], references: [id])
+}
+
+model Ingredient {
+  id        BigInt @id @default(autoincrement())
+  name      String
+  quantity  String
+  recipeId  Int
+  recipe    Recipe @relation(fields: [recipeId], references: [id])
 }

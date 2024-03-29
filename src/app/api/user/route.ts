@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
       id: token.id as number,
     },
     include: {
-      posts: {
+      recipes: {
         select: {
           id: true,
           title: true,

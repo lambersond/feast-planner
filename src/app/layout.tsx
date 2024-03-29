@@ -21,9 +21,11 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
     <html lang='en'>
       <body className={inter.className}>
         <main className='flex min-h-screen max-h-screen min-w-screen flex-col items-center gap-8 overflow-hidden bg-[#1c1f29]'>
-          <Providers>
-            <PageContainer>{children}</PageContainer>
-          </Providers>
+          <span className='flex flex-col items-center min-h-[calc(100vh_-_64px)] max-h-[calc(100vh_-_64px)] w-full max-w-screen overflow-y-auto mt-16 px-24'>
+            <Providers>
+              <PageContainer>{children}</PageContainer>
+            </Providers>
+          </span>
         </main>
       </body>
     </html>

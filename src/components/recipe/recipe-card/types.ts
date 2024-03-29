@@ -1,8 +1,8 @@
-import type { FoodItem } from '@prisma/client'
+import type { Recipe } from '@prisma/client'
 import type { MouseEventHandler } from 'react'
 
-export type FoodItemCardProps = {
-  foodItem: FoodItem
+export type RecipeCardProps = {
+  recipe: Recipe
   onEdit?: MouseEventHandler<HTMLButtonElement>
   readonly?: boolean
 }

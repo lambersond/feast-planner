@@ -4,14 +4,14 @@ import { ChangeEvent, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useSession, signIn, signOut } from 'next-auth/react'
-import { useSetFoodItems } from '@/hooks/use-food-items'
+import { useSetRecipes } from '@/hooks/use-recipes'
 import { Button } from '../common/buttons/button'
 import { IconButton } from '../common/buttons/icon-button'
 import { AccountIcon } from '../common/icons/account'
 import { LoginIcon } from '../common/icons/login'
 import { SearchInput } from '../common/inputs/search'
-import { FoodItemModal } from '../modals/food-item-modal'
 import { GenerateMealsModal } from '../modals/generate-meals-modal'
+import { RecipeModal } from '../modals/recipe-modal'
 import { LoginProps, SearchProps } from './types'
 
 export function AppBar() {
@@ -53,14 +53,14 @@ const Actions = ({ hasAuth }: { hasAuth: boolean }) => {
       <Button variant='text' onClick={handleState('generate', true)}>
         generate list
       </Button>
-      <FoodItemModal open={popups.create} onClose={handleState('create')} />
+      <RecipeModal open={popups.create} onClose={handleState('create')} />
       <GenerateMealsModal open={popups.generate} onClose={handleState('generate')} />
     </div>
   ) : null
 }
 
 const Search = ({ hasAuth }: SearchProps) => {
-  const { setFilter } = useSetFoodItems()
+  const { setFilter } = useSetRecipes()
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     setFilter(e.target.value)

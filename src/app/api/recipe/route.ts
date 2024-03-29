@@ -2,16 +2,16 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import prisma from '@/lib/prisma'
 import { validateToken } from '@/utils/validate-token'
-import type { UpsertFoodItem } from '@/types'
-import type { FoodItem } from '@prisma/client'
+import type { UpsertRecipe } from '@/types'
+import type { Recipe } from '@prisma/client'
 
 export async function POST(req: NextRequest) {
   const token = validateToken(await getToken({ req }))
 
-  const body: UpsertFoodItem = await req.json()
+  const body: UpsertRecipe = await req.json()
   const { id, ...fields } = body
 
-  const foodItem = await prisma.foodItem.upsert({
+  const recipe = await prisma.recipe.upsert({
     create: {
       ...fields,
       authorId: token.id as number,
@@ -25,5 +25,5 @@ export async function POST(req: NextRequest) {
     },
   })
 
-  return new NextResponse<FoodItem>(JSON.stringify(foodItem))
+  return new NextResponse<Recipe>(JSON.stringify(recipe))
 }

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { IconButton } from '@/components/common/buttons/icon-button'
 import { EditIcon } from '@/components/common/icons/edit'
 import { OpenGraphData } from '@/utils/fetch-open-graph'
-import type { FoodItemCardProps } from './types'
+import type { RecipeCardProps } from './types'
 
 const headerClasses =
   'flex items-center justify-between p-2 text-xl font-bold text-slate-100 hover:text-blue-400 transition-colors duration-200 ease-in-out overflow-hidden rounded-t-xl'
@@ -13,7 +13,7 @@ const titleWrap =
   headerClasses +
   'top-0 left-0 absolute w-full bg-gradient-to-b from-black/75 to-black/50 backdrop-blur-sm backdrop-filter backdrop-saturate-200 bg-opacity-90 text-white'
 
-function _FoodItemCard({ foodItem, onEdit, readonly = false }: Readonly<FoodItemCardProps>) {
+function _RecipeCard({ recipe, onEdit, readonly = false }: Readonly<RecipeCardProps>) {
   const [metadata, setMetadata] = useState<OpenGraphData | null>(null)
 
   useEffect(() => {
@@ -32,22 +32,22 @@ function _FoodItemCard({ foodItem, onEdit, readonly = false }: Readonly<FoodItem
       setMetadata(data)
     }
 
-    fetchMetadata(foodItem.sourceUrl)
-  }, [foodItem])
+    fetchMetadata(recipe.sourceUrl)
+  }, [recipe])
 
   return (
     <div className='relative bg-slate-800 rounded-xl shadow-xl min-w-80 max-w-xs overflow-hidden h-fit'>
       {metadata?.image ? (
         <>
           <div className={titleWrap}>
-            <p>{foodItem.title}</p>
+            <p>{recipe.title}</p>
             <Edit readonly={readonly} onClick={onEdit} />
           </div>
           <Link href={metadata.url} passHref>
             <Image
               className=' cursor-pointer'
               src={metadata.image}
-              alt={foodItem.title}
+              alt={recipe.title}
               width={metadata?.imageWidth ? +metadata.imageWidth : 320}
               height={metadata?.imageHeight ? +metadata.imageHeight : 320}
             />
@@ -55,7 +55,7 @@ function _FoodItemCard({ foodItem, onEdit, readonly = false }: Readonly<FoodItem
         </>
       ) : (
         <div className={headerClasses}>
-          <p>{foodItem.title}</p>
+          <p>{recipe.title}</p>
           <Edit readonly={readonly} onClick={onEdit} />
         </div>
       )}
@@ -76,4 +76,4 @@ const Edit = ({
     </IconButton>
   )
 
-export const FoodItemCard = memo(_FoodItemCard)
+export const RecipeCard = memo(_RecipeCard)
