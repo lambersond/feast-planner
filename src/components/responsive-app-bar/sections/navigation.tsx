@@ -9,7 +9,7 @@ import { PAGE_MAP } from './constants'
 
 const pages = Object.values(PAGE_MAP)
 
-export default function Naviation() {
+export default function Navigation() {
   const [anchorElNav, setAnchorElNav] = useState<null | HTMLElement>(null)
 
   const path = usePathname()
