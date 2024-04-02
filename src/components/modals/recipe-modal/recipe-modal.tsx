@@ -6,7 +6,7 @@ export function RecipeModal({ recipe, onClose, open = true }: Readonly<RecipeMod
   if (!open) return null
 
   return (
-    <Modal title={recipe ? 'Edit Food Entry' : 'Add Food Entry'} isOpen={open} onClose={onClose}>
+    <Modal title={recipe ? 'Edit Recipe' : 'Add New Recipe'} isOpen={open} onClose={onClose}>
       <RecipeForm recipe={recipe} onSubmit={onClose} />
     </Modal>
   )

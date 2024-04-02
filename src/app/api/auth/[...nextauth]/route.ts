@@ -1,9 +1,7 @@
 import assert from 'assert'
-import { PrismaClient } from '@prisma/client'
 import NextAuth, { NextAuthOptions } from 'next-auth'
-import GoogleProvider from 'next-auth/providers/google'
-
-const prisma = new PrismaClient()
+import GoogleProvider, { type GoogleProfile } from 'next-auth/providers/google'
+import prisma from '@/lib/prisma'
 
 const authOptions = {
   providers: [
@@ -21,8 +19,9 @@ const authOptions = {
         update: { lastLogon: new Date() },
         create: {
           email: profile.email,
+          name: profile.name,
           googleId: profile.sub,
-          image: profile.image,
+          image: (profile as GoogleProfile).picture,
           lastLogon: new Date(),
         },
       })
@@ -34,7 +33,6 @@ const authOptions = {
         const dbUser = await prisma.user.findUnique({
           where: { email: token.email },
         })
-
         if (dbUser) {
           return {
             ...token,

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import prisma from '@/lib/prisma'
+import { fetchOpenGraph } from '@/utils/fetch-open-graph'
 import { validateToken } from '@/utils/validate-token'
 import type { UpsertRecipe } from '@/types'
 import type { Recipe } from '@prisma/client'
@@ -11,10 +12,20 @@ export async function POST(req: NextRequest) {
   const body: UpsertRecipe = await req.json()
   const { id, ...fields } = body
 
+  if (body.sourceUrl) {
+    const metadata = await fetchOpenGraph(body.sourceUrl)
+    fields.imageUrl = metadata.image || ''
+  }
+
   const recipe = await prisma.recipe.upsert({
     create: {
       ...fields,
       authorId: token.id as number,
+      savedBy: {
+        connect: {
+          email: token.email || undefined,
+        },
+      },
     },
     update: {
       ...fields,

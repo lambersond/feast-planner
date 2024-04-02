@@ -4,10 +4,8 @@ import {
   type ReactNode,
   type SetStateAction,
   use,
-  useEffect,
   useState,
 } from 'react'
-import { useSession } from 'next-auth/react'
 import { selectNUnique } from '@/utils/select-n-unique'
 import type { Recipe } from '@prisma/client'
 
@@ -19,24 +17,6 @@ const FilterApiContext = createContext<Dispatch<SetStateAction<string>>>(() => '
 export function RecipesProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [data, setData] = useState<Recipe[]>([])
   const [filter, setFilter] = useState<string>('')
-  const { status } = useSession()
-
-  useEffect(() => {
-    const fetchData = async () => {
-      const res = await fetch('/api/user', {
-        method: 'GET',
-        credentials: 'include',
-        headers: {
-          'content-type': 'application/json',
-        },
-      })
-
-      const data: { recipes: Recipe[] } = await res.json()
-
-      setData(data?.recipes || [])
-    }
-    status === 'authenticated' && fetchData()
-  }, [status])
 
   return (
     <DataContext.Provider value={data}>
@@ -49,6 +29,20 @@ export function RecipesProvider({ children }: Readonly<{ children: ReactNode }>)
   )
 }
 
+export function useDataApis() {
+  const setRecipes = use(ApiContext)
+
+  const addRecipe = (recipe: Recipe) => {
+    setRecipes(prev => [...prev, recipe])
+  }
+
+  const deleteRecipe = (id: number) => {
+    setRecipes(prev => prev.filter(i => i.id !== id))
+  }
+
+  return { addRecipe, deleteRecipe, setRecipes }
+}
+
 export function useRecipes() {
   const filter = use(FilterDataContext)
 
@@ -57,11 +51,8 @@ export function useRecipes() {
     : use(DataContext)
 }
 
-export function useSetRecipes() {
-  const setRecipes = use(ApiContext)
-  const setFilter = use(FilterApiContext)
-
-  return { setRecipes, setFilter }
+export function useSetRecipesFilter() {
+  return use(FilterApiContext)
 }
 
 export function useMealGeneration() {

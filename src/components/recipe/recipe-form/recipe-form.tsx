@@ -1,24 +1,18 @@
-import { Button } from '@/components/common/buttons/button'
-import { SaveIcon } from '../../common/icons/save'
-import { TextInput } from '../../common/inputs/text'
-import { Label } from '../../common/label'
+import assert from 'assert'
+import { useRef, type FormEvent } from 'react'
+import Save from '@mui/icons-material/Save'
+import Button from '@mui/material/Button'
+import TextField from '@mui/material/TextField'
+import { useDataApis } from '@/hooks/use-recipes'
 import type { RecipeFormProps } from './types'
-import type { UpsertRecipe } from '@/types'
-import type { FormEvent } from 'react'
 
 export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
+  const title = useRef<HTMLInputElement>(null)
+  const sourceUrl = useRef<HTMLInputElement>(null)
+  const { addRecipe } = useDataApis()
+
   const handleOnSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-
-    const body: UpsertRecipe = Object.values(event.target)
-      .filter(item => !!item.value)
-      .reduce(
-        (builder, cur) => ({
-          ...builder,
-          [cur.id]: cur.value,
-        }),
-        { id: recipe?.id } as UpsertRecipe,
-      )
 
     const res = await fetch('/api/recipe', {
       credentials: 'include',
@@ -27,34 +21,43 @@ export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        ...body,
+        ...recipe,
+        title: title.current?.value,
+        sourceUrl: sourceUrl.current?.value,
       }),
     })
 
-    if (res.ok) {
-      onSubmit?.()
-    }
+    assert(res.ok, 'Failed to save recipe')
+
+    const addedRecipe = await res.json()
+    addRecipe(addedRecipe)
+    onSubmit?.()
   }
 
   return (
-    <form
-      onSubmit={handleOnSubmit}
-      className='flex flex-col w-full p-2 md:p-6 md:rounded-lg bg-slate-700 gap-2 xs:min-w-full lg:min-w-lg'
-    >
-      <Label text='Title:' required>
-        <TextInput
-          type='form'
-          inputProps={{ id: 'title', defaultValue: recipe?.title, required: true }}
-        />
-      </Label>
-      <Label text='Source URL:'>
-        <TextInput
-          type='form'
-          inputProps={{ id: 'sourceUrl', defaultValue: recipe?.sourceUrl ?? undefined }}
-        />
-      </Label>
-      <Button type='submit' startIcon={<SaveIcon color='white' />}>
-        save
+    <form onSubmit={handleOnSubmit} className='flex flex-col w-full gap-4'>
+      <TextField
+        label='Title'
+        placeholder='Enter title..'
+        defaultValue={recipe?.title}
+        inputRef={title}
+        required
+      />
+      <TextField
+        label='Source URL'
+        placeholder='Enter source URL..'
+        defaultValue={recipe?.sourceUrl}
+        inputRef={sourceUrl}
+      />
+      <Button
+        type='submit'
+        variant='contained'
+        color='primary'
+        size='large'
+        startIcon={<Save />}
+        className='mt-4'
+      >
+        Save
       </Button>
     </form>
   )

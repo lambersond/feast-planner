@@ -1,36 +1,31 @@
 'use client'
 
-import { useState, type MouseEvent } from 'react'
-import { useRouter } from 'next/navigation'
+import { type MouseEvent, useState } from 'react'
+import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { RecipeModal } from '@/components/modals/recipe-modal'
 import { RecipeCard } from '@/components/recipe/recipe-card'
-import { RecipesProvider, useRecipes } from '@/hooks/use-recipes'
+import { useDataApis, useRecipes } from '@/hooks/use-recipes'
+import { fetchUserRecipes } from '@/utils/fetch-user-recipes'
+import Loading from '../loading'
 import type { Recipe } from '@prisma/client'
 
-export default function Home() {
+export default function MyRecipes() {
   const session = useSession()
-  const router = useRouter()
+  const { setRecipes } = useDataApis()
 
-  if (session.status === 'unauthenticated') {
-    router.push('/')
-  }
+  if (session.status === 'loading') return <Loading />
+  if (session.status === 'unauthenticated') redirect('/')
 
-  if (session.status === 'loading') {
-    return <div>Loading...</div>
-  }
+  fetchUserRecipes().then(setRecipes)
 
-  return (
-    <RecipesProvider>
-      <PageContent />
-    </RecipesProvider>
-  )
+  return <PageContent />
 }
 
 const PageContent = () => {
-  const recipes = useRecipes()
+  const recipesStored = useRecipes()
 
-  const [recipe, setRecipe] = useState<Recipe | undefined>()
+  const [recipe, setRecipe] = useState<Recipe>()
 
   const onEdit = (item: Recipe) => (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
@@ -38,18 +33,14 @@ const PageContent = () => {
     setRecipe(item)
   }
 
-  const onClose = () => {
-    setRecipe(undefined)
-  }
+  const onClose = () => setRecipe(undefined)
 
   return (
-    <div>
-      <div className='flex flex-wrap gap-2 mt-16 max-w-screen-lg'>
-        {recipes.map(recipe => (
-          <RecipeCard key={recipe.id} recipe={recipe} onEdit={onEdit(recipe)} />
-        ))}
-        <RecipeModal open={!!recipe} onClose={onClose} recipe={recipe} />
-      </div>
+    <div className='flex flex-wrap gap-2 mt-16 max-w-screen-lg'>
+      {recipesStored.map(recipe => (
+        <RecipeCard key={recipe.id} recipe={recipe} onEdit={onEdit(recipe)} />
+      ))}
+      <RecipeModal open={!!recipe} onClose={onClose} recipe={recipe} />
     </div>
   )
 }

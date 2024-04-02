@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
           id: true,
           title: true,
           sourceUrl: true,
+          imageUrl: true,
         },
       },
     },

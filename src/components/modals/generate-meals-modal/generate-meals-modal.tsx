@@ -1,6 +1,5 @@
-import { type ChangeEvent, useEffect, useRef, useState } from 'react'
-import { TextInput } from '@/components/common/inputs/text'
-import { Label } from '@/components/common/label'
+import { type ChangeEvent, useRef, useState } from 'react'
+import TextField from '@mui/material/TextField'
 import { RecipeCard } from '@/components/recipe/recipe-card'
 import { useMealGeneration } from '@/hooks/use-recipes'
 import { Modal } from '../../common/modal'
@@ -20,29 +19,16 @@ export function GenerateMealsModal({ onClose, open = true }: Readonly<GenerateMe
     }, 500)
   }
 
-  useEffect(() => {
-    if (!open) setGeneratedMeals([])
-  }, [open])
-
-  if (!open) {
-    return null
-  }
-
   return (
     <Modal title='Generate Food Ideas' isOpen={open} onClose={onClose}>
-      <Label text='Meal Count:'>
-        <TextInput
-          className='mb-2'
-          inputProps={{
-            type: 'number',
-            defaultValue: 0,
-            min: 0,
-            max: limit,
-            required: true,
-          }}
-          onChange={handleSetAmount}
-        />
-      </Label>
+      <TextField
+        fullWidth
+        type='number'
+        label='Amount'
+        inputMode='numeric'
+        onChange={handleSetAmount}
+        inputProps={{ max: limit, min: 0 }}
+      />
       <div className='flex flex-col gap-2 justify-center'>
         {generatedMeals.map(meal => (
           <RecipeCard recipe={meal} key={meal.id} readonly />

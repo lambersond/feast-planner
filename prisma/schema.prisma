@@ -7,17 +7,20 @@ datasource db {
   url = env("PG_PRISMA_URL")
 }
 
+// TODO: Redo migration before push
+
 model User {
   id            Int       @id @default(autoincrement())
   email         String    @unique
+  name          String?   @default("")
   googleId      String?   @unique
   image         String?   @default("")
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   lastLogon     DateTime? @updatedAt
-  recipes       Recipe[]
-  sharedRecipes Recipe[]  @relation("SharedRecipes")
-}
+  recipes       Recipe[]  @relation("SavedRecipes")
+  myRecipes     Recipe[]
+  }
 
 model Recipe {
   id          Int          @id @default(autoincrement())
@@ -28,17 +31,17 @@ model Recipe {
   prepTime    Int?         @default(0)
   cookTime    Int?         @default(0)
   servings    Int?         @default(0)
+  public      Boolean?     @default(false)
   ingredients Ingredient[]
-  shared      Boolean      @default(false)
-  sharedWith  User[]       @relation("SharedRecipes") 
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
   authorId    Int
   author      User         @relation(fields: [authorId], references: [id])
+  savedBy     User[]       @relation("SavedRecipes")
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 }
 
 model Ingredient {
-  id        BigInt @id @default(autoincrement())
+  id        Int    @id @default(autoincrement())
   name      String
   quantity  String
   recipeId  Int

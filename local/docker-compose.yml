@@ -2,11 +2,11 @@ version: '3.8'
 services:
   postgres:
     image: postgres:latest
-    container_name: foodpicker_db_container
+    container_name: feastpicker_db_container
     environment:
       POSTGRES_USER: localuser
       POSTGRES_PASSWORD: localpassword
-      POSTGRES_DB: foodpicker_db
+      POSTGRES_DB: feastpicker_db
     ports:
       - "5432:5432"
     volumes:
