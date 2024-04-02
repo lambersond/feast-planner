@@ -8,8 +8,8 @@ import type { ModalProps } from './types'
 
 export function Modal({ title, children, isOpen = false, onClose }: Readonly<ModalProps>) {
   return (
-    <MuiModal open={isOpen} onClose={onClose}>
-      <div className='modal bg-gray-800 rounded-lg shadow-xl p-4 overflow-hidden min-w-96 w-1/2'>
+    <MuiModal open={isOpen} onClose={onClose} className='max-h-screen'>
+      <div className='modal bg-gray-800 h-screen md:h-fit md:rounded-lg shadow-xl p-4 overflow-hidden w-screen md:min-w-96 md:w-1/2'>
         <div className='flex justify-between items-center mb-3'>
           <Typography fontWeight='bold' variant='h5'>
             {title}
@@ -18,7 +18,7 @@ export function Modal({ title, children, isOpen = false, onClose }: Readonly<Mod
             <Close fontSize='large' />
           </IconButton>
         </div>
-        {children}
+        <div className='overflow-y-auto max-h-full'>{children}</div>
       </div>
     </MuiModal>
   )

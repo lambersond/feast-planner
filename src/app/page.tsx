@@ -2,12 +2,15 @@
 
 import Button from '@mui/material/Button'
 import Image from 'next/image'
+import { redirect } from 'next/navigation'
 import { signIn, useSession } from 'next-auth/react'
 import { GoogleIcon } from '@/components/common/icons/google-logo'
 import Loading from './loading'
 
 export default function Home() {
   const { status } = useSession()
+
+  if (status === 'authenticated') redirect('/my-recipes')
 
   return status === 'loading' ? <Loading /> : <PageContent />
 }

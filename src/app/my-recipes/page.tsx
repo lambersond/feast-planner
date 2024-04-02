@@ -1,6 +1,8 @@
 'use client'
 
 import { type MouseEvent, useState } from 'react'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { RecipeModal } from '@/components/modals/recipe-modal'
@@ -37,9 +39,23 @@ const PageContent = () => {
 
   return (
     <div className='flex flex-wrap gap-2 mt-16 max-w-screen-lg'>
-      {recipesStored.map(recipe => (
-        <RecipeCard key={recipe.id} recipe={recipe} onEdit={onEdit(recipe)} />
-      ))}
+      {recipesStored.length === 0 ? (
+        <div className='flex flex-col items-center justify-center mt-16 gap-4'>
+          <Typography variant='h4'>No recipes found!</Typography>
+          <Button
+            size='large'
+            className='h-20 text-xl w-72'
+            variant='outlined'
+            onClick={onEdit({} as Recipe)}
+          >
+            add a recipe to begin
+          </Button>
+        </div>
+      ) : (
+        recipesStored.map(recipe => (
+          <RecipeCard key={recipe.id} recipe={recipe} onEdit={onEdit(recipe)} />
+        ))
+      )}
       <RecipeModal open={!!recipe} onClose={onClose} recipe={recipe} />
     </div>
   )
