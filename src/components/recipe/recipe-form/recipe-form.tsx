@@ -28,7 +28,7 @@ export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
   const sourceUrl = useRef<HTMLInputElement>(null)
   const { addRecipe } = useDataApis()
   const [imageData, setImageData] = useState<{ url?: string; height: number; width: number }>()
-  const [titleValue, setTitleValue] = useState<string>('')
+  const [titleValue, setTitleValue] = useState<string>(recipe?.title ?? '')
   const [, setDebouncedUrlCheck] = useState<NodeJS.Timeout>()
 
   const handleOnSubmit = async (event: FormEvent<HTMLFormElement>) => {

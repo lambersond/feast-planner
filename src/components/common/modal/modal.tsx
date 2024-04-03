@@ -18,7 +18,7 @@ export function Modal({ title, children, isOpen = false, onClose }: Readonly<Mod
             <Close fontSize='large' />
           </IconButton>
         </div>
-        <div className='overflow-y-auto max-h-full pt-1'>{children}</div>
+        <div className='overflow-y-auto max-h-full pt-2'>{children}</div>
       </div>
     </MuiModal>
   )

@@ -16,6 +16,10 @@ export const metadata: Metadata = {
   description: 'The ultimate solution to your culinary conundrums!',
   openGraph: {
     images: '/public/logo.png',
+    type: 'website',
+    url: 'https://feast-picker.vercel.app/',
+    title: 'Feast Picker',
+    description: 'The ultimate solution to your culinary conundrums!',
   },
 }
 
