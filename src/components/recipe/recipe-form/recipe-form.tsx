@@ -1,35 +1,27 @@
 import assert from 'assert'
 import { useRef, type FormEvent, useState, type ChangeEvent } from 'react'
+import Delete from '@mui/icons-material/Delete'
 import Save from '@mui/icons-material/Save'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import Image from 'next/image'
+import { ComponentOrNull } from '@/components/common/component-or-null'
+import { ConfirmationModal } from '@/components/modals/confirmation-modal'
 import { useDataApis } from '@/hooks/use-recipes'
 import { fetchOpenGraph } from '@/utils/fetch-open-graph'
+import { isValidUrl } from '@/utils/is-valid-url'
 import type { RecipeFormProps } from './types'
 
 // TODO: fix inefficiency w/ looking up image twice. Once here and once on the api
 
-const isValidUrl = (urlString: string) => {
-  const urlPattern = new RegExp(
-    '^(https?:\\/\\/)?' + // validate protocol
-      '((([a-z\\d]([a-z\\d-]*[a-z\\d])*)\\.)+[a-z]{2,}|' + // validate domain name
-      '((\\d{1,3}\\.){3}\\d{1,3}))' + // validate OR ip (v4) address
-      '(\\:\\d+)?(\\/[-a-z\\d%_.~+]*)*' + // validate port and path
-      '(\\?[;&a-z\\d%_.~+=-]*)?' + // validate query string
-      '(\\#[-a-z\\d_]*)?$',
-    'i',
-  ) // validate fragment locator
-  return !!urlPattern.test(urlString)
-}
-
-export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
+export function RecipeForm({ recipe, onSubmit, onClose }: Readonly<RecipeFormProps>) {
   const title = useRef<HTMLInputElement>(null)
   const sourceUrl = useRef<HTMLInputElement>(null)
-  const { addRecipe } = useDataApis()
+  const checkSourceUrl = useRef<NodeJS.Timeout>()
+  const { addRecipe, deleteRecipe } = useDataApis()
   const [imageData, setImageData] = useState<{ url?: string; height: number; width: number }>()
   const [titleValue, setTitleValue] = useState<string>(recipe?.title ?? '')
-  const [, setDebouncedUrlCheck] = useState<NodeJS.Timeout>()
+  const [openConfirmation, setOpenConfirmation] = useState(false)
 
   const handleOnSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -54,6 +46,21 @@ export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
     onSubmit?.()
   }
 
+  const handleOnDelete = async () => {
+    if (!recipe?.id) return
+    const res = await fetch('/api/recipe/' + recipe.id, {
+      credentials: 'include',
+      method: 'DELETE',
+      headers: {
+        'content-type': 'application/json',
+      },
+    })
+    assert(res.ok, 'Failed to delete recipe')
+
+    deleteRecipe(recipe.id)
+    onClose?.()
+  }
+
   const onChange = async (event: ChangeEvent<HTMLInputElement>) => {
     if (!isValidUrl(event.target.value)) return
 
@@ -72,10 +79,8 @@ export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
       }
     }
 
-    setDebouncedUrlCheck(prev => {
-      if (prev) clearTimeout(prev)
-      return setTimeout(doFetch, 500)
-    })
+    clearTimeout(checkSourceUrl.current)
+    checkSourceUrl.current = setTimeout(doFetch, 500)
   }
 
   return (
@@ -105,16 +110,35 @@ export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
           width={imageData.width}
         />
       )}
-      <Button
-        type='submit'
-        variant='contained'
-        color='primary'
-        size='large'
-        startIcon={<Save />}
-        className='mt-4'
-      >
-        Save
-      </Button>
+      <div className='flex gap-4 mt-4 justify-between'>
+        <ComponentOrNull condition={!!recipe?.id}>
+          <Button
+            type='button'
+            variant='outlined'
+            color='error'
+            size='large'
+            onClick={openConfirmation ? undefined : () => setOpenConfirmation(true)}
+            startIcon={<Delete />}
+          >
+            Delete
+          </Button>
+        </ComponentOrNull>
+        <Button
+          type='submit'
+          variant='contained'
+          color='primary'
+          size='large'
+          startIcon={<Save />}
+          className={recipe?.id ? 'w-1/2' : 'w-full'}
+        >
+          Save
+        </Button>
+      </div>
+      <ConfirmationModal
+        open={openConfirmation}
+        onClose={() => setOpenConfirmation(false)}
+        onConfirm={handleOnDelete}
+      />
     </form>
   )
 }
