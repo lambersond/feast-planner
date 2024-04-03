@@ -38,7 +38,7 @@ const PageContent = () => {
   const onClose = () => setRecipe(undefined)
 
   return (
-    <div className='flex flex-wrap gap-2 mt-16 max-w-screen-lg'>
+    <div className='flex flex-wrap gap-2 mt-16 max-w-[1096px]'>
       {recipesStored.length === 0 ? (
         <div className='flex flex-col items-center justify-center mt-16 gap-4'>
           <Typography variant='h4'>No recipes found!</Typography>
