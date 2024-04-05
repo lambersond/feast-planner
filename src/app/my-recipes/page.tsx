@@ -1,6 +1,5 @@
 'use client'
 
-import { type MouseEvent } from 'react'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { redirect } from 'next/navigation'
@@ -10,7 +9,6 @@ import { useModals } from '@/hooks/use-modals'
 import { useDataApis, useRecipes } from '@/hooks/use-recipes'
 import { fetchUserRecipes } from '@/utils/fetch-user-recipes'
 import Loading from '../loading'
-import type { Recipe } from '@prisma/client'
 
 export default function MyRecipes() {
   const session = useSession()
@@ -28,9 +26,8 @@ const PageContent = () => {
   const recipesStored = useRecipes()
   const { openModal } = useModals()
 
-  const onEdit = (item: Recipe) => (e: MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation()
-    openModal('RecipeModal', { recipe: item })
+  const openRecipeModal = () => {
+    openModal('RecipeModal', {})
   }
 
   return (
@@ -42,15 +39,13 @@ const PageContent = () => {
             size='large'
             className='h-20 text-xl w-72'
             variant='outlined'
-            onClick={onEdit({} as Recipe)}
+            onClick={openRecipeModal}
           >
             add a recipe to begin
           </Button>
         </div>
       ) : (
-        recipesStored.map(recipe => (
-          <RecipeCard key={recipe.id} recipe={recipe} onEdit={onEdit(recipe)} />
-        ))
+        recipesStored.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} />)
       )}
     </div>
   )
