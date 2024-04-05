@@ -1,9 +1,14 @@
+import { useModals } from '@/hooks/use-modals'
 import { Modal } from '../../common/modal'
 import { RecipeForm } from '../../recipe/recipe-form'
 import type { RecipeModalProps } from './types'
 
-export function RecipeModal({ recipe, onClose, open = true }: Readonly<RecipeModalProps>) {
-  if (!open) return null
+export function RecipeModal({ recipe, open = true }: Readonly<RecipeModalProps>) {
+  const { closeModal } = useModals()
+
+  const onClose = () => {
+    closeModal('RecipeModal')
+  }
 
   return (
     <Modal title={recipe?.id ? 'Edit Recipe' : 'Add New Recipe'} isOpen={open} onClose={onClose}>

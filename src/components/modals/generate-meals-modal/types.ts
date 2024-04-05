@@ -1,3 +1,3 @@
 import type { ModalProps } from '../types'
 
-export interface GenerateMealsProps extends ModalProps {}
+export interface GenerateMealsProps extends Omit<ModalProps, 'onClose'> {}

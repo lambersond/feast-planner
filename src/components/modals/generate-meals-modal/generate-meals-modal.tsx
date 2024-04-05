@@ -1,15 +1,17 @@
 import { type ChangeEvent, useRef, useState } from 'react'
 import TextField from '@mui/material/TextField'
 import { RecipeCard } from '@/components/recipe/recipe-card'
+import { useModals } from '@/hooks/use-modals'
 import { useMealGeneration } from '@/hooks/use-recipes'
 import { Modal } from '../../common/modal'
 import type { GenerateMealsProps } from './types'
 import type { Recipe } from '@prisma/client'
 
-export function GenerateMealsModal({ onClose, open = true }: Readonly<GenerateMealsProps>) {
+export function GenerateMealsModal({ open }: Readonly<GenerateMealsProps>) {
   const { generator, limit } = useMealGeneration()
   const [generatedMeals, setGeneratedMeals] = useState<Recipe[]>([])
   const timer = useRef<NodeJS.Timeout>()
+  const { closeModal } = useModals()
 
   const handleSetAmount = (event: ChangeEvent<HTMLInputElement>) => {
     clearTimeout(timer.current)
@@ -19,17 +21,21 @@ export function GenerateMealsModal({ onClose, open = true }: Readonly<GenerateMe
     }, 500)
   }
 
+  const onClose = () => {
+    closeModal('GenerateMealsModal')
+  }
+
   return (
-    <Modal title='Generate Food Ideas' isOpen={open} onClose={onClose}>
+    <Modal title='Generate Meal Plans' isOpen={open} onClose={onClose}>
       <TextField
         fullWidth
         type='number'
-        label='Amount'
+        label='Meal Count'
         inputMode='numeric'
         onChange={handleSetAmount}
         inputProps={{ max: limit, min: 0 }}
       />
-      <div className='flex flex-col gap-2 justify-center'>
+      <div className='flex flex-col gap-2 items-center p-2'>
         {generatedMeals.map(meal => (
           <RecipeCard recipe={meal} key={meal.id} readonly />
         ))}
