@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { useModals } from '@/hooks/use-modals'
 import { useDataApis } from '@/hooks/use-recipes'
 import type { RecipeCardProps } from './types'
-import type { Recipe } from '@/generated/prisma/browser'
+import type { Recipe } from '@prisma/client'
 
 // TODO: change height & width based on screen size
 

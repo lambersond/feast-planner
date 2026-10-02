@@ -5,7 +5,7 @@ import { RecipeCard } from '@/components/recipe/recipe-card'
 import { useModals } from '@/hooks/use-modals'
 import { useMealGeneration } from '@/hooks/use-recipes'
 import type { GenerateMealsProps } from './types'
-import type { Recipe } from '@/generated/prisma/browser'
+import type { Recipe } from '@prisma/client'
 
 export function GenerateMealsModal({ open }: Readonly<GenerateMealsProps>) {
   const { generator, limit } = useMealGeneration()

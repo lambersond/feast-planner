@@ -149,7 +149,5 @@ export default [
     'out/**',
     'build/**',
     'next-env.d.ts',
-    // Generated Prisma Client:
-    'src/generated/**',
   ]),
 ].filter(Boolean)

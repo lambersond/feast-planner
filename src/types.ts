@@ -1,4 +1,4 @@
-import type { Recipe } from '@/generated/prisma/browser'
+import type { Recipe } from '@prisma/client'
 import type { Session } from 'next-auth'
 
 export type UpsertRecipe = Pick<Recipe, 'title' | 'sourceUrl' | 'imageUrl'> & {

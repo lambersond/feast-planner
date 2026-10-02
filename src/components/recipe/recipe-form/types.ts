@@ -1,4 +1,4 @@
-import type { Recipe } from '@/generated/prisma/browser'
+import type { Recipe } from '@prisma/client'
 
 export type RecipeFormProps = {
   recipe?: Partial<Recipe>

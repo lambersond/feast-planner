@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import prisma from '@/lib/prisma'
 import { validateToken } from '@/utils/validate-token'
-import type { Recipe } from '@/generated/prisma/client'
+import type { Recipe } from '@prisma/client'
 
 type RouteParams = { params: Promise<{ id: string }> }
 
