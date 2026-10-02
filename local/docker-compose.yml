@@ -1,7 +1,6 @@
-version: '3.8'
 services:
   postgres:
-    image: postgres:latest
+    image: postgres:18
     container_name: feastpicker_db_container
     environment:
       POSTGRES_USER: localuser
@@ -10,7 +9,9 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # PostgreSQL 18+ images keep data in a per-version subdirectory
+      # (/var/lib/postgresql/18/docker), so the volume mounts one level up
+      - postgres_data:/var/lib/postgresql
 
 volumes:
   postgres_data:
