@@ -60,14 +60,18 @@ export default function Actions() {
             onClick={open('RecipeModal')}
             className='flex justify-between align-center gap-4'
           >
-            <Typography textAlign='center'>Add New Recipe</Typography>
+            <Typography sx={{
+              textAlign: 'center'
+            }}>Add New Recipe</Typography>
             <PostAdd />
           </MenuItem>
           <MenuItem
             onClick={open('GenerateMealsModal')}
             className='flex justify-between align-center gap-4'
           >
-            <Typography textAlign='center'>Generate Meal Plans</Typography>
+            <Typography sx={{
+              textAlign: 'center'
+            }}>Generate Meal Plans</Typography>
             <RestaurantMenu />
           </MenuItem>
         </Menu>
@@ -86,5 +90,5 @@ export default function Actions() {
         </Tooltip>
       </div>
     </>
-  )
+  );
 }

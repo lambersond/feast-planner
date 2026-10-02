@@ -5,12 +5,12 @@ import { useModals } from '@/hooks/use-modals'
 import { useMealGeneration } from '@/hooks/use-recipes'
 import { Modal } from '../../common/modal'
 import type { GenerateMealsProps } from './types'
-import type { Recipe } from '@prisma/client'
+import type { Recipe } from '@/generated/prisma/browser'
 
 export function GenerateMealsModal({ open }: Readonly<GenerateMealsProps>) {
   const { generator, limit } = useMealGeneration()
   const [generatedMeals, setGeneratedMeals] = useState<Recipe[]>([])
-  const timer = useRef<NodeJS.Timeout>()
+  const timer = useRef<NodeJS.Timeout>(undefined)
   const { closeModal } = useModals()
 
   const handleSetAmount = (event: ChangeEvent<HTMLInputElement>) => {
@@ -33,7 +33,9 @@ export function GenerateMealsModal({ open }: Readonly<GenerateMealsProps>) {
         label='Meal Count'
         inputMode='numeric'
         onChange={handleSetAmount}
-        inputProps={{ max: limit, min: 0 }}
+        slotProps={{
+          htmlInput: { max: limit, min: 0 }
+        }}
       />
       <div className='flex flex-col gap-2 items-center p-2'>
         {generatedMeals.map(meal => (
@@ -41,5 +43,5 @@ export function GenerateMealsModal({ open }: Readonly<GenerateMealsProps>) {
         ))}
       </div>
     </Modal>
-  )
+  );
 }

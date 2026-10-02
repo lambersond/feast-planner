@@ -62,11 +62,13 @@ export default function UserSettings({ user }: Readonly<{ user: Session['user'] 
             onClick={handleAccountClick(key)}
             className='flex justify-between align-center gap-4'
           >
-            <Typography textAlign='center'>{label}</Typography>
+            <Typography sx={{
+              textAlign: 'center'
+            }}>{label}</Typography>
             <Icon />
           </MenuItem>
         ))}
       </Menu>
     </div>
-  )
+  );
 }

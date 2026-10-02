@@ -4,7 +4,7 @@ import prisma from '@/lib/prisma'
 import { fetchOpenGraph } from '@/utils/fetch-open-graph'
 import { validateToken } from '@/utils/validate-token'
 import type { UpsertRecipe } from '@/types'
-import type { Recipe } from '@prisma/client'
+import type { Recipe } from '@/generated/prisma/client'
 
 export async function POST(req: NextRequest) {
   const token = validateToken(await getToken({ req }))

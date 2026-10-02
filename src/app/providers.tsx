@@ -1,6 +1,6 @@
 'use client'
 import { CssBaseline, ThemeProvider } from '@mui/material'
-import { AppRouterCacheProvider } from '@mui/material-nextjs/v14-appRouter'
+import { AppRouterCacheProvider } from '@mui/material-nextjs/v16-appRouter'
 import { SessionProvider } from 'next-auth/react'
 import { ResponsiveAppBar } from '@/components/responsive-app-bar'
 import { ModalProvider } from '@/hooks/use-modals'

@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react'
 import { selectNUnique } from '@/utils/select-n-unique'
-import type { Recipe } from '@prisma/client'
+import type { Recipe } from '@/generated/prisma/browser'
 
 const DataContext = createContext<Recipe[]>([])
 const ApiContext = createContext<Dispatch<SetStateAction<Recipe[]>>>(() => [])

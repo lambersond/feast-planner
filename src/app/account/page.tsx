@@ -43,7 +43,7 @@ const PageContent = () => {
   }, [])
 
   return (
-    <div className='flex flex-col gap-8 mt-16 max-w-screen-lg w-full'>
+    <div className='flex flex-col gap-8 mt-16 max-w-(--breakpoint-lg) w-full'>
       <Typography variant='h3' className='self-center md:self-start'>
         Your Account:
       </Typography>

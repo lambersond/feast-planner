@@ -4,12 +4,12 @@ import Delete from '@mui/icons-material/DeleteOutlineOutlined'
 import EditIcon from '@mui/icons-material/Edit'
 import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
-import { Recipe } from '@prisma/client'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useModals } from '@/hooks/use-modals'
 import { useDataApis } from '@/hooks/use-recipes'
 import type { RecipeCardProps } from './types'
+import type { Recipe } from '@/generated/prisma/browser'
 
 // TODO: change height & width based on screen size
 

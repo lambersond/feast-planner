@@ -25,7 +25,7 @@ export function ResponsiveAppBar() {
 
   return (
     <AppBar position='fixed' className={classes}>
-      <div className='flex flex-row items-center basis-full h-full w-full max-w-screen-xl'>
+      <div className='flex flex-row items-center basis-full h-full w-full max-w-(--breakpoint-xl)'>
         <Link href='/' passHref>
           <Image
             src='/logo.png'

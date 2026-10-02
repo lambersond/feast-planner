@@ -1,7 +1,10 @@
-import { PrismaClient } from '@prisma/client'
+import { PrismaPg } from '@prisma/adapter-pg'
+import { PrismaClient } from '@/generated/prisma/client'
 
 const prismaClientSingleton = () => {
-  return new PrismaClient()
+  const adapter = new PrismaPg({ connectionString: process.env.PG_PRISMA_URL })
+
+  return new PrismaClient({ adapter })
 }
 
 type PrismaClientSingleton = ReturnType<typeof prismaClientSingleton>

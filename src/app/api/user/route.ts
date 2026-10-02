@@ -1,9 +1,7 @@
-import { PrismaClient } from '@prisma/client'
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
+import prisma from '@/lib/prisma'
 import { validateToken } from '@/utils/validate-token'
-
-const prisma = new PrismaClient()
 
 export async function GET(req: NextRequest) {
   const token = validateToken(await getToken({ req }))

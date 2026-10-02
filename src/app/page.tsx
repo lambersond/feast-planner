@@ -17,7 +17,7 @@ export default function Home() {
 
 function PageContent() {
   return (
-    <div className='flex flex-col max-w-screen-md mt-16 mb-4'>
+    <div className='flex flex-col max-w-(--breakpoint-md) mt-16 mb-4'>
       <div className='flex items-center gap-12'>
         <Image src='/logo.png' alt='logo' width={128} height={128} className='hidden md:block' />
         <h1 className='text-4xl font-bold'>Welcome to Feast Picker!</h1>
