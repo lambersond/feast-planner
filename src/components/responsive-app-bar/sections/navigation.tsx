@@ -10,7 +10,7 @@ import { PAGE_MAP } from './constants'
 const pages = Object.values(PAGE_MAP)
 
 export default function Navigation() {
-  const [anchorElNav, setAnchorElNav] = useState<null | HTMLElement>(null)
+  const [anchorElNav, setAnchorElNav] = useState<HTMLElement>()
 
   const path = usePathname()
 
@@ -19,7 +19,7 @@ export default function Navigation() {
   }
 
   const handleCloseNavMenu = () => {
-    setAnchorElNav(null)
+    setAnchorElNav(undefined)
   }
 
   return (
@@ -64,7 +64,13 @@ export default function Navigation() {
   )
 }
 
-const Pages = ({ path, onClick }: { path: string; onClick?: MouseEventHandler }) => {
+const Pages = ({
+  path,
+  onClick,
+}: {
+  path: string
+  onClick?: MouseEventHandler
+}) => {
   return pages.map(({ href, label, key }) => (
     <Button
       key={key}

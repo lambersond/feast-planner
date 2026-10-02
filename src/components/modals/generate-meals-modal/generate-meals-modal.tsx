@@ -1,9 +1,9 @@
 import { type ChangeEvent, useRef, useState } from 'react'
 import TextField from '@mui/material/TextField'
+import { Modal } from '../../common/modal'
 import { RecipeCard } from '@/components/recipe/recipe-card'
 import { useModals } from '@/hooks/use-modals'
 import { useMealGeneration } from '@/hooks/use-recipes'
-import { Modal } from '../../common/modal'
 import type { GenerateMealsProps } from './types'
 import type { Recipe } from '@/generated/prisma/browser'
 
@@ -34,7 +34,7 @@ export function GenerateMealsModal({ open }: Readonly<GenerateMealsProps>) {
         inputMode='numeric'
         onChange={handleSetAmount}
         slotProps={{
-          htmlInput: { max: limit, min: 0 }
+          htmlInput: { max: limit, min: 0 },
         }}
       />
       <div className='flex flex-col gap-2 items-center p-2'>
@@ -43,5 +43,5 @@ export function GenerateMealsModal({ open }: Readonly<GenerateMealsProps>) {
         ))}
       </div>
     </Modal>
-  );
+  )
 }

@@ -1,4 +1,4 @@
-import assert from 'assert'
+import assert from 'node:assert'
 import { memo } from 'react'
 import Delete from '@mui/icons-material/DeleteOutlineOutlined'
 import EditIcon from '@mui/icons-material/Edit'
@@ -51,20 +51,20 @@ const Info = ({
   const { deleteRecipe } = useDataApis()
   const { openModal } = useModals()
 
-  const onDelete = () => {
-    const handleOnDelete = async () => {
-      if (!recipe?.id) return
-      const res = await fetch('/api/recipe/' + recipe?.id, {
-        credentials: 'include',
-        method: 'DELETE',
-        headers: {
-          'content-type': 'application/json',
-        },
-      })
-      assert(res.ok, 'Failed to delete recipe')
-      deleteRecipe(recipe?.id)
-    }
+  const handleOnDelete = async () => {
+    if (!recipe?.id) return
+    const res = await fetch('/api/recipe/' + recipe?.id, {
+      credentials: 'include',
+      method: 'DELETE',
+      headers: {
+        'content-type': 'application/json',
+      },
+    })
+    assert.ok(res.ok, 'Failed to delete recipe')
+    deleteRecipe(recipe?.id)
+  }
 
+  const onDelete = () => {
     openModal('ConfirmationModal', { onConfirm: handleOnDelete })
   }
 
@@ -80,7 +80,7 @@ const Info = ({
       <Typography variant='h6' className='text-white'>
         {title}
       </Typography>
-      {readonly ? null : (
+      {readonly ? undefined : (
         <div className='flex items-center'>
           <IconButton onClick={onDelete}>
             <Delete />

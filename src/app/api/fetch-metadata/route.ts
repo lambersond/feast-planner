@@ -8,6 +8,6 @@ export async function GET(req: NextRequest) {
     const response = await fetchOpenGraph(url)
     return new NextResponse(JSON.stringify(response))
   } else {
-    return new NextResponse(null, { status: 400 })
+    return new NextResponse(undefined, { status: 400 })
   }
 }

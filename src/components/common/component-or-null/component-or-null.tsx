@@ -4,5 +4,5 @@ export function ComponentOrNull({
   children,
   condition,
 }: Readonly<{ children: ReactNode; condition: boolean }>) {
-  return condition ? <>{children}</> : null
+  return condition ? <>{children}</> : undefined
 }

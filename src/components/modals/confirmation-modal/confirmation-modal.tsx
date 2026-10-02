@@ -1,10 +1,13 @@
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { useModals } from '@/hooks/use-modals'
 import { Modal } from '../../common/modal'
+import { useModals } from '@/hooks/use-modals'
 import type { ConfirmationModalProps } from './types'
 
-export function ConfirmationModal({ onConfirm, open = true }: Readonly<ConfirmationModalProps>) {
+export function ConfirmationModal({
+  onConfirm,
+  open = true,
+}: Readonly<ConfirmationModalProps>) {
   const { closeModal } = useModals()
 
   const onClose = () => {
@@ -23,7 +26,12 @@ export function ConfirmationModal({ onConfirm, open = true }: Readonly<Confirmat
         <Button onClick={onClose} variant='outlined'>
           Cancel
         </Button>
-        <Button onClick={handleConfirm} variant='contained' color='error' className='ml-2'>
+        <Button
+          onClick={handleConfirm}
+          variant='contained'
+          color='error'
+          className='ml-2'
+        >
           Confirm
         </Button>
       </div>

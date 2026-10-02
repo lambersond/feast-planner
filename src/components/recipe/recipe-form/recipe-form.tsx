@@ -1,4 +1,4 @@
-import assert from 'assert'
+import assert from 'node:assert'
 import { useRef, type FormEvent, useState, type ChangeEvent } from 'react'
 import Save from '@mui/icons-material/Save'
 import Button from '@mui/material/Button'
@@ -17,7 +17,11 @@ export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
   const sourceUrl = useRef<HTMLInputElement>(null)
   const checkSourceUrl = useRef<NodeJS.Timeout>(undefined)
 
-  const [imageData, setImageData] = useState<{ url?: string; height: number; width: number }>()
+  const [imageData, setImageData] = useState<{
+    url?: string
+    height: number
+    width: number
+  }>()
   const [title, setTitle] = useState<string>(recipe?.title ?? '')
 
   const handleOnSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -37,7 +41,7 @@ export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
       }),
     })
 
-    assert(res.ok, 'Failed to save recipe')
+    assert.ok(res.ok, 'Failed to save recipe')
 
     const addedRecipe = await res.json()
     if (!recipe?.id) addRecipe(addedRecipe)
@@ -50,14 +54,14 @@ export function RecipeForm({ recipe, onSubmit }: Readonly<RecipeFormProps>) {
     const doFetch = async () => {
       try {
         const data = await fetchOpenGraph(event.target.value)
-        if (data.title && !title.length) setTitle(data.title)
+        if (data.title && title.length === 0) setTitle(data.title)
         if (data.image)
           setImageData({
             url: data.image,
             height: data?.imageHeight ? +data.imageHeight : 200,
             width: data?.imageWidth ? +data.imageWidth : 200,
           })
-      } catch (error) {
+      } catch {
         console.error('nope')
       }
     }
