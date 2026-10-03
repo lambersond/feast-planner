@@ -34,7 +34,9 @@ const classes = [
   'bg-slate-900',
 ].join(' ')
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   return (
     <html lang='en'>
       <body className={inter.className}>

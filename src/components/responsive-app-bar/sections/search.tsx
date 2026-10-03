@@ -20,7 +20,12 @@ export default function Search() {
 
   return (
     <div className='flex gap-1 rounded-lg bg-gray-700 p-1 mr-2'>
-      <IconButton type='button' aria-label='search' onClick={handleIconClick} size='small'>
+      <IconButton
+        type='button'
+        aria-label='search'
+        onClick={handleIconClick}
+        size='small'
+      >
         <SearchIcon />
       </IconButton>
       <InputBase

@@ -1,4 +1,4 @@
-import assert from 'assert'
+import assert from 'node:assert'
 import NextAuth, { NextAuthOptions } from 'next-auth'
 import GoogleProvider, { type GoogleProfile } from 'next-auth/providers/google'
 import prisma from '@/lib/prisma'
@@ -12,7 +12,10 @@ const authOptions = {
   ],
   callbacks: {
     async signIn({ profile }) {
-      assert(profile?.email && profile.sub, 'must be logged in with Google to authenticate.')
+      assert.ok(
+        profile?.email && profile.sub,
+        'must be logged in with Google to authenticate.',
+      )
 
       await prisma.user.upsert({
         where: { googleId: profile.sub },

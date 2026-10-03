@@ -10,7 +10,7 @@ import Typography from '@mui/material/Typography'
 import { useModals } from '@/hooks/use-modals'
 
 export default function Actions() {
-  const [anchorElNav, setAnchorElNav] = useState<null | HTMLElement>(null)
+  const [anchorElNav, setAnchorElNav] = useState<HTMLElement>()
   const { openModal } = useModals()
 
   const handleOpenNavMenu = (event: MouseEvent<HTMLElement>) => {
@@ -18,7 +18,7 @@ export default function Actions() {
   }
 
   const handleCloseNavMenu = () => {
-    setAnchorElNav(null)
+    setAnchorElNav(undefined)
   }
 
   const open = (modal: Parameters<typeof openModal>[0]) => () => {
@@ -60,14 +60,26 @@ export default function Actions() {
             onClick={open('RecipeModal')}
             className='flex justify-between align-center gap-4'
           >
-            <Typography textAlign='center'>Add New Recipe</Typography>
+            <Typography
+              sx={{
+                textAlign: 'center',
+              }}
+            >
+              Add New Recipe
+            </Typography>
             <PostAdd />
           </MenuItem>
           <MenuItem
             onClick={open('GenerateMealsModal')}
             className='flex justify-between align-center gap-4'
           >
-            <Typography textAlign='center'>Generate Meal Plans</Typography>
+            <Typography
+              sx={{
+                textAlign: 'center',
+              }}
+            >
+              Generate Meal Plans
+            </Typography>
             <RestaurantMenu />
           </MenuItem>
         </Menu>
@@ -75,12 +87,18 @@ export default function Actions() {
 
       <div className='hidden md:flex flex-row items-center mr-6'>
         <Tooltip title='Create a new recipe'>
-          <IconButton onClick={open('RecipeModal')} className='hover:bg-slate-700 p-2'>
+          <IconButton
+            onClick={open('RecipeModal')}
+            className='hover:bg-slate-700 p-2'
+          >
             <PostAdd fontSize='large' color='primary' />
           </IconButton>
         </Tooltip>
         <Tooltip title='Pick a random recipe'>
-          <IconButton onClick={open('GenerateMealsModal')} className='hover:bg-slate-700 p-2'>
+          <IconButton
+            onClick={open('GenerateMealsModal')}
+            className='hover:bg-slate-700 p-2'
+          >
             <RestaurantMenu fontSize='large' color='primary' />
           </IconButton>
         </Tooltip>

@@ -4,11 +4,11 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
+import Loading from '../loading'
 import { RecipeCard } from '@/components/recipe/recipe-card'
 import { useModals } from '@/hooks/use-modals'
 import { useDataApis, useRecipes } from '@/hooks/use-recipes'
 import { fetchUserRecipes } from '@/utils/fetch-user-recipes'
-import Loading from '../loading'
 
 export default function MyRecipes() {
   const session = useSession()
@@ -45,7 +45,9 @@ const PageContent = () => {
           </Button>
         </div>
       ) : (
-        recipesStored.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} />)
+        recipesStored.map(recipe => (
+          <RecipeCard key={recipe.id} recipe={recipe} />
+        ))
       )}
     </div>
   )

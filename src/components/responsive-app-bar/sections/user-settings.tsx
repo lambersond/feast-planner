@@ -7,13 +7,15 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { useRouter } from 'next/navigation'
 import { Session } from 'next-auth'
-import { getOrUndefined } from '@/utils/get-or-undefined'
 import { SETTING_MAP } from './constants'
+import { getOrUndefined } from '@/utils/get-or-undefined'
 
 const settings = Object.values(SETTING_MAP)
 
-export default function UserSettings({ user }: Readonly<{ user: Session['user'] }>) {
-  const [anchorElUser, setAnchorElUser] = useState<null | HTMLElement>(null)
+export default function UserSettings({
+  user,
+}: Readonly<{ user: Session['user'] }>) {
+  const [anchorElUser, setAnchorElUser] = useState<HTMLElement>()
   const router = useRouter()
 
   const handleOpenUserMenu = (event: MouseEvent<HTMLElement>) => {
@@ -21,7 +23,7 @@ export default function UserSettings({ user }: Readonly<{ user: Session['user'] 
   }
 
   const handleCloseUserMenu = () => {
-    setAnchorElUser(null)
+    setAnchorElUser(undefined)
   }
 
   const handleAccountClick = (label: keyof typeof SETTING_MAP) => () => {
@@ -37,7 +39,10 @@ export default function UserSettings({ user }: Readonly<{ user: Session['user'] 
     <div>
       <Tooltip title='Open settings'>
         <IconButton onClick={handleOpenUserMenu} sx={{ p: 0 }}>
-          <Avatar alt={getOrUndefined(user?.name)} src={getOrUndefined(user?.image)} />
+          <Avatar
+            alt={getOrUndefined(user?.name)}
+            src={getOrUndefined(user?.image)}
+          />
         </IconButton>
       </Tooltip>
       <Menu
@@ -62,7 +67,13 @@ export default function UserSettings({ user }: Readonly<{ user: Session['user'] 
             onClick={handleAccountClick(key)}
             className='flex justify-between align-center gap-4'
           >
-            <Typography textAlign='center'>{label}</Typography>
+            <Typography
+              sx={{
+                textAlign: 'center',
+              }}
+            >
+              {label}
+            </Typography>
             <Icon />
           </MenuItem>
         ))}
