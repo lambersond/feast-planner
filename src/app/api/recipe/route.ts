@@ -1,40 +1,17 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { getToken } from 'next-auth/jwt'
-import prisma from '@/lib/prisma'
-import { fetchOpenGraph } from '@/utils/fetch-open-graph'
-import { validateToken } from '@/utils/validate-token'
-import type { UpsertRecipe } from '@/types'
-import type { Recipe } from '@prisma/client'
+import { z } from 'zod'
+import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
+import { recipeSchema } from '@/schemas/recipe-schema'
+import { recipeService } from '@/server/recipe'
 
-export async function POST(req: NextRequest) {
-  const token = validateToken(await getToken({ req }))
-
-  const body: UpsertRecipe = await req.json()
-  const { id, ...fields } = body
-
-  if (body.sourceUrl) {
-    const metadata = await fetchOpenGraph(body.sourceUrl)
-    fields.imageUrl = metadata.image || ''
+export const POST = withUser(async (req: NextRequest, _context, user) => {
+  const parsed = recipeSchema.safeParse(await readJson(req))
+  if (!parsed.success) {
+    return errorResponse('INVALID_RECIPE', z.prettifyError(parsed.error), 400)
   }
 
-  const recipe = await prisma.recipe.upsert({
-    create: {
-      ...fields,
-      authorId: token.id as number,
-      savedBy: {
-        connect: {
-          email: token.email || undefined,
-        },
-      },
-    },
-    update: {
-      ...fields,
-    },
-    where: {
-      id: id ?? -1,
-      authorId: token.id as number,
-    },
-  })
+  const result = await recipeService.createRecipe(user.id, parsed.data)
+  if ('error' in result) return NextResponse.json(result, { status: 409 })
 
-  return new NextResponse<Recipe>(JSON.stringify(recipe))
-}
+  return NextResponse.json(result, { status: 201 })
+})

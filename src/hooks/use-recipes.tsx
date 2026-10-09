@@ -7,10 +7,12 @@ import {
   useState,
 } from 'react'
 import { selectNUnique } from '@/utils/select-n-unique'
-import type { Recipe } from '@prisma/client'
+import type { RecipeDetail, RecipeSummary } from '@/schemas/recipe-schema'
 
-const DataContext = createContext<Recipe[]>([])
-const ApiContext = createContext<Dispatch<SetStateAction<Recipe[]>>>(() => [])
+const DataContext = createContext<RecipeSummary[]>([])
+const ApiContext = createContext<Dispatch<SetStateAction<RecipeSummary[]>>>(
+  () => [],
+)
 const FilterDataContext = createContext<string>('')
 const FilterApiContext = createContext<Dispatch<SetStateAction<string>>>(
   () => '',
@@ -19,7 +21,7 @@ const FilterApiContext = createContext<Dispatch<SetStateAction<string>>>(
 export function RecipesProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  const [data, setData] = useState<Recipe[]>([])
+  const [data, setData] = useState<RecipeSummary[]>([])
   const [filter, setFilter] = useState<string>('')
 
   return (
@@ -35,18 +37,40 @@ export function RecipesProvider({
   )
 }
 
+function toSummary(recipe: RecipeDetail): RecipeSummary {
+  return {
+    id: recipe.id,
+    authorId: recipe.authorId,
+    title: recipe.title,
+    sourceUrl: recipe.sourceUrl,
+    sourceName: recipe.sourceName,
+    imageUrl: recipe.imageUrl,
+    public: recipe.public,
+    tags: recipe.tags,
+    prepTime: recipe.prepTime,
+    cookTime: recipe.cookTime,
+    totalTime: recipe.totalTime,
+  }
+}
+
 export function useDataApis() {
   const setRecipes = use(ApiContext)
 
-  const addRecipe = (recipe: Recipe) => {
-    setRecipes(prev => [...prev, recipe])
+  const addRecipe = (recipe: RecipeDetail) => {
+    setRecipes(prev => [...prev, toSummary(recipe)])
+  }
+
+  const replaceRecipe = (recipe: RecipeDetail) => {
+    setRecipes(prev =>
+      prev.map(item => (item.id === recipe.id ? toSummary(recipe) : item)),
+    )
   }
 
   const deleteRecipe = (id: number) => {
     setRecipes(prev => prev.filter(i => i.id !== id))
   }
 
-  return { addRecipe, deleteRecipe, setRecipes }
+  return { addRecipe, replaceRecipe, deleteRecipe, setRecipes }
 }
 
 export function useRecipes() {
@@ -57,6 +81,20 @@ export function useRecipes() {
         i.title.toLowerCase().includes(filter.toLowerCase()),
       )
     : use(DataContext)
+}
+
+/** Every tag used across the user's recipes, for suggestions. */
+export function useRecipeTags() {
+  const tags = use(DataContext).flatMap(recipe => recipe.tags ?? [])
+  return [...new Set(tags)].toSorted()
+}
+
+/** How many of the user's own recipes are public, not counting `exceptId`. */
+export function usePublicRecipeCount(userId?: number, exceptId?: number) {
+  return use(DataContext).filter(
+    recipe =>
+      recipe.public && recipe.authorId === userId && recipe.id !== exceptId,
+  ).length
 }
 
 export function useSetRecipesFilter() {

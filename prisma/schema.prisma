@@ -4,35 +4,39 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url = env("PG_PRISMA_URL")
+  url      = env("PG_PRISMA_URL")
 }
 
 // TODO: Redo migration before push
 
 model User {
-  id            Int       @id @default(autoincrement())
-  email         String    @unique
-  name          String?   @default("")
-  googleId      String?   @unique
-  image         String?   @default("")
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  lastLogon     DateTime? @updatedAt
-  recipes       Recipe[]  @relation("SavedRecipes")
-  myRecipes     Recipe[]
-  }
+  id        Int       @id @default(autoincrement())
+  email     String    @unique
+  name      String?   @default("")
+  googleId  String?   @unique
+  image     String?   @default("")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  lastLogon DateTime? @updatedAt
+  recipes   Recipe[]  @relation("SavedRecipes")
+  myRecipes Recipe[]
+}
 
 model Recipe {
   id          Int          @id @default(autoincrement())
   title       String
   sourceUrl   String?      @default("")
+  sourceName  String?      @default("")
   imageUrl    String?      @default("")
   description String?      @default("")
   prepTime    Int?         @default(0)
   cookTime    Int?         @default(0)
+  totalTime   Int?         @default(0)
   servings    Int?         @default(0)
   public      Boolean?     @default(false)
+  tags        String[]     @default([])
   ingredients Ingredient[]
+  steps       Step[]
   authorId    Int
   author      User         @relation(fields: [authorId], references: [id])
   savedBy     User[]       @relation("SavedRecipes")
@@ -41,9 +45,24 @@ model Recipe {
 }
 
 model Ingredient {
-  id        Int    @id @default(autoincrement())
-  name      String
-  quantity  String
-  recipeId  Int
-  recipe    Recipe @relation(fields: [recipeId], references: [id])
+  id       Int     @id @default(autoincrement())
+  position Int     @default(0)
+  name     String
+  quantity String
+  section  String?
+  recipeId Int
+  recipe   Recipe  @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId])
+}
+
+model Step {
+  id       Int     @id @default(autoincrement())
+  position Int     @default(0)
+  text     String
+  section  String?
+  recipeId Int
+  recipe   Recipe  @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId])
 }

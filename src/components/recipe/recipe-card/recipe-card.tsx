@@ -1,67 +1,82 @@
-import assert from 'node:assert'
 import { memo } from 'react'
 import Delete from '@mui/icons-material/DeleteOutlineOutlined'
 import EditIcon from '@mui/icons-material/Edit'
+import Public from '@mui/icons-material/Public'
 import IconButton from '@mui/material/IconButton'
+import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useModals } from '@/hooks/use-modals'
 import { useDataApis } from '@/hooks/use-recipes'
 import type { RecipeCardProps } from './types'
-import type { Recipe } from '@prisma/client'
 
 // TODO: change height & width based on screen size
 
-function _RecipeCard({ recipe, readonly = false }: Readonly<RecipeCardProps>) {
-  if (!recipe.sourceUrl && !recipe.imageUrl) {
+function _RecipeCard({
+  recipe,
+  readonly = false,
+  onNavigate,
+}: Readonly<RecipeCardProps>) {
+  const href = `/recipes/${recipe.id}`
+
+  if (!recipe.imageUrl) {
     return (
       <div className='relative bg-slate-800 rounded-xl shadow-xl overflow-hidden w-[360px]'>
-        <Info title={recipe.title} readonly={readonly} recipe={recipe} />
+        <Info
+          recipe={recipe}
+          readonly={readonly}
+          href={href}
+          onNavigate={onNavigate}
+        />
       </div>
     )
   }
 
   return (
     <div className='relative bg-slate-800 rounded-xl shadow-xl overflow-hidden h-[640px] w-[360px]'>
-      <Link href={recipe.sourceUrl as string} passHref>
+      <Link
+        href={href}
+        onClick={onNavigate}
+        aria-label={recipe.title}
+        className='absolute inset-0'
+      >
         <Image
-          src={recipe.imageUrl as string}
+          src={recipe.imageUrl}
           alt={recipe.title}
           fill
+          sizes='360px'
           style={{ objectFit: 'cover' }}
         />
       </Link>
       <div className='relative'>
-        <Info title={recipe.title} readonly={readonly} recipe={recipe} />
+        <Info
+          recipe={recipe}
+          readonly={readonly}
+          href={href}
+          onNavigate={onNavigate}
+        />
       </div>
     </div>
   )
 }
 
 const Info = ({
-  title,
-  readonly,
   recipe,
-}: {
-  title: string
-  readonly: boolean
-  recipe?: Recipe
-}) => {
+  readonly,
+  href,
+  onNavigate,
+}: RecipeCardProps & { readonly: boolean; href: string }) => {
   const { deleteRecipe } = useDataApis()
   const { openModal } = useModals()
 
   const handleOnDelete = async () => {
-    if (!recipe?.id) return
-    const res = await fetch('/api/recipe/' + recipe?.id, {
+    const res = await fetch(`/api/recipe/${recipe.id}`, {
       credentials: 'include',
       method: 'DELETE',
-      headers: {
-        'content-type': 'application/json',
-      },
     })
-    assert.ok(res.ok, 'Failed to delete recipe')
-    deleteRecipe(recipe?.id)
+    if (res.ok) deleteRecipe(recipe.id)
+    else console.error('Failed to delete recipe', res.status)
   }
 
   const onDelete = () => {
@@ -74,22 +89,38 @@ const Info = ({
 
   return (
     <div
-      className='flex flex-row justify-between items-center pl-4 pr-1 py-2 bg-black/35'
+      className='flex flex-row justify-between items-center gap-2 pl-4 pr-1 py-2 bg-black/35'
       style={{ backdropFilter: 'saturate(0.3) blur(2px)' }}
     >
-      <Typography variant='h6' className='text-white'>
-        {title}
-      </Typography>
-      {readonly ? undefined : (
-        <div className='flex items-center'>
-          <IconButton onClick={onDelete}>
-            <Delete />
-          </IconButton>
-          <IconButton onClick={onEdit}>
-            <EditIcon />
-          </IconButton>
-        </div>
-      )}
+      <Link
+        href={href}
+        onClick={onNavigate}
+        className='min-w-0 text-inherit no-underline hover:underline'
+      >
+        <Typography variant='h6' className='text-white truncate'>
+          {recipe.title}
+        </Typography>
+      </Link>
+      <div className='flex items-center shrink-0'>
+        {recipe.public && (
+          <Tooltip title='Public: anyone with the link can view it'>
+            <Public fontSize='small' className='mx-2 text-sky-400' />
+          </Tooltip>
+        )}
+        {!readonly && (
+          <>
+            <IconButton
+              onClick={onDelete}
+              aria-label={`Delete ${recipe.title}`}
+            >
+              <Delete />
+            </IconButton>
+            <IconButton onClick={onEdit} aria-label={`Edit ${recipe.title}`}>
+              <EditIcon />
+            </IconButton>
+          </>
+        )}
+      </div>
     </div>
   )
 }

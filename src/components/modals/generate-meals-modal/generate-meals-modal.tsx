@@ -5,11 +5,11 @@ import { RecipeCard } from '@/components/recipe/recipe-card'
 import { useModals } from '@/hooks/use-modals'
 import { useMealGeneration } from '@/hooks/use-recipes'
 import type { GenerateMealsProps } from './types'
-import type { Recipe } from '@prisma/client'
+import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 export function GenerateMealsModal({ open }: Readonly<GenerateMealsProps>) {
   const { generator, limit } = useMealGeneration()
-  const [generatedMeals, setGeneratedMeals] = useState<Recipe[]>([])
+  const [generatedMeals, setGeneratedMeals] = useState<RecipeSummary[]>([])
   const timer = useRef<NodeJS.Timeout>(undefined)
   const { closeModal } = useModals()
 
@@ -39,7 +39,12 @@ export function GenerateMealsModal({ open }: Readonly<GenerateMealsProps>) {
       />
       <div className='flex flex-col gap-2 items-center p-2'>
         {generatedMeals.map(meal => (
-          <RecipeCard recipe={meal} key={meal.id} readonly />
+          <RecipeCard
+            recipe={meal}
+            key={meal.id}
+            readonly
+            onNavigate={onClose}
+          />
         ))}
       </div>
     </Modal>
