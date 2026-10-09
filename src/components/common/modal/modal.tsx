@@ -14,7 +14,7 @@ export function Modal({
 }: Readonly<ModalProps>) {
   return (
     <MuiModal open={isOpen} onClose={onClose} className='max-h-screen'>
-      <div className='modal bg-gray-800 h-screen md:h-fit md:rounded-lg shadow-xl p-4 overflow-hidden w-screen md:min-w-96 md:w-1/2'>
+      <div className='modal flex flex-col bg-gray-800 h-screen md:h-auto md:max-h-[90vh] md:rounded-lg shadow-xl p-4 overflow-hidden w-screen md:min-w-96 md:w-2/3 lg:w-1/2 max-w-3xl'>
         <div className='flex justify-between items-center mb-3'>
           <Typography
             variant='h5'
@@ -28,7 +28,7 @@ export function Modal({
             <Close fontSize='large' />
           </IconButton>
         </div>
-        <div className='overflow-y-auto max-h-full pt-2'>{children}</div>
+        <div className='overflow-y-auto min-h-0 flex-1 pt-2'>{children}</div>
       </div>
     </MuiModal>
   )

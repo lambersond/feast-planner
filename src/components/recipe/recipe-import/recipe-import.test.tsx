@@ -1,0 +1,81 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { RecipeImport } from './recipe-import'
+
+const imported = {
+  recipe: { title: 'Soup' },
+  warnings: [],
+  found: true,
+}
+
+function mockFetch(status: number, body: unknown) {
+  const fetchMock = jest.fn().mockResolvedValue({
+    ok: status < 400,
+    status,
+    json: () => Promise.resolve(body),
+  })
+  globalThis.fetch = fetchMock
+  return fetchMock
+}
+
+describe('components/recipe/recipe-import', () => {
+  it('imports the link that is submitted', async () => {
+    const fetchMock = mockFetch(200, imported)
+    const onImported = jest.fn()
+    render(<RecipeImport onImported={onImported} onManual={jest.fn()} />)
+
+    await userEvent.type(
+      screen.getByLabelText('Recipe link'),
+      'https://soup.example.com/tomato',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
+
+    await waitFor(() => expect(onImported).toHaveBeenCalledWith(imported))
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/recipe/import',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ url: 'https://soup.example.com/tomato' }),
+      }),
+    )
+  })
+
+  it('imports as soon as a link is pasted', async () => {
+    mockFetch(200, imported)
+    const onImported = jest.fn()
+    render(<RecipeImport onImported={onImported} onManual={jest.fn()} />)
+
+    fireEvent.paste(screen.getByLabelText('Recipe link'), {
+      clipboardData: { getData: () => 'https://soup.example.com/tomato' },
+    })
+
+    await waitFor(() => expect(onImported).toHaveBeenCalled())
+    expect(screen.getByLabelText('Recipe link')).toHaveValue(
+      'https://soup.example.com/tomato',
+    )
+  })
+
+  it('explains a failed import and offers to fill it in manually', async () => {
+    mockFetch(422, { error: 'HTTP_ERROR', message: 'That site blocked it.' })
+    const onManual = jest.fn()
+    render(<RecipeImport onImported={jest.fn()} onManual={onManual} />)
+
+    await userEvent.type(
+      screen.getByLabelText('Recipe link'),
+      'https://blocked.example.com/x',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
+
+    expect(await screen.findByText('That site blocked it.')).toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Fill it in manually' }),
+    )
+    expect(onManual).toHaveBeenCalledWith('https://blocked.example.com/x')
+  })
+
+  it('waits for a link before importing', () => {
+    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+    expect(screen.getByRole('button', { name: 'Import recipe' })).toBeDisabled()
+  })
+})

@@ -43,9 +43,10 @@ const ModalManager = () => {
     const Component = MODALS[modal as Modal]
     const props = state.props as any //Parameters<typeof Component>[0]
 
+    // Keyed by open state so each opening starts fresh
     return (
       <Suspense key={modal}>
-        <Component open={state.open} {...props} />
+        <Component key={String(state.open)} open={state.open} {...props} />
       </Suspense>
     )
   })

@@ -1,0 +1,103 @@
+import 'server-only'
+import * as repository from './recipe-repository'
+import { MAX_PUBLIC_RECIPES } from '@/constants'
+import type { RecipeData, RecipeDetail } from '@/schemas/recipe-schema'
+
+export type RecipeFailure = {
+  error: 'NOT_FOUND' | 'PUBLIC_LIMIT_REACHED'
+  message: string
+}
+
+const NOT_FOUND: RecipeFailure = {
+  error: 'NOT_FOUND',
+  message: "That recipe doesn't exist or isn't yours.",
+}
+
+const PUBLIC_LIMIT_REACHED: RecipeFailure = {
+  error: 'PUBLIC_LIMIT_REACHED',
+  message: `You can have up to ${MAX_PUBLIC_RECIPES} public recipes. Make one of them private first.`,
+}
+
+function toDetail(recipe: repository.RecipeWithDetails): RecipeDetail {
+  return {
+    id: recipe.id,
+    authorId: recipe.authorId,
+    title: recipe.title,
+    description: recipe.description ?? '',
+    sourceUrl: recipe.sourceUrl ?? '',
+    sourceName: recipe.sourceName ?? '',
+    imageUrl: recipe.imageUrl ?? '',
+    prepTime: recipe.prepTime ?? 0,
+    cookTime: recipe.cookTime ?? 0,
+    totalTime: recipe.totalTime ?? 0,
+    servings: recipe.servings ?? 0,
+    tags: recipe.tags,
+    public: recipe.public ?? false,
+    ingredients: recipe.ingredients.map(({ quantity, name, section }) => ({
+      quantity,
+      name,
+      ...(section ? { section } : {}),
+    })),
+    steps: recipe.steps.map(({ text, section }) => ({
+      text,
+      ...(section ? { section } : {}),
+    })),
+  }
+}
+
+/** Anyone can read a public recipe. Private recipes are only for their author. */
+export async function getRecipe(id: number, viewerId?: number) {
+  const recipe = await repository.findRecipe(id)
+  if (!recipe) return
+  if (!recipe.public && recipe.authorId !== viewerId) return
+  return toDetail(recipe)
+}
+
+export async function findSavedFromSource(userId: number, sourceUrl: string) {
+  return sourceUrl
+    ? repository.findRecipeBySourceUrl(userId, sourceUrl)
+    : undefined
+}
+
+export async function createRecipe(
+  userId: number,
+  data: RecipeData,
+): Promise<RecipeDetail | RecipeFailure> {
+  if (
+    data.public &&
+    (await repository.countPublicRecipes(userId)) >= MAX_PUBLIC_RECIPES
+  ) {
+    return PUBLIC_LIMIT_REACHED
+  }
+
+  return toDetail(await repository.createRecipe(userId, data))
+}
+
+export async function updateRecipe(
+  userId: number,
+  id: number,
+  data: RecipeData,
+): Promise<RecipeDetail | RecipeFailure> {
+  const existing = await repository.findRecipeAccess(id)
+  if (!existing || existing.authorId !== userId) return NOT_FOUND
+
+  // Only making a recipe public counts against the limit, so a recipe that is
+  // already public can still be edited
+  if (
+    data.public &&
+    !existing.public &&
+    (await repository.countPublicRecipes(userId, id)) >= MAX_PUBLIC_RECIPES
+  ) {
+    return PUBLIC_LIMIT_REACHED
+  }
+
+  return toDetail(await repository.updateRecipe(id, data))
+}
+
+export async function deleteRecipe(userId: number, id: number) {
+  const existing = await repository.findRecipeAccess(id)
+  if (!existing || existing.authorId !== userId) return false
+
+  await repository.deleteRecipe(id)
+  return true
+}

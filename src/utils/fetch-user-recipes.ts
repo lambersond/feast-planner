@@ -1,6 +1,6 @@
-import type { Recipe } from '@prisma/client'
+import type { RecipeSummary } from '@/schemas/recipe-schema'
 
-export async function fetchUserRecipes(): Promise<Recipe[]> {
+export async function fetchUserRecipes(): Promise<RecipeSummary[]> {
   const res = await fetch('/api/user', {
     method: 'GET',
     credentials: 'include',

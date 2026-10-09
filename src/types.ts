@@ -1,10 +1,13 @@
-import type { Recipe } from '@prisma/client'
-import type { Session } from 'next-auth'
+import type { DefaultSession } from 'next-auth'
 
-export type UpsertRecipe = Pick<Recipe, 'title' | 'sourceUrl' | 'imageUrl'> & {
-  id?: number
+declare module 'next-auth' {
+  interface Session {
+    user?: DefaultSession['user'] & { id?: number }
+  }
 }
 
-export interface ModifiedSession extends Session {
-  user?: Session['user'] & { id: number }
+declare module 'next-auth/jwt' {
+  interface JWT {
+    id?: number
+  }
 }
