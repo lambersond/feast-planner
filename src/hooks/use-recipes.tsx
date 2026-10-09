@@ -4,37 +4,83 @@ import {
   type ReactNode,
   type SetStateAction,
   use,
+  useEffect,
   useState,
 } from 'react'
-import { selectNUnique } from '@/utils/select-n-unique'
+import { fetchUserRecipes } from '@/utils/fetch-user-recipes'
 import type { RecipeDetail, RecipeSummary } from '@/schemas/recipe-schema'
 
+export type RecipesStatus = 'idle' | 'loading' | 'ready' | 'error'
+
+type RecipesApi = {
+  setRecipes: Dispatch<SetStateAction<RecipeSummary[]>>
+  setStatus: Dispatch<SetStateAction<RecipesStatus>>
+}
+
 const DataContext = createContext<RecipeSummary[]>([])
-const ApiContext = createContext<Dispatch<SetStateAction<RecipeSummary[]>>>(
-  () => [],
-)
-const FilterDataContext = createContext<string>('')
-const FilterApiContext = createContext<Dispatch<SetStateAction<string>>>(
-  () => '',
-)
+const StatusContext = createContext<RecipesStatus>('idle')
+const ApiContext = createContext<RecipesApi>({
+  setRecipes: () => [],
+  setStatus: () => 'idle',
+})
 
 export function RecipesProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  const [data, setData] = useState<RecipeSummary[]>([])
-  const [filter, setFilter] = useState<string>('')
+  const [recipes, setRecipes] = useState<RecipeSummary[]>([])
+  const [status, setStatus] = useState<RecipesStatus>('idle')
+  const [api] = useState<RecipesApi>(() => ({ setRecipes, setStatus }))
 
   return (
-    <DataContext.Provider value={data}>
-      <ApiContext.Provider value={setData}>
-        <FilterDataContext.Provider value={filter}>
-          <FilterApiContext.Provider value={setFilter}>
-            {children}
-          </FilterApiContext.Provider>
-        </FilterDataContext.Provider>
-      </ApiContext.Provider>
+    <DataContext.Provider value={recipes}>
+      <StatusContext.Provider value={status}>
+        <ApiContext.Provider value={api}>{children}</ApiContext.Provider>
+      </StatusContext.Provider>
     </DataContext.Provider>
   )
+}
+
+/**
+ * Loads the signed-in user's recipes while `enabled`, and again whenever the
+ * tab comes back into view, to pick up changes made elsewhere.
+ */
+export function useLoadRecipes(enabled: boolean) {
+  const { setRecipes, setStatus } = use(ApiContext)
+
+  useEffect(() => {
+    if (!enabled) {
+      // Signed out: don't keep the last user's recipes around
+      setRecipes([])
+      setStatus('idle')
+      return
+    }
+
+    let cancelled = false
+    const load = (inBackground: boolean) => {
+      if (!inBackground) setStatus('loading')
+      fetchUserRecipes().then(
+        recipes => {
+          if (cancelled) return
+          setRecipes(recipes)
+          setStatus('ready')
+        },
+        () => {
+          // A failed refresh keeps the list already shown
+          if (!cancelled && !inBackground) setStatus('error')
+        },
+      )
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load(true)
+    }
+
+    load(false)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [enabled, setRecipes, setStatus])
 }
 
 function toSummary(recipe: RecipeDetail): RecipeSummary {
@@ -54,7 +100,7 @@ function toSummary(recipe: RecipeDetail): RecipeSummary {
 }
 
 export function useDataApis() {
-  const setRecipes = use(ApiContext)
+  const { setRecipes } = use(ApiContext)
 
   const addRecipe = (recipe: RecipeDetail) => {
     setRecipes(prev => [...prev, toSummary(recipe)])
@@ -74,13 +120,12 @@ export function useDataApis() {
 }
 
 export function useRecipes() {
-  const filter = use(FilterDataContext)
+  return use(DataContext)
+}
 
-  return filter.trim().length > 1
-    ? use(DataContext).filter(i =>
-        i.title.toLowerCase().includes(filter.toLowerCase()),
-      )
-    : use(DataContext)
+/** Whether the user's recipes have loaded yet. */
+export function useRecipesStatus() {
+  return use(StatusContext)
 }
 
 /** Every tag used across the user's recipes, for suggestions. */
@@ -95,18 +140,4 @@ export function usePublicRecipeCount(userId?: number, exceptId?: number) {
     recipe =>
       recipe.public && recipe.authorId === userId && recipe.id !== exceptId,
   ).length
-}
-
-export function useSetRecipesFilter() {
-  return use(FilterApiContext)
-}
-
-export function useMealGeneration() {
-  const data = use(DataContext)
-
-  const generator = (n: number) => {
-    return selectNUnique(data, n)
-  }
-
-  return { generator, limit: data.length }
 }

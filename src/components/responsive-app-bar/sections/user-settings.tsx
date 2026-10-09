@@ -1,83 +1,68 @@
-import { type MouseEvent, useState } from 'react'
-import Avatar from '@mui/material/Avatar'
-import IconButton from '@mui/material/IconButton'
-import Menu from '@mui/material/Menu'
-import MenuItem from '@mui/material/MenuItem'
-import Tooltip from '@mui/material/Tooltip'
-import Typography from '@mui/material/Typography'
+import { LogOut, UserRound } from 'lucide-react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { Session } from 'next-auth'
-import { SETTING_MAP } from './constants'
-import { getOrUndefined } from '@/utils/get-or-undefined'
+import { type Session } from 'next-auth'
+import { signOut } from 'next-auth/react'
+import { Menu, type MenuItem } from '@/components/common/menu'
 
-const settings = Object.values(SETTING_MAP)
+function Avatar({ user }: Readonly<{ user: Session['user'] }>) {
+  if (user?.image) {
+    return (
+      <Image
+        src={user.image}
+        alt=''
+        width={36}
+        height={36}
+        className='size-9 rounded-full'
+      />
+    )
+  }
+
+  const initial = user?.name?.trim().charAt(0).toUpperCase()
+  return (
+    <span className='grid size-9 place-items-center rounded-full bg-slate-700 text-sm font-semibold text-slate-100'>
+      {initial || <UserRound className='size-5' />}
+    </span>
+  )
+}
 
 export default function UserSettings({
   user,
 }: Readonly<{ user: Session['user'] }>) {
-  const [anchorElUser, setAnchorElUser] = useState<HTMLElement>()
   const router = useRouter()
 
-  const handleOpenUserMenu = (event: MouseEvent<HTMLElement>) => {
-    setAnchorElUser(event.currentTarget)
-  }
-
-  const handleCloseUserMenu = () => {
-    setAnchorElUser(undefined)
-  }
-
-  const handleAccountClick = (label: keyof typeof SETTING_MAP) => () => {
-    SETTING_MAP[label].callback?.()
-    handleCloseUserMenu()
-
-    if (SETTING_MAP[label].href) {
-      router.push(SETTING_MAP[label].href)
-    }
-  }
+  const items: MenuItem[] = [
+    {
+      key: 'account',
+      label: 'My account',
+      icon: UserRound,
+      onSelect: () => router.push('/account'),
+    },
+    {
+      key: 'logout',
+      label: 'Log out',
+      icon: LogOut,
+      onSelect: () => signOut({ callbackUrl: '/' }),
+    },
+  ]
 
   return (
-    <div>
-      <Tooltip title='Open settings'>
-        <IconButton onClick={handleOpenUserMenu} sx={{ p: 0 }}>
-          <Avatar
-            alt={getOrUndefined(user?.name)}
-            src={getOrUndefined(user?.image)}
-          />
-        </IconButton>
-      </Tooltip>
-      <Menu
-        sx={{ mt: '45px' }}
-        id='menu-appbar'
-        anchorEl={anchorElUser}
-        anchorOrigin={{
-          vertical: 'top',
-          horizontal: 'right',
-        }}
-        keepMounted
-        transformOrigin={{
-          vertical: 'top',
-          horizontal: 'right',
-        }}
-        open={Boolean(anchorElUser)}
-        onClose={handleCloseUserMenu}
-      >
-        {settings.map(({ key, label, Icon }) => (
-          <MenuItem
-            key={key}
-            onClick={handleAccountClick(key)}
-            className='flex justify-between align-center gap-4'
-          >
-            <Typography
-              sx={{
-                textAlign: 'center',
-              }}
-            >
-              {label}
-            </Typography>
-            <Icon />
-          </MenuItem>
-        ))}
-      </Menu>
-    </div>
+    <Menu
+      label='Account'
+      trigger={<Avatar user={user} />}
+      items={items}
+      header={
+        user?.name && (
+          <>
+            <p className='truncate text-sm font-medium text-slate-100'>
+              {user.name}
+            </p>
+            {user.email && (
+              <p className='truncate text-xs text-slate-400'>{user.email}</p>
+            )}
+          </>
+        )
+      }
+    />
   )
 }

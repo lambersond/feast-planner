@@ -1,5 +1,5 @@
-import TextField from '@mui/material/TextField'
 import { Controller } from 'react-hook-form'
+import { TextField } from '@/components/common/text-field'
 import type { RecipeControl } from '../types'
 
 type NumberFieldProps = {
@@ -18,7 +18,11 @@ export function NumberField({ control, name, label }: NumberFieldProps) {
         <TextField
           label={label}
           type='number'
-          size='small'
+          inputMode='numeric'
+          min={0}
+          step={1}
+          name={field.name}
+          ref={field.ref}
           value={field.value || ''}
           onChange={event =>
             field.onChange(
@@ -26,10 +30,7 @@ export function NumberField({ control, name, label }: NumberFieldProps) {
             )
           }
           onBlur={field.onBlur}
-          inputRef={field.ref}
-          error={Boolean(error)}
-          helperText={error?.message}
-          slotProps={{ htmlInput: { min: 0, step: 1, inputMode: 'numeric' } }}
+          error={error?.message}
         />
       )}
     />

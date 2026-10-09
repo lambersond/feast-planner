@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
-import Alert from '@mui/material/Alert'
-import CircularProgress from '@mui/material/CircularProgress'
-import { Modal } from '../../common/modal'
 import { RecipeForm } from '../../recipe/recipe-form'
 import { type ImportedRecipe, RecipeImport } from '../../recipe/recipe-import'
+import { Alert } from '@/components/common/alert'
+import { Modal } from '@/components/common/modal'
+import { Spinner } from '@/components/common/spinner'
 import { useModals } from '@/hooks/use-modals'
 import { useDataApis } from '@/hooks/use-recipes'
+import { findLink } from '@/utils/find-link'
 import type { RecipeModalProps } from './types'
 import type {
   RecipeDetail,
   RecipeInput,
   RecipeSummary,
 } from '@/schemas/recipe-schema'
+
+type Draft = ImportedRecipe & { manual: boolean }
 
 function isDetail(
   recipe: RecipeSummary | RecipeDetail,
@@ -20,11 +23,10 @@ function isDetail(
 }
 
 function emptyRecipe(url: string): RecipeInput {
-  const sourceUrl = /^https?:\/\//i.test(url.trim()) ? url.trim() : ''
   return {
     title: '',
     description: '',
-    sourceUrl,
+    sourceUrl: findLink(url) ?? '',
     sourceName: '',
     imageUrl: '',
     prepTime: 0,
@@ -74,7 +76,7 @@ export function RecipeModal({
 }: Readonly<RecipeModalProps>) {
   const { closeModal } = useModals()
   const { addRecipe, replaceRecipe } = useDataApis()
-  const [imported, setImported] = useState<ImportedRecipe>()
+  const [draft, setDraft] = useState<Draft>()
   const editing = useRecipeDetail(recipe)
 
   const onClose = () => {
@@ -90,11 +92,16 @@ export function RecipeModal({
 
   if (recipe) {
     return (
-      <Modal title='Edit Recipe' isOpen={open} onClose={onClose}>
-        {editing.error && <Alert severity='error'>{editing.error}</Alert>}
+      <Modal
+        title='Edit recipe'
+        isOpen={open}
+        onClose={onClose}
+        closeOnBackdropClick={false}
+      >
+        {editing.error && <Alert tone='error'>{editing.error}</Alert>}
         {!editing.detail && !editing.error && (
-          <div className='flex justify-center p-8'>
-            <CircularProgress aria-label='Loading recipe' />
+          <div className='flex justify-center py-16'>
+            <Spinner label='Loading recipe' />
           </div>
         )}
         {editing.detail && (
@@ -109,32 +116,43 @@ export function RecipeModal({
     )
   }
 
-  return (
-    <Modal
-      title={imported ? 'Review Recipe' : 'Add New Recipe'}
-      isOpen={open}
-      onClose={onClose}
-    >
-      {imported ? (
+  if (draft) {
+    return (
+      <Modal
+        title={draft.manual ? 'New recipe' : 'Review recipe'}
+        description={
+          draft.manual
+            ? 'Fill in what you need. You can change it any time.'
+            : 'Check what was imported and fix anything that’s off.'
+        }
+        isOpen={open}
+        onClose={onClose}
+        closeOnBackdropClick={false}
+      >
         <RecipeForm
-          defaultValues={imported.recipe}
-          warnings={imported.warnings}
+          defaultValues={draft.recipe}
+          warnings={draft.warnings}
           onSaved={handleSaved}
-          onCancel={() => setImported(undefined)}
+          onCancel={() => setDraft(undefined)}
           cancelLabel='Start over'
         />
-      ) : (
-        <RecipeImport
-          onImported={setImported}
-          onManual={url =>
-            setImported({
-              recipe: emptyRecipe(url),
-              warnings: [],
-              found: false,
-            })
-          }
-        />
-      )}
+      </Modal>
+    )
+  }
+
+  return (
+    <Modal title='Add a recipe' isOpen={open} onClose={onClose}>
+      <RecipeImport
+        onImported={imported => setDraft({ ...imported, manual: false })}
+        onManual={url =>
+          setDraft({
+            recipe: emptyRecipe(url),
+            warnings: [],
+            found: false,
+            manual: true,
+          })
+        }
+      />
     </Modal>
   )
 }

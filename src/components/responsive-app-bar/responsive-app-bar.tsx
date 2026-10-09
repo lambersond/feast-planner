@@ -1,49 +1,48 @@
-import AppBar from '@mui/material/AppBar'
+'use client'
+
 import Image from 'next/image'
 import Link from 'next/link'
-import { useSession } from 'next-auth/react'
+import { signIn, useSession } from 'next-auth/react'
 import Actions from './sections/actions'
 import Navigation from './sections/navigation'
-import Search from './sections/search'
 import UserSettings from './sections/user-settings'
-
-const classes = [
-  'top-0',
-  'w-full',
-  'px-1 sm:px-2 md:px-3',
-  'items-center',
-  'bg-slate-950',
-  'h-12 sm:h-14 md:h-16',
-  'max-h-12 sm:max-h-14 md:max-h-16',
-  'shadow-xl',
-  'z-1000',
-].join(' ')
+import { Button } from '@/components/common/button'
 
 export function ResponsiveAppBar() {
   const { data, status } = useSession()
   const isAuthenticated = status === 'authenticated'
 
   return (
-    <AppBar position='fixed' className={classes}>
-      <div className='flex flex-row items-center basis-full h-full w-full max-w-(--breakpoint-xl)'>
-        <Link href='/' passHref>
-          <Image
-            src='/logo.png'
-            alt='logo'
-            width={56}
-            height={56}
-            className={`cursor-pointer ${isAuthenticated ? 'hidden' : 'block'} sm:block mr:2 sm:mr-3 md:mr-4`}
-          />
+    <header className='sticky top-0 z-40 border-b border-slate-800 bg-slate-950/85 backdrop-blur'>
+      <div className='mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6 lg:px-8'>
+        <Link
+          href={isAuthenticated ? '/my-recipes' : '/'}
+          className='flex shrink-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400'
+        >
+          <Image src='/logo.png' alt='' width={40} height={40} />
+          <span className='text-lg font-semibold tracking-tight max-sm:sr-only'>
+            Feast Picker
+          </span>
         </Link>
-        {isAuthenticated && (
-          <>
-            <Navigation />
-            <Search />
-            <Actions />
-            <UserSettings user={data?.user} />
-          </>
-        )}
+        {isAuthenticated && <Navigation />}
+        <div className='ml-auto flex items-center gap-2'>
+          {isAuthenticated && (
+            <>
+              <Actions />
+              <UserSettings user={data?.user} />
+            </>
+          )}
+          {status === 'unauthenticated' && (
+            <Button
+              variant='secondary'
+              size='sm'
+              onClick={() => signIn('google', { callbackUrl: '/my-recipes' })}
+            >
+              Sign in
+            </Button>
+          )}
+        </div>
       </div>
-    </AppBar>
+    </header>
   )
 }

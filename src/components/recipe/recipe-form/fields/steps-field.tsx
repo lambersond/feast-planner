@@ -1,58 +1,63 @@
-import { Fragment } from 'react'
-import Add from '@mui/icons-material/Add'
-import Close from '@mui/icons-material/Close'
-import Button from '@mui/material/Button'
-import IconButton from '@mui/material/IconButton'
-import Typography from '@mui/material/Typography'
+import { Fragment, useId } from 'react'
+import { Plus, X } from 'lucide-react'
 import { useFieldArray } from 'react-hook-form'
-import { FormTextField } from './form-text-field'
+import { FormTextArea } from './form-text-field'
+import { SectionHeading } from './section-heading'
+import { Button, IconButton } from '@/components/common/button'
 import type { RecipeControl } from '../types'
 
 export function StepsField({ control }: Readonly<{ control: RecipeControl }>) {
+  const headingId = useId()
   const { fields, append, remove } = useFieldArray({ control, name: 'steps' })
 
   return (
-    <section className='flex flex-col gap-2' aria-label='Steps'>
-      <Typography variant='h6' component='h3'>
+    <section aria-labelledby={headingId} className='flex flex-col gap-3'>
+      <h3 id={headingId} className='text-base font-semibold'>
         Steps
-      </Typography>
+      </h3>
       {fields.length === 0 && (
-        <Typography variant='body2' color='textSecondary'>
-          No steps yet.
-        </Typography>
+        <p className='text-sm text-slate-400'>No steps yet.</p>
       )}
-      {fields.map((field, index) => (
-        <Fragment key={field.id}>
-          {field.section && field.section !== fields[index - 1]?.section && (
-            <Typography variant='overline' className='mt-2'>
-              {field.section}
-            </Typography>
-          )}
-          <div className='flex gap-2 items-start'>
-            <Typography className='w-6 shrink-0 pt-2 text-right' aria-hidden>
-              {index + 1}.
-            </Typography>
-            <FormTextField
-              control={control}
-              name={`steps.${index}.text`}
-              label={`Step ${index + 1}`}
-              size='small'
-              multiline
-              minRows={2}
-              fullWidth
-            />
-            <IconButton
-              aria-label={`Remove step ${index + 1}`}
-              onClick={() => remove(index)}
-            >
-              <Close fontSize='small' />
-            </IconButton>
-          </div>
-        </Fragment>
-      ))}
+      <div className='flex flex-col gap-3'>
+        {fields.map((field, index) => (
+          <Fragment key={field.id}>
+            {field.section && field.section !== fields[index - 1]?.section && (
+              <SectionHeading>{field.section}</SectionHeading>
+            )}
+            <div className='flex items-start gap-2'>
+              <span
+                className='mt-1.5 w-6 shrink-0 text-right text-sm font-semibold text-sky-300'
+                aria-hidden
+              >
+                {index + 1}
+              </span>
+              <FormTextArea
+                control={control}
+                name={`steps.${index}.text`}
+                label={`Step ${index + 1}`}
+                hideLabel
+                placeholder='What to do in this step'
+                compact
+                rows={2}
+                className='flex-1'
+              />
+              <IconButton
+                label={`Remove step ${index + 1}`}
+                icon={X}
+                size='sm'
+                variant='danger'
+                className='mt-0.5'
+                onClick={() => remove(index)}
+              />
+            </div>
+          </Fragment>
+        ))}
+      </div>
       <Button
-        startIcon={<Add />}
-        className='self-start'
+        variant='ghost'
+        size='sm'
+        icon={Plus}
+        className='-ml-3 self-start'
         onClick={() => append({ text: '', section: fields.at(-1)?.section })}
       >
         Add step

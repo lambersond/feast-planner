@@ -1,21 +1,14 @@
-import MuiLink from '@mui/material/Link'
-import Typography from '@mui/material/Typography'
-
 export function Copyright() {
   return (
-    <Typography
-      variant='body2'
-      align='center'
-      className='absolute bottom-1'
-      sx={{
-        color: 'text.secondary',
-      }}
-    >
+    <p className='text-center text-sm text-slate-400'>
       {'Copyright © '}
-      <MuiLink color='inherit' href='https://food-picker-preview.vercel.app/'>
+      <a
+        href='https://food-picker-preview.vercel.app/'
+        className='underline-offset-2 hover:underline'
+      >
         Feast Picker
-      </MuiLink>{' '}
+      </a>{' '}
       {new Date().getFullYear()}.
-    </Typography>
+    </p>
   )
 }

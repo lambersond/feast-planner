@@ -9,6 +9,8 @@ export async function fetchUserRecipes(): Promise<RecipeSummary[]> {
     },
   })
 
+  if (!res.ok) throw new Error(`Recipes failed to load: ${res.status}`)
+
   const data = await res.json()
 
   return data?.recipes || []
