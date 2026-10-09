@@ -1,16 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import ContentCopy from '@mui/icons-material/ContentCopy'
-import Delete from '@mui/icons-material/DeleteOutlineOutlined'
-import Edit from '@mui/icons-material/Edit'
-import Lock from '@mui/icons-material/Lock'
-import Public from '@mui/icons-material/Public'
-import Button from '@mui/material/Button'
-import Chip from '@mui/material/Chip'
+import { Check, Copy, Globe, Lock, Pencil, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/common/button'
+import { useDeleteRecipe } from '@/hooks/use-delete-recipe'
 import { useModals } from '@/hooks/use-modals'
-import { useDataApis } from '@/hooks/use-recipes'
 import type { RecipeDetail } from '@/schemas/recipe-schema'
 
 /** Visibility and the author's edit, delete and share actions. */
@@ -20,7 +15,7 @@ export function RecipeActions({
 }: Readonly<{ recipe: RecipeDetail; isAuthor: boolean }>) {
   const router = useRouter()
   const { openModal } = useModals()
-  const { deleteRecipe } = useDataApis()
+  const confirmDelete = useDeleteRecipe()
   const [copied, setCopied] = useState(false)
 
   const onEdit = () => {
@@ -28,48 +23,49 @@ export function RecipeActions({
   }
 
   const onDelete = () => {
-    openModal('ConfirmationModal', {
-      onConfirm: async () => {
-        const res = await fetch(`/api/recipe/${recipe.id}`, {
-          method: 'DELETE',
-          credentials: 'include',
-        })
-        if (!res.ok) return
-        deleteRecipe(recipe.id)
-        router.push('/my-recipes')
-      },
-    })
+    confirmDelete(recipe, () => router.push('/my-recipes'))
   }
 
   const onCopyLink = async () => {
-    await navigator.clipboard.writeText(globalThis.location.href)
-    setCopied(true)
+    try {
+      await navigator.clipboard.writeText(globalThis.location.href)
+      setCopied(true)
+    } catch {
+      // Clipboard blocked: the address bar still has the link
+    }
   }
 
   return (
     <div className='flex flex-wrap items-center gap-2'>
       {isAuthor && (
-        <Chip
-          size='small'
-          variant='outlined'
-          icon={recipe.public ? <Public /> : <Lock />}
-          label={recipe.public ? 'Public' : 'Private'}
-        />
+        <span className='inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-600 px-3 text-xs font-medium text-slate-300'>
+          {recipe.public ? (
+            <Globe className='size-3.5 text-sky-300' />
+          ) : (
+            <Lock className='size-3.5' />
+          )}
+          {recipe.public ? 'Public' : 'Private'}
+        </span>
       )}
       {recipe.public && (
-        <Button size='small' startIcon={<ContentCopy />} onClick={onCopyLink}>
+        <Button
+          variant='ghost'
+          size='sm'
+          icon={copied ? Check : Copy}
+          onClick={onCopyLink}
+        >
           {copied ? 'Link copied' : 'Copy link'}
         </Button>
       )}
       {isAuthor && (
         <>
-          <Button size='small' startIcon={<Edit />} onClick={onEdit}>
+          <Button variant='ghost' size='sm' icon={Pencil} onClick={onEdit}>
             Edit
           </Button>
           <Button
-            size='small'
-            color='error'
-            startIcon={<Delete />}
+            variant='danger-ghost'
+            size='sm'
+            icon={Trash2}
             onClick={onDelete}
           >
             Delete

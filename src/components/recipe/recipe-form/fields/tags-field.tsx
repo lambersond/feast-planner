@@ -1,6 +1,5 @@
-import Autocomplete from '@mui/material/Autocomplete'
-import TextField from '@mui/material/TextField'
 import { Controller } from 'react-hook-form'
+import { TagInput } from '@/components/common/tag-input'
 import { useRecipeTags } from '@/hooks/use-recipes'
 import type { RecipeControl } from '../types'
 
@@ -13,33 +12,15 @@ export function TagsField({ control }: Readonly<{ control: RecipeControl }>) {
       control={control}
       name='tags'
       render={({ field, fieldState: { error } }) => (
-        <Autocomplete
-          multiple
-          freeSolo
-          filterSelectedOptions
-          options={existingTags}
+        <TagInput
+          label='Tags'
           value={field.value}
-          onChange={(_event, tags) =>
-            field.onChange([
-              ...new Set(
-                tags.map(tag => tag.trim().toLowerCase()).filter(Boolean),
-              ),
-            ])
-          }
+          onChange={field.onChange}
           onBlur={field.onBlur}
-          renderInput={params => (
-            <TextField
-              {...params}
-              inputRef={field.ref}
-              label='Tags'
-              placeholder='Add a tag and press Enter'
-              error={Boolean(error)}
-              helperText={
-                error?.message ??
-                'Used when picking meals, like dinner, soup or summer'
-              }
-            />
-          )}
+          inputRef={field.ref}
+          suggestions={existingTags}
+          error={error?.message}
+          hint='Used to pick meals, like dinner, soup or summer. Press Enter after each one.'
         />
       )}
     />

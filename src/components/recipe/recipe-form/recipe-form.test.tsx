@@ -88,7 +88,8 @@ describe('components/recipe/recipe-form', () => {
 
     expect(screen.getByLabelText(/Title/)).toHaveValue('Tomato Soup')
     expect(screen.getByLabelText('Prep (min)')).toHaveValue(10)
-    expect(screen.getAllByLabelText('Ingredient')).toHaveLength(2)
+    expect(screen.getByLabelText('Amount 1')).toHaveValue('2 lbs')
+    expect(screen.getByLabelText('Ingredient 2')).toHaveValue('salt')
     expect(screen.getByText('To finish')).toBeInTheDocument()
     expect(screen.getByLabelText('Step 2')).toHaveValue('Blend.')
     expect(screen.getByText('soup')).toBeInTheDocument()

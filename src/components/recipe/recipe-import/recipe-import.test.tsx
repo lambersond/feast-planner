@@ -55,6 +55,54 @@ describe('components/recipe/recipe-import', () => {
     )
   })
 
+  it('finds the link in a pasted share message', async () => {
+    const fetchMock = mockFetch(200, imported)
+    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+    fireEvent.paste(screen.getByLabelText('Recipe link'), {
+      clipboardData: {
+        getData: () => 'Look at this Pin! https://pin.it/3xAmPle',
+      },
+    })
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(fetchMock.mock.calls[0][1].body).toBe(
+      JSON.stringify({ url: 'https://pin.it/3xAmPle' }),
+    )
+    expect(screen.getByLabelText('Recipe link')).toHaveValue(
+      'https://pin.it/3xAmPle',
+    )
+  })
+
+  it('adds https:// to a link typed without it', async () => {
+    const fetchMock = mockFetch(200, imported)
+    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+    await userEvent.type(
+      screen.getByLabelText('Recipe link'),
+      'soup.example.com/tomato',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(fetchMock.mock.calls[0][1].body).toBe(
+      JSON.stringify({ url: 'https://soup.example.com/tomato' }),
+    )
+  })
+
+  it('says when what was entered is not a link', async () => {
+    const fetchMock = mockFetch(200, imported)
+    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+    await userEvent.type(screen.getByLabelText('Recipe link'), 'tomato soup')
+    await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
+
+    expect(
+      await screen.findByText(/doesn’t look like a link/),
+    ).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('explains a failed import and offers to fill it in manually', async () => {
     mockFetch(422, { error: 'HTTP_ERROR', message: 'That site blocked it.' })
     const onManual = jest.fn()

@@ -1,9 +1,7 @@
-import Chip from '@mui/material/Chip'
-import MuiLink from '@mui/material/Link'
-import Typography from '@mui/material/Typography'
+import { ExternalLink } from 'lucide-react'
 import Image from 'next/image'
 import { RecipeActions } from '../recipe-actions'
-import { formatMinutes } from '@/utils/format-minutes'
+import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import { groupBySection } from '@/utils/group-by-section'
 import type { RecipeDetail } from '@/schemas/recipe-schema'
 
@@ -16,29 +14,34 @@ function siteOf(url: string) {
 }
 
 function Facts({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
-  const total = recipe.totalTime || recipe.prepTime + recipe.cookTime
   const facts = [
     ['Prep', formatMinutes(recipe.prepTime)],
     ['Cook', formatMinutes(recipe.cookTime)],
-    ['Total', formatMinutes(total)],
+    ['Total', formatMinutes(totalMinutes(recipe))],
     ['Servings', recipe.servings ? String(recipe.servings) : ''],
   ].filter(([, value]) => value)
 
   if (facts.length === 0) return
 
   return (
-    <dl className='flex flex-wrap gap-x-8 gap-y-2'>
+    <dl className='flex flex-wrap gap-x-8 gap-y-3'>
       {facts.map(([label, value]) => (
         <div key={label}>
-          <Typography component='dt' variant='overline' color='textSecondary'>
+          <dt className='text-xs font-semibold tracking-wide text-slate-400 uppercase'>
             {label}
-          </Typography>
-          <Typography component='dd' className='font-medium'>
-            {value}
-          </Typography>
+          </dt>
+          <dd className='mt-0.5 font-medium'>{value}</dd>
         </div>
       ))}
     </dl>
+  )
+}
+
+function GroupHeading({ children }: Readonly<{ children: string }>) {
+  return (
+    <h3 className='text-xs font-semibold tracking-wide text-slate-400 uppercase'>
+      {children}
+    </h3>
   )
 }
 
@@ -53,50 +56,50 @@ export function RecipeDetails({
   )
 
   return (
-    <article className='w-full max-w-(--breakpoint-lg) mt-8 mb-16 flex flex-col gap-8'>
-      <header className='flex flex-col md:flex-row gap-6'>
+    <article className='mt-8 flex w-full max-w-5xl flex-col gap-10'>
+      <header className='flex flex-col gap-6 md:flex-row'>
         {recipe.imageUrl && (
-          <div className='relative w-full md:w-80 aspect-4/3 rounded-xl overflow-hidden shrink-0 shadow-xl'>
+          <div className='relative aspect-4/3 w-full shrink-0 overflow-hidden rounded-2xl bg-slate-800 shadow-xl md:w-80'>
             <Image
               src={recipe.imageUrl}
               alt={recipe.title}
               fill
-              priority
+              preload
               sizes='(min-width: 768px) 320px, 100vw'
               className='object-cover'
             />
           </div>
         )}
-        <div className='flex flex-col gap-3 min-w-0'>
-          <Typography
-            variant='h3'
-            component='h1'
-            className='text-4xl md:text-5xl'
-          >
+        <div className='flex min-w-0 flex-col gap-4'>
+          <h1 className='text-3xl font-bold tracking-tight text-balance md:text-4xl'>
             {recipe.title}
-          </Typography>
+          </h1>
           {recipe.sourceUrl && (
-            <Typography variant='body2' color='textSecondary'>
+            <p className='text-sm text-slate-400'>
               From{' '}
-              <MuiLink
+              <a
                 href={recipe.sourceUrl}
                 target='_blank'
                 rel='noopener noreferrer'
+                className='inline-flex items-center gap-1 text-sky-300 hover:underline'
               >
                 {recipe.sourceName || siteOf(recipe.sourceUrl)}
-              </MuiLink>
-            </Typography>
+                <ExternalLink className='size-3.5' />
+              </a>
+            </p>
           )}
-          {recipe.description && <Typography>{recipe.description}</Typography>}
+          {recipe.description && (
+            <p className='text-slate-300'>{recipe.description}</p>
+          )}
           <Facts recipe={recipe} />
           {recipe.tags.length > 0 && (
-            <ul
-              className='flex flex-wrap gap-2 list-none p-0 m-0'
-              aria-label='Tags'
-            >
+            <ul className='flex flex-wrap gap-2' aria-label='Tags'>
               {recipe.tags.map(tag => (
-                <li key={tag}>
-                  <Chip label={tag} size='small' />
+                <li
+                  key={tag}
+                  className='rounded-full bg-slate-700/70 px-2.5 py-0.5 text-xs font-medium text-slate-200'
+                >
+                  {tag}
                 </li>
               ))}
             </ul>
@@ -106,31 +109,28 @@ export function RecipeDetails({
       </header>
 
       <div className='grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'>
-        <section aria-labelledby='ingredients-heading'>
-          <Typography variant='h5' component='h2' id='ingredients-heading'>
+        <section
+          aria-labelledby='ingredients-heading'
+          className='flex flex-col gap-4'
+        >
+          <h2 id='ingredients-heading' className='text-xl font-semibold'>
             Ingredients
-          </Typography>
+          </h2>
           {recipe.ingredients.length === 0 && (
-            <Typography color='textSecondary' className='mt-2'>
-              No ingredients yet.
-            </Typography>
+            <p className='text-slate-400'>No ingredients yet.</p>
           )}
           {ingredientGroups.map(({ section, items }, index) => (
-            <div key={`${section}-${index}`} className='mt-3'>
-              {section && (
-                <Typography variant='overline' component='h3'>
-                  {section}
-                </Typography>
-              )}
-              <ul className='flex flex-col gap-2 list-disc pl-5'>
+            <div key={`${section}-${index}`} className='flex flex-col gap-2'>
+              {section && <GroupHeading>{section}</GroupHeading>}
+              <ul className='flex flex-col divide-y divide-slate-800'>
                 {items.map((ingredient, item) => (
-                  <li key={item}>
+                  <li key={item} className='py-2'>
                     {ingredient.quantity && (
-                      <span className='font-semibold'>
+                      <span className='font-semibold text-slate-50'>
                         {ingredient.quantity}{' '}
                       </span>
                     )}
-                    {ingredient.name}
+                    <span className='text-slate-300'>{ingredient.name}</span>
                   </li>
                 ))}
               </ul>
@@ -138,32 +138,31 @@ export function RecipeDetails({
           ))}
         </section>
 
-        <section aria-labelledby='steps-heading'>
-          <Typography variant='h5' component='h2' id='steps-heading'>
+        <section
+          aria-labelledby='steps-heading'
+          className='flex flex-col gap-4'
+        >
+          <h2 id='steps-heading' className='text-xl font-semibold'>
             Steps
-          </Typography>
+          </h2>
           {recipe.steps.length === 0 && (
-            <Typography color='textSecondary' className='mt-2'>
-              No steps yet.
-            </Typography>
+            <p className='text-slate-400'>No steps yet.</p>
           )}
           {stepGroups.map(({ section, items }, index) => (
-            <div key={`${section}-${index}`} className='mt-3'>
-              {section && (
-                <Typography variant='overline' component='h3'>
-                  {section}
-                </Typography>
-              )}
-              <ol className='flex flex-col gap-4 list-none p-0 mt-2'>
+            <div key={`${section}-${index}`} className='flex flex-col gap-3'>
+              {section && <GroupHeading>{section}</GroupHeading>}
+              <ol className='flex flex-col gap-5'>
                 {items.map(step => (
-                  <li key={step.number} className='flex gap-3'>
+                  <li key={step.number} className='flex gap-4'>
                     <span
-                      className='font-semibold text-sky-400 w-6 shrink-0 text-right'
+                      className='grid size-7 shrink-0 place-items-center rounded-full bg-sky-400/15 text-sm font-semibold text-sky-300'
                       aria-hidden
                     >
-                      {step.number}.
+                      {step.number}
                     </span>
-                    <span>{step.text}</span>
+                    <p className='pt-0.5 leading-relaxed text-slate-200'>
+                      {step.text}
+                    </p>
                   </li>
                 ))}
               </ol>

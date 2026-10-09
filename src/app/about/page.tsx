@@ -1,17 +1,14 @@
-import Button from '@mui/material/Button'
-import Container from '@mui/material/Container'
-import { Link } from '@/components/common/link'
+import Link from 'next/link'
+import { buttonStyles } from '@/components/common/button'
 import { Copyright } from '@/components/copyright'
 
 export default function About() {
   return (
-    <Container maxWidth='lg' className='py-12'>
-      <div className='flex flex-col items-center justify-center'>
-        <Button variant='contained' component={Link} href='/'>
-          Go to the home page
-        </Button>
-        <Copyright />
-      </div>
-    </Container>
+    <div className='flex flex-col items-center gap-8 py-16'>
+      <Link href='/' className={buttonStyles({ size: 'lg' })}>
+        Go to the home page
+      </Link>
+      <Copyright />
+    </div>
   )
 }

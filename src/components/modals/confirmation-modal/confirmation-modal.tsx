@@ -1,40 +1,60 @@
-import Button from '@mui/material/Button'
-import Typography from '@mui/material/Typography'
-import { Modal } from '../../common/modal'
+import { useState } from 'react'
+import { Alert } from '@/components/common/alert'
+import { Button } from '@/components/common/button'
+import { Modal, ModalFooter } from '@/components/common/modal'
 import { useModals } from '@/hooks/use-modals'
 import type { ConfirmationModalProps } from './types'
 
 export function ConfirmationModal({
+  title = 'Are you sure?',
+  message = 'This can’t be undone.',
+  confirmLabel = 'Confirm',
   onConfirm,
   open = true,
 }: Readonly<ConfirmationModalProps>) {
   const { closeModal } = useModals()
+  const [pending, setPending] = useState(false)
+  const [failure, setFailure] = useState<string>()
 
   const onClose = () => {
-    closeModal('ConfirmationModal')
+    if (!pending) closeModal('ConfirmationModal')
   }
 
-  const handleConfirm = () => {
-    onConfirm()
-    onClose()
+  const handleConfirm = async () => {
+    setPending(true)
+    setFailure(undefined)
+    try {
+      await onConfirm()
+      closeModal('ConfirmationModal')
+    } catch (error) {
+      setFailure(
+        error instanceof Error ? error.message : 'That didn’t work. Try again.',
+      )
+      setPending(false)
+    }
   }
 
   return (
-    <Modal title='Confirmation' isOpen={open} onClose={onClose}>
-      <Typography>Are you sure you? This action cannot be undone.</Typography>
-      <div className='flex justify-end mt-4'>
-        <Button onClick={onClose} variant='outlined'>
+    <Modal title={title} size='sm' isOpen={open} onClose={onClose}>
+      <p className='text-sm text-slate-300'>{message}</p>
+      {failure && (
+        <Alert tone='error' className='mt-4'>
+          {failure}
+        </Alert>
+      )}
+      <ModalFooter>
+        <Button
+          variant='secondary'
+          onClick={onClose}
+          disabled={pending}
+          autoFocus
+        >
           Cancel
         </Button>
-        <Button
-          onClick={handleConfirm}
-          variant='contained'
-          color='error'
-          className='ml-2'
-        >
-          Confirm
+        <Button variant='danger' onClick={handleConfirm} loading={pending}>
+          {confirmLabel}
         </Button>
-      </div>
+      </ModalFooter>
     </Modal>
   )
 }

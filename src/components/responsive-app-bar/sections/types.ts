@@ -1,6 +1,3 @@
-import type { ComponentType } from 'react'
-
-export type Setting = 'logout' | 'account'
 export type Page = 'my-recipes'
 
 export type AppBarItem<T> = {
@@ -9,10 +6,4 @@ export type AppBarItem<T> = {
   href: string
 }
 
-export type AppBarSettingItem<T> = AppBarItem<T> & {
-  Icon: ComponentType
-  callback?: VoidFunction
-}
-
-export type AppBarSettings = Record<Setting, AppBarSettingItem<Setting>>
 export type AppBarPages = Record<Page, AppBarItem<Page>>

@@ -1,31 +1,37 @@
 import {
+  type ComponentProps,
+  type ComponentType,
   type Dispatch,
   type ReactNode,
   createContext,
-  useReducer,
-  useContext,
   Suspense,
+  useContext,
+  useReducer,
 } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import { MODALS } from '@/modals'
 
 type ModalMap = typeof MODALS
 type Modal = keyof ModalMap
-type ModalState = Record<Modal, { open: boolean; props: object }>
-type ModalAction<T extends Modal> =
-  | {
-      type: 'open'
-      modal: T
-      props: Parameters<ModalMap[T]>[0]
-    }
-  | { type: 'close'; modal: T }
+type ModalPropsOf<M extends Modal> = ComponentProps<ModalMap[M]>
 
-const reducer = (state: ModalState, action: ModalAction<Modal>): ModalState => {
+type OpenModal = { props: object; instance: number }
+type ModalState = Partial<Record<Modal, OpenModal>>
+type ModalAction =
+  | { type: 'open'; modal: Modal; props: object }
+  | { type: 'close'; modal: Modal }
+
+const reducer = (state: ModalState, action: ModalAction): ModalState => {
   switch (action.type) {
     case 'open': {
-      return { ...state, [action.modal]: { open: true, props: action.props } }
+      // A new instance each time, so opening it again starts fresh
+      const instance = (state[action.modal]?.instance ?? 0) + 1
+      return { ...state, [action.modal]: { props: action.props, instance } }
     }
     case 'close': {
-      return { ...state, [action.modal]: { open: false, props: {} } }
+      const next = { ...state }
+      delete next[action.modal]
+      return next
     }
     default: {
       // Ensures exhaustiveness check
@@ -34,33 +40,43 @@ const reducer = (state: ModalState, action: ModalAction<Modal>): ModalState => {
   }
 }
 
+// Shown while a modal's code loads the first time it opens
+function LoadingModal() {
+  return (
+    <div
+      role='status'
+      className='fixed inset-0 z-50 grid place-items-center bg-slate-950/60'
+    >
+      <LoaderCircle className='size-8 animate-spin text-slate-300' />
+      <span className='sr-only'>Loading</span>
+    </div>
+  )
+}
+
 const ModalManager = () => {
   const state = useContext(ModalStateCtx)
 
-  if (!state) return
+  return Object.entries(state).map(([modal, opened]) => {
+    if (!opened) return
+    const Component = MODALS[modal as Modal] as ComponentType<{
+      open?: boolean
+    }>
 
-  const modals = Object.entries(state).map(([modal, state]) => {
-    const Component = MODALS[modal as Modal]
-    const props = state.props as any //Parameters<typeof Component>[0]
-
-    // Keyed by open state so each opening starts fresh
     return (
-      <Suspense key={modal}>
-        <Component key={String(state.open)} open={state.open} {...props} />
+      <Suspense key={`${modal}-${opened.instance}`} fallback={<LoadingModal />}>
+        <Component open {...opened.props} />
       </Suspense>
     )
   })
-
-  return <>{modals}</>
 }
 
-const ModalStateCtx = createContext<ModalState | undefined>(undefined)
-const ModalDispatchCtx = createContext<
-  Dispatch<ModalAction<keyof ModalMap>> | undefined
->(undefined)
+const ModalStateCtx = createContext<ModalState>({})
+const ModalDispatchCtx = createContext<Dispatch<ModalAction> | undefined>(
+  undefined,
+)
 
 export const ModalProvider = ({ children }: { children: ReactNode }) => {
-  const [state, dispatch] = useReducer(reducer, {} as ModalState)
+  const [state, dispatch] = useReducer(reducer, {})
 
   return (
     <ModalDispatchCtx.Provider value={dispatch}>
@@ -76,13 +92,11 @@ export const useModals = () => {
   const dispatch = useContext(ModalDispatchCtx)
 
   if (dispatch === undefined) {
-    throw new Error('useModalApis must be used within a ModalProvider')
+    throw new Error('useModals must be used within a ModalProvider')
   }
 
-  const openModal = (
-    modal: Modal,
-    props: Parameters<ModalMap[typeof modal]>[0],
-  ) => dispatch({ type: 'open', modal, props })
+  const openModal = <M extends Modal>(modal: M, props: ModalPropsOf<M>) =>
+    dispatch({ type: 'open', modal, props })
   const closeModal = (modal: Modal) => dispatch({ type: 'close', modal })
 
   return { openModal, closeModal }

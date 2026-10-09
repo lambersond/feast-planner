@@ -1,127 +1,111 @@
 import { memo } from 'react'
-import Delete from '@mui/icons-material/DeleteOutlineOutlined'
-import EditIcon from '@mui/icons-material/Edit'
-import Public from '@mui/icons-material/Public'
-import IconButton from '@mui/material/IconButton'
-import Tooltip from '@mui/material/Tooltip'
-import Typography from '@mui/material/Typography'
+import { Clock, CookingPot, Globe, Pencil, Trash2 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { IconButton } from '@/components/common/button'
+import { useDeleteRecipe } from '@/hooks/use-delete-recipe'
 import { useModals } from '@/hooks/use-modals'
-import { useDataApis } from '@/hooks/use-recipes'
+import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import type { RecipeCardProps } from './types'
 
-// TODO: change height & width based on screen size
+const MAX_TAGS = 3
 
 function _RecipeCard({
   recipe,
   readonly = false,
   onNavigate,
+  eager = false,
 }: Readonly<RecipeCardProps>) {
-  const href = `/recipes/${recipe.id}`
-
-  if (!recipe.imageUrl) {
-    return (
-      <div className='relative bg-slate-800 rounded-xl shadow-xl overflow-hidden w-[360px]'>
-        <Info
-          recipe={recipe}
-          readonly={readonly}
-          href={href}
-          onNavigate={onNavigate}
-        />
-      </div>
-    )
-  }
-
-  return (
-    <div className='relative bg-slate-800 rounded-xl shadow-xl overflow-hidden h-[640px] w-[360px]'>
-      <Link
-        href={href}
-        onClick={onNavigate}
-        aria-label={recipe.title}
-        className='absolute inset-0'
-      >
-        <Image
-          src={recipe.imageUrl}
-          alt={recipe.title}
-          fill
-          sizes='360px'
-          style={{ objectFit: 'cover' }}
-        />
-      </Link>
-      <div className='relative'>
-        <Info
-          recipe={recipe}
-          readonly={readonly}
-          href={href}
-          onNavigate={onNavigate}
-        />
-      </div>
-    </div>
-  )
-}
-
-const Info = ({
-  recipe,
-  readonly,
-  href,
-  onNavigate,
-}: RecipeCardProps & { readonly: boolean; href: string }) => {
-  const { deleteRecipe } = useDataApis()
   const { openModal } = useModals()
-
-  const handleOnDelete = async () => {
-    const res = await fetch(`/api/recipe/${recipe.id}`, {
-      credentials: 'include',
-      method: 'DELETE',
-    })
-    if (res.ok) deleteRecipe(recipe.id)
-    else console.error('Failed to delete recipe', res.status)
-  }
-
-  const onDelete = () => {
-    openModal('ConfirmationModal', { onConfirm: handleOnDelete })
-  }
-
-  const onEdit = () => {
-    openModal('RecipeModal', { recipe })
-  }
+  const confirmDelete = useDeleteRecipe()
+  const time = formatMinutes(totalMinutes(recipe))
+  const extraTags = recipe.tags.length - MAX_TAGS
 
   return (
-    <div
-      className='flex flex-row justify-between items-center gap-2 pl-4 pr-1 py-2 bg-black/35'
-      style={{ backdropFilter: 'saturate(0.3) blur(2px)' }}
-    >
-      <Link
-        href={href}
-        onClick={onNavigate}
-        className='min-w-0 text-inherit no-underline hover:underline'
-      >
-        <Typography variant='h6' className='text-white truncate'>
-          {recipe.title}
-        </Typography>
-      </Link>
-      <div className='flex items-center shrink-0'>
-        {recipe.public && (
-          <Tooltip title='Public: anyone with the link can view it'>
-            <Public fontSize='small' className='mx-2 text-sky-400' />
-          </Tooltip>
+    <article className='group relative flex w-full flex-col overflow-hidden rounded-2xl border border-slate-700/70 bg-slate-800 shadow-lg transition-colors hover:border-slate-600'>
+      <div className='relative grid aspect-4/3 place-items-center overflow-hidden bg-slate-700/40 text-slate-500'>
+        {recipe.imageUrl ? (
+          <Image
+            src={recipe.imageUrl}
+            alt=''
+            fill
+            loading={eager ? 'eager' : 'lazy'}
+            sizes='(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw'
+            className='object-cover transition-transform duration-300 group-hover:scale-105'
+          />
+        ) : (
+          <CookingPot className='size-12' />
         )}
-        {!readonly && (
-          <>
-            <IconButton
-              onClick={onDelete}
-              aria-label={`Delete ${recipe.title}`}
-            >
-              <Delete />
-            </IconButton>
-            <IconButton onClick={onEdit} aria-label={`Edit ${recipe.title}`}>
-              <EditIcon />
-            </IconButton>
-          </>
+        {recipe.public && (
+          <span className='absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-slate-950/70 px-2 py-0.5 text-xs font-medium text-sky-200 backdrop-blur-sm'>
+            <Globe className='size-3' />
+            Public
+          </span>
         )}
       </div>
-    </div>
+
+      <div className='flex flex-1 flex-col gap-2 p-4'>
+        <h2 className='line-clamp-2 leading-snug font-semibold text-slate-50'>
+          {/* The link covers the whole card */}
+          <Link
+            href={`/recipes/${recipe.id}`}
+            onClick={onNavigate}
+            className='after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-sky-400'
+          >
+            {recipe.title}
+          </Link>
+        </h2>
+        {(time || recipe.sourceName) && (
+          <p className='flex min-w-0 items-center gap-3 text-xs text-slate-400'>
+            {time && (
+              <span className='inline-flex shrink-0 items-center gap-1'>
+                <Clock className='size-3.5' />
+                {time}
+              </span>
+            )}
+            {recipe.sourceName && (
+              <span className='truncate'>{recipe.sourceName}</span>
+            )}
+          </p>
+        )}
+        {recipe.tags.length > 0 && (
+          <ul aria-label='Tags' className='mt-auto flex flex-wrap gap-1.5 pt-1'>
+            {recipe.tags.slice(0, MAX_TAGS).map(tag => (
+              <li
+                key={tag}
+                className='rounded-full bg-slate-700/70 px-2 py-0.5 text-xs text-slate-300'
+              >
+                {tag}
+              </li>
+            ))}
+            {extraTags > 0 && (
+              <li className='px-1 py-0.5 text-xs text-slate-400'>
+                +{extraTags} more
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+
+      {!readonly && (
+        <div className='absolute top-2 right-2 flex gap-1'>
+          <IconButton
+            label={`Edit ${recipe.title}`}
+            icon={Pencil}
+            variant='overlay'
+            size='sm'
+            onClick={() => openModal('RecipeModal', { recipe })}
+          />
+          <IconButton
+            label={`Delete ${recipe.title}`}
+            icon={Trash2}
+            variant='overlay'
+            size='sm'
+            onClick={() => confirmDelete(recipe)}
+          />
+        </div>
+      )}
+    </article>
   )
 }
 

@@ -1,35 +1,58 @@
-import TextField, { type TextFieldProps } from '@mui/material/TextField'
 import { Controller, type FieldPath } from 'react-hook-form'
+import {
+  TextArea,
+  type TextAreaProps,
+  TextField,
+  type TextFieldProps,
+} from '@/components/common/text-field'
 import type { RecipeControl } from '../types'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 
-type FormTextFieldProps = Omit<
-  TextFieldProps,
-  'name' | 'value' | 'onChange' | 'onBlur' | 'error' | 'inputRef'
-> & {
+type BoundProps = {
   control: RecipeControl
   name: FieldPath<RecipeInput>
 }
 
-/** A text field bound to the recipe form, showing its validation error. */
+type Unbound = 'name' | 'value' | 'onChange' | 'onBlur' | 'error' | 'ref'
+
+/** A text input bound to the recipe form, showing its validation error. */
 export function FormTextField({
   control,
   name,
-  helperText,
   ...props
-}: FormTextFieldProps) {
+}: Readonly<BoundProps & Omit<TextFieldProps, Unbound>>) {
   return (
     <Controller
       control={control}
       name={name}
-      render={({ field: { ref, value, ...field }, fieldState: { error } }) => (
+      render={({ field: { value, ...field }, fieldState: { error } }) => (
         <TextField
           {...props}
           {...field}
-          value={value ?? ''}
-          inputRef={ref}
-          error={Boolean(error)}
-          helperText={error?.message ?? helperText}
+          value={(value as string | undefined) ?? ''}
+          error={error?.message}
+        />
+      )}
+    />
+  )
+}
+
+/** A multi-line text box bound to the recipe form. */
+export function FormTextArea({
+  control,
+  name,
+  ...props
+}: Readonly<BoundProps & Omit<TextAreaProps, Unbound>>) {
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field: { value, ...field }, fieldState: { error } }) => (
+        <TextArea
+          {...props}
+          {...field}
+          value={(value as string | undefined) ?? ''}
+          error={error?.message}
         />
       )}
     />

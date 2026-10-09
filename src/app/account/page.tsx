@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Typography } from '@mui/material'
 import Image from 'next/image'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
@@ -43,30 +42,36 @@ const PageContent = () => {
   }, [])
 
   return (
-    <div className='flex flex-col gap-8 mt-16 max-w-(--breakpoint-lg) w-full'>
-      <Typography variant='h3' className='self-center md:self-start'>
-        Your Account:
-      </Typography>
-      <div className='flex flex-wrap gap-6 items-center flex-col md:flex-row'>
+    <div className='flex w-full max-w-4xl flex-col gap-8 pt-8'>
+      <h1 className='text-3xl font-bold tracking-tight'>Your account</h1>
+      <div className='flex flex-col items-center gap-6 rounded-2xl border border-slate-800 bg-slate-800/50 p-6 md:flex-row'>
         {!!data?.image && (
           <Image
             src={data?.image}
             alt='Profile Picture'
-            width={150}
-            height={150}
+            width={120}
+            height={120}
             className='rounded-full'
             quality={100}
-            priority
+            preload
           />
         )}
-        <div className='flex flex-col gap-2'>
-          <Typography variant='h4'>Name: {data?.name}</Typography>
-          <Typography variant='h5'>
-            Recipes Created: <b>{data?.createdRecipes}</b>
-          </Typography>
-          <Typography variant='h5'>
-            Recipes Saved: <b>{data?.savedRecipes}</b>
-          </Typography>
+        <div className='flex flex-col gap-3 text-center md:text-left'>
+          <p className='text-2xl font-semibold'>{data?.name}</p>
+          <dl className='flex gap-8'>
+            <div>
+              <dt className='text-xs font-semibold tracking-wide text-slate-400 uppercase'>
+                Recipes created
+              </dt>
+              <dd className='text-2xl font-bold'>{data?.createdRecipes}</dd>
+            </div>
+            <div>
+              <dt className='text-xs font-semibold tracking-wide text-slate-400 uppercase'>
+                Recipes saved
+              </dt>
+              <dd className='text-2xl font-bold'>{data?.savedRecipes}</dd>
+            </div>
+          </dl>
         </div>
       </div>
     </div>

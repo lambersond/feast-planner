@@ -1,23 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import Close from '@mui/icons-material/Close'
-import Save from '@mui/icons-material/Save'
-import Alert from '@mui/material/Alert'
-import Button from '@mui/material/Button'
-import FormControlLabel from '@mui/material/FormControlLabel'
-import FormHelperText from '@mui/material/FormHelperText'
-import IconButton from '@mui/material/IconButton'
-import MuiLink from '@mui/material/Link'
-import Switch from '@mui/material/Switch'
-import Typography from '@mui/material/Typography'
+import { ExternalLink, Save, X } from 'lucide-react'
 import Image from 'next/image'
 import { useSession } from 'next-auth/react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { FormTextField } from './fields/form-text-field'
+import { FormTextArea, FormTextField } from './fields/form-text-field'
 import { IngredientsField } from './fields/ingredients-field'
 import { NumberField } from './fields/number-field'
 import { StepsField } from './fields/steps-field'
 import { TagsField } from './fields/tags-field'
+import { Alert } from '@/components/common/alert'
+import { Button, IconButton } from '@/components/common/button'
+import { ModalFooter } from '@/components/common/modal'
+import { Switch } from '@/components/common/switch'
 import { MAX_PUBLIC_RECIPES } from '@/constants'
 import { usePublicRecipeCount } from '@/hooks/use-recipes'
 import {
@@ -36,7 +31,10 @@ function siteOf(url: string) {
   }
 }
 
-/** Reviews and edits a recipe before saving it, whether imported or saved. */
+/**
+ * Reviews and edits a recipe before saving it, whether imported or saved.
+ * Meant for a modal: the save buttons stay in view at its bottom.
+ */
 export function RecipeForm({
   defaultValues,
   recipeId,
@@ -48,6 +46,7 @@ export function RecipeForm({
   const { data: session } = useSession()
   const otherPublicRecipes = usePublicRecipeCount(session?.user?.id, recipeId)
   const [saveError, setSaveError] = useState<string>()
+  const formRef = useRef<HTMLFormElement>(null)
 
   const {
     control,
@@ -62,6 +61,12 @@ export function RecipeForm({
     control,
     name: ['imageUrl', 'sourceUrl', 'sourceName', 'title'],
   })
+
+  // Start keyboard and screen reader users at the top of the form, without
+  // opening the on-screen keyboard on phones
+  useEffect(() => {
+    formRef.current?.focus({ preventScroll: true })
+  }, [])
 
   const publicSlotsLeft = Math.max(MAX_PUBLIC_RECIPES - otherPublicRecipes, 0)
 
@@ -90,12 +95,15 @@ export function RecipeForm({
 
   return (
     <form
+      ref={formRef}
+      tabIndex={-1}
+      aria-label='Recipe details'
       onSubmit={handleSubmit(save)}
-      className='flex flex-col gap-5'
+      className='flex flex-col gap-6 outline-none'
       noValidate
     >
       {warnings.length > 0 && (
-        <Alert severity='info'>
+        <Alert tone='info'>
           {warnings.map(warning => (
             <p key={warning}>{warning}</p>
           ))}
@@ -103,41 +111,42 @@ export function RecipeForm({
       )}
 
       {imageUrl && (
-        <div className='relative h-56 w-full overflow-hidden rounded-lg'>
+        <div className='relative aspect-video max-h-56 w-full overflow-hidden rounded-xl bg-slate-900'>
           <Image
             src={imageUrl}
             alt={title || 'Recipe photo'}
             fill
-            sizes='(min-width: 768px) 50vw, 100vw'
+            sizes='(min-width: 768px) 640px, 100vw'
             className='object-cover'
           />
           <IconButton
-            aria-label='Remove photo'
-            className='absolute top-2 right-2 bg-black/50'
+            label='Remove photo'
+            icon={X}
+            variant='overlay'
+            size='sm'
+            className='absolute top-2 right-2'
             onClick={() => setValue('imageUrl', '', { shouldDirty: true })}
-          >
-            <Close />
-          </IconButton>
+          />
         </div>
       )}
 
-      <FormTextField control={control} name='title' label='Title' required />
-      <FormTextField
-        control={control}
-        name='description'
-        label='Description'
-        multiline
-        minRows={2}
-      />
-
-      <div className='grid grid-cols-2 md:grid-cols-4 gap-3'>
-        <NumberField control={control} name='prepTime' label='Prep (min)' />
-        <NumberField control={control} name='cookTime' label='Cook (min)' />
-        <NumberField control={control} name='totalTime' label='Total (min)' />
-        <NumberField control={control} name='servings' label='Servings' />
+      <div className='flex flex-col gap-4'>
+        <FormTextField control={control} name='title' label='Title' required />
+        <FormTextArea
+          control={control}
+          name='description'
+          label='Description'
+          rows={2}
+        />
+        <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
+          <NumberField control={control} name='prepTime' label='Prep (min)' />
+          <NumberField control={control} name='cookTime' label='Cook (min)' />
+          <NumberField control={control} name='totalTime' label='Total (min)' />
+          <NumberField control={control} name='servings' label='Servings' />
+        </div>
+        <TagsField control={control} />
       </div>
 
-      <TagsField control={control} />
       <IngredientsField control={control} />
       <StepsField control={control} />
 
@@ -145,48 +154,47 @@ export function RecipeForm({
         control={control}
         name='public'
         render={({ field }) => (
-          <div>
-            <FormControlLabel
-              label='Public'
-              control={
-                <Switch
-                  checked={field.value}
-                  onChange={(_event, checked) => field.onChange(checked)}
-                  disabled={!field.value && publicSlotsLeft === 0}
-                />
-              }
-            />
-            <FormHelperText>
-              {publicSlotsLeft === 0 && !field.value
+          <Switch
+            label='Public'
+            checked={field.value}
+            onChange={field.onChange}
+            disabled={!field.value && publicSlotsLeft === 0}
+            description={
+              publicSlotsLeft === 0 && !field.value
                 ? `You already have ${MAX_PUBLIC_RECIPES} public recipes. Make one private to share this one.`
-                : `Anyone with the link can view a public recipe. You can have up to ${MAX_PUBLIC_RECIPES}.`}
-            </FormHelperText>
-          </div>
+                : `Anyone with the link can view a public recipe. You can have up to ${MAX_PUBLIC_RECIPES}.`
+            }
+          />
         )}
       />
 
       {sourceUrl && (
-        <Typography variant='body2' color='textSecondary'>
+        <p className='text-sm text-slate-400'>
           From{' '}
-          <MuiLink href={sourceUrl} target='_blank' rel='noopener noreferrer'>
+          <a
+            href={sourceUrl}
+            target='_blank'
+            rel='noopener noreferrer'
+            className='inline-flex items-center gap-1 text-sky-300 hover:underline'
+          >
             {sourceName || siteOf(sourceUrl)}
-          </MuiLink>
-        </Typography>
+            <ExternalLink className='size-3.5' />
+          </a>
+        </p>
       )}
 
-      {saveError && <Alert severity='error'>{saveError}</Alert>}
+      {saveError && <Alert tone='error'>{saveError}</Alert>}
 
-      <div className='flex justify-end gap-2'>
-        {onCancel && <Button onClick={onCancel}>{cancelLabel}</Button>}
-        <Button
-          type='submit'
-          variant='contained'
-          startIcon={<Save />}
-          loading={isSubmitting}
-        >
+      <ModalFooter>
+        {onCancel && (
+          <Button variant='secondary' onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+        )}
+        <Button type='submit' icon={Save} loading={isSubmitting}>
           Save recipe
         </Button>
-      </div>
+      </ModalFooter>
     </form>
   )
 }

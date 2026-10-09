@@ -1,65 +1,70 @@
-import { Fragment } from 'react'
-import Add from '@mui/icons-material/Add'
-import Close from '@mui/icons-material/Close'
-import Button from '@mui/material/Button'
-import IconButton from '@mui/material/IconButton'
-import Typography from '@mui/material/Typography'
+import { Fragment, useId } from 'react'
+import { Plus, X } from 'lucide-react'
 import { useFieldArray } from 'react-hook-form'
 import { FormTextField } from './form-text-field'
+import { SectionHeading } from './section-heading'
+import { Button, IconButton } from '@/components/common/button'
 import type { RecipeControl } from '../types'
 
 export function IngredientsField({
   control,
 }: Readonly<{ control: RecipeControl }>) {
+  const headingId = useId()
   const { fields, append, remove } = useFieldArray({
     control,
     name: 'ingredients',
   })
 
   return (
-    <section className='flex flex-col gap-2' aria-label='Ingredients'>
-      <Typography variant='h6' component='h3'>
+    <section aria-labelledby={headingId} className='flex flex-col gap-3'>
+      <h3 id={headingId} className='text-base font-semibold'>
         Ingredients
-      </Typography>
+      </h3>
       {fields.length === 0 && (
-        <Typography variant='body2' color='textSecondary'>
-          No ingredients yet.
-        </Typography>
+        <p className='text-sm text-slate-400'>No ingredients yet.</p>
       )}
-      {fields.map((field, index) => (
-        <Fragment key={field.id}>
-          {field.section && field.section !== fields[index - 1]?.section && (
-            <Typography variant='overline' className='mt-2'>
-              {field.section}
-            </Typography>
-          )}
-          <div className='flex gap-2 items-start'>
-            <FormTextField
-              control={control}
-              name={`ingredients.${index}.quantity`}
-              label='Amount'
-              size='small'
-              className='w-32 shrink-0'
-            />
-            <FormTextField
-              control={control}
-              name={`ingredients.${index}.name`}
-              label='Ingredient'
-              size='small'
-              fullWidth
-            />
-            <IconButton
-              aria-label={`Remove ingredient ${index + 1}`}
-              onClick={() => remove(index)}
-            >
-              <Close fontSize='small' />
-            </IconButton>
-          </div>
-        </Fragment>
-      ))}
+      <div className='flex flex-col gap-2'>
+        {fields.map((field, index) => (
+          <Fragment key={field.id}>
+            {field.section && field.section !== fields[index - 1]?.section && (
+              <SectionHeading>{field.section}</SectionHeading>
+            )}
+            <div className='flex items-start gap-2'>
+              <FormTextField
+                control={control}
+                name={`ingredients.${index}.quantity`}
+                label={`Amount ${index + 1}`}
+                hideLabel
+                placeholder='Amount'
+                compact
+                className='w-24 shrink-0 sm:w-32'
+              />
+              <FormTextField
+                control={control}
+                name={`ingredients.${index}.name`}
+                label={`Ingredient ${index + 1}`}
+                hideLabel
+                placeholder='Ingredient'
+                compact
+                className='flex-1'
+              />
+              <IconButton
+                label={`Remove ingredient ${index + 1}`}
+                icon={X}
+                size='sm'
+                variant='danger'
+                className='mt-0.5'
+                onClick={() => remove(index)}
+              />
+            </div>
+          </Fragment>
+        ))}
+      </div>
       <Button
-        startIcon={<Add />}
-        className='self-start'
+        variant='ghost'
+        size='sm'
+        icon={Plus}
+        className='-ml-3 self-start'
         onClick={() =>
           append({ quantity: '', name: '', section: fields.at(-1)?.section })
         }

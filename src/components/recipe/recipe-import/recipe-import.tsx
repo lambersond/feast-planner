@@ -1,24 +1,35 @@
-import { type ClipboardEvent, type FormEvent, useState } from 'react'
-import LinkOutlined from '@mui/icons-material/LinkOutlined'
-import Alert from '@mui/material/Alert'
-import Button from '@mui/material/Button'
-import InputAdornment from '@mui/material/InputAdornment'
-import TextField from '@mui/material/TextField'
-import Typography from '@mui/material/Typography'
+import { type ClipboardEvent, type FormEvent, useRef, useState } from 'react'
+import { Link, PencilLine } from 'lucide-react'
+import { Alert } from '@/components/common/alert'
+import { Button } from '@/components/common/button'
+import { TextField } from '@/components/common/text-field'
+import { findLink } from '@/utils/find-link'
 import type { ImportedRecipe, RecipeImportProps } from './types'
-
-const LINK = /^https?:\/\/\S+$/i
 
 /** Step one of adding a recipe: paste a link and read the recipe from it. */
 export function RecipeImport({ onImported, onManual }: RecipeImportProps) {
   const [url, setUrl] = useState('')
   const [error, setError] = useState<string>()
   const [importing, setImporting] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  const runImport = async (link: string) => {
-    const value = link.trim()
-    if (!value || importing) return
+  const fail = (message: string) => {
+    setError(message)
+    inputRef.current?.focus()
+  }
 
+  const runImport = async (text: string) => {
+    if (importing) return
+
+    const link = findLink(text)
+    if (!link) {
+      fail(
+        'That doesn’t look like a link. Copy the address of the recipe page.',
+      )
+      return
+    }
+
+    setUrl(link)
     setImporting(true)
     setError(undefined)
     try {
@@ -26,18 +37,18 @@ export function RecipeImport({ onImported, onManual }: RecipeImportProps) {
         method: 'POST',
         credentials: 'include',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url: value }),
+        body: JSON.stringify({ url: link }),
       })
       const body = await response.json().catch(() => ({}))
+      setImporting(false)
       if (response.ok) {
         onImported(body as ImportedRecipe)
       } else {
-        setError(body.message ?? "That link couldn't be imported.")
+        fail(body.message ?? "That link couldn't be imported.")
       }
     } catch {
-      setError("Feast Picker couldn't be reached. Check your connection.")
-    } finally {
       setImporting(false)
+      fail("Feast Picker couldn't be reached. Check your connection.")
     }
   }
 
@@ -46,48 +57,50 @@ export function RecipeImport({ onImported, onManual }: RecipeImportProps) {
     runImport(url)
   }
 
-  // Pasting a whole link starts the import right away
+  // Pasting a link, or a share message with one in it, starts the import
   const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
-    const pasted = event.clipboardData.getData('text').trim()
-    if (!LINK.test(pasted)) return
+    const pasted = event.clipboardData.getData('text')
+    if (!findLink(pasted)) return
     event.preventDefault()
-    setUrl(pasted)
     runImport(pasted)
   }
 
   return (
-    <form onSubmit={onSubmit} className='flex flex-col gap-4' noValidate>
-      <Typography color='textSecondary'>
+    <form onSubmit={onSubmit} className='flex flex-col gap-5' noValidate>
+      <p className='text-sm text-slate-300'>
         Paste a link to a recipe from a blog, Pinterest or any recipe site.
         Feast Picker reads the ingredients, steps and photo so you can check
         them before saving.
-      </Typography>
+      </p>
       <TextField
+        ref={inputRef}
         autoFocus
-        fullWidth
         label='Recipe link'
         placeholder='https://'
         type='url'
+        inputMode='url'
+        autoComplete='url'
+        icon={Link}
         value={url}
-        disabled={importing}
+        readOnly={importing}
         onChange={event => setUrl(event.target.value)}
         onPaste={onPaste}
-        slotProps={{
-          htmlInput: { inputMode: 'url' },
-          input: {
-            startAdornment: (
-              <InputAdornment position='start'>
-                <LinkOutlined />
-              </InputAdornment>
-            ),
-          },
-        }}
+        hint={
+          importing
+            ? 'Reading the page. This can take a few seconds.'
+            : undefined
+        }
       />
       {error && (
         <Alert
-          severity='warning'
+          tone='warning'
           action={
-            <Button color='inherit' size='small' onClick={() => onManual(url)}>
+            <Button
+              variant='secondary'
+              size='sm'
+              icon={PencilLine}
+              onClick={() => onManual(url)}
+            >
               Fill it in manually
             </Button>
           }
@@ -97,11 +110,10 @@ export function RecipeImport({ onImported, onManual }: RecipeImportProps) {
       )}
       <Button
         type='submit'
-        variant='contained'
-        size='large'
+        size='lg'
         loading={importing}
-        loadingPosition='start'
         disabled={!url.trim()}
+        className='w-full'
       >
         {importing ? 'Reading recipe…' : 'Import recipe'}
       </Button>

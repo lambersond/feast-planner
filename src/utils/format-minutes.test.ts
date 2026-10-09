@@ -1,4 +1,4 @@
-import { formatMinutes } from './format-minutes'
+import { formatMinutes, totalMinutes } from './format-minutes'
 
 describe('utils/format-minutes', () => {
   it.each([
@@ -12,5 +12,10 @@ describe('utils/format-minutes', () => {
 
   it.each([0, undefined, -5])('is empty for %p', minutes => {
     expect(formatMinutes(minutes)).toBe('')
+  })
+
+  it('uses the total time, or adds prep and cook without one', () => {
+    expect(totalMinutes({ prepTime: 10, cookTime: 30, totalTime: 60 })).toBe(60)
+    expect(totalMinutes({ prepTime: 10, cookTime: 30, totalTime: 0 })).toBe(40)
   })
 })

@@ -1,27 +1,23 @@
 'use client'
-import { CssBaseline, ThemeProvider } from '@mui/material'
-import { AppRouterCacheProvider } from '@mui/material-nextjs/v16-appRouter'
-import { SessionProvider } from 'next-auth/react'
-import { ResponsiveAppBar } from '@/components/responsive-app-bar'
+import { SessionProvider, useSession } from 'next-auth/react'
 import { ModalProvider } from '@/hooks/use-modals'
-import { RecipesProvider } from '@/hooks/use-recipes'
-import theme from '@/theme'
+import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
 import type { ReactNode } from 'react'
+
+// Loads the recipe list once signed in, so every page and modal can use it
+function RecipesLoader(): ReactNode {
+  const { status } = useSession()
+  useLoadRecipes(status === 'authenticated')
+  return
+}
 
 export function Providers({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <AppRouterCacheProvider options={{ enableCssLayer: true }}>
-      <SessionProvider>
-        <RecipesProvider>
-          <ThemeProvider theme={theme}>
-            <ModalProvider>
-              <CssBaseline />
-              <ResponsiveAppBar />
-              {children}
-            </ModalProvider>
-          </ThemeProvider>
-        </RecipesProvider>
-      </SessionProvider>
-    </AppRouterCacheProvider>
+    <SessionProvider>
+      <RecipesProvider>
+        <RecipesLoader />
+        <ModalProvider>{children}</ModalProvider>
+      </RecipesProvider>
+    </SessionProvider>
   )
 }
