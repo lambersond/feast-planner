@@ -24,6 +24,9 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@test-utils": [
+        "./src/utils/test-utils"
       ]
     },
     "target": "ES2017"

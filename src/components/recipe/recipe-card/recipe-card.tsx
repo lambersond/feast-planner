@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { Clock, CookingPot, Globe, Pencil, Trash2 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { IconButton } from '@/components/common/button'
+import { IconButton } from '@/components/common'
 import { useDeleteRecipe } from '@/hooks/use-delete-recipe'
 import { useModals } from '@/hooks/use-modals'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
@@ -22,8 +22,8 @@ function _RecipeCard({
   const extraTags = recipe.tags.length - MAX_TAGS
 
   return (
-    <article className='group relative flex w-full flex-col overflow-hidden rounded-2xl border border-slate-700/70 bg-slate-800 shadow-lg transition-colors hover:border-slate-600'>
-      <div className='relative grid aspect-4/3 place-items-center overflow-hidden bg-slate-700/40 text-slate-500'>
+    <article className='group relative flex w-full flex-col overflow-hidden rounded-2xl border border-border-light bg-card shadow-card transition-shadow hover:shadow-card-hover'>
+      <div className='relative grid aspect-4/3 place-items-center overflow-hidden bg-tertiary text-text-tertiary'>
         {recipe.imageUrl ? (
           <Image
             src={recipe.imageUrl}
@@ -37,7 +37,7 @@ function _RecipeCard({
           <CookingPot className='size-12' />
         )}
         {recipe.public && (
-          <span className='absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-slate-950/70 px-2 py-0.5 text-xs font-medium text-sky-200 backdrop-blur-sm'>
+          <span className='absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm'>
             <Globe className='size-3' />
             Public
           </span>
@@ -45,18 +45,18 @@ function _RecipeCard({
       </div>
 
       <div className='flex flex-1 flex-col gap-2 p-4'>
-        <h2 className='line-clamp-2 leading-snug font-semibold text-slate-50'>
+        <h2 className='line-clamp-2 leading-snug font-semibold text-text-primary'>
           {/* The link covers the whole card */}
           <Link
             href={`/recipes/${recipe.id}`}
             onClick={onNavigate}
-            className='after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-sky-400'
+            className='after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary'
           >
             {recipe.title}
           </Link>
         </h2>
         {(time || recipe.sourceName) && (
-          <p className='flex min-w-0 items-center gap-3 text-xs text-slate-400'>
+          <p className='flex min-w-0 items-center gap-3 text-xs text-text-secondary'>
             {time && (
               <span className='inline-flex shrink-0 items-center gap-1'>
                 <Clock className='size-3.5' />
@@ -73,13 +73,13 @@ function _RecipeCard({
             {recipe.tags.slice(0, MAX_TAGS).map(tag => (
               <li
                 key={tag}
-                className='rounded-full bg-slate-700/70 px-2 py-0.5 text-xs text-slate-300'
+                className='rounded-full bg-tertiary px-2 py-0.5 text-xs text-text-secondary'
               >
                 {tag}
               </li>
             ))}
             {extraTags > 0 && (
-              <li className='px-1 py-0.5 text-xs text-slate-400'>
+              <li className='px-1 py-0.5 text-xs text-text-tertiary'>
                 +{extraTags} more
               </li>
             )}
@@ -90,17 +90,19 @@ function _RecipeCard({
       {!readonly && (
         <div className='absolute top-2 right-2 flex gap-1'>
           <IconButton
-            label={`Edit ${recipe.title}`}
             icon={Pencil}
-            variant='overlay'
-            size='sm'
+            tooltip='Edit recipe'
+            label={`Edit ${recipe.title}`}
+            intent='custom'
+            className='bg-black/55 text-white backdrop-blur-sm hover:bg-black/75'
             onClick={() => openModal('RecipeModal', { recipe })}
           />
           <IconButton
-            label={`Delete ${recipe.title}`}
             icon={Trash2}
-            variant='overlay'
-            size='sm'
+            tooltip='Delete recipe'
+            label={`Delete ${recipe.title}`}
+            intent='custom'
+            className='bg-black/55 text-white backdrop-blur-sm hover:bg-black/75'
             onClick={() => confirmDelete(recipe)}
           />
         </div>

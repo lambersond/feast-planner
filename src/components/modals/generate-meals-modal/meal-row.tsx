@@ -27,14 +27,14 @@ export function MealRow({
   const details = [time, ...meal.tags.slice(0, 3)].filter(Boolean).join(' · ')
 
   return (
-    <li className='flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/40 p-2'>
+    <li className='flex items-center gap-3 rounded-xl border border-border-light bg-card p-2 shadow-card'>
       <span
-        className='w-5 shrink-0 text-center text-sm font-semibold text-sky-300'
+        className='w-5 shrink-0 text-center text-sm font-bold text-primary'
         aria-hidden
       >
         {number}
       </span>
-      <div className='relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-700/60 text-slate-400'>
+      <div className='relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-tertiary text-text-tertiary'>
         {meal.imageUrl ? (
           <Image
             src={meal.imageUrl}
@@ -51,26 +51,29 @@ export function MealRow({
         <Link
           href={`/recipes/${meal.id}`}
           onClick={onNavigate}
-          className='line-clamp-2 font-medium text-slate-100 hover:underline'
+          className='line-clamp-2 font-medium text-text-primary hover:underline'
         >
           {meal.title}
         </Link>
         {details && (
-          <p className='mt-0.5 truncate text-xs text-slate-400'>{details}</p>
+          <p className='mt-0.5 truncate text-xs text-text-secondary'>
+            {details}
+          </p>
         )}
       </div>
       <IconButton
-        label={`Swap ${meal.title} for another recipe`}
         icon={RefreshCw}
-        size='sm'
+        tooltip='Swap for another recipe'
+        label={`Swap ${meal.title} for another recipe`}
+        intent='text-secondary'
         disabled={!canSwap}
         onClick={onSwap}
       />
       <IconButton
-        label={`Remove ${meal.title} from the plan`}
         icon={X}
-        size='sm'
-        variant='danger'
+        tooltip='Remove from the plan'
+        label={`Remove ${meal.title} from the plan`}
+        intent='normal'
         onClick={onRemove}
       />
     </li>

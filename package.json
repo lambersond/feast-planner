@@ -17,9 +17,11 @@
     "vercel-build": "prisma generate && prisma migrate deploy && next build"
   },
   "dependencies": {
+    "@floating-ui/react": "^0.27.20",
     "@hookform/resolvers": "^5.9.1",
     "@prisma/client": "6.19.3",
     "cheerio": "^1.2.0",
+    "clsx": "^2.1.1",
     "lucide-react": "^1.54.0",
     "next": "16.3.8",
     "next-auth": "^4.24.15",

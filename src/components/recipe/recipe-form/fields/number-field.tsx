@@ -1,28 +1,29 @@
 import { Controller } from 'react-hook-form'
-import { TextField } from '@/components/common/text-field'
-import type { RecipeControl } from '../types'
+import { useRecipeForm } from './use-recipe-form'
+import { Input } from '@/components/common/input'
 
 type NumberFieldProps = {
-  control: RecipeControl
   name: 'prepTime' | 'cookTime' | 'totalTime' | 'servings'
   label: string
 }
 
 /** A whole-number field where 0 means "not set" and shows as empty. */
-export function NumberField({ control, name, label }: NumberFieldProps) {
+export function NumberField({ name, label }: NumberFieldProps) {
+  const { control } = useRecipeForm()
+
   return (
     <Controller
       control={control}
       name={name}
       render={({ field, fieldState: { error } }) => (
-        <TextField
+        <Input
+          ref={field.ref}
+          name={name}
           label={label}
           type='number'
           inputMode='numeric'
           min={0}
           step={1}
-          name={field.name}
-          ref={field.ref}
           value={field.value || ''}
           onChange={event =>
             field.onChange(

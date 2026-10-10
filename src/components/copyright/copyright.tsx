@@ -1,6 +1,6 @@
 export function Copyright() {
   return (
-    <p className='text-center text-sm text-slate-400'>
+    <p className='text-center text-sm text-text-secondary'>
       {'Copyright © '}
       <a
         href='https://food-picker-preview.vercel.app/'

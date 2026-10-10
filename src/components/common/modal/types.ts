@@ -1,19 +1,20 @@
 import type { ReactNode } from 'react'
 
-export type ModalSize = 'sm' | 'md' | 'lg'
-
 export type ModalProps = {
   children: ReactNode
+  headerClassName?: string
   title: string
-  /** A line under the title, read out when the modal opens. */
-  description?: string
-  isOpen?: boolean
-  onClose?: VoidFunction
-  /** `sm` stays a small card on phones; larger modals fill the screen. */
-  size?: ModalSize
+  subtitle?: ReactNode
+  isOpen: boolean
+  onClose: VoidFunction
+  width?: string
+  fullHeight?: boolean
+  fullScreen?: boolean
+  disableContainerStyles?: boolean
+  containerClassName?: string
   /**
-   * Whether clicking outside closes the modal. Turn it off for forms, so a
-   * stray click doesn't throw away edits. Escape and the close button
+   * Whether clicking the backdrop closes the modal. Turn it off for forms, so
+   * a stray click doesn't throw away edits. Escape and the close button
    * still work.
    */
   closeOnBackdropClick?: boolean

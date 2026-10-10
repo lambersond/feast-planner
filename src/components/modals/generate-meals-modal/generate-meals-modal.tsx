@@ -2,10 +2,7 @@ import { useId, useMemo } from 'react'
 import { CalendarDays, Plus, Shuffle } from 'lucide-react'
 import { MealFilters } from './meal-filters'
 import { MealRow } from './meal-row'
-import { Alert } from '@/components/common/alert'
-import { Button } from '@/components/common/button'
-import { Modal } from '@/components/common/modal'
-import { Spinner } from '@/components/common/spinner'
+import { Alert, Button, CircularLoader, Modal } from '@/components/common'
 import { useMealPlan } from '@/hooks/use-meal-plan'
 import { useModals } from '@/hooks/use-modals'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
@@ -68,13 +65,18 @@ export function GenerateMealsModal({
   return (
     <Modal
       title='Plan meals'
-      description='Pick meals for the week from your recipes.'
+      subtitle={
+        <p className='text-sm text-text-secondary'>
+          Pick meals for the week from your recipes.
+        </p>
+      }
       isOpen={open}
       onClose={onClose}
+      width='md:w-xl!'
     >
       {loading && (
-        <div className='flex justify-center py-16'>
-          <Spinner label='Loading your recipes' />
+        <div className='py-16'>
+          <CircularLoader label='Loading your recipes' />
         </div>
       )}
 
@@ -86,8 +88,8 @@ export function GenerateMealsModal({
 
       {status === 'ready' && recipes.length === 0 && (
         <div className='flex flex-col items-center gap-4 py-10 text-center'>
-          <CalendarDays className='size-10 text-slate-500' />
-          <p className='max-w-xs text-slate-300'>
+          <CalendarDays className='size-10 text-text-tertiary' />
+          <p className='max-w-xs text-text-secondary'>
             Save a few recipes first, then come back to plan your meals.
           </p>
           <Button icon={Plus} onClick={addRecipe}>
@@ -116,7 +118,7 @@ export function GenerateMealsModal({
               {meals.length > 0 ? 'Pick again' : 'Pick meals'}
             </Button>
             <p
-              className='text-center text-xs text-slate-400'
+              className='text-center text-xs text-text-secondary'
               aria-live='polite'
             >
               {matchSummary(
@@ -133,7 +135,7 @@ export function GenerateMealsModal({
               aria-labelledby={headingId}
               className='flex flex-col gap-3'
             >
-              <h3 id={headingId} className='text-base font-semibold'>
+              <h3 id={headingId} className='text-lg font-bold'>
                 Your meals
               </h3>
               <ol className='flex flex-col gap-2'>
@@ -150,7 +152,7 @@ export function GenerateMealsModal({
                 ))}
               </ol>
               {ranOut && (
-                <p className='text-sm text-slate-400'>
+                <p className='text-sm text-text-secondary'>
                   That’s every matching recipe. Add more recipes or tags to fill
                   the rest.
                 </p>

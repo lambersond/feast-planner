@@ -8,7 +8,6 @@ import {
   useContext,
   useReducer,
 } from 'react'
-import { LoaderCircle } from 'lucide-react'
 import { MODALS } from '@/modals'
 
 type ModalMap = typeof MODALS
@@ -40,15 +39,19 @@ const reducer = (state: ModalState, action: ModalAction): ModalState => {
   }
 }
 
-// Shown while a modal's code loads the first time it opens
+// Shown while a modal's code loads the first time it opens. Matches the
+// common CircularLoader's full-screen look, which hooks can't import.
 function LoadingModal() {
   return (
-    <div
-      role='status'
-      className='fixed inset-0 z-50 grid place-items-center bg-slate-950/60'
-    >
-      <LoaderCircle className='size-8 animate-spin text-slate-300' />
-      <span className='sr-only'>Loading</span>
+    <div className='fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm'>
+      <div className='rounded-xl bg-appbar/90 p-6 shadow-xl'>
+        <div
+          role='status'
+          className='inline-block size-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent text-primary'
+        >
+          <span className='sr-only'>Loading</span>
+        </div>
+      </div>
     </div>
   )
 }

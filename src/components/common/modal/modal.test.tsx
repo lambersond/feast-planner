@@ -1,145 +1,201 @@
 import { StrictMode, useState } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { render, screen, useClick, useUser, within } from '@test-utils'
 import { Modal } from './modal'
 
-function renderOpen(props: Partial<Parameters<typeof Modal>[0]> = {}) {
-  const onClose = jest.fn()
-  render(
-    <Modal title='Plan meals' isOpen onClose={onClose} {...props}>
-      <p>Pick a few</p>
-    </Modal>,
-  )
-  return { onClose, dialog: screen.getByRole('dialog') }
-}
-
-function OpenerHarness() {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button type='button' onClick={() => setOpen(true)}>
-        Open
-      </button>
-      <Modal title='Plan meals' isOpen={open} onClose={() => setOpen(false)}>
-        <input aria-label='Meals' autoFocus />
-      </Modal>
-    </>
-  )
-}
-
 describe('components/common/modal', () => {
-  it('renders nothing while closed', () => {
-    render(<Modal title='Plan meals'>Pick a few</Modal>)
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  const defaultProps = {
+    isOpen: true,
+    onClose: jest.fn(),
+    title: 'Modal Title',
+  }
+
+  it('should render the modal when isOpen is true', () => {
+    const { getByText } = render(<Modal {...defaultProps}>Modal Content</Modal>)
+
+    expect(getByText('Modal Title')).toBeInTheDocument()
+    expect(getByText('Modal Content')).toBeInTheDocument()
   })
 
-  it('opens as a dialog named by its title', () => {
-    renderOpen({ description: 'For the week' })
-
-    const dialog = screen.getByRole('dialog', { name: 'Plan meals' })
-    expect(dialog).toHaveAccessibleDescription('For the week')
-    expect(screen.getByText('Pick a few')).toBeInTheDocument()
-  })
-
-  it('closes from the close button', async () => {
-    const { onClose } = renderOpen()
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it('leaves Escape to its owner to close', () => {
-    const { onClose, dialog } = renderOpen()
-    const cancel = new Event('cancel', { cancelable: true })
-
-    fireEvent(dialog, cancel)
-
-    expect(cancel.defaultPrevented).toBe(true)
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it('closes on a click outside the content', () => {
-    const { onClose, dialog } = renderOpen()
-
-    fireEvent.pointerDown(dialog)
-    fireEvent.click(dialog)
-
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it('ignores clicks inside, and drags that end outside', () => {
-    const { onClose, dialog } = renderOpen()
-
-    fireEvent.pointerDown(screen.getByText('Pick a few'))
-    fireEvent.click(dialog)
-    fireEvent.click(screen.getByText('Pick a few'))
-
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it('can stay open on outside clicks', () => {
-    const { onClose, dialog } = renderOpen({ closeOnBackdropClick: false })
-
-    fireEvent.pointerDown(dialog)
-    fireEvent.click(dialog)
-
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it('stays open in Strict Mode, which closes and reopens it', async () => {
-    const onClose = jest.fn()
-    render(
-      <StrictMode>
-        <Modal title='Plan meals' isOpen onClose={onClose}>
-          <input aria-label='Meals' autoFocus />
-        </Modal>
-      </StrictMode>,
-    )
-
-    // Let the late close event from the first run arrive
-    await act(() => new Promise(resolve => setTimeout(resolve, 10)))
-
-    expect(onClose).not.toHaveBeenCalled()
-    expect(screen.getByRole('dialog')).toHaveAttribute('open')
-    expect(screen.getByRole('textbox', { name: 'Meals' })).toHaveFocus()
-  })
-
-  it('tells its owner when the browser closes it', async () => {
-    const { onClose, dialog } = renderOpen()
-
-    await act(async () => {
-      ;(dialog as HTMLDialogElement).close()
-      await new Promise(resolve => setTimeout(resolve, 10))
-    })
-
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it('reopens when the browser closes it but its owner keeps it', async () => {
-    const onClose = jest.fn()
-    render(
-      <Modal title='Plan meals' isOpen onClose={onClose}>
-        Pick a few
+  it('should not render the modal when isOpen is false', () => {
+    const { queryByText } = render(
+      <Modal {...defaultProps} isOpen={false}>
+        Modal Content
       </Modal>,
     )
-    const dialog = screen.getByRole('dialog') as HTMLDialogElement
 
-    await act(async () => {
-      dialog.close()
-      await new Promise(resolve => setTimeout(resolve, 10))
-    })
-
-    expect(onClose).toHaveBeenCalledTimes(1)
-    expect(dialog).toHaveAttribute('open')
+    expect(queryByText('Modal Title')).not.toBeInTheDocument()
   })
 
-  it('moves focus in when opened and back when closed', async () => {
-    render(<OpenerHarness />)
+  it.each([
+    ['backdrop', () => screen.getByTestId('modal__backdrop')],
+    [
+      'close button',
+      () =>
+        within(screen.getByTestId('modal')).getByRole('button', {
+          name: 'Close',
+        }),
+    ],
+  ])('calls onClose when the %s is clicked', async (_, getTarget) => {
+    const onCloseMock = jest.fn()
+    const click = useClick(
+      <Modal {...defaultProps} onClose={onCloseMock}>
+        Modal Content
+      </Modal>,
+    )
 
-    await userEvent.click(screen.getByRole('button', { name: 'Open' }))
-    expect(screen.getByRole('textbox', { name: 'Meals' })).toHaveFocus()
+    await click(getTarget())
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus()
+    expect(onCloseMock).toHaveBeenCalledTimes(1)
+  })
+
+  // Food Picker's additions
+
+  it('is a modal dialog named by its title', () => {
+    render(<Modal {...defaultProps}>Modal Content</Modal>)
+
+    const dialog = screen.getByRole('dialog', { name: 'Modal Title' })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+  })
+
+  it('is described by its subtitle', () => {
+    render(
+      <Modal {...defaultProps} subtitle={<p>For the week</p>}>
+        Modal Content
+      </Modal>,
+    )
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'For the week',
+    )
+  })
+
+  it('closes on Escape', async () => {
+    const onClose = jest.fn()
+    const { user } = useUser(
+      <Modal {...defaultProps} onClose={onClose}>
+        Modal Content
+      </Modal>,
+    )
+
+    await user.keyboard('{Escape}')
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves Escape alone when something inside used it', async () => {
+    const onClose = jest.fn()
+    const { user } = useUser(
+      <Modal {...defaultProps} onClose={onClose}>
+        <input
+          aria-label='Search'
+          onKeyDown={event => {
+            if (event.key === 'Escape') event.preventDefault()
+          }}
+        />
+      </Modal>,
+    )
+
+    await user.click(screen.getByRole('textbox', { name: 'Search' }))
+    await user.keyboard('{Escape}')
+
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('only closes the modal on top on Escape', async () => {
+    const onCloseBottom = jest.fn()
+    const onCloseTop = jest.fn()
+    const { user } = useUser(
+      <>
+        <Modal {...defaultProps} title='Bottom' onClose={onCloseBottom}>
+          Bottom content
+        </Modal>
+        <Modal {...defaultProps} title='Top' onClose={onCloseTop}>
+          Top content
+        </Modal>
+      </>,
+    )
+
+    await user.keyboard('{Escape}')
+
+    expect(onCloseTop).toHaveBeenCalledTimes(1)
+    expect(onCloseBottom).not.toHaveBeenCalled()
+  })
+
+  it('can ignore backdrop clicks', async () => {
+    const onClose = jest.fn()
+    const click = useClick(
+      <Modal {...defaultProps} onClose={onClose} closeOnBackdropClick={false}>
+        Modal Content
+      </Modal>,
+    )
+
+    await click(screen.getByTestId('modal__backdrop'))
+
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps Tab inside the modal', async () => {
+    const { user } = useUser(
+      <>
+        <button type='button'>Behind</button>
+        <Modal {...defaultProps}>
+          <input aria-label='Name' autoFocus />
+        </Modal>
+      </>,
+    )
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    const close = screen.getByRole('button', { name: 'Close' })
+
+    const behind = screen.getByRole('button', { name: 'Behind' })
+
+    // The close button comes first, then the field
+    expect(name).toHaveFocus()
+    await user.tab()
+    expect(close).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(name).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(close).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(behind).not.toHaveFocus()
+    expect(name).toHaveFocus()
+  })
+
+  function Opener({ strict = false }: Readonly<{ strict?: boolean }>) {
+    const [open, setOpen] = useState(false)
+    const ui = (
+      <>
+        <button type='button' onClick={() => setOpen(true)}>
+          Open
+        </button>
+        <Modal title='Plan meals' isOpen={open} onClose={() => setOpen(false)}>
+          <input aria-label='Meals' autoFocus />
+        </Modal>
+      </>
+    )
+    return strict ? <StrictMode>{ui}</StrictMode> : ui
+  }
+
+  it.each([
+    ['', false],
+    [' in Strict Mode', true],
+  ])(
+    'moves focus in on open and back to the opener on close%s',
+    async (_, strict) => {
+      const { user } = useUser(<Opener strict={strict} />)
+
+      await user.click(screen.getByRole('button', { name: 'Open' }))
+      expect(screen.getByRole('textbox', { name: 'Meals' })).toHaveFocus()
+
+      await user.click(screen.getByRole('button', { name: 'Close' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus()
+    },
+  )
+
+  it('focuses the modal itself when nothing inside takes focus', () => {
+    render(<Modal {...defaultProps}>Just text</Modal>)
+
+    expect(screen.getByRole('dialog')).toHaveFocus()
   })
 })

@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RecipeForm } from '../../recipe/recipe-form'
 import { type ImportedRecipe, RecipeImport } from '../../recipe/recipe-import'
-import { Alert } from '@/components/common/alert'
-import { Modal } from '@/components/common/modal'
-import { Spinner } from '@/components/common/spinner'
+import { Alert, CircularLoader, Modal } from '@/components/common'
 import { useModals } from '@/hooks/use-modals'
 import { useDataApis } from '@/hooks/use-recipes'
 import { findLink } from '@/utils/find-link'
@@ -15,6 +13,13 @@ import type {
 } from '@/schemas/recipe-schema'
 
 type Draft = ImportedRecipe & { manual: boolean }
+
+// Wide enough for ingredient rows
+const WIDTH = 'md:w-2xl!'
+
+function Subtitle({ children }: Readonly<{ children: string }>) {
+  return <p className='text-sm text-text-secondary'>{children}</p>
+}
 
 function isDetail(
   recipe: RecipeSummary | RecipeDetail,
@@ -96,12 +101,13 @@ export function RecipeModal({
         title='Edit recipe'
         isOpen={open}
         onClose={onClose}
+        width={WIDTH}
         closeOnBackdropClick={false}
       >
         {editing.error && <Alert tone='error'>{editing.error}</Alert>}
         {!editing.detail && !editing.error && (
-          <div className='flex justify-center py-16'>
-            <Spinner label='Loading recipe' />
+          <div className='py-16'>
+            <CircularLoader label='Loading recipe' />
           </div>
         )}
         {editing.detail && (
@@ -120,13 +126,16 @@ export function RecipeModal({
     return (
       <Modal
         title={draft.manual ? 'New recipe' : 'Review recipe'}
-        description={
-          draft.manual
-            ? 'Fill in what you need. You can change it any time.'
-            : 'Check what was imported and fix anything that’s off.'
+        subtitle={
+          <Subtitle>
+            {draft.manual
+              ? 'Fill in what you need. You can change it any time.'
+              : 'Check what was imported and fix anything that’s off.'}
+          </Subtitle>
         }
         isOpen={open}
         onClose={onClose}
+        width={WIDTH}
         closeOnBackdropClick={false}
       >
         <RecipeForm
@@ -141,7 +150,7 @@ export function RecipeModal({
   }
 
   return (
-    <Modal title='Add a recipe' isOpen={open} onClose={onClose}>
+    <Modal title='Add a recipe' isOpen={open} onClose={onClose} width={WIDTH}>
       <RecipeImport
         onImported={imported => setDraft({ ...imported, manual: false })}
         onManual={url =>

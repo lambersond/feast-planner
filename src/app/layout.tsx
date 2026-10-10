@@ -24,7 +24,8 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang='en' className={inter.variable}>
+    // Dark for now; the gr8-retros tokens also define a light theme
+    <html lang='en' className={`${inter.variable} dark`}>
       <body className='min-h-dvh'>
         <Providers>
           <ResponsiveAppBar />

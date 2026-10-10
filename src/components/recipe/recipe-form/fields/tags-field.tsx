@@ -1,10 +1,11 @@
 import { Controller } from 'react-hook-form'
+import { useRecipeForm } from './use-recipe-form'
 import { TagInput } from '@/components/common/tag-input'
 import { useRecipeTags } from '@/hooks/use-recipes'
-import type { RecipeControl } from '../types'
 
 /** Free-form tags, suggesting the ones already used on other recipes. */
-export function TagsField({ control }: Readonly<{ control: RecipeControl }>) {
+export function TagsField() {
+  const { control } = useRecipeForm()
   const existingTags = useRecipeTags()
 
   return (

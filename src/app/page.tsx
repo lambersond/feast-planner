@@ -16,7 +16,7 @@ export default function Home() {
 
 function PageContent() {
   return (
-    <div className='flex w-full max-w-3xl flex-col gap-5 pt-12 text-lg text-slate-300 sm:pt-16'>
+    <div className='flex w-full max-w-3xl flex-col gap-5 pt-12 text-lg text-text-primary/80 sm:pt-16'>
       <div className='flex items-center gap-12'>
         <Image
           src='/logo.png'
@@ -25,7 +25,7 @@ function PageContent() {
           height={128}
           className='hidden md:block'
         />
-        <h1 className='text-4xl font-bold text-slate-50'>
+        <h1 className='text-4xl font-bold text-text-primary'>
           Welcome to Feast Picker!
         </h1>
       </div>
@@ -40,23 +40,23 @@ function PageContent() {
         Here&apos;s how it works:
       </p>
       <p>
-        <b className='text-slate-50'>Input with Ease:</b> Start by entering your
-        food entries - be it ingredients you have at home, dishes you&apos;re
-        craving, or restaurants you&apos;re considering. Our platform is
-        designed to accept a wide range of culinary inputs, making sure your
-        options are as broad or as specific as you like.
+        <b className='text-text-primary'>Input with Ease:</b> Start by entering
+        your food entries - be it ingredients you have at home, dishes
+        you&apos;re craving, or restaurants you&apos;re considering. Our
+        platform is designed to accept a wide range of culinary inputs, making
+        sure your options are as broad or as specific as you like.
       </p>
       <p>
-        <b className='text-slate-50'>Embrace the Surprise:</b> With the press of
-        a button, Feast Picker selects a random number of entries from your
-        list. Our algorithm ensures a balanced variety, turning the mundane task
-        of deciding what to eat into an exciting reveal.
+        <b className='text-text-primary'>Embrace the Surprise:</b> With the
+        press of a button, Feast Picker selects a random number of entries from
+        your list. Our algorithm ensures a balanced variety, turning the mundane
+        task of deciding what to eat into an exciting reveal.
       </p>
       <p>Don&apos;t let mealtime decisions be a chore. Let&apos;s Feast!</p>
       <button
         type='button'
         onClick={() => signIn('google', { callbackUrl: '/my-recipes' })}
-        className='mt-2 inline-flex h-12 w-full items-center justify-center gap-3 rounded-lg bg-white px-6 text-base font-medium text-slate-900 shadow transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400'
+        className='mt-2 inline-flex h-12 w-full items-center justify-center gap-3 rounded-lg bg-white px-6 text-base font-medium text-black shadow-card transition-colors hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
       >
         <GoogleIcon />
         Sign in with Google
