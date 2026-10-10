@@ -1,13 +1,12 @@
+import Link from 'next/link'
+
 export function Copyright() {
   return (
     <p className='text-center text-sm text-text-secondary'>
       {'Copyright © '}
-      <a
-        href='https://food-picker-preview.vercel.app/'
-        className='underline-offset-2 hover:underline'
-      >
+      <Link href='/' className='underline-offset-2 hover:underline'>
         Feast Picker
-      </a>{' '}
+      </Link>{' '}
       {new Date().getFullYear()}.
     </p>
   )
