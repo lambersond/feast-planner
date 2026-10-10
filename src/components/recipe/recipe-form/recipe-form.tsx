@@ -1,18 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ExternalLink, Save, X } from 'lucide-react'
 import Image from 'next/image'
 import { useSession } from 'next-auth/react'
-import { Controller, useForm, useWatch } from 'react-hook-form'
-import { FormTextArea, FormTextField } from './fields/form-text-field'
+import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { IngredientsField } from './fields/ingredients-field'
 import { NumberField } from './fields/number-field'
 import { StepsField } from './fields/steps-field'
 import { TagsField } from './fields/tags-field'
-import { Alert } from '@/components/common/alert'
-import { Button, IconButton } from '@/components/common/button'
-import { ModalFooter } from '@/components/common/modal'
-import { Switch } from '@/components/common/switch'
+import {
+  Alert,
+  Button,
+  Form,
+  IconButton,
+  Input,
+  ModalFooter,
+  Switch,
+  TextArea,
+} from '@/components/common'
 import { MAX_PUBLIC_RECIPES } from '@/constants'
 import { usePublicRecipeCount } from '@/hooks/use-recipes'
 import {
@@ -46,29 +51,33 @@ export function RecipeForm({
   const { data: session } = useSession()
   const otherPublicRecipes = usePublicRecipeCount(session?.user?.id, recipeId)
   const [saveError, setSaveError] = useState<string>()
-  const formRef = useRef<HTMLFormElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const publicHintId = useId()
 
-  const {
-    control,
-    handleSubmit,
-    setValue,
-    formState: { isSubmitting },
-  } = useForm<RecipeInput, unknown, RecipeData>({
+  const form = useForm<RecipeInput, unknown, RecipeData>({
     resolver: zodResolver(recipeSchema),
     defaultValues,
   })
-  const [imageUrl, sourceUrl, sourceName, title] = useWatch({
+  const {
     control,
-    name: ['imageUrl', 'sourceUrl', 'sourceName', 'title'],
+    handleSubmit,
+    register,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = form
+  const [imageUrl, sourceUrl, sourceName, title, isPublic] = useWatch({
+    control,
+    name: ['imageUrl', 'sourceUrl', 'sourceName', 'title', 'public'],
   })
 
   // Start keyboard and screen reader users at the top of the form, without
   // opening the on-screen keyboard on phones
   useEffect(() => {
-    formRef.current?.focus({ preventScroll: true })
+    contentRef.current?.focus({ preventScroll: true })
   }, [])
 
   const publicSlotsLeft = Math.max(MAX_PUBLIC_RECIPES - otherPublicRecipes, 0)
+  const publicLocked = !isPublic && publicSlotsLeft === 0
 
   const save = async (recipe: RecipeData) => {
     setSaveError(undefined)
@@ -94,107 +103,115 @@ export function RecipeForm({
   }
 
   return (
-    <form
-      ref={formRef}
-      tabIndex={-1}
-      aria-label='Recipe details'
-      onSubmit={handleSubmit(save)}
-      className='flex flex-col gap-6 outline-none'
-      noValidate
-    >
-      {warnings.length > 0 && (
-        <Alert tone='info'>
-          {warnings.map(warning => (
-            <p key={warning}>{warning}</p>
-          ))}
-        </Alert>
-      )}
+    <FormProvider {...form}>
+      <Form onSubmit={handleSubmit(save)} noValidate>
+        <div
+          ref={contentRef}
+          tabIndex={-1}
+          role='group'
+          aria-label='Recipe details'
+          className='flex flex-col gap-6 outline-none'
+        >
+          {warnings.length > 0 && (
+            <Alert tone='info'>
+              {warnings.map(warning => (
+                <p key={warning}>{warning}</p>
+              ))}
+            </Alert>
+          )}
 
-      {imageUrl && (
-        <div className='relative aspect-video max-h-56 w-full overflow-hidden rounded-xl bg-slate-900'>
-          <Image
-            src={imageUrl}
-            alt={title || 'Recipe photo'}
-            fill
-            sizes='(min-width: 768px) 640px, 100vw'
-            className='object-cover'
-          />
-          <IconButton
-            label='Remove photo'
-            icon={X}
-            variant='overlay'
-            size='sm'
-            className='absolute top-2 right-2'
-            onClick={() => setValue('imageUrl', '', { shouldDirty: true })}
-          />
-        </div>
-      )}
+          {imageUrl && (
+            <div className='relative aspect-video max-h-56 w-full overflow-hidden rounded-xl bg-card'>
+              <Image
+                src={imageUrl}
+                alt={title || 'Recipe photo'}
+                fill
+                sizes='(min-width: 768px) 640px, 100vw'
+                className='object-cover'
+              />
+              <IconButton
+                icon={X}
+                tooltip='Remove photo'
+                intent='custom'
+                className='absolute top-2 right-2 bg-black/55 text-white backdrop-blur-sm hover:bg-black/75'
+                onClick={() => setValue('imageUrl', '', { shouldDirty: true })}
+              />
+            </div>
+          )}
 
-      <div className='flex flex-col gap-4'>
-        <FormTextField control={control} name='title' label='Title' required />
-        <FormTextArea
-          control={control}
-          name='description'
-          label='Description'
-          rows={2}
-        />
-        <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
-          <NumberField control={control} name='prepTime' label='Prep (min)' />
-          <NumberField control={control} name='cookTime' label='Cook (min)' />
-          <NumberField control={control} name='totalTime' label='Total (min)' />
-          <NumberField control={control} name='servings' label='Servings' />
-        </div>
-        <TagsField control={control} />
-      </div>
+          <div className='flex flex-col gap-1'>
+            <Input
+              name='title'
+              label='Title'
+              required
+              register={register}
+              error={errors.title?.message}
+            />
+            <TextArea
+              name='description'
+              label='Description'
+              rows={2}
+              register={register}
+              error={errors.description?.message}
+              className='max-h-80 field-sizing-content'
+            />
+            <div className='grid grid-cols-2 gap-x-3 sm:grid-cols-4'>
+              <NumberField name='prepTime' label='Prep (min)' />
+              <NumberField name='cookTime' label='Cook (min)' />
+              <NumberField name='totalTime' label='Total (min)' />
+              <NumberField name='servings' label='Servings' />
+            </div>
+            <TagsField />
+          </div>
 
-      <IngredientsField control={control} />
-      <StepsField control={control} />
+          <IngredientsField />
+          <StepsField />
 
-      <Controller
-        control={control}
-        name='public'
-        render={({ field }) => (
-          <Switch
-            label='Public'
-            checked={field.value}
-            onChange={field.onChange}
-            disabled={!field.value && publicSlotsLeft === 0}
-            description={
-              publicSlotsLeft === 0 && !field.value
+          <div className='flex flex-col gap-1'>
+            <Switch
+              name='public'
+              label='Public'
+              role='switch'
+              register={register}
+              disabled={publicLocked}
+              aria-describedby={publicHintId}
+            />
+            <p id={publicHintId} className='text-xs text-text-secondary'>
+              {publicLocked
                 ? `You already have ${MAX_PUBLIC_RECIPES} public recipes. Make one private to share this one.`
-                : `Anyone with the link can view a public recipe. You can have up to ${MAX_PUBLIC_RECIPES}.`
-            }
-          />
-        )}
-      />
+                : `Anyone with the link can view a public recipe. You can have up to ${MAX_PUBLIC_RECIPES}.`}
+            </p>
+          </div>
 
-      {sourceUrl && (
-        <p className='text-sm text-slate-400'>
-          From{' '}
-          <a
-            href={sourceUrl}
-            target='_blank'
-            rel='noopener noreferrer'
-            className='inline-flex items-center gap-1 text-sky-300 hover:underline'
-          >
-            {sourceName || siteOf(sourceUrl)}
-            <ExternalLink className='size-3.5' />
-          </a>
-        </p>
-      )}
+          {sourceUrl && (
+            <p className='text-sm text-text-secondary'>
+              From{' '}
+              <a
+                href={sourceUrl}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='inline-flex items-center gap-1 text-primary hover:underline'
+              >
+                {sourceName || siteOf(sourceUrl)}
+                <ExternalLink className='size-3.5' />
+              </a>
+            </p>
+          )}
 
-      {saveError && <Alert tone='error'>{saveError}</Alert>}
+          {saveError && <Alert tone='error'>{saveError}</Alert>}
+        </div>
 
-      <ModalFooter>
-        {onCancel && (
-          <Button variant='secondary' onClick={onCancel}>
-            {cancelLabel}
+        <ModalFooter>
+          {onCancel && (
+            <Button variant='secondary' onClick={onCancel}>
+              {cancelLabel}
+            </Button>
+          )}
+          <Button type='submit' icon={Save} loading={isSubmitting}>
+            Save recipe
           </Button>
-        )}
-        <Button type='submit' icon={Save} loading={isSubmitting}>
-          Save recipe
-        </Button>
-      </ModalFooter>
-    </form>
+        </ModalFooter>
+      </Form>
+    </FormProvider>
   )
 }

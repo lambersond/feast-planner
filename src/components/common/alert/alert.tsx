@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import {
   CircleAlert,
   CircleCheck,
@@ -5,7 +6,6 @@ import {
   type LucideIcon,
   TriangleAlert,
 } from 'lucide-react'
-import { cx } from '@/utils/cx'
 import type { AlertProps, AlertTone } from './types'
 
 const TONES: Record<
@@ -14,23 +14,23 @@ const TONES: Record<
 > = {
   info: {
     Icon: Info,
-    box: 'border-sky-400/30 bg-sky-400/10 text-sky-50',
-    icon: 'text-sky-300',
+    box: 'border-info/40 bg-info/10',
+    icon: 'text-info',
   },
   warning: {
     Icon: TriangleAlert,
-    box: 'border-amber-400/30 bg-amber-400/10 text-amber-50',
-    icon: 'text-amber-300',
+    box: 'border-warning/40 bg-warning/10',
+    icon: 'text-warning',
   },
   error: {
     Icon: CircleAlert,
-    box: 'border-red-400/30 bg-red-500/10 text-red-50',
-    icon: 'text-red-300',
+    box: 'border-danger/40 bg-danger/10',
+    icon: 'text-danger',
   },
   success: {
     Icon: CircleCheck,
-    box: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-50',
-    icon: 'text-emerald-300',
+    box: 'border-success/40 bg-success/10',
+    icon: 'text-success',
   },
 }
 
@@ -48,13 +48,13 @@ export function Alert({
   return (
     <div
       role={urgent ? 'alert' : 'status'}
-      className={cx(
-        'flex gap-3 rounded-lg border px-4 py-3 text-sm',
+      className={clsx(
+        'flex gap-3 rounded-lg border px-4 py-3 text-sm text-text-primary',
         box,
         className,
       )}
     >
-      <Icon className={cx('mt-0.5 size-4 shrink-0', icon)} />
+      <Icon className={clsx('mt-0.5 size-4 shrink-0', icon)} />
       <div className='flex min-w-0 flex-1 flex-col gap-1'>
         {title && <p className='font-semibold'>{title}</p>}
         {children}

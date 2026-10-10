@@ -1,142 +1,181 @@
 'use client'
 
-import {
-  type MouseEvent,
-  type PointerEvent,
-  type SyntheticEvent,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react'
+import { useRef, useEffect, useId, useState, type KeyboardEvent } from 'react'
+import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { IconButton } from '../button'
-import { cx } from '@/utils/cx'
-import type { ModalProps, ModalSize } from './types'
+import type { ModalProps } from './types'
 
-const LAYOUTS: Record<ModalSize, string> = {
-  sm: 'm-auto h-fit max-h-[85dvh] w-[calc(100%-2rem)] max-w-md rounded-2xl border',
-  md: 'm-0 h-dvh max-h-none w-full max-w-none md:m-auto md:h-fit md:max-h-[85dvh] md:w-[calc(100%-4rem)] md:max-w-2xl md:rounded-2xl md:border',
-  lg: 'm-0 h-dvh max-h-none w-full max-w-none md:m-auto md:h-fit md:max-h-[85dvh] md:w-[calc(100%-4rem)] md:max-w-3xl md:rounded-2xl md:border',
-}
+const FOCUSABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',')
 
-/**
- * A modal dialog built on `<dialog>`, which keeps focus inside it, hides the
- * page from screen readers and closes on Escape.
- */
-export function Modal({ isOpen = false, ...props }: Readonly<ModalProps>) {
-  return isOpen ? <OpenModal {...props} /> : undefined
+// Open modals, newest last, so Escape only closes the one on top
+const openModals: string[] = []
+
+export function Modal({ isOpen, ...props }: Readonly<ModalProps>) {
+  if (!isOpen) return
+
+  return <OpenModal {...props} />
 }
 
 function OpenModal({
-  title,
-  description,
   children,
+  headerClassName = '',
   onClose,
-  size = 'md',
+  title,
+  subtitle,
+  width = '',
+  fullHeight = false,
+  fullScreen = false,
+  disableContainerStyles = false,
+  containerClassName = '',
   closeOnBackdropClick = true,
 }: Readonly<Omit<ModalProps, 'isOpen'>>) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const pressedBackdrop = useRef(false)
-  const unmounting = useRef(false)
-  const focusedInside = useRef<Element>(undefined)
-  const [ready, setReady] = useState(false)
-  const [reopened, setReopened] = useState(0)
   const id = useId()
+  const headerRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [headerHeight, setHeaderHeight] = useState(52)
+  // Read on the first render, before anything inside the modal takes focus
+  const [opener] = useState(() =>
+    typeof document === 'undefined' ? undefined : document.activeElement,
+  )
 
-  useLayoutEffect(() => {
-    const dialog = ref.current
-    if (!dialog) return
+  useEffect(() => {
+    if (!headerRef.current) return
 
-    const opener = document.activeElement
-    unmounting.current = false
-    dialog.showModal()
-    // In development, Strict Mode closes and reopens the dialog right away.
-    // Put focus back where it was inside it.
-    if (focusedInside.current instanceof HTMLElement) {
-      focusedInside.current.focus()
+    const updateHeaderHeight = () => {
+      if (headerRef.current) {
+        setHeaderHeight(headerRef.current.offsetHeight)
+      }
     }
-    // The content renders once the dialog is open, so `autoFocus` works
-    setReady(true)
+
+    updateHeaderHeight()
+
+    const resizeObserver = new ResizeObserver(updateHeaderHeight)
+    resizeObserver.observe(headerRef.current)
 
     return () => {
-      const active = document.activeElement
-      focusedInside.current =
-        active && dialog.contains(active) ? active : undefined
-      unmounting.current = true
-      dialog.close()
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+      resizeObserver.disconnect()
     }
-  }, [])
+  }, [headerClassName])
 
-  // The browser closed the dialog, but its owner kept it, e.g. while saving
-  useLayoutEffect(() => {
-    const dialog = ref.current
-    if (reopened > 0 && dialog && !dialog.open) dialog.showModal()
-  }, [reopened])
+  // Focus moves into the modal, and back to what opened it on close
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
 
-  // Escape: let the owner decide, so the dialog closes through state
-  const onCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
-    event.preventDefault()
-    onClose?.()
+    openModals.push(id)
+    if (!panel.contains(document.activeElement)) panel.focus()
+
+    return () => {
+      const index = openModals.lastIndexOf(id)
+      if (index !== -1) openModals.splice(index, 1)
+      // Strict Mode reruns effects with the modal still on the page
+      if (!panel.isConnected && opener instanceof HTMLElement) opener.focus()
+    }
+  }, [id, opener])
+
+  // Escape closes the modal on top, unless something inside handled it
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (openModals.at(-1) !== id) return
+      event.preventDefault()
+      onClose()
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [id, onClose])
+
+  // Tab and Shift+Tab cycle through the modal instead of the page behind
+  const keepFocusInside = (event: KeyboardEvent<HTMLDivElement>) => {
+    const panel = panelRef.current
+    if (event.key !== 'Tab' || !panel) return
+
+    const focusable = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)]
+    const first = focusable[0]
+    const last = focusable.at(-1)
+    const active = document.activeElement
+
+    if (!first || !last) {
+      event.preventDefault()
+    } else if (event.shiftKey && (active === first || active === panel)) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault()
+      first.focus()
+    }
   }
 
-  // Closed by the browser anyway, e.g. Escape pressed twice in a row. The
-  // event arrives late, so ignore it once the dialog has reopened.
-  const onNativeClose = () => {
-    if (unmounting.current || ref.current?.open) return
-    onClose?.()
-    // Shows it again if the owner doesn't close it
-    setReopened(count => count + 1)
-  }
-
-  // A press that starts and ends outside the panel. Starting inside, e.g.
-  // selecting text and letting go outside, doesn't count.
-  const onPointerDown = (event: PointerEvent<HTMLDialogElement>) => {
-    pressedBackdrop.current = event.target === event.currentTarget
-  }
-
-  const onClick = (event: MouseEvent<HTMLDialogElement>) => {
-    const outside = event.target === event.currentTarget
-    if (closeOnBackdropClick && outside && pressedBackdrop.current) onClose?.()
-    pressedBackdrop.current = false
-  }
+  const headerClassNames = clsx(
+    'flex justify-between items-center p-3',
+    headerClassName,
+  )
 
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={`${id}-title`}
-      aria-describedby={description ? `${id}-description` : undefined}
-      onCancel={onCancel}
-      onClose={onNativeClose}
-      onPointerDown={onPointerDown}
-      onClick={onClick}
-      className={cx(
-        'overflow-hidden border-slate-700 bg-slate-800 p-0 text-slate-100 shadow-2xl open:flex open:flex-col',
-        'transition-[opacity,translate] duration-200 ease-out starting:opacity-0 motion-safe:starting:translate-y-3',
-        'backdrop:bg-slate-950/75 backdrop:backdrop-blur-sm',
-        LAYOUTS[size],
-      )}
-    >
-      <header className='flex shrink-0 items-start justify-between gap-4 border-b border-slate-700 py-3 pr-3 pl-5'>
-        <div className='min-w-0 py-1'>
-          <h2 id={`${id}-title`} className='text-lg font-semibold'>
-            {title}
-          </h2>
-          {description && (
+    <div className='fixed inset-0 flex items-center justify-center z-1200'>
+      <summary
+        className='absolute inset-0 bg-black opacity-75'
+        data-testid='modal__backdrop'
+        onClick={closeOnBackdropClick ? onClose : undefined}
+      />
+      <div
+        ref={panelRef}
+        role='dialog'
+        aria-modal='true'
+        aria-labelledby={`${id}-title`}
+        aria-describedby={subtitle ? `${id}-subtitle` : undefined}
+        tabIndex={-1}
+        onKeyDown={keepFocusInside}
+        data-testid='modal'
+        className={clsx(
+          'relative bg-paper z-1500 overflow-hidden shadow-lg h-full sm:rounded-none outline-none',
+          {
+            'sm:rounded-xl max-w-2xl min-w-full sm:min-w-sm sm:w-auto':
+              !fullScreen,
+            'min-w-full w-full min-h-full': fullScreen,
+            'w-sm md:w-md': !fullScreen,
+            'sm:h-fit': !fullHeight,
+          },
+          width,
+        )}
+      >
+        <div className={headerClassNames} ref={headerRef}>
+          <div>
             <p
-              id={`${id}-description`}
-              className='mt-0.5 text-sm text-slate-400'
+              id={`${id}-title`}
+              className='text-2xl font-bold text-text-primary'
             >
-              {description}
+              {title}
             </p>
-          )}
+            {subtitle && <div id={`${id}-subtitle`}>{subtitle}</div>}
+          </div>
+          <IconButton icon={X} onClick={onClose} size='lg' label='Close' />
         </div>
-        <IconButton label='Close' icon={X} onClick={onClose} />
-      </header>
-      <div className='min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-5'>
-        {ready && children}
+        <div
+          style={{
+            // dvh: the part of the screen phone browser toolbars leave free
+            maxHeight: `calc(100dvh - ${headerHeight}px)`,
+            height: fullScreen ? `calc(100dvh - ${headerHeight}px)` : 'auto',
+          }}
+          className={clsx(
+            {
+              'overflow-y-auto p-3 h-full md:h-unset': !disableContainerStyles,
+            },
+            containerClassName,
+          )}
+        >
+          {children}
+        </div>
       </div>
-    </dialog>
+    </div>
   )
 }

@@ -1,58 +1,65 @@
 import { Fragment, useId } from 'react'
 import { Plus, X } from 'lucide-react'
 import { useFieldArray } from 'react-hook-form'
-import { FormTextArea } from './form-text-field'
 import { SectionHeading } from './section-heading'
+import { useRecipeForm } from './use-recipe-form'
 import { Button, IconButton } from '@/components/common/button'
-import type { RecipeControl } from '../types'
+import { TextArea } from '@/components/common/textarea'
 
-export function StepsField({ control }: Readonly<{ control: RecipeControl }>) {
+export function StepsField() {
   const headingId = useId()
+  const {
+    control,
+    register,
+    formState: { errors },
+  } = useRecipeForm()
   const { fields, append, remove } = useFieldArray({ control, name: 'steps' })
 
   return (
-    <section aria-labelledby={headingId} className='flex flex-col gap-3'>
-      <h3 id={headingId} className='text-base font-semibold'>
+    <section aria-labelledby={headingId} className='flex flex-col gap-2'>
+      <h3 id={headingId} className='text-lg font-bold text-text-primary'>
         Steps
       </h3>
       {fields.length === 0 && (
-        <p className='text-sm text-slate-400'>No steps yet.</p>
+        <p className='text-sm text-text-secondary italic'>No steps yet.</p>
       )}
-      <div className='flex flex-col gap-3'>
-        {fields.map((field, index) => (
+      {fields.map((field, index) => {
+        const name = `steps.${index}.text` as const
+
+        return (
           <Fragment key={field.id}>
             {field.section && field.section !== fields[index - 1]?.section && (
               <SectionHeading>{field.section}</SectionHeading>
             )}
             <div className='flex items-start gap-2'>
               <span
-                className='mt-1.5 w-6 shrink-0 text-right text-sm font-semibold text-sky-300'
+                className='mt-3 w-6 shrink-0 text-right text-sm font-bold text-primary'
                 aria-hidden
               >
                 {index + 1}
               </span>
-              <FormTextArea
-                control={control}
-                name={`steps.${index}.text`}
-                label={`Step ${index + 1}`}
-                hideLabel
-                placeholder='What to do in this step'
-                compact
-                rows={2}
-                className='flex-1'
-              />
+              <div className='min-w-0 flex-1'>
+                <TextArea
+                  name={name}
+                  register={register}
+                  aria-label={`Step ${index + 1}`}
+                  placeholder='What to do in this step'
+                  rows={2}
+                  error={errors.steps?.[index]?.text?.message}
+                  className='max-h-80 field-sizing-content'
+                />
+              </div>
               <IconButton
-                label={`Remove step ${index + 1}`}
                 icon={X}
-                size='sm'
-                variant='danger'
-                className='mt-0.5'
+                label={`Remove step ${index + 1}`}
+                intent='normal'
+                className='mt-2'
                 onClick={() => remove(index)}
               />
             </div>
           </Fragment>
-        ))}
-      </div>
+        )
+      })}
       <Button
         variant='ghost'
         size='sm'

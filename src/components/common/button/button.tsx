@@ -1,25 +1,18 @@
-import { LoaderCircle } from 'lucide-react'
-import { cx } from '@/utils/cx'
+import clsx from 'clsx'
 import type {
   ButtonProps,
   ButtonSize,
   ButtonStyleOptions,
   ButtonVariant,
-  IconButtonProps,
 } from './types'
 
-const FOCUS_RING =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400'
-
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary:
-    'bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:bg-slate-700 disabled:text-slate-400',
+  primary: 'bg-primary/90 text-white hover:not-disabled:bg-primary',
   secondary:
-    'border border-slate-600 text-slate-100 hover:border-slate-500 hover:bg-slate-700/60 disabled:text-slate-500',
-  ghost: 'text-sky-300 hover:bg-sky-400/10 disabled:text-slate-500',
-  danger:
-    'bg-red-600 text-white hover:bg-red-500 disabled:bg-slate-700 disabled:text-slate-400',
-  'danger-ghost': 'text-red-400 hover:bg-red-500/10 disabled:text-slate-500',
+    'border border-border-light text-text-primary hover:not-disabled:bg-hover',
+  ghost: 'text-primary hover:not-disabled:bg-primary/10',
+  danger: 'bg-danger/90 text-white hover:not-disabled:bg-danger',
+  'danger-ghost': 'text-danger hover:not-disabled:bg-danger/10',
 }
 
 const SIZES: Record<ButtonSize, string> = {
@@ -40,15 +33,17 @@ export function buttonStyles({
   size = 'md',
   className,
 }: ButtonStyleOptions = {}) {
-  return cx(
-    'inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed',
-    FOCUS_RING,
+  return clsx(
+    'inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap transition-colors',
+    'not-disabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
     VARIANTS[variant],
     SIZES[size],
     className,
   )
 }
 
+/** A text button, in the style of gr8-retros' buttons. */
 export function Button({
   variant,
   size = 'md',
@@ -67,59 +62,20 @@ export function Button({
       {...props}
       type={type}
       disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={buttonStyles({ variant, size, className })}
     >
       {loading ? (
-        <LoaderCircle className={cx(iconClass, 'animate-spin')} />
+        <span
+          className={clsx(
+            'inline-block animate-spin rounded-full border-2 border-solid border-current border-r-transparent',
+            iconClass,
+          )}
+        />
       ) : (
         Icon && <Icon className={iconClass} />
       )}
       {children}
-    </button>
-  )
-}
-
-const ICON_BUTTON_VARIANTS: Record<
-  NonNullable<IconButtonProps['variant']>,
-  string
-> = {
-  ghost: 'text-slate-300 hover:bg-slate-700/70 hover:text-slate-50',
-  danger: 'text-slate-300 hover:bg-red-500/15 hover:text-red-400',
-  overlay: 'bg-slate-950/60 text-white backdrop-blur-sm hover:bg-slate-950/80',
-}
-
-const ICON_BUTTON_SIZES: Record<ButtonSize, [string, string]> = {
-  sm: ['size-8', 'size-4'],
-  md: ['size-10', 'size-5'],
-  lg: ['size-12', 'size-6'],
-}
-
-/** A button that shows only an icon, labelled for screen readers. */
-export function IconButton({
-  label,
-  icon: Icon,
-  variant = 'ghost',
-  size = 'md',
-  className,
-  type = 'button',
-  ...props
-}: Readonly<IconButtonProps>) {
-  const [box, icon] = ICON_BUTTON_SIZES[size]
-
-  return (
-    <button
-      {...props}
-      type={type}
-      aria-label={label}
-      className={cx(
-        'inline-flex shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-        FOCUS_RING,
-        ICON_BUTTON_VARIANTS[variant],
-        box,
-        className,
-      )}
-    >
-      <Icon className={icon} />
     </button>
   )
 }

@@ -1,2 +1,2 @@
 export { Menu } from './menu'
-export type { MenuItem, MenuProps } from './types'
+export type { Option, GroupOption } from './types'

@@ -3,7 +3,7 @@ import type {
   RecipeDetail,
   RecipeInput,
 } from '@/schemas/recipe-schema'
-import type { Control } from 'react-hook-form'
+import type { UseFormReturn } from 'react-hook-form'
 
 export type RecipeFormProps = {
   defaultValues: RecipeInput
@@ -16,4 +16,4 @@ export type RecipeFormProps = {
   cancelLabel?: string
 }
 
-export type RecipeControl = Control<RecipeInput, unknown, RecipeData>
+export type RecipeFormMethods = UseFormReturn<RecipeInput, unknown, RecipeData>

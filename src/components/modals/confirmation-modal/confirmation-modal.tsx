@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { Alert } from '@/components/common/alert'
-import { Button } from '@/components/common/button'
-import { Modal, ModalFooter } from '@/components/common/modal'
+import { Alert, Button, Modal, ModalFooter } from '@/components/common'
 import { useModals } from '@/hooks/use-modals'
 import type { ConfirmationModalProps } from './types'
 
@@ -35,8 +33,8 @@ export function ConfirmationModal({
   }
 
   return (
-    <Modal title={title} size='sm' isOpen={open} onClose={onClose}>
-      <p className='text-sm text-slate-300'>{message}</p>
+    <Modal title={title} isOpen={open} onClose={onClose}>
+      <p className='text-text-primary'>{message}</p>
       {failure && (
         <Alert tone='error' className='mt-4'>
           {failure}

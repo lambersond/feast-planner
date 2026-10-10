@@ -1,5 +1,5 @@
-import { Loader } from '@/components/common/loader'
+import { LogoLoader } from '@/components/common/loaders'
 
 export default function Loading() {
-  return <Loader />
+  return <LogoLoader />
 }

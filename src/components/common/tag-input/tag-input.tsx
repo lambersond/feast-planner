@@ -5,8 +5,8 @@ import {
   useRef,
   useState,
 } from 'react'
+import clsx from 'clsx'
 import { X } from 'lucide-react'
-import { cx } from '@/utils/cx'
 import type { TagInputProps } from './types'
 
 const MAX_SUGGESTIONS = 8
@@ -113,18 +113,22 @@ export function TagInput({
   }
 
   return (
-    <div className='flex flex-col gap-1.5'>
-      <label htmlFor={id} className='text-sm font-medium text-slate-200'>
+    // Laid out like the common Input, so it sits in forms beside them
+    <div className='flex w-full flex-col'>
+      <label
+        htmlFor={id}
+        className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'
+      >
         {label}
       </label>
-      <div className='relative'>
+      <div className='relative mt-1'>
         <div
           onClick={() => ownInputRef.current?.focus()}
-          className={cx(
-            'flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border bg-slate-950/40 px-2 py-1.5 transition-colors focus-within:ring-2',
+          className={clsx(
+            'flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border bg-paper px-2 py-1.5 transition-colors',
             error
-              ? 'border-red-400 focus-within:ring-red-400/30'
-              : 'border-slate-600 focus-within:border-sky-400 focus-within:ring-sky-400/30 hover:border-slate-500',
+              ? 'border-danger'
+              : 'border-border-light focus-within:border-primary',
           )}
         >
           {value.length > 0 && (
@@ -132,14 +136,14 @@ export function TagInput({
               {value.map(tag => (
                 <li
                   key={tag}
-                  className='inline-flex items-center gap-0.5 rounded-full bg-slate-700 py-0.5 pr-0.5 pl-2.5 text-xs font-medium text-slate-100'
+                  className='inline-flex items-center gap-0.5 rounded-full bg-tertiary py-0.5 pr-0.5 pl-2.5 text-xs font-medium text-text-primary'
                 >
                   {tag}
                   <button
                     type='button'
                     aria-label={`Remove ${tag}`}
                     onClick={() => remove(tag)}
-                    className='rounded-full p-1 text-slate-300 hover:bg-slate-600 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400'
+                    className='cursor-pointer rounded-full p-1 text-text-secondary hover:bg-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
                   >
                     <X className='size-3' />
                   </button>
@@ -176,7 +180,7 @@ export function TagInput({
               setOpen(false)
               onBlur?.()
             }}
-            className='h-7 min-w-28 flex-1 bg-transparent px-1 text-sm text-slate-100 outline-none placeholder:text-slate-500'
+            className='h-7 min-w-28 flex-1 bg-transparent px-1 text-text-primary outline-none placeholder:text-text-secondary'
           />
         </div>
         {showOptions && (
@@ -184,7 +188,7 @@ export function TagInput({
             id={`${id}-options`}
             role='listbox'
             aria-label={`Suggested ${label.toLowerCase()}`}
-            className='absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-700 bg-slate-800 p-1 shadow-xl'
+            className='absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-border-light bg-paper shadow-2xl'
           >
             {options.map((tag, index) => (
               <li
@@ -195,9 +199,11 @@ export function TagInput({
                 // Keeps focus in the input, so picking doesn't blur it
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => add(tag)}
-                className={cx(
-                  'cursor-pointer rounded-md px-2.5 py-1.5 text-sm text-slate-200',
-                  index === active ? 'bg-slate-700' : 'hover:bg-slate-700/60',
+                className={clsx(
+                  'cursor-pointer px-4 py-2',
+                  index === active
+                    ? 'bg-tertiary text-text-primary'
+                    : 'text-text-secondary hover:bg-tertiary/50 hover:text-text-primary',
                 )}
               >
                 {tag}
@@ -209,7 +215,10 @@ export function TagInput({
       {message && (
         <p
           id={`${id}-message`}
-          className={cx('text-xs', error ? 'text-red-300' : 'text-slate-400')}
+          className={clsx(
+            'mt-1 mb-2 text-xs italic',
+            error ? 'text-danger' : 'text-text-secondary',
+          )}
         >
           {message}
         </p>

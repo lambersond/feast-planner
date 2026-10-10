@@ -1,12 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { BookOpen, Plus, Search, SearchX } from 'lucide-react'
+import { BookOpen, Plus, SearchX } from 'lucide-react'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import Loading from '../loading'
-import { Alert } from '@/components/common/alert'
-import { Button } from '@/components/common/button'
+import { Alert, Button, Input } from '@/components/common'
 import { RecipeCard } from '@/components/recipe/recipe-card'
 import { useModals } from '@/hooks/use-modals'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
@@ -51,23 +50,23 @@ const PageContent = () => {
         <div>
           <h1 className='text-3xl font-bold tracking-tight'>My recipes</h1>
           {recipes.length > 0 && (
-            <p className='mt-1 text-sm text-slate-400'>
+            <p className='mt-1 text-sm text-text-secondary'>
               {recipes.length} {recipes.length === 1 ? 'recipe' : 'recipes'}
             </p>
           )}
         </div>
         {recipes.length > 0 && (
-          <div className='relative w-full sm:w-72'>
-            <Search className='pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400' />
-            <input
-              type='search'
-              aria-label='Search recipes'
-              placeholder='Search by name or tag'
-              value={query}
-              onChange={event => setQuery(event.target.value)}
-              className='h-10 w-full rounded-lg border border-slate-700 bg-slate-800/60 pr-3 pl-9 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/30 focus:outline-none'
-            />
-          </div>
+          <Input
+            name='recipe-search'
+            type='search'
+            aria-label='Search recipes'
+            placeholder='Search by name or tag'
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            hideError
+            width='auto'
+            containerClassName='w-full sm:w-72'
+          />
         )}
       </header>
 
@@ -78,11 +77,11 @@ const PageContent = () => {
       )}
 
       {status === 'ready' && recipes.length === 0 && (
-        <div className='flex flex-col items-center gap-4 rounded-2xl border border-dashed border-slate-700 px-6 py-16 text-center'>
-          <BookOpen className='size-12 text-slate-500' />
+        <div className='flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border-dark px-6 py-16 text-center'>
+          <BookOpen className='size-12 text-text-tertiary' />
           <div>
             <h2 className='text-xl font-semibold'>No recipes yet</h2>
-            <p className='mt-1 max-w-sm text-slate-400'>
+            <p className='mt-1 max-w-sm text-text-secondary'>
               Paste a link from any recipe site or Pinterest and Feast Picker
               saves the ingredients and steps for you.
             </p>
@@ -94,7 +93,7 @@ const PageContent = () => {
       )}
 
       {recipes.length > 0 && shown.length === 0 && (
-        <div className='flex flex-col items-center gap-3 py-16 text-center text-slate-400'>
+        <div className='flex flex-col items-center gap-3 py-16 text-center text-text-secondary'>
           <SearchX className='size-10' />
           <p>No recipes match “{query.trim()}”.</p>
         </div>

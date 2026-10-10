@@ -13,14 +13,14 @@ export function ResponsiveAppBar() {
   const isAuthenticated = status === 'authenticated'
 
   return (
-    <header className='sticky top-0 z-40 border-b border-slate-800 bg-slate-950/85 backdrop-blur'>
+    <header className='sticky top-0 z-40 border-b border-border-light bg-appbar/95 backdrop-blur'>
       <div className='mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6 lg:px-8'>
         <Link
           href={isAuthenticated ? '/my-recipes' : '/'}
-          className='flex shrink-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400'
+          className='flex shrink-0 items-center gap-2 rounded-lg text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
         >
           <Image src='/logo.png' alt='' width={40} height={40} />
-          <span className='text-lg font-semibold tracking-tight max-sm:sr-only'>
+          <span className='text-xl font-extrabold tracking-tight max-sm:sr-only'>
             Feast Picker
           </span>
         </Link>

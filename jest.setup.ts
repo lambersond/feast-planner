@@ -1,20 +1,24 @@
 import '@testing-library/jest-dom'
 
-// jsdom has <dialog> but not its methods yet. Server tests run without a DOM.
-if (typeof HTMLDialogElement !== 'undefined') {
-  class DialogMethods extends HTMLElement {
-    showModal() {
-      this.setAttribute('open', '')
-    }
+// jsdom has neither; the common modal and Floating UI use them
+if (globalThis.window !== undefined) {
+  globalThis.ResizeObserver = jest.fn().mockImplementation(() => ({
+    observe: jest.fn(),
+    unobserve: jest.fn(),
+    disconnect: jest.fn(),
+  }))
 
-    close() {
-      if (!this.hasAttribute('open')) return
-      this.removeAttribute('open')
-      // Browsers fire it later, as a task
-      setTimeout(() => this.dispatchEvent(new Event('close')))
-    }
-  }
-
-  HTMLDialogElement.prototype.showModal ??= DialogMethods.prototype.showModal
-  HTMLDialogElement.prototype.close ??= DialogMethods.prototype.close
+  Object.defineProperty(globalThis, 'matchMedia', {
+    writable: true,
+    value: jest.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: undefined,
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+    })),
+  })
 }

@@ -95,7 +95,11 @@ describe('components/modals/generate-meals-modal', () => {
       screen.getByText('3 recipes with any of these tags'),
     ).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('radio', { name: 'All of them' }))
+    await userEvent.click(
+      screen.getByRole('switch', {
+        name: 'Only recipes with every chosen tag',
+      }),
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
 
     expect(plannedMeals()).toEqual(['Tomato Soup'])
