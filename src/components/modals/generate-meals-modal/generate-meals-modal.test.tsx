@@ -1,12 +1,22 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { usePathname, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { GenerateMealsModal } from './generate-meals-modal'
-import { ModalProvider } from '@/hooks/use-modals'
+import { ModalProvider, useModals } from '@/hooks/use-modals'
+import {
+  PlannedMealsProvider,
+  useLoadPlannedMeals,
+} from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import type { PlannedMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
+jest.mock('next/navigation', () => ({
+  usePathname: jest.fn(),
+  useRouter: jest.fn(),
+}))
 
 function recipe(id: number, title: string, tags: string[]): RecipeSummary {
   return {
@@ -31,23 +41,63 @@ const RECIPES = [
   recipe(4, 'Gazpacho', ['soup', 'summer']),
 ]
 
+// Saturday, October 10, 2026 at 9am
+const NOW = new Date(2026, 9, 10, 9)
+
+type Api = {
+  recipes?: RecipeSummary[]
+  planned?: PlannedMeal[]
+  fail?: boolean
+}
+
+const json = (body: unknown, status = 200) =>
+  Promise.resolve({
+    ok: status < 400,
+    status,
+    json: () => Promise.resolve(body),
+  })
+
+function mockApi({ recipes = RECIPES, planned = [], fail = false }: Api) {
+  const fetchMock = jest.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/user') return json({ recipes })
+    if (url.startsWith('/api/meal-plan?')) return json({ meals: planned })
+    if (url === '/api/meal-plan' && init?.method === 'POST') {
+      if (fail) return json({ error: 'OOPS', message: 'Database down' }, 500)
+      const { meals } = JSON.parse(String(init.body))
+      return json(
+        {
+          meals: meals.map((meal: object, index: number) => ({
+            id: 100 + index,
+            ...meal,
+          })),
+        },
+        201,
+      )
+    }
+    return Promise.reject(new Error(`Unexpected fetch: ${url}`))
+  })
+  globalThis.fetch = fetchMock as never
+  return fetchMock
+}
+
 function Loaded() {
   useLoadRecipes(true)
+  useLoadPlannedMeals(true)
   return <GenerateMealsModal />
 }
 
-function renderModal(recipes = RECIPES) {
-  globalThis.fetch = jest.fn().mockResolvedValue({
-    ok: true,
-    json: () => Promise.resolve({ recipes }),
-  })
-  return render(
+function renderModal(api: Api = {}) {
+  const fetchMock = mockApi(api)
+  const view = render(
     <RecipesProvider>
-      <ModalProvider>
-        <Loaded />
-      </ModalProvider>
+      <PlannedMealsProvider>
+        <ModalProvider>
+          <Loaded />
+        </ModalProvider>
+      </PlannedMealsProvider>
     </RecipesProvider>,
   )
+  return { ...view, fetchMock }
 }
 
 function plannedMeals() {
@@ -59,174 +109,533 @@ function plannedMeals() {
     .toSorted()
 }
 
+const tagGroup = (name: RegExp) => within(screen.getByRole('group', { name }))
+const included = () => tagGroup(/Only recipes tagged/)
+const skipped = () => tagGroup(/Skip recipes tagged/)
+
+const dayOf = (title: string) =>
+  screen.getByRole('combobox', { name: `Day for ${title}` })
+const mealOf = (title: string) =>
+  screen.getByRole('combobox', { name: `Meal for ${title}` })
+
 async function setCount(count: number) {
   const input = screen.getByRole('spinbutton', { name: 'How many meals?' })
   await userEvent.clear(input)
   await userEvent.type(input, String(count))
 }
 
+const pickButton = () => screen.findByRole('button', { name: 'Pick meals' })
+
+const push = jest.fn()
+
 beforeEach(() => {
+  // Only the clock is fake, so promises and user events run as usual
+  jest.useFakeTimers({
+    now: NOW,
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  })
   localStorage.clear()
   jest.mocked(useSession).mockReturnValue({
     data: { user: { id: 1 }, expires: '' },
     status: 'authenticated',
     update: jest.fn(),
   })
+  jest.mocked(useRouter).mockReturnValue({ push } as never)
+  jest.mocked(usePathname).mockReturnValue('/my-recipes')
+})
+
+afterEach(() => {
+  jest.useRealTimers()
 })
 
 describe('components/modals/generate-meals-modal', () => {
-  it('picks meals only from recipes with the chosen tags', async () => {
-    renderModal()
+  describe('tags', () => {
+    it('picks meals only from recipes with the chosen tags', async () => {
+      renderModal()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'soup' }))
-    expect(screen.getByText('2 recipes tagged soup')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      await pickButton()
+      await userEvent.click(included().getByRole('button', { name: 'soup' }))
+      expect(screen.getByText('2 of 4 recipes match')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
 
-    expect(plannedMeals()).toEqual(['Gazpacho', 'Tomato Soup'])
-    expect(screen.getByText(/That’s every matching recipe/)).toBeInTheDocument()
-  })
-
-  it('can require every chosen tag', async () => {
-    renderModal()
-
-    await userEvent.click(await screen.findByRole('button', { name: 'soup' }))
-    await userEvent.click(screen.getByRole('button', { name: 'dinner' }))
-    expect(
-      screen.getByText('3 recipes with any of these tags'),
-    ).toBeInTheDocument()
-
-    await userEvent.click(
-      screen.getByRole('switch', {
-        name: 'Only recipes with every chosen tag',
-      }),
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
-
-    expect(plannedMeals()).toEqual(['Tomato Soup'])
-  })
-
-  it('picks the number of meals asked for', async () => {
-    renderModal()
-
-    await screen.findByRole('button', { name: 'Pick meals' })
-    await setCount(3)
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
-
-    expect(plannedMeals()).toHaveLength(3)
-    expect(screen.getByRole('button', { name: 'Pick again' })).toBeEnabled()
-  })
-
-  it('swaps or removes a single meal', async () => {
-    renderModal()
-
-    await userEvent.click(await screen.findByRole('button', { name: 'dinner' }))
-    await setCount(1)
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
-    const [first] = plannedMeals()
-
-    await userEvent.click(
-      screen.getByRole('button', { name: `Swap ${first} for another recipe` }),
-    )
-    const [second] = plannedMeals()
-    expect([first, second].toSorted()).toEqual(['Chili', 'Tomato Soup'])
-
-    await userEvent.click(
-      screen.getByRole('button', { name: `Remove ${second} from the plan` }),
-    )
-    expect(plannedMeals()).toEqual([])
-  })
-
-  it('remembers the plan the next time it opens', async () => {
-    const { unmount } = renderModal()
-    await screen.findByRole('button', { name: 'Pick meals' })
-    await setCount(2)
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
-    const picked = plannedMeals()
-    unmount()
-
-    renderModal()
-
-    await screen.findByRole('button', { name: 'Pick again' })
-    expect(plannedMeals()).toEqual(picked)
-    expect(
-      screen.getByRole('spinbutton', { name: 'How many meals?' }),
-    ).toHaveValue(2)
-  })
-
-  it('shows the most used tags, and the rest on request', async () => {
-    const many = Array.from({ length: 14 }, (_, index) =>
-      recipe(10 + index, `Recipe ${index}`, [
-        `tag ${String(index).padStart(2, '0')}`,
-        ...(index < 3 ? ['dinner'] : []),
-      ]),
-    )
-    renderModal(many)
-
-    const more = await screen.findByRole('button', { name: 'All 15 tags' })
-    expect(screen.getByRole('button', { name: 'dinner' })).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'tag 13' }),
-    ).not.toBeInTheDocument()
-
-    await userEvent.click(more)
-    await userEvent.click(screen.getByRole('button', { name: 'tag 13' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Fewer tags' }))
-
-    // A chosen tag stays in view
-    expect(screen.getByRole('button', { name: 'tag 13' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-  })
-
-  it('keeps the count within what it can plan', async () => {
-    renderModal()
-
-    await screen.findByRole('button', { name: 'Pick meals' })
-    await setCount(30)
-
-    expect(
-      screen.getByRole('spinbutton', { name: 'How many meals?' }),
-    ).toHaveValue(21)
-  })
-
-  it('only says it ran out when the plan holds every match', async () => {
-    renderModal()
-
-    await screen.findByRole('button', { name: 'Pick meals' })
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
-    expect(plannedMeals()).toHaveLength(4)
-    expect(screen.getByText(/That’s every matching recipe/)).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: 'soup' }))
-    expect(
-      screen.queryByText(/That’s every matching recipe/),
-    ).not.toBeInTheDocument()
-  })
-
-  it('keeps a separate plan for each person', async () => {
-    const { unmount } = renderModal()
-    await screen.findByRole('button', { name: 'Pick meals' })
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
-    unmount()
-
-    jest.mocked(useSession).mockReturnValue({
-      data: { user: { id: 2 }, expires: '' },
-      status: 'authenticated',
-      update: jest.fn(),
+      expect(plannedMeals()).toEqual(['Gazpacho', 'Tomato Soup'])
+      expect(
+        screen.getByText(/That’s every matching recipe/),
+      ).toBeInTheDocument()
     })
-    renderModal()
 
-    await screen.findByRole('button', { name: 'Pick meals' })
-    expect(plannedMeals()).toEqual([])
-    expect(
-      JSON.parse(localStorage.getItem('feast-picker:meal-plan:1') ?? '{}')
-        .mealIds,
-    ).toHaveLength(4)
+    it('can require every chosen tag', async () => {
+      renderModal()
+
+      await pickButton()
+      await userEvent.click(included().getByRole('button', { name: 'soup' }))
+      await userEvent.click(included().getByRole('button', { name: 'dinner' }))
+      expect(screen.getByText('3 of 4 recipes match')).toBeInTheDocument()
+
+      await userEvent.click(
+        screen.getByRole('switch', {
+          name: 'Only recipes with every chosen tag',
+        }),
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+
+      expect(plannedMeals()).toEqual(['Tomato Soup'])
+    })
+
+    it('leaves out recipes with skipped tags', async () => {
+      renderModal()
+
+      await pickButton()
+      await userEvent.click(skipped().getByRole('button', { name: 'soup' }))
+      expect(screen.getByText('2 of 4 recipes match')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+
+      expect(plannedMeals()).toEqual(['Chili', 'Pancakes'])
+    })
+
+    it('skips tags on top of the chosen ones', async () => {
+      renderModal()
+
+      await pickButton()
+      await userEvent.click(included().getByRole('button', { name: 'dinner' }))
+      await userEvent.click(skipped().getByRole('button', { name: 'soup' }))
+      expect(screen.getByText('1 of 4 recipes matches')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+
+      expect(plannedMeals()).toEqual(['Chili'])
+    })
+
+    it('can’t pick when no recipe matches', async () => {
+      renderModal()
+
+      await pickButton()
+      await userEvent.click(included().getByRole('button', { name: 'summer' }))
+      await userEvent.click(skipped().getByRole('button', { name: 'soup' }))
+
+      expect(
+        screen.getByText('No recipes match these tags'),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Pick meals' })).toBeDisabled()
+    })
+
+    it('moves a tag between chosen and skipped', async () => {
+      renderModal()
+
+      await pickButton()
+      const chosen = included().getByRole('button', { name: 'soup' })
+      const skip = skipped().getByRole('button', { name: 'soup' })
+
+      await userEvent.click(chosen)
+      await userEvent.click(skip)
+      expect(chosen).toHaveAttribute('aria-pressed', 'false')
+      expect(skip).toHaveAttribute('aria-pressed', 'true')
+
+      await userEvent.click(chosen)
+      expect(chosen).toHaveAttribute('aria-pressed', 'true')
+      expect(skip).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('shows the most used tags, and the rest on request', async () => {
+      const many = Array.from({ length: 14 }, (_, index) =>
+        recipe(10 + index, `Recipe ${index}`, [
+          `tag ${String(index).padStart(2, '0')}`,
+          ...(index < 3 ? ['dinner'] : []),
+        ]),
+      )
+      renderModal({ recipes: many })
+
+      await pickButton()
+      const more = included().getByRole('button', { name: 'All 15 tags' })
+      expect(
+        included().getByRole('button', { name: 'dinner' }),
+      ).toBeInTheDocument()
+      expect(
+        included().queryByRole('button', { name: 'tag 13' }),
+      ).not.toBeInTheDocument()
+
+      await userEvent.click(more)
+      await userEvent.click(included().getByRole('button', { name: 'tag 13' }))
+      await userEvent.click(
+        included().getByRole('button', { name: 'Fewer tags' }),
+      )
+
+      // A chosen tag stays in view
+      expect(
+        included().getByRole('button', { name: 'tag 13' }),
+      ).toHaveAttribute('aria-pressed', 'true')
+      // The other list still keeps it tucked away
+      expect(
+        skipped().queryByRole('button', { name: 'tag 13' }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('picking', () => {
+    it('picks the number of meals asked for', async () => {
+      renderModal()
+
+      await pickButton()
+      await setCount(3)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+
+      expect(plannedMeals()).toHaveLength(3)
+      expect(screen.getByRole('button', { name: 'Pick again' })).toBeEnabled()
+    })
+
+    it('keeps the count within what it can plan', async () => {
+      renderModal()
+
+      await pickButton()
+      await setCount(30)
+
+      expect(
+        screen.getByRole('spinbutton', { name: 'How many meals?' }),
+      ).toHaveValue(21)
+    })
+
+    it('swaps or removes a single meal, keeping when it’s for', async () => {
+      renderModal()
+
+      await pickButton()
+      await userEvent.click(included().getByRole('button', { name: 'dinner' }))
+      await setCount(1)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      const [first] = plannedMeals()
+
+      await userEvent.click(
+        screen.getByRole('button', {
+          name: `Swap ${first} for another recipe`,
+        }),
+      )
+      const [second] = plannedMeals()
+      expect([first, second].toSorted()).toEqual(['Chili', 'Tomato Soup'])
+      expect(dayOf(second as string)).toHaveValue('2026-10-10')
+      expect(mealOf(second as string)).toHaveValue('dinner')
+
+      await userEvent.click(
+        screen.getByRole('button', { name: `Remove ${second}` }),
+      )
+      expect(plannedMeals()).toEqual([])
+    })
+
+    it('only says it ran out when the picks hold every match', async () => {
+      renderModal()
+
+      await pickButton()
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      expect(plannedMeals()).toHaveLength(4)
+      expect(
+        screen.getByText(/That’s every matching recipe/),
+      ).toBeInTheDocument()
+
+      await userEvent.click(included().getByRole('button', { name: 'soup' }))
+      expect(
+        screen.queryByText(/That’s every matching recipe/),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('scheduling', () => {
+    it('plans dinners from today, skipping ones already planned', async () => {
+      renderModal({
+        planned: [{ id: 9, recipeId: 2, date: '2026-10-11', slot: 'dinner' }],
+      })
+
+      await pickButton()
+      await setCount(3)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+
+      const days = screen
+        .getAllByRole('combobox', { name: /^Day for/ })
+        .map(select => (select as HTMLSelectElement).value)
+      expect(days).toEqual(['2026-10-10', '2026-10-12', '2026-10-13'])
+      for (const select of screen.getAllByRole('combobox', {
+        name: /^Meal for/,
+      })) {
+        expect(select).toHaveValue('dinner')
+      }
+    })
+
+    it('fills other meals of the day, from a later day', async () => {
+      renderModal()
+
+      await pickButton()
+      await setCount(2)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+
+      await userEvent.click(screen.getByRole('button', { name: 'Lunch' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Dinner' }))
+      await userEvent.selectOptions(
+        screen.getByRole('combobox', { name: 'Starting' }),
+        'Mon, Oct 12',
+      )
+
+      const times = screen
+        .getAllByRole('combobox', { name: /^(Day|Meal) for/ })
+        .map(select => (select as HTMLSelectElement).value)
+      expect(times).toEqual(['2026-10-12', 'lunch', '2026-10-13', 'lunch'])
+      // There's always a meal of the day to fill
+      expect(screen.getByRole('button', { name: 'Lunch' })).toBeDisabled()
+    })
+
+    it('skips meals that are already over today', async () => {
+      jest.setSystemTime(new Date(2026, 9, 10, 21, 30))
+      renderModal()
+
+      await pickButton()
+      await setCount(1)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+
+      const [title] = plannedMeals()
+      expect(dayOf(title as string)).toHaveValue('2026-10-11')
+    })
+
+    it('moves one meal to another day and meal', async () => {
+      renderModal({
+        planned: [{ id: 9, recipeId: 2, date: '2026-10-11', slot: 'lunch' }],
+      })
+
+      await pickButton()
+      await userEvent.click(included().getByRole('button', { name: 'soup' }))
+      await setCount(1)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      const [title] = plannedMeals() as string[]
+
+      await userEvent.selectOptions(dayOf(title), 'Tomorrow, Oct 11')
+      await userEvent.selectOptions(mealOf(title), 'Lunch')
+
+      expect(dayOf(title)).toHaveValue('2026-10-11')
+      expect(mealOf(title)).toHaveValue('lunch')
+      expect(
+        screen.getByText('Also planned for this meal: Pancakes'),
+      ).toBeInTheDocument()
+    })
+  })
+
+  describe('adding to the plan', () => {
+    it('adds the meals, then shows what’s coming up', async () => {
+      const { fetchMock } = renderModal()
+
+      await pickButton()
+      await userEvent.click(included().getByRole('button', { name: 'soup' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Add 2 meals to plan' }),
+      )
+
+      const [, init] = fetchMock.mock.calls.find(
+        ([url, options]) =>
+          url === '/api/meal-plan' && options?.method === 'POST',
+      ) as [string, RequestInit]
+      const { meals } = JSON.parse(String(init.body))
+      expect(meals).toEqual(
+        expect.arrayContaining([
+          { recipeId: expect.any(Number), date: '2026-10-10', slot: 'dinner' },
+          { recipeId: expect.any(Number), date: '2026-10-11', slot: 'dinner' },
+        ]),
+      )
+      expect(
+        meals.map((meal: PlannedMeal) => meal.recipeId).toSorted(),
+      ).toEqual([1, 4])
+      expect(push).toHaveBeenCalledWith('/')
+      // The picks are on the plan now, so the planner starts afresh
+      expect(plannedMeals()).toEqual([])
+      expect(
+        JSON.parse(localStorage.getItem('feast-picker:meal-plan:1') ?? '{}')
+          .picks,
+      ).toEqual([])
+    })
+
+    it('starts afresh the next time it opens', async () => {
+      // Opened the way the app opens it, so adding the meals closes it
+      function Opener() {
+        useLoadRecipes(true)
+        useLoadPlannedMeals(true)
+        const { openModal } = useModals()
+        return (
+          <button
+            type='button'
+            onClick={() => openModal('GenerateMealsModal', {})}
+          >
+            Open planner
+          </button>
+        )
+      }
+      mockApi({})
+      render(
+        <RecipesProvider>
+          <PlannedMealsProvider>
+            <ModalProvider>
+              <Opener />
+            </ModalProvider>
+          </PlannedMealsProvider>
+        </RecipesProvider>,
+      )
+      const open = () =>
+        userEvent.click(screen.getByRole('button', { name: 'Open planner' }))
+
+      await open()
+      await userEvent.click(await pickButton())
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Add 4 meals to plan' }),
+      )
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+      await open()
+
+      expect(await pickButton()).toBeEnabled()
+      expect(plannedMeals()).toEqual([])
+    })
+
+    it('stays on the home page when it’s already open', async () => {
+      jest.mocked(usePathname).mockReturnValue('/')
+      renderModal()
+
+      await pickButton()
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Add 4 meals to plan' }),
+      )
+
+      expect(plannedMeals()).toEqual([])
+      expect(push).not.toHaveBeenCalled()
+    })
+
+    it('keeps the picks when they can’t be added', async () => {
+      renderModal({ fail: true })
+
+      await pickButton()
+      await setCount(1)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Add 1 meal to plan' }),
+      )
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Your meals couldn’t be added. Try again.',
+      )
+      expect(plannedMeals()).toHaveLength(1)
+      expect(
+        screen.getByRole('button', { name: 'Add 1 meal to plan' }),
+      ).toBeEnabled()
+      expect(push).not.toHaveBeenCalled()
+    })
+
+    it('clears the picks', async () => {
+      renderModal()
+
+      await pickButton()
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+
+      expect(plannedMeals()).toEqual([])
+      expect(
+        screen.queryByRole('button', { name: /to plan$/ }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('remembering', () => {
+    it('remembers the picks the next time it opens', async () => {
+      const { unmount } = renderModal()
+      await pickButton()
+      await setCount(2)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      const picked = plannedMeals()
+      unmount()
+
+      renderModal()
+
+      await screen.findByRole('button', { name: 'Pick again' })
+      expect(plannedMeals()).toEqual(picked)
+      expect(
+        screen.getByRole('spinbutton', { name: 'How many meals?' }),
+      ).toHaveValue(2)
+    })
+
+    it('moves picks left from an earlier day to the days ahead', async () => {
+      localStorage.setItem(
+        'feast-picker:meal-plan:1',
+        JSON.stringify({
+          count: 2,
+          slots: ['dinner'],
+          picks: [
+            { recipeId: 3, date: '2026-10-08', slot: 'dinner' },
+            { recipeId: 1, date: '2026-10-09', slot: 'dinner' },
+          ],
+        }),
+      )
+      renderModal()
+
+      await screen.findByRole('button', { name: 'Pick again' })
+
+      expect(dayOf('Chili')).toHaveValue('2026-10-10')
+      expect(dayOf('Tomato Soup')).toHaveValue('2026-10-11')
+    })
+
+    it('keeps what it can from a plan saved by an older version', async () => {
+      localStorage.setItem(
+        'feast-picker:meal-plan:1',
+        JSON.stringify({
+          count: 3,
+          tags: ['soup'],
+          match: 'any',
+          mealIds: [1],
+        }),
+      )
+      renderModal()
+
+      await pickButton()
+
+      expect(
+        screen.getByRole('spinbutton', { name: 'How many meals?' }),
+      ).toHaveValue(3)
+      expect(included().getByRole('button', { name: 'soup' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+    })
+
+    it('keeps a separate plan for each person', async () => {
+      const { unmount } = renderModal()
+      await pickButton()
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      unmount()
+
+      jest.mocked(useSession).mockReturnValue({
+        data: { user: { id: 2 }, expires: '' },
+        status: 'authenticated',
+        update: jest.fn(),
+      })
+      renderModal()
+
+      await pickButton()
+      expect(plannedMeals()).toEqual([])
+      expect(
+        JSON.parse(localStorage.getItem('feast-picker:meal-plan:1') ?? '{}')
+          .picks,
+      ).toHaveLength(4)
+    })
   })
 
   it('asks for recipes when there are none yet', async () => {
-    renderModal([])
+    renderModal({ recipes: [] })
 
     expect(
       await screen.findByText(/Save a few recipes first/),

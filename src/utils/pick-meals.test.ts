@@ -13,24 +13,51 @@ const ids = (items: { id: number }[]) => items.map(item => item.id)
 describe('utils/pick-meals', () => {
   describe('matchingRecipes', () => {
     it('keeps every recipe when no tags are chosen', () => {
-      expect(matchingRecipes(recipes, [])).toBe(recipes)
+      expect(matchingRecipes(recipes, { tags: [] })).toBe(recipes)
     })
 
     it('matches recipes with any of the tags', () => {
-      expect(ids(matchingRecipes(recipes, ['soup', 'breakfast']))).toEqual([
-        1, 3, 4,
-      ])
+      expect(
+        ids(matchingRecipes(recipes, { tags: ['soup', 'breakfast'] })),
+      ).toEqual([1, 3, 4])
     })
 
     it('matches recipes with all of the tags', () => {
-      expect(ids(matchingRecipes(recipes, ['dinner', 'soup'], 'all'))).toEqual([
-        1,
-      ])
+      expect(
+        ids(
+          matchingRecipes(recipes, { tags: ['dinner', 'soup'], match: 'all' }),
+        ),
+      ).toEqual([1])
     })
 
     it('treats recipes without tags as untagged', () => {
       const untagged: { id: number; tags?: string[] }[] = [{ id: 9 }]
-      expect(matchingRecipes(untagged, ['soup'])).toEqual([])
+      expect(matchingRecipes(untagged, { tags: ['soup'] })).toEqual([])
+      expect(
+        matchingRecipes(untagged, { tags: [], exclude: ['soup'] }),
+      ).toEqual(untagged)
+    })
+
+    it('leaves out recipes with any excluded tag', () => {
+      expect(
+        ids(
+          matchingRecipes(recipes, {
+            tags: [],
+            exclude: ['soup', 'breakfast'],
+          }),
+        ),
+      ).toEqual([2, 5])
+    })
+
+    it('excludes after matching the chosen tags', () => {
+      expect(
+        ids(
+          matchingRecipes(recipes, {
+            tags: ['dinner', 'summer'],
+            exclude: ['soup'],
+          }),
+        ),
+      ).toEqual([2])
     })
   })
 

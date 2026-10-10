@@ -16,7 +16,7 @@ export function ResponsiveAppBar() {
     <header className='sticky top-0 z-40 border-b border-border-light bg-appbar/95 backdrop-blur'>
       <div className='mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6 lg:px-8'>
         <Link
-          href={isAuthenticated ? '/my-recipes' : '/'}
+          href='/'
           className='flex shrink-0 items-center gap-2 rounded-lg text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
         >
           <Image src='/logo.png' alt='' width={40} height={40} />
@@ -36,7 +36,7 @@ export function ResponsiveAppBar() {
             <Button
               variant='secondary'
               size='sm'
-              onClick={() => signIn('google', { callbackUrl: '/my-recipes' })}
+              onClick={() => signIn('google', { callbackUrl: '/' })}
             >
               Sign in
             </Button>

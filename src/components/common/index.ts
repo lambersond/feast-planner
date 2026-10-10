@@ -12,5 +12,6 @@ export { Tooltip } from './tooltip'
 export { Info } from './info'
 // Food Picker's own, which gr8-retros doesn't have
 export { Alert } from './alert'
+export { Select } from './select'
 export { TagInput } from './tag-input'
 export { GoogleIcon, MoreVertIcon } from './icons'

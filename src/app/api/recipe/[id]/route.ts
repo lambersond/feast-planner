@@ -4,13 +4,9 @@ import { z } from 'zod'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { recipeSchema } from '@/schemas/recipe-schema'
 import { recipeService } from '@/server/recipe'
+import { parseId } from '@/utils/parse-id'
 
 type Context = { params: Promise<{ id: string }> }
-
-function parseId(value: string) {
-  const id = Number(value)
-  return Number.isSafeInteger(id) && id > 0 ? id : undefined
-}
 
 const notFound = () =>
   errorResponse('NOT_FOUND', "That recipe doesn't exist.", 404)

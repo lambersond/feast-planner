@@ -4,16 +4,25 @@ export type TagMatch = 'any' | 'all'
 
 type Tagged = { tags?: string[] }
 
-/** Recipes with the chosen tags, or every recipe when none are chosen. */
+export type TagFilter = {
+  /** Recipes need one of these tags, or all of them. None means any recipe. */
+  tags: string[]
+  match?: TagMatch
+  /** Recipes with any of these tags are left out. */
+  exclude?: string[]
+}
+
+/** The recipes that pass the tag filter. */
 export function matchingRecipes<T extends Tagged>(
   recipes: T[],
-  tags: string[],
-  match: TagMatch = 'any',
+  { tags, match = 'any', exclude = [] }: TagFilter,
 ): T[] {
-  if (tags.length === 0) return recipes
+  if (tags.length === 0 && exclude.length === 0) return recipes
 
   return recipes.filter(recipe => {
     const own = new Set(recipe.tags)
+    if (exclude.some(tag => own.has(tag))) return false
+    if (tags.length === 0) return true
     return match === 'all'
       ? tags.every(tag => own.has(tag))
       : tags.some(tag => own.has(tag))

@@ -1,8 +1,9 @@
-import { LogOut, UserRound } from 'lucide-react'
+import { BookOpen, CalendarDays, LogOut, UserRound } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { type Session } from 'next-auth'
 import { signOut } from 'next-auth/react'
+import { PAGE_MAP } from './constants'
 import { Menu, type Option, Popover, usePopover } from '@/components/common'
 
 function Avatar({ user }: Readonly<{ user: Session['user'] }>) {
@@ -30,14 +31,29 @@ function AccountMenu({ user }: Readonly<{ user: Session['user'] }>) {
   const router = useRouter()
   const { setOpen } = usePopover()
 
+  const goTo = (href: string) => () => {
+    setOpen(false)
+    router.push(href)
+  }
+
   const options: Option[] = [
+    // Phones have no room for the main navigation, so it lives here
+    {
+      label: PAGE_MAP['meal-plan'].label,
+      icon: <CalendarDays className='size-4' />,
+      onClick: goTo(PAGE_MAP['meal-plan'].href),
+      className: 'md:hidden',
+    },
+    {
+      label: PAGE_MAP['my-recipes'].label,
+      icon: <BookOpen className='size-4' />,
+      onClick: goTo(PAGE_MAP['my-recipes'].href),
+      className: 'md:hidden',
+    },
     {
       label: 'My account',
       icon: <UserRound className='size-4' />,
-      onClick: () => {
-        setOpen(false)
-        router.push('/account')
-      },
+      onClick: goTo('/account'),
     },
     {
       label: 'Log out',
