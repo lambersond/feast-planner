@@ -5,7 +5,7 @@ import { DELETE, GET, PUT } from './[id]/route'
 import { POST as IMPORT } from './import/route'
 import { POST } from './route'
 import { recipeService } from '@/server/recipe'
-import { importRecipe } from '@/server/recipe-import'
+import { importRecipeFor } from '@/server/recipe-import'
 
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 jest.mock('@/server/recipe', () => ({
@@ -17,7 +17,7 @@ jest.mock('@/server/recipe', () => ({
     findSavedFromSource: jest.fn(),
   },
 }))
-jest.mock('@/server/recipe-import', () => ({ importRecipe: jest.fn() }))
+jest.mock('@/server/recipe-import', () => ({ importRecipeFor: jest.fn() }))
 
 const service = jest.mocked(recipeService)
 // getToken resolves to null when nobody is signed in
@@ -152,7 +152,7 @@ describe('app/api/recipe', () => {
       const response = await IMPORT(request('POST', { url: 'https://a.b' }), {})
 
       expect(response.status).toBe(401)
-      expect(importRecipe).not.toHaveBeenCalled()
+      expect(importRecipeFor).not.toHaveBeenCalled()
     })
 
     it('rejects a missing link', async () => {
@@ -165,7 +165,7 @@ describe('app/api/recipe', () => {
 
     it('passes along import errors', async () => {
       signIn(1)
-      jest.mocked(importRecipe).mockResolvedValue({
+      jest.mocked(importRecipeFor).mockResolvedValue({
         ok: false,
         error: 'BLOCKED_ADDRESS',
         message: 'Private',
@@ -185,7 +185,7 @@ describe('app/api/recipe', () => {
 
     it('warns when the recipe was already saved', async () => {
       signIn(1)
-      jest.mocked(importRecipe).mockResolvedValue({
+      jest.mocked(importRecipeFor).mockResolvedValue({
         ok: true,
         found: true,
         warnings: [],
@@ -204,6 +204,11 @@ describe('app/api/recipe', () => {
           'You already saved this recipe as “Soup”. Saving it again adds a second copy.',
         ],
       })
+      // Imported for this person, so AI reads count against their day
+      expect(importRecipeFor).toHaveBeenCalledWith(
+        1,
+        'https://soup.example.com/',
+      )
     })
   })
 })

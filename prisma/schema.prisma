@@ -21,6 +21,7 @@ model User {
   recipes      Recipe[]      @relation("SavedRecipes")
   myRecipes    Recipe[]
   plannedMeals PlannedMeal[]
+  aiPageReads  AiPageRead[]
 }
 
 model Recipe {
@@ -90,4 +91,39 @@ model PlannedMeal {
 
   @@unique([userId, date, slot, recipeId])
   @@index([recipeId])
+}
+
+// How an import got the recipe from its page
+enum ImportMethod {
+  // From the page's recipe markup (JSON-LD or microdata)
+  MARKUP
+  // Read from the page's text by AI
+  AI
+}
+
+// A recipe read from a web page, kept so the next person to import that page
+// gets it without the page being read again. It holds what the page said,
+// never anyone's edits, so it can be shared between people.
+model RecipeImport {
+  id        Int          @id @default(autoincrement())
+  // Every link known to lead to the page, normalized: the link pasted, where
+  // it redirected, its canonical link and any pin that pointed to it
+  urls      String[]
+  recipe    Json
+  method    ImportMethod
+  // When the page was last read. Older imports are read again.
+  readAt    DateTime     @default(now())
+  createdAt DateTime     @default(now())
+
+  @@index([urls], type: Gin)
+}
+
+// Each time AI read a page for someone, to keep them to a daily number
+model AiPageRead {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
