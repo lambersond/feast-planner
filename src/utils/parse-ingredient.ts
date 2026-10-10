@@ -5,14 +5,14 @@ export type ParsedIngredient = {
 
 const FRACTIONS = '½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒'
 
-const NUMBER = [
+export const NUMBER = [
   String.raw`\d+\s+\d+\s*\/\s*\d+`, // 1 1/2
   String.raw`\d+\s*\/\s*\d+`, // 1/2
   String.raw`\d+(?:[.,]\d+)?(?:\s*[${FRACTIONS}])?`, // 2, 1.5, 1½
   `[${FRACTIONS}]`, // ½
 ].join('|')
 
-const AMOUNT = String.raw`(?:${NUMBER})(?:\s*(?:-|–|—|to|or)\s*(?:${NUMBER}))?`
+export const AMOUNT = String.raw`(?:${NUMBER})(?:\s*(?:-|–|—|to|or)\s*(?:${NUMBER}))?`
 
 const UNITS = [
   String.raw`fl\.?\s*oz`,
@@ -86,8 +86,8 @@ const UNITS = [
 
 // Unit abbreviations may end with a period, and must not run into the next
 // word ("1 lemon" is not "1 l" of "emon").
-const UNIT = String.raw`(?:${UNITS})\.?(?=[\s,)(/]|$)`
-const PAREN = String.raw`\([^)]*\)`
+export const UNIT = String.raw`(?:${UNITS})\.?(?=[\s,)(/]|$)`
+export const PAREN = String.raw`\([^)]*\)`
 // A package size between the count and its unit: "1 (15 oz) can", "2 15-ounce cans"
 const SIZE = String.raw`(?:${PAREN}|${AMOUNT}\s*-?\s*${UNIT})`
 const MEASURE = String.raw`${AMOUNT}(?:\s*${SIZE})?(?:\s*${UNIT})?(?:\s*${PAREN})?`

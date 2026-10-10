@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import {
   PlannedMealsProvider,
   useLoadPlannedMeals,
+  useMealHistory,
   useMealPlanApis,
   usePlannedMealsStatus,
   useUpcomingMeals,
@@ -33,13 +34,16 @@ const reply = ({ status = 200, body = {} }: Reply) =>
   })
 
 let planned: PlannedMeal[] = []
+let history: Reply = {}
 let mutation: Reply = {}
 
 beforeEach(() => {
   planned = []
+  history = { body: { recipes: [] } }
   mutation = {}
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
     if (url === '/api/user') return reply({ body: { recipes: RECIPES } })
+    if (url.startsWith('/api/meal-plan/history?')) return reply(history)
     if (url.startsWith('/api/meal-plan?')) {
       return reply({ body: { meals: planned } })
     }
@@ -93,6 +97,26 @@ const renderPlan = () =>
         <Plan />
       </PlannedMealsProvider>
     </RecipesProvider>,
+  )
+
+function History() {
+  useLoadPlannedMeals(true)
+  const status = usePlannedMealsStatus()
+  const had = useMealHistory()
+  return (
+    <p>
+      {`${status}: ${[...had.values()]
+        .map(meal => `${meal.recipeId} on ${meal.lastHad}`)
+        .join(', ')}`}
+    </p>
+  )
+}
+
+const renderHistory = () =>
+  render(
+    <PlannedMealsProvider>
+      <History />
+    </PlannedMealsProvider>,
   )
 
 describe('hooks/use-planned-meals', () => {
@@ -230,5 +254,29 @@ describe('hooks/use-planned-meals', () => {
     renderPlan()
 
     expect(await screen.findByText('error:')).toBeInTheDocument()
+  })
+
+  it('loads what was had before today along with the plan', async () => {
+    history = {
+      body: { recipes: [{ recipeId: 2, lastHad: '2026-10-07', times: 1 }] },
+    }
+    renderHistory()
+
+    expect(
+      await screen.findByText('ready: 2 on 2026-10-07'),
+    ).toBeInTheDocument()
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^\/api\/meal-plan\/history\?before=\d{4}-\d{2}-\d{2}$/,
+      ),
+      expect.anything(),
+    )
+  })
+
+  it('still loads the plan when what was had doesn’t load', async () => {
+    history = { status: 500 }
+    renderHistory()
+
+    expect(await screen.findByText('ready:')).toBeInTheDocument()
   })
 })

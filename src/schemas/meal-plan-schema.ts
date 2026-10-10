@@ -24,3 +24,6 @@ export const planMealsSchema = z.object({
 
 /** A meal on someone's plan, as the API returns it. */
 export type PlannedMeal = MealAssignment & { id: number }
+
+/** A recipe someone had lately: the day they last had it, and how often. */
+export type RecentMeal = { recipeId: number; lastHad: string; times: number }

@@ -128,4 +128,34 @@ describe('server/meal-plan/meal-plan-service', () => {
       )
     })
   })
+
+  describe('recentMeals', () => {
+    it('lists what the user had in the eight weeks before the day', async () => {
+      // groupBy's types are too generic for the mock to type
+      const groupBy = prisma.plannedMeal.groupBy as unknown as jest.Mock
+      groupBy.mockResolvedValue([
+        {
+          recipeId: 3,
+          _max: { date: new Date('2026-10-08T00:00:00.000Z') },
+          _count: { _all: 2 },
+        },
+      ])
+
+      await expect(
+        mealPlanService.recentMeals(USER, '2026-10-12'),
+      ).resolves.toEqual([{ recipeId: 3, lastHad: '2026-10-08', times: 2 }])
+      expect(prisma.plannedMeal.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          by: ['recipeId'],
+          where: {
+            userId: USER,
+            date: {
+              gte: new Date('2026-08-17T00:00:00.000Z'),
+              lt: new Date('2026-10-12T00:00:00.000Z'),
+            },
+          },
+        }),
+      )
+    })
+  })
 })

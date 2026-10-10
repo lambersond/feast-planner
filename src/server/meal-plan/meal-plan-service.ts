@@ -1,7 +1,12 @@
 import 'server-only'
+import { fromStoredDate, toStoredDate } from '../calendar-day'
 import * as repository from './meal-plan-repository'
 import type { MealSlot } from '@/constants'
-import type { MealAssignment, PlannedMeal } from '@/schemas/meal-plan-schema'
+import type {
+  MealAssignment,
+  PlannedMeal,
+  RecentMeal,
+} from '@/schemas/meal-plan-schema'
 import type { MealSlot as StoredMealSlot } from '@prisma/client'
 
 export type MealPlanFailure = { error: 'NOT_FOUND'; message: string }
@@ -11,10 +16,9 @@ const RECIPE_NOT_FOUND: MealPlanFailure = {
   message: 'Some of those recipes aren’t in your recipes anymore.',
 }
 
-// The database keeps the day as a date with no time zone, which Prisma reads
-// and writes as midnight UTC
-const toStoredDate = (date: string) => new Date(`${date}T00:00:00.000Z`)
-const fromStoredDate = (date: Date) => date.toISOString().slice(0, 10)
+// How far back picking looks at what someone has had
+const HISTORY_DAYS = 8 * 7
+const DAY_MS = 86_400_000
 
 const toStoredSlot = (slot: MealSlot) => slot.toUpperCase() as StoredMealSlot
 const fromStoredSlot = (slot: StoredMealSlot) => slot.toLowerCase() as MealSlot
@@ -60,4 +64,23 @@ export async function planMeals(
 /** Takes a meal off the user's plan. False when it isn't on their plan. */
 export async function removePlannedMeal(userId: number, id: number) {
   return (await repository.deletePlannedMeal(userId, id)) > 0
+}
+
+/**
+ * The recipes the user had in the weeks before the day `before`, each with
+ * the day they last had it and how many times. Meals on the plan for days
+ * that have passed count as had.
+ */
+export async function recentMeals(
+  userId: number,
+  before: string,
+): Promise<RecentMeal[]> {
+  const end = toStoredDate(before)
+  const since = new Date(end.getTime() - HISTORY_DAYS * DAY_MS)
+  const rows = await repository.groupMealsBetween(userId, since, end)
+  return rows.flatMap(({ recipeId, _max, _count }) =>
+    _max.date
+      ? [{ recipeId, lastHad: fromStoredDate(_max.date), times: _count._all }]
+      : [],
+  )
 }

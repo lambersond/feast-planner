@@ -52,3 +52,13 @@ export async function deletePlannedMeal(userId: number, id: number) {
   })
   return count
 }
+
+/** Each recipe the user had between two days, with when last and how often. */
+export function groupMealsBetween(userId: number, since: Date, before: Date) {
+  return prisma.plannedMeal.groupBy({
+    by: ['recipeId'],
+    where: { userId, date: { gte: since, lt: before } },
+    _max: { date: true },
+    _count: { _all: true },
+  })
+}

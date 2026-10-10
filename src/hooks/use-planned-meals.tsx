@@ -11,26 +11,34 @@ import {
 import { useRecipes } from './use-recipes'
 import {
   deletePlannedMeal,
+  fetchMealHistory,
   fetchPlannedMeals,
   postPlannedMeals,
 } from '@/utils/meal-plan-api'
 import { compareMealTimes, toDateKey } from '@/utils/meal-schedule'
-import type { MealAssignment, PlannedMeal } from '@/schemas/meal-plan-schema'
+import type {
+  MealAssignment,
+  PlannedMeal,
+  RecentMeal,
+} from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 export type PlannedMealsStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 type PlannedMealsApi = {
   setMeals: Dispatch<SetStateAction<PlannedMeal[]>>
+  setHistory: Dispatch<SetStateAction<RecentMeal[]>>
   setStatus: Dispatch<SetStateAction<PlannedMealsStatus>>
   /** Counts changes made here, so a load that overlaps one can be dropped. */
   changes: { count: number }
 }
 
 const DataContext = createContext<PlannedMeal[]>([])
+const HistoryContext = createContext<RecentMeal[]>([])
 const StatusContext = createContext<PlannedMealsStatus>('idle')
 const ApiContext = createContext<PlannedMealsApi>({
   setMeals: () => [],
+  setHistory: () => [],
   setStatus: () => 'idle',
   changes: { count: 0 },
 })
@@ -39,33 +47,39 @@ export function PlannedMealsProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const [meals, setMeals] = useState<PlannedMeal[]>([])
+  const [history, setHistory] = useState<RecentMeal[]>([])
   const [status, setStatus] = useState<PlannedMealsStatus>('idle')
   const [api] = useState<PlannedMealsApi>(() => ({
     setMeals,
+    setHistory,
     setStatus,
     changes: { count: 0 },
   }))
 
   return (
     <DataContext.Provider value={meals}>
-      <StatusContext.Provider value={status}>
-        <ApiContext.Provider value={api}>{children}</ApiContext.Provider>
-      </StatusContext.Provider>
+      <HistoryContext.Provider value={history}>
+        <StatusContext.Provider value={status}>
+          <ApiContext.Provider value={api}>{children}</ApiContext.Provider>
+        </StatusContext.Provider>
+      </HistoryContext.Provider>
     </DataContext.Provider>
   )
 }
 
 /**
- * Loads the signed-in user's meals from today on while `enabled`, and again
- * whenever the tab comes back into view, which also catches a new day.
+ * Loads the signed-in user's meals from today on while `enabled`, with what
+ * they had in the weeks before, and again whenever the tab comes back into
+ * view, which also catches a new day.
  */
 export function useLoadPlannedMeals(enabled: boolean) {
-  const { setMeals, setStatus, changes } = use(ApiContext)
+  const { setMeals, setHistory, setStatus, changes } = use(ApiContext)
 
   useEffect(() => {
     if (!enabled) {
       // Signed out: don't keep the last user's plan around
       setMeals([])
+      setHistory([])
       setStatus('idle')
       return
     }
@@ -74,11 +88,16 @@ export function useLoadPlannedMeals(enabled: boolean) {
     const load = (inBackground: boolean) => {
       if (!inBackground) setStatus('loading')
       const changesBefore = changes.count
-      fetchPlannedMeals(toDateKey(new Date())).then(
-        meals => {
+      const today = toDateKey(new Date())
+      // Without history, picking still works, just without favoring variety
+      const history = fetchMealHistory(today).catch(() => {})
+      Promise.all([fetchPlannedMeals(today), history]).then(
+        ([meals, had]) => {
+          if (cancelled) return
+          if (had) setHistory(had)
           // A meal added or removed meanwhile may be missing from this list,
           // so keep what's shown; the next load catches up
-          if (cancelled || changes.count !== changesBefore) return
+          if (changes.count !== changesBefore) return
           setMeals(meals)
           setStatus('ready')
         },
@@ -98,7 +117,7 @@ export function useLoadPlannedMeals(enabled: boolean) {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [enabled, setMeals, setStatus, changes])
+  }, [enabled, setMeals, setHistory, setStatus, changes])
 }
 
 const byTime = (a: PlannedMeal, b: PlannedMeal) =>
@@ -128,6 +147,18 @@ export function useMealPlanApis() {
   }
 
   return { planMeals, removeMeal }
+}
+
+/**
+ * What the user had in the weeks before today, by recipe: the day they last
+ * had it and how often.
+ */
+export function useMealHistory() {
+  const history = use(HistoryContext)
+  return useMemo(
+    () => new Map(history.map(meal => [meal.recipeId, meal])),
+    [history],
+  )
 }
 
 /** Whether the meal plan has loaded yet. */

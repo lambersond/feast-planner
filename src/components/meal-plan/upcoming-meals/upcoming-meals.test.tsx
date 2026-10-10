@@ -359,6 +359,14 @@ describe('components/meal-plan/upcoming-meals', () => {
     expect(openModal).toHaveBeenCalledWith('GenerateMealsModal', {})
   })
 
+  it('leads to the shopping list for what’s planned', async () => {
+    renderHome({ planned: [meal(2, '2026-10-10', 'dinner')] })
+
+    expect(
+      await screen.findByRole('link', { name: 'Shopping list' }),
+    ).toHaveAttribute('href', '/shopping-list')
+  })
+
   describe('with nothing planned', () => {
     it('asks to plan meals', async () => {
       renderHome()
@@ -367,6 +375,10 @@ describe('components/meal-plan/upcoming-meals', () => {
         await screen.findByRole('heading', { name: 'Nothing planned yet' }),
       ).toBeInTheDocument()
       expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull()
+      // Nothing to shop for yet
+      expect(
+        screen.queryByRole('link', { name: 'Shopping list' }),
+      ).not.toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'Plan meals' }))
       expect(openModal).toHaveBeenCalledWith('GenerateMealsModal', {})

@@ -16,6 +16,8 @@ type MealRowProps = {
   now: Date
   /** Other recipes planned for the same meal, which it would join. */
   sharedWith: string[]
+  /** Why it might seem a repeat, such as when it was last had. */
+  note?: string
   canSwap: boolean
   onSwap: VoidFunction
   onRemove: VoidFunction
@@ -36,6 +38,7 @@ export function MealRow({
   days,
   now,
   sharedWith,
+  note,
   canSwap,
   onSwap,
   onRemove,
@@ -127,6 +130,7 @@ export function MealRow({
             Also planned for this meal: {listOf(sharedWith)}
           </p>
         )}
+        {note && <p className='w-full text-xs text-text-secondary'>{note}</p>}
       </div>
     </li>
   )

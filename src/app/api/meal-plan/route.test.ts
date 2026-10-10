@@ -2,12 +2,14 @@
 import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { DELETE } from './[id]/route'
+import { GET as HISTORY } from './history/route'
 import { GET, POST } from './route'
 import { mealPlanService } from '@/server/meal-plan'
 
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 jest.mock('@/server/meal-plan', () => ({
   mealPlanService: {
+    recentMeals: jest.fn(),
     listPlannedMeals: jest.fn(),
     planMeals: jest.fn(),
     removePlannedMeal: jest.fn(),
@@ -154,5 +156,47 @@ describe('app/api/meal-plan', () => {
         expect(service.removePlannedMeal).not.toHaveBeenCalled()
       },
     )
+  })
+
+  describe('history', () => {
+    it('requires a signed-in user', async () => {
+      signIn()
+
+      const response = await HISTORY(
+        request('GET', '/history?before=2026-10-12'),
+        {},
+      )
+
+      expect(response.status).toBe(401)
+      expect(service.recentMeals).not.toHaveBeenCalled()
+    })
+
+    it('asks for the day as YYYY-MM-DD', async () => {
+      signIn(1)
+
+      const response = await HISTORY(request('GET', '/history'), {})
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'INVALID_DATE',
+      })
+    })
+
+    it('lists what was had before the browser’s day', async () => {
+      signIn(1)
+      service.recentMeals.mockResolvedValue([
+        { recipeId: 3, lastHad: '2026-10-08', times: 2 },
+      ])
+
+      const response = await HISTORY(
+        request('GET', '/history?before=2026-10-12'),
+        {},
+      )
+
+      await expect(response.json()).resolves.toEqual({
+        recipes: [{ recipeId: 3, lastHad: '2026-10-08', times: 2 }],
+      })
+      expect(service.recentMeals).toHaveBeenCalledWith(1, '2026-10-12')
+    })
   })
 })

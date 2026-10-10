@@ -1,4 +1,8 @@
-import type { MealAssignment, PlannedMeal } from '@/schemas/meal-plan-schema'
+import type {
+  MealAssignment,
+  PlannedMeal,
+  RecentMeal,
+} from '@/schemas/meal-plan-schema'
 
 /** A failed request, with the HTTP status when there was a response. */
 export class MealPlanError extends Error {
@@ -34,6 +38,20 @@ export async function fetchPlannedMeals(from: string): Promise<PlannedMeal[]> {
 
   const data = await response.json()
   return data?.meals ?? []
+}
+
+/** The recipes the signed-in user had in the weeks before the day `before`. */
+export async function fetchMealHistory(before: string): Promise<RecentMeal[]> {
+  const response = await fetch(`/api/meal-plan/history?before=${before}`, {
+    credentials: 'include',
+  })
+
+  if (!response.ok) {
+    throw new Error(`Meal history failed to load: ${response.status}`)
+  }
+
+  const data = await response.json()
+  return data?.recipes ?? []
 }
 
 /** Adds meals to the plan. Returns the ones it added. */

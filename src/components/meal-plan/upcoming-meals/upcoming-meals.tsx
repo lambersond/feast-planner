@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CalendarDays, CalendarPlus, Plus } from 'lucide-react'
+import { CalendarDays, CalendarPlus, Plus, ShoppingCart } from 'lucide-react'
+import Link from 'next/link'
 import { MealDay } from './meal-day'
 import { NextMeal } from './next-meal'
-import { Alert, Button, LogoLoader } from '@/components/common'
+import { Alert, Button, buttonStyles, LogoLoader } from '@/components/common'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import {
@@ -113,18 +114,30 @@ export function UpcomingMeals() {
 
   return (
     <div className='flex w-full flex-col gap-8 pt-8'>
-      <header>
-        <h1
-          ref={heading}
-          tabIndex={-1}
-          className='text-3xl font-bold tracking-tight outline-none'
-        >
-          Meal plan
-        </h1>
-        {comingUp.length > 0 && (
-          <p className='mt-1 text-sm text-text-secondary'>
-            {planSummary(comingUp.length, lastDay, now)}
-          </p>
+      <header className='flex flex-wrap items-end justify-between gap-4'>
+        <div>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className='text-3xl font-bold tracking-tight outline-none'
+          >
+            Meal plan
+          </h1>
+          {comingUp.length > 0 && (
+            <p className='mt-1 text-sm text-text-secondary'>
+              {planSummary(comingUp.length, lastDay, now)}
+            </p>
+          )}
+        </div>
+        {/* Everything planned from today on, so today's meals count too */}
+        {meals.length > 0 && (
+          <Link
+            href='/shopping-list'
+            className={buttonStyles({ variant: 'secondary' })}
+          >
+            <ShoppingCart className='size-4' />
+            Shopping list
+          </Link>
         )}
       </header>
 
