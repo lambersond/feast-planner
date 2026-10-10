@@ -34,6 +34,7 @@ export type ButtonStyleOptions = {
 
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
   ButtonStyleOptions & {
+    ref?: React.Ref<HTMLButtonElement>
     icon?: React.ElementType
     /** Shows a spinner in place of the icon and disables the button. */
     loading?: boolean

@@ -96,6 +96,7 @@ describe('app/api/meal-plan', () => {
       ['an unknown meal', { meals: [{ ...dinner, slot: 'brunch' }] }],
       ['a made-up day', { meals: [{ ...dinner, date: '2026-13-01' }] }],
       ['too many meals', { meals: Array.from({ length: 22 }, () => dinner) }],
+      ['an id too big to store', { meals: [{ ...dinner, recipeId: 2 ** 31 }] }],
       ['something else', 'dinner'],
     ])('rejects %s', async (_, body) => {
       signIn(1)
@@ -142,13 +143,16 @@ describe('app/api/meal-plan', () => {
       expect(response.status).toBe(404)
     })
 
-    it('ignores ids that aren’t ids', async () => {
-      signIn(1)
+    it.each([['x'], ['1.5'], ['0'], [String(2 ** 31)]])(
+      'ignores ids that aren’t ids (%s)',
+      async id => {
+        signIn(1)
 
-      const response = await DELETE(request('DELETE', '/x'), context('x'))
+        const response = await DELETE(request('DELETE', `/${id}`), context(id))
 
-      expect(response.status).toBe(404)
-      expect(service.removePlannedMeal).not.toHaveBeenCalled()
-    })
+        expect(response.status).toBe(404)
+        expect(service.removePlannedMeal).not.toHaveBeenCalled()
+      },
+    )
   })
 })

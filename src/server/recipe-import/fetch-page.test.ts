@@ -51,6 +51,11 @@ beforeAll(async () => {
         setTimeout(() => res.end('<p>late</p>'), 1000)
         break
       }
+      case '/pay': {
+        res.writeHead(402, { 'Content-Type': 'text/html' })
+        res.end('payment required')
+        break
+      }
       default: {
         res.writeHead(404, { 'Content-Type': 'text/html' })
         res.end('missing')
@@ -167,6 +172,14 @@ describe('server/recipe-import/fetch-page', () => {
       await expect(fetchPage(url('/nope'))).rejects.toMatchObject({
         code: 'HTTP_ERROR',
         message: "That page wasn't found on localhost (HTTP 404).",
+      })
+    })
+
+    it('treats payment required as the site blocking the import', async () => {
+      await expect(fetchPage(url('/pay'))).rejects.toMatchObject({
+        code: 'HTTP_ERROR',
+        message:
+          "localhost blocked the import (HTTP 402). Some sites don't allow it.",
       })
     })
   })

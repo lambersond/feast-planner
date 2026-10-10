@@ -12,6 +12,7 @@ import {
 } from '@/schemas/meal-plan-schema'
 import {
   dayFrom,
+  isMealOver,
   type MealTime,
   openMealTimes,
   toDateKey,
@@ -27,7 +28,14 @@ const storedPlanSchema = z.object({
   match: z.enum(['any', 'all']).catch('any'),
   exclude: z.array(z.string()).catch([]),
   slots: z.array(mealSlotSchema).min(1).catch(['dinner']),
-  start: dateKeySchema.optional(),
+  // No first day, or one that doesn't parse, means today
+  start: z
+    .unknown()
+    .optional()
+    .transform(value => {
+      const parsed = dateKeySchema.safeParse(value)
+      return parsed.success ? parsed.data : undefined
+    }),
   picks: z.array(mealAssignmentSchema).catch([]),
 })
 
@@ -47,27 +55,40 @@ function storageKey(userId?: number) {
   return `${KEY_PREFIX}${userId ?? 'guest'}`
 }
 
-// Meals picked on an earlier day, and not planned then, move to days still to
-// come
+// Picks whose meal is over by the time the planner opens, such as ones from
+// an earlier day, move to the next open meal of the same kind. The rest keep
+// the times they have.
 function freshen(plan: MealPlan, now: Date, taken: MealTime[]): MealPlan {
-  const today = toDateKey(now)
-  if (!plan.picks.some(pick => pick.date < today)) return plan
+  if (!plan.picks.some(pick => isMealOver(pick, now))) return plan
 
-  const times = openMealTimes(plan.picks.length, {
-    start: dayFrom(plan.start, today),
-    slots: plan.slots,
-    taken,
-    now,
-  })
-  return {
-    ...plan,
-    picks: plan.picks.map((pick, index) => ({ ...pick, ...times[index] })),
+  const busy = [...taken, ...plan.picks.filter(pick => !isMealOver(pick, now))]
+  const picks: MealPlan['picks'] = []
+  for (const pick of plan.picks) {
+    if (isMealOver(pick, now)) {
+      const [time] = openMealTimes(1, {
+        start: toDateKey(now),
+        slots: [pick.slot],
+        taken: busy,
+        now,
+      })
+      busy.push(time)
+      picks.push({ ...pick, ...time })
+    } else {
+      picks.push(pick)
+    }
   }
+  return { ...plan, picks }
 }
 
-// Storage can be unavailable (private browsing, blocked site data) or hold
-// something stale, so both fall back quietly
+// Plans storage refused to save, such as in private browsing, kept for this
+// visit instead
+const unsaved = new Map<string, MealPlan>()
+
+// Storage can be unavailable or hold something stale, so both fall back
+// quietly
 function readPlan(key: string): MealPlan {
+  const kept = unsaved.get(key)
+  if (kept) return kept
   try {
     const parsed = storedPlanSchema.safeParse(
       JSON.parse(localStorage.getItem(key) ?? '{}'),
@@ -82,14 +103,15 @@ function readPlan(key: string): MealPlan {
 function writePlan(key: string, plan: MealPlan) {
   try {
     localStorage.setItem(key, JSON.stringify(plan))
+    unsaved.delete(key)
   } catch {
-    // keep the plan for this visit only
+    unsaved.set(key, plan)
   }
 }
 
 // The plans live in storage, and are written as soon as they change, so a
-// change made as the planner closes isn't lost. Each is read once while in
-// use, so every render sees the same object.
+// change made as the planner closes isn't lost. Each is read once while the
+// planner is open, so every render sees the same object.
 const plans = new Map<string, MealPlan>()
 const listeners = new Set<VoidFunction>()
 
@@ -110,10 +132,11 @@ function subscribe(listener: VoidFunction) {
   }
 }
 
-function getPlan(key: string) {
+/** The plan as the planner opens it, with picks that are over moved on. */
+function getPlan(key: string, taken: MealTime[] = []) {
   let plan = plans.get(key)
   if (!plan) {
-    plan = readPlan(key)
+    plan = freshen(readPlan(key), new Date(), taken)
     plans.set(key, plan)
   }
   return plan
@@ -131,6 +154,9 @@ const serverPlan = () => NEW_PLAN
  * The meals picked in the planner, when to have each, and the settings used
  * to pick them. Saved in this browser until they're added to the plan, so
  * they're still there after viewing a recipe.
+ *
+ * Use it once the meal plan has loaded, so picks moved on as it opens don't
+ * land on meals already planned.
  */
 export function useMealPlan() {
   const { data: session } = useSession()
@@ -139,8 +165,11 @@ export function useMealPlan() {
   const upcoming = useUpcomingMeals()
   const now = useNow()
   // Each person has their own plan, so signing in as someone else switches
-  const stored = useSyncExternalStore(subscribe, () => getPlan(key), serverPlan)
-  const plan = freshen(stored, now, upcoming)
+  const plan = useSyncExternalStore(
+    subscribe,
+    () => getPlan(key, upcoming),
+    serverPlan,
+  )
   const today = toDateKey(now)
   const start = dayFrom(plan.start, today)
 

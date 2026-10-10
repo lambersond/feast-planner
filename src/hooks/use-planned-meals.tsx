@@ -23,6 +23,8 @@ export type PlannedMealsStatus = 'idle' | 'loading' | 'ready' | 'error'
 type PlannedMealsApi = {
   setMeals: Dispatch<SetStateAction<PlannedMeal[]>>
   setStatus: Dispatch<SetStateAction<PlannedMealsStatus>>
+  /** Counts changes made here, so a load that overlaps one can be dropped. */
+  changes: { count: number }
 }
 
 const DataContext = createContext<PlannedMeal[]>([])
@@ -30,6 +32,7 @@ const StatusContext = createContext<PlannedMealsStatus>('idle')
 const ApiContext = createContext<PlannedMealsApi>({
   setMeals: () => [],
   setStatus: () => 'idle',
+  changes: { count: 0 },
 })
 
 export function PlannedMealsProvider({
@@ -37,7 +40,11 @@ export function PlannedMealsProvider({
 }: Readonly<{ children: ReactNode }>) {
   const [meals, setMeals] = useState<PlannedMeal[]>([])
   const [status, setStatus] = useState<PlannedMealsStatus>('idle')
-  const [api] = useState<PlannedMealsApi>(() => ({ setMeals, setStatus }))
+  const [api] = useState<PlannedMealsApi>(() => ({
+    setMeals,
+    setStatus,
+    changes: { count: 0 },
+  }))
 
   return (
     <DataContext.Provider value={meals}>
@@ -53,7 +60,7 @@ export function PlannedMealsProvider({
  * whenever the tab comes back into view, which also catches a new day.
  */
 export function useLoadPlannedMeals(enabled: boolean) {
-  const { setMeals, setStatus } = use(ApiContext)
+  const { setMeals, setStatus, changes } = use(ApiContext)
 
   useEffect(() => {
     if (!enabled) {
@@ -66,9 +73,12 @@ export function useLoadPlannedMeals(enabled: boolean) {
     let cancelled = false
     const load = (inBackground: boolean) => {
       if (!inBackground) setStatus('loading')
+      const changesBefore = changes.count
       fetchPlannedMeals(toDateKey(new Date())).then(
         meals => {
-          if (cancelled) return
+          // A meal added or removed meanwhile may be missing from this list,
+          // so keep what's shown; the next load catches up
+          if (cancelled || changes.count !== changesBefore) return
           setMeals(meals)
           setStatus('ready')
         },
@@ -88,7 +98,7 @@ export function useLoadPlannedMeals(enabled: boolean) {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [enabled, setMeals, setStatus])
+  }, [enabled, setMeals, setStatus, changes])
 }
 
 const byTime = (a: PlannedMeal, b: PlannedMeal) =>
@@ -96,10 +106,11 @@ const byTime = (a: PlannedMeal, b: PlannedMeal) =>
 
 /** Adds meals to the plan and takes them off, keeping every page in step. */
 export function useMealPlanApis() {
-  const { setMeals } = use(ApiContext)
+  const { setMeals, changes } = use(ApiContext)
 
   const planMeals = async (meals: MealAssignment[]) => {
     const added = await postPlannedMeals(meals)
+    changes.count++
     setMeals(current => {
       const known = new Set(current.map(meal => meal.id))
       return [
@@ -112,6 +123,7 @@ export function useMealPlanApis() {
 
   const removeMeal = async (id: number) => {
     await deletePlannedMeal(id)
+    changes.count++
     setMeals(current => current.filter(meal => meal.id !== id))
   }
 

@@ -1,12 +1,25 @@
 import type { MealAssignment, PlannedMeal } from '@/schemas/meal-plan-schema'
 
+/** A failed request, with the HTTP status when there was a response. */
+export class MealPlanError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message)
+    this.name = 'MealPlanError'
+  }
+}
+
 // Errors the user can act on, such as signing in again, keep the API's words
 async function failure(response: Response | void, fallback: string) {
   if (response?.status === 401 || response?.status === 404) {
     const body = await response.json().catch(() => {})
-    if (typeof body?.message === 'string') return new Error(body.message)
+    if (typeof body?.message === 'string') {
+      return new MealPlanError(body.message, response.status)
+    }
   }
-  return new Error(fallback)
+  return new MealPlanError(fallback, response?.status)
 }
 
 /** The signed-in user's planned meals from the day `from` on. */

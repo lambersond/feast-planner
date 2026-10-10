@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useEffect, useId, useState, type KeyboardEvent } from 'react'
+import { useRef, useEffect, useId, useState } from 'react'
 import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { IconButton } from '../button'
@@ -17,6 +17,28 @@ const FOCUSABLE = [
 
 // Open modals, newest last, so Escape only closes the one on top
 const openModals: string[] = []
+
+// Tab and Shift+Tab cycle through the modal instead of the page behind. Focus
+// that fell out, say because the button that had it went away, comes back in.
+function keepFocusInside(panel: HTMLElement, event: KeyboardEvent) {
+  const focusable = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)]
+  const first = focusable[0]
+  const last = focusable.at(-1)
+  const active = document.activeElement
+
+  if (!first || !last) {
+    event.preventDefault()
+  } else if (!panel.contains(active)) {
+    event.preventDefault()
+    ;(event.shiftKey ? last : first).focus()
+  } else if (event.shiftKey && (active === first || active === panel)) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
 
 export function Modal({ isOpen, ...props }: Readonly<ModalProps>) {
   if (!isOpen) return
@@ -81,11 +103,15 @@ function OpenModal({
     }
   }, [id, opener])
 
-  // Escape closes the modal on top, unless something inside handled it
+  // The modal on top handles Escape, unless something inside used it, and
+  // Tab. Listening on the document catches keys pressed when focus fell out.
   useEffect(() => {
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const panel = panelRef.current
+      if (!panel || openModals.at(-1) !== id) return
+
+      if (event.key === 'Tab') keepFocusInside(panel, event)
       if (event.key !== 'Escape' || event.defaultPrevented) return
-      if (openModals.at(-1) !== id) return
       event.preventDefault()
       onClose()
     }
@@ -93,27 +119,6 @@ function OpenModal({
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [id, onClose])
-
-  // Tab and Shift+Tab cycle through the modal instead of the page behind
-  const keepFocusInside = (event: KeyboardEvent<HTMLDivElement>) => {
-    const panel = panelRef.current
-    if (event.key !== 'Tab' || !panel) return
-
-    const focusable = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)]
-    const first = focusable[0]
-    const last = focusable.at(-1)
-    const active = document.activeElement
-
-    if (!first || !last) {
-      event.preventDefault()
-    } else if (event.shiftKey && (active === first || active === panel)) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault()
-      first.focus()
-    }
-  }
 
   const headerClassNames = clsx(
     'flex justify-between items-center p-3',
@@ -134,7 +139,6 @@ function OpenModal({
         aria-labelledby={`${id}-title`}
         aria-describedby={subtitle ? `${id}-subtitle` : undefined}
         tabIndex={-1}
-        onKeyDown={keepFocusInside}
         data-testid='modal'
         className={clsx(
           'relative bg-paper z-1500 overflow-hidden shadow-lg h-full sm:rounded-none outline-none',
