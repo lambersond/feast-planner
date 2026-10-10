@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UpcomingMeals } from './upcoming-meals'
 import { useModals } from '@/hooks/use-modals'
@@ -51,6 +51,7 @@ const reply = (body: unknown, status = 200) =>
 
 type Api = {
   recipes?: RecipeSummary[]
+  recipesStatus?: number
   planned?: PlannedMeal[]
   planStatus?: number
   removeStatus?: number
@@ -58,12 +59,13 @@ type Api = {
 
 function mockApi({
   recipes = RECIPES,
+  recipesStatus = 200,
   planned = [],
   planStatus = 200,
   removeStatus = 204,
 }: Api) {
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
-    if (url === '/api/user') return reply({ recipes })
+    if (url === '/api/user') return reply({ recipes }, recipesStatus)
     if (url.startsWith('/api/meal-plan?')) {
       return reply({ meals: planned }, planStatus)
     }
@@ -149,7 +151,8 @@ describe('components/meal-plan/upcoming-meals', () => {
       '/recipes/2',
     )
     expect(
-      screen.getByText('3 meals planned through tomorrow'),
+      // Breakfast is over by noon
+      screen.getByText('2 meals planned through tomorrow'),
     ).toBeInTheDocument()
   })
 
@@ -292,6 +295,60 @@ describe('components/meal-plan/upcoming-meals', () => {
     ).toBeEnabled()
   })
 
+  it('counts a main and a side for one dinner as one meal', async () => {
+    renderHome({
+      planned: [
+        meal(2, '2026-10-10', 'dinner'),
+        meal(3, '2026-10-10', 'dinner'),
+      ],
+    })
+
+    expect(
+      await screen.findByText('1 meal planned for today'),
+    ).toBeInTheDocument()
+  })
+
+  it('says when everything planned is over', async () => {
+    setTime(21, 30)
+    renderHome({ planned: [meal(2, '2026-10-10', 'dinner')] })
+
+    expect(
+      await screen.findByText('That’s everything planned for now.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull()
+    expect(
+      screen.getByRole('heading', { name: 'Earlier today' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/meals? planned/)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Plan meals' }))
+    expect(openModal).toHaveBeenCalledWith('GenerateMealsModal', {})
+  })
+
+  it('moves focus on as meals come off the plan', async () => {
+    renderHome({
+      planned: [
+        meal(2, '2026-10-10', 'dinner'),
+        meal(4, '2026-10-11', 'dinner'),
+      ],
+    })
+
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Remove Chicken Tikka from Dinner tonight',
+      }),
+    )
+    const next = await screen.findByRole('button', {
+      name: 'Remove Chili from Dinner tomorrow',
+    })
+    await waitFor(() => expect(next).toHaveFocus())
+
+    await userEvent.click(next)
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Meal plan' })).toHaveFocus(),
+    )
+  })
+
   it('opens the planner for more meals', async () => {
     renderHome({ planned: [meal(2, '2026-10-10', 'dinner')] })
 
@@ -323,6 +380,20 @@ describe('components/meal-plan/upcoming-meals', () => {
       )
       expect(openModal).toHaveBeenCalledWith('RecipeModal', {})
     })
+  })
+
+  it('doesn’t call the plan empty when the recipes didn’t load', async () => {
+    renderHome({
+      recipesStatus: 500,
+      planned: [meal(2, '2026-10-10', 'dinner')],
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your recipes couldn’t be loaded.',
+    )
+    expect(
+      screen.queryByRole('heading', { name: 'Nothing planned yet' }),
+    ).not.toBeInTheDocument()
   })
 
   it('says when the plan couldn’t be loaded', async () => {

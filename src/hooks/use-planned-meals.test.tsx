@@ -192,6 +192,35 @@ describe('hooks/use-planned-meals', () => {
     ).toBeInTheDocument()
   })
 
+  it('keeps a removal that lands while a refresh is loading', async () => {
+    planned = [dinner(5, 1, '2026-10-11')]
+    mutation = { status: 204 }
+    renderPlan()
+    await screen.findByText('ready: 2026-10-11 Tomato Soup')
+
+    // A refresh starts, with the meal still on the server's list
+    const answer = globalThis.fetch
+    let finishLoad: VoidFunction | undefined
+    globalThis.fetch = jest.fn((url: string, init?: RequestInit) =>
+      url.startsWith('/api/meal-plan?')
+        ? new Promise(resolve => {
+            finishLoad = () => resolve(answer(url, init))
+          })
+        : answer(url, init),
+    ) as never
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove soup' }))
+    await screen.findByText('ready:')
+    await act(async () => {
+      finishLoad?.()
+    })
+
+    expect(screen.getByText('ready:')).toBeInTheDocument()
+  })
+
   it('reports a plan that fails to load', async () => {
     globalThis.fetch = jest.fn((url: string) =>
       url === '/api/user'

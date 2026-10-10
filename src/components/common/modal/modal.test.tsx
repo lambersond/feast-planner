@@ -161,6 +161,53 @@ describe('components/common/modal', () => {
     expect(name).toHaveFocus()
   })
 
+  it('brings focus back in when what had it goes away', async () => {
+    function Vanishing() {
+      const [shown, setShown] = useState(true)
+      return (
+        <>
+          <button type='button'>Behind</button>
+          <Modal {...defaultProps}>
+            <input aria-label='Name' />
+            {shown && (
+              <button type='button' onClick={() => setShown(false)}>
+                Remove me
+              </button>
+            )}
+          </Modal>
+        </>
+      )
+    }
+    const { user } = useUser(<Vanishing />)
+
+    await user.click(screen.getByRole('button', { name: 'Remove me' }))
+    expect(document.body).toHaveFocus()
+
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
+  })
+
+  it('leaves Tab to the modal on top', async () => {
+    const { user } = useUser(
+      <>
+        <Modal {...defaultProps} title='Bottom'>
+          <input aria-label='Bottom field' />
+        </Modal>
+        <Modal {...defaultProps} title='Top'>
+          <input aria-label='Top field' autoFocus />
+        </Modal>
+      </>,
+    )
+    const top = within(screen.getByRole('dialog', { name: 'Top' }))
+
+    await user.tab()
+    expect(top.getByRole('button', { name: 'Close' })).toHaveFocus()
+    await user.tab()
+    expect(top.getByRole('textbox', { name: 'Top field' })).toHaveFocus()
+  })
+
   function Opener({ strict = false }: Readonly<{ strict?: boolean }>) {
     const [open, setOpen] = useState(false)
     const ui = (

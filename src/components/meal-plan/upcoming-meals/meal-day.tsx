@@ -98,7 +98,7 @@ export function MealDay({
                         label={`Remove ${meal.recipe.title} from ${when}`}
                         intent='normal'
                         disabled={removing.has(meal.id)}
-                        onClick={() => onRemove(meal)}
+                        onClick={event => onRemove(meal, event.currentTarget)}
                       />
                     </li>
                   ))}

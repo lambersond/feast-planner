@@ -48,6 +48,8 @@ type Api = {
   recipes?: RecipeSummary[]
   planned?: PlannedMeal[]
   fail?: boolean
+  /** Recipes deleted elsewhere once the first list has loaded. */
+  deleted?: number[]
 }
 
 const json = (body: unknown, status = 200) =>
@@ -57,13 +59,30 @@ const json = (body: unknown, status = 200) =>
     json: () => Promise.resolve(body),
   })
 
-function mockApi({ recipes = RECIPES, planned = [], fail = false }: Api) {
+function mockApi({
+  recipes = RECIPES,
+  planned = [],
+  fail = false,
+  deleted = [],
+}: Api) {
+  let loads = 0
   const fetchMock = jest.fn((url: string, init?: RequestInit) => {
-    if (url === '/api/user') return json({ recipes })
+    if (url === '/api/user') {
+      loads++
+      return json({
+        recipes:
+          loads === 1
+            ? recipes
+            : recipes.filter(recipe => !deleted.includes(recipe.id)),
+      })
+    }
     if (url.startsWith('/api/meal-plan?')) return json({ meals: planned })
     if (url === '/api/meal-plan' && init?.method === 'POST') {
       if (fail) return json({ error: 'OOPS', message: 'Database down' }, 500)
       const { meals } = JSON.parse(String(init.body))
+      if (meals.some((meal: PlannedMeal) => deleted.includes(meal.recipeId))) {
+        return json({ error: 'NOT_FOUND', message: 'Gone' }, 404)
+      }
       return json(
         {
           meals: meals.map((meal: object, index: number) => ({
@@ -98,6 +117,49 @@ function renderModal(api: Api = {}) {
     </RecipesProvider>,
   )
   return { ...view, fetchMock }
+}
+
+// Opened the way the app opens it, so adding the meals or closing removes it
+function Opener() {
+  useLoadRecipes(true)
+  useLoadPlannedMeals(true)
+  const { openModal } = useModals()
+  return (
+    <button type='button' onClick={() => openModal('GenerateMealsModal', {})}>
+      Open planner
+    </button>
+  )
+}
+
+function renderOpener(api: Api = {}) {
+  const fetchMock = mockApi(api)
+  render(
+    <RecipesProvider>
+      <PlannedMealsProvider>
+        <ModalProvider>
+          <Opener />
+        </ModalProvider>
+      </PlannedMealsProvider>
+    </RecipesProvider>,
+  )
+  return { fetchMock, open: openPlanner }
+}
+
+const openPlanner = () =>
+  userEvent.click(screen.getByRole('button', { name: 'Open planner' }))
+
+// Adding to the plan waits until the returned function is called
+function holdPosts() {
+  const answer = globalThis.fetch
+  let release: VoidFunction | undefined
+  globalThis.fetch = jest.fn((url: string, init?: RequestInit) =>
+    init?.method === 'POST'
+      ? new Promise(resolve => {
+          release = () => resolve(answer(url, init))
+        })
+      : answer(url, init),
+  ) as never
+  return () => release?.()
 }
 
 function plannedMeals() {
@@ -175,7 +237,9 @@ describe('components/modals/generate-meals-modal', () => {
 
       expect(plannedMeals()).toEqual(['Gazpacho', 'Tomato Soup'])
       expect(
-        screen.getByText(/That’s every matching recipe/),
+        screen.getByText(
+          'That’s every recipe that matches. Loosen the tag filters or add recipes to fill the rest.',
+        ),
       ).toBeInTheDocument()
     })
 
@@ -333,6 +397,35 @@ describe('components/modals/generate-meals-modal', () => {
       expect(plannedMeals()).toEqual([])
     })
 
+    it('keeps focus in the list as meals are swapped and removed', async () => {
+      renderModal()
+
+      await pickButton()
+      await setCount(3)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      const removeButtons = () =>
+        screen.getAllByRole('button', { name: /^Remove / })
+
+      const swapButton = screen.getAllByRole('button', { name: /^Swap / })[0]
+      await userEvent.click(swapButton)
+      expect(swapButton).toHaveFocus()
+
+      // Removing a meal moves focus to the next one
+      const [, second, third] = removeButtons()
+      const thirdLabel = third.getAttribute('aria-label')
+      await userEvent.click(second)
+      expect(removeButtons()).toHaveLength(2)
+      expect(document.activeElement).toHaveAttribute('aria-label', thirdLabel)
+
+      // ...or to the one before, at the end of the list
+      const [first, last] = removeButtons()
+      await userEvent.click(last)
+      expect(first).toHaveFocus()
+
+      await userEvent.click(first)
+      expect(screen.getByRole('button', { name: 'Pick meals' })).toHaveFocus()
+    })
+
     it('only says it ran out when the picks hold every match', async () => {
       renderModal()
 
@@ -340,13 +433,13 @@ describe('components/modals/generate-meals-modal', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
       expect(plannedMeals()).toHaveLength(4)
       expect(
-        screen.getByText(/That’s every matching recipe/),
+        screen.getByText(
+          'That’s every recipe you have. Add more to fill the rest.',
+        ),
       ).toBeInTheDocument()
 
       await userEvent.click(included().getByRole('button', { name: 'soup' }))
-      expect(
-        screen.queryByText(/That’s every matching recipe/),
-      ).not.toBeInTheDocument()
+      expect(screen.queryByText(/That’s every recipe/)).not.toBeInTheDocument()
     })
   })
 
@@ -462,32 +555,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('starts afresh the next time it opens', async () => {
-      // Opened the way the app opens it, so adding the meals closes it
-      function Opener() {
-        useLoadRecipes(true)
-        useLoadPlannedMeals(true)
-        const { openModal } = useModals()
-        return (
-          <button
-            type='button'
-            onClick={() => openModal('GenerateMealsModal', {})}
-          >
-            Open planner
-          </button>
-        )
-      }
-      mockApi({})
-      render(
-        <RecipesProvider>
-          <PlannedMealsProvider>
-            <ModalProvider>
-              <Opener />
-            </ModalProvider>
-          </PlannedMealsProvider>
-        </RecipesProvider>,
-      )
-      const open = () =>
-        userEvent.click(screen.getByRole('button', { name: 'Open planner' }))
+      const { open } = renderOpener()
 
       await open()
       await userEvent.click(await pickButton())
@@ -501,6 +569,66 @@ describe('components/modals/generate-meals-modal', () => {
 
       expect(await pickButton()).toBeEnabled()
       expect(plannedMeals()).toEqual([])
+    })
+
+    it('holds the picks still while adding them', async () => {
+      renderModal()
+      await pickButton()
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      const release = holdPosts()
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Add 4 meals to plan' }),
+      )
+
+      const pickAgain = screen.getByRole('button', { name: 'Pick again' })
+      expect(pickAgain.closest('[inert]')).not.toBeNull()
+      expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled()
+      release()
+      await waitFor(() => expect(push).toHaveBeenCalledWith('/'))
+    })
+
+    it('leaves you where you are when closed while adding', async () => {
+      const { open } = renderOpener()
+      await open()
+      await userEvent.click(await pickButton())
+      const release = holdPosts()
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Add 4 meals to plan' }),
+      )
+
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      release()
+
+      // The meals were added, so the picks go even though it's closed
+      await waitFor(() =>
+        expect(
+          JSON.parse(localStorage.getItem('feast-picker:meal-plan:1') ?? '{}')
+            .picks,
+        ).toEqual([]),
+      )
+      expect(push).not.toHaveBeenCalled()
+    })
+
+    it('takes out recipes deleted elsewhere', async () => {
+      renderModal({ deleted: [2] })
+
+      await pickButton()
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Add 4 meals to plan' }),
+      )
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Some of these recipes have been deleted, so they’re taken out.',
+      )
+      await waitFor(() =>
+        expect(plannedMeals()).toEqual(['Chili', 'Gazpacho', 'Tomato Soup']),
+      )
+      expect(
+        screen.getByRole('button', { name: 'Add 3 meals to plan' }),
+      ).toBeEnabled()
     })
 
     it('stays on the home page when it’s already open', async () => {
@@ -537,7 +665,7 @@ describe('components/modals/generate-meals-modal', () => {
       expect(push).not.toHaveBeenCalled()
     })
 
-    it('clears the picks', async () => {
+    it('clears the picks, then goes back to picking', async () => {
       renderModal()
 
       await pickButton()
@@ -548,6 +676,7 @@ describe('components/modals/generate-meals-modal', () => {
       expect(
         screen.queryByRole('button', { name: /to plan$/ }),
       ).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Pick meals' })).toHaveFocus()
     })
   })
 
@@ -567,6 +696,59 @@ describe('components/modals/generate-meals-modal', () => {
       expect(
         screen.getByRole('spinbutton', { name: 'How many meals?' }),
       ).toHaveValue(2)
+    })
+
+    it('moves picks for meals already over to the next of the same kind', async () => {
+      jest.setSystemTime(new Date(2026, 9, 10, 12))
+      localStorage.setItem(
+        'feast-picker:meal-plan:1',
+        JSON.stringify({
+          count: 3,
+          slots: ['dinner'],
+          picks: [
+            { recipeId: 2, date: '2026-10-10', slot: 'breakfast' },
+            { recipeId: 3, date: '2026-10-12', slot: 'lunch' },
+            { recipeId: 1, date: '2026-10-10', slot: 'dinner' },
+          ],
+        }),
+      )
+      renderModal({
+        planned: [
+          { id: 9, recipeId: 4, date: '2026-10-11', slot: 'breakfast' },
+        ],
+      })
+
+      await screen.findByRole('button', { name: 'Pick again' })
+
+      // Tomorrow's breakfast is planned, so Monday's is the next one open
+      expect(dayOf('Pancakes')).toHaveValue('2026-10-12')
+      expect(mealOf('Pancakes')).toHaveValue('breakfast')
+      // Meals still to come keep the times they were given
+      expect(dayOf('Chili')).toHaveValue('2026-10-12')
+      expect(mealOf('Chili')).toHaveValue('lunch')
+      expect(dayOf('Tomato Soup')).toHaveValue('2026-10-10')
+    })
+
+    it('keeps the picks for this visit when storage is blocked', async () => {
+      const setItem = jest
+        .spyOn(Storage.prototype, 'setItem')
+        .mockImplementation(() => {
+          throw new Error('Storage is blocked')
+        })
+      const { open } = renderOpener()
+      await open()
+      await userEvent.click(await pickButton())
+      const picked = plannedMeals()
+      await userEvent.keyboard('{Escape}')
+
+      await open()
+
+      await screen.findByRole('button', { name: 'Pick again' })
+      expect(plannedMeals()).toEqual(picked)
+
+      // Storage works again: clearing saves there, and the kept copy goes
+      setItem.mockRestore()
+      await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
     })
 
     it('moves picks left from an earlier day to the days ahead', async () => {
@@ -597,6 +779,7 @@ describe('components/modals/generate-meals-modal', () => {
           tags: ['soup'],
           match: 'any',
           mealIds: [1],
+          start: 'someday',
         }),
       )
       renderModal()

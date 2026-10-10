@@ -18,6 +18,9 @@ export const RECIPE_LIMITS = {
   section: 120,
 } as const
 
+/** The largest id the database's int columns hold. */
+export const MAX_ID = 2_147_483_647
+
 /** The most meals the planner picks and plans at once: three a day for a week. */
 export const MAX_MEALS = 21
 

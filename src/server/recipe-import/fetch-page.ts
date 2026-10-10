@@ -40,6 +40,10 @@ type PageFetcherOptions = {
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
 
+// Sites refusing the import. 402 is how some turn away apps and crawlers that
+// haven't paid.
+const REFUSALS = new Set([401, 402, 403])
+
 const HEADERS = {
   'User-Agent':
     'Mozilla/5.0 (compatible; FeastPicker/1.0; +https://feast-picker.vercel.app)',
@@ -118,7 +122,7 @@ function parseUrl(input: string, allowedPorts: string[]): URL {
 
 function messageForStatus(status: number, url: URL) {
   const site = url.hostname.replace(/^www\./, '')
-  if (status === 401 || status === 403) {
+  if (REFUSALS.has(status)) {
     return `${site} blocked the import (HTTP ${status}). Some sites don't allow it.`
   }
   if (status === 404 || status === 410) {

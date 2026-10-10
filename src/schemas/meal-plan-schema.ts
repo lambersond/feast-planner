@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { MAX_MEALS, MEAL_SLOTS } from '@/constants'
+import { MAX_ID, MAX_MEALS, MEAL_SLOTS } from '@/constants'
 
 export const mealSlotSchema = z.enum(MEAL_SLOTS)
 
@@ -7,7 +7,7 @@ export const mealSlotSchema = z.enum(MEAL_SLOTS)
 export const dateKeySchema = z.iso.date()
 
 export const mealAssignmentSchema = z.object({
-  recipeId: z.number().int().positive(),
+  recipeId: z.number().int().positive().max(MAX_ID),
   date: dateKeySchema,
   slot: mealSlotSchema,
 })
