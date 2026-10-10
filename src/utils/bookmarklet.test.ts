@@ -63,88 +63,26 @@ describe('utils/bookmarklet', () => {
     const link = bookmarkletFor(APP)
 
     expect(link).toMatch(/^javascript:\S+$/)
-    expect(decodeURIComponent(link)).toContain(`const app = "${APP}";`)
+    expect(decodeURIComponent(link)).toContain(JSON.stringify(APP))
     // Run from the bookmarks bar, it doesn't replace the page with its result
     const { window } = pageWith('<title>Soup</title>')
     expect(window.eval(decodeURIComponent(link.slice(11)))).toBeUndefined()
   })
 
-  it('sends Feast Picker what the importer reads from the page', async () => {
+  it('opens Feast Picker with the page it’s on', async () => {
     const page = pageWith(`<html><head>
       <title>Tomato Soup | Soup Blog</title>
-      <meta property="og:image" content="https://soup.example.com/soup.jpg">
-      <meta name="description" content="A winter soup.">
-      <link rel="canonical" href="https://soup.example.com/tomato">
-      <link rel="stylesheet" href="/site.css">
       <script type="application/ld+json">${JSON.stringify(RECIPE)}</script>
-      <script type="application/ld+json">{"@type":"WebSite","name":"Soup Blog"}</script>
-      <script>trackVisit()</script>
-    </head><body>
-      <nav>Home</nav>
-      <main>
-        <h1>Tomato Soup</h1>
-        <p>${'We make this every winter. '.repeat(30)}</p>
-        <div itemscope itemtype="https://schema.org/Recipe">
-          <span itemprop="name">Tomato Soup</span>
-        </div>
-      </main>
-    </body></html>`)
+    </head><body><main>${'We make this every winter. '.repeat(30)}</main></body></html>`)
 
     await click(page)
     const captured = await sent(page.open)
 
+    // Read as the extension reads pages, which tests the details
     expect(captured?.url).toBe(PAGE_URL)
     expect(captured?.html).toContain('<title>Tomato Soup | Soup Blog</title>')
-    expect(captured?.html).toContain(
-      '<meta property="og:image" content="https://soup.example.com/soup.jpg">',
-    )
-    expect(captured?.html).toContain(
-      '<meta name="description" content="A winter soup.">',
-    )
-    expect(captured?.html).toContain(
-      '<link rel="canonical" href="https://soup.example.com/tomato">',
-    )
-    expect(captured?.html).toContain(
-      `<script type="application/ld+json">${JSON.stringify(RECIPE)}</script>`,
-    )
-    expect(captured?.html).toContain('itemtype="https://schema.org/Recipe"')
-    // Only what could hold the recipe
-    expect(captured?.html).not.toContain('WebSite')
-    expect(captured?.html).not.toContain('site.css')
-    expect(captured?.html).not.toContain('trackVisit')
+    expect(captured?.html).toContain(JSON.stringify(RECIPE))
     expect(captured?.text).toContain('We make this every winter.')
-    expect(captured?.text).not.toContain('Home')
-  })
-
-  it('keeps recipe markup that would end its script early', async () => {
-    const tricky = { ...RECIPE, description: 'Not </script> here' }
-    const page = pageWith(
-      '<body><script type="application/ld+json"></script></body>',
-    )
-    // As a page's own scripts can fill it in
-    const script = page.window.document.querySelector('script')
-    if (script) script.textContent = JSON.stringify(tricky)
-
-    await click(page)
-    const captured = await sent(page.open)
-
-    const json = new JSDOM(captured?.html).window.document.querySelector(
-      'script[type="application/ld+json"]',
-    )?.textContent
-    expect(JSON.parse(json ?? '')).toEqual(tricky)
-  })
-
-  it('keeps the start and end of a long page’s text', async () => {
-    const page = pageWith(
-      `<body><p>${'Our story. '.repeat(5000)}</p><p>Ingredients: 4 tomatoes</p></body>`,
-    )
-
-    await click(page)
-    const captured = await sent(page.open)
-
-    expect(captured?.text?.length).toBeLessThan(40_010)
-    expect(captured?.text?.startsWith('Our story.')).toBe(true)
-    expect(captured?.text?.endsWith('Ingredients: 4 tomatoes')).toBe(true)
   })
 
   it('says when the browser is too old to send the page', async () => {

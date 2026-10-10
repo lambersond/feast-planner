@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Save to Feast Picker",
+  "version": "1.0.0",
+  "description": "Save the recipe you're looking at to Feast Picker, from any site.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Save this recipe to Feast Picker",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["activeTab", "contextMenus", "scripting"],
+  "host_permissions": ["https://food-picker-preview.vercel.app/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://food-picker-preview.vercel.app/*"],
+      "js": ["feast-picker.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

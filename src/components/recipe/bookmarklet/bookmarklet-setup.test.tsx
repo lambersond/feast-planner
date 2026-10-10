@@ -1,9 +1,15 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { BookmarkletSetup } from './bookmarklet-setup'
 import { bookmarkletFor } from '@/utils/bookmarklet'
 
 const BOOKMARKLET = bookmarkletFor('http://localhost')
+const STORE = 'https://chromewebstore.google.com/detail/feast-picker/abc'
+
+afterEach(() => {
+  delete (navigator as { userAgentData?: unknown }).userAgentData
+  delete process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL
+})
 
 describe('components/recipe/bookmarklet', () => {
   it('gives the bookmarks bar the bookmarklet for this Feast Picker', () => {
@@ -62,5 +68,53 @@ describe('components/recipe/bookmarklet', () => {
     expect(
       screen.getByRole('heading', { level: 3, name: 'On a phone or tablet' }),
     ).toBeInTheDocument()
+  })
+
+  it('offers the extension in Chrome once it’s published', () => {
+    Object.defineProperty(navigator, 'userAgentData', {
+      configurable: true,
+      value: { brands: [{ brand: 'Chromium' }], mobile: false },
+    })
+    process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL = STORE
+
+    render(<BookmarkletSetup />)
+
+    expect(
+      screen.getByRole('heading', { name: 'In Chrome' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Add to Chrome' })).toHaveAttribute(
+      'href',
+      STORE,
+    )
+  })
+
+  it('leaves the extension out where it can’t be added', () => {
+    process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL = STORE
+
+    render(<BookmarkletSetup />)
+
+    expect(
+      screen.queryByRole('heading', { name: 'In Chrome' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('says when the extension is installed', () => {
+    render(<BookmarkletSetup />)
+
+    act(() => {
+      globalThis.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'feast-picker:extension', version: '1.0.0' },
+          source: globalThis.window,
+        }),
+      )
+    })
+
+    expect(
+      screen.getByText(/The Feast Picker extension is installed/),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Add to Chrome' }),
+    ).not.toBeInTheDocument()
   })
 })

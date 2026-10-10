@@ -1,7 +1,11 @@
 import { useId, useState } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Puzzle } from 'lucide-react'
 import { BookmarkletLink } from './bookmarklet-link'
-import { Alert, Button } from '@/components/common'
+import { Alert, Button, buttonStyles } from '@/components/common'
+import {
+  useChromeExtensionUrl,
+  useExtensionInstalled,
+} from '@/hooks/use-extension'
 import { bookmarkletFor } from '@/utils/bookmarklet'
 import type { BookmarkletSetupProps } from './types'
 
@@ -15,8 +19,11 @@ export function BookmarkletSetup({
   headingLevel = 2,
 }: Readonly<BookmarkletSetupProps>) {
   const Heading = headingLevel === 3 ? 'h3' : 'h2'
+  const chromeId = useId()
   const computerId = useId()
   const phoneId = useId()
+  const extensionUrl = useChromeExtensionUrl()
+  const installed = useExtensionInstalled()
   const [clicked, setClicked] = useState(false)
   const [copied, setCopied] = useState<boolean>()
 
@@ -35,9 +42,42 @@ export function BookmarkletSetup({
     <div className='flex flex-col gap-8'>
       <p className='text-text-secondary'>
         Some recipe sites turn Feast Picker away, so their links can’t be
-        imported. With Save to Feast Picker in your bookmarks, your browser
-        sends Feast Picker the recipe you’re looking at instead.
+        imported. With Save to Feast Picker in your browser, it sends Feast
+        Picker the recipe you’re looking at instead.
       </p>
+
+      {(installed || extensionUrl) && (
+        <section aria-labelledby={chromeId} className='flex flex-col gap-4'>
+          <Heading id={chromeId} className='text-lg font-semibold'>
+            In Chrome
+          </Heading>
+          {installed ? (
+            <p className='text-text-secondary'>
+              The Feast Picker extension is installed. Click its button in your
+              toolbar on any recipe to save it.
+            </p>
+          ) : (
+            <>
+              <p className='text-text-secondary'>
+                Add the Feast Picker extension, then click its button in your
+                toolbar on any recipe to save it. It works on sites that block
+                bookmarks like the one below, too.
+              </p>
+              <div>
+                <a
+                  href={extensionUrl}
+                  target='_blank'
+                  rel='noreferrer'
+                  className={buttonStyles({ size: 'lg' })}
+                >
+                  <Puzzle className='size-5' />
+                  Add to Chrome
+                </a>
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby={computerId} className='flex flex-col gap-4'>
         <Heading id={computerId} className='text-lg font-semibold'>

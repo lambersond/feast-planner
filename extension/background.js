@@ -1,0 +1,83 @@
+import { capturePage, linkFor, MAX_LINK } from './capture.js'
+import { FEAST_PICKER } from './config.js'
+
+const MENU = 'save-recipe'
+const TITLE = 'Save this recipe to Feast Picker'
+
+// Shown on the toolbar button, for that tab, when its page couldn't be sent
+async function explain(tabId, reason) {
+  await chrome.action.setBadgeBackgroundColor({ tabId, color: '#d93025' })
+  await chrome.action.setBadgeText({ tabId, text: '!' })
+  await chrome.action.setTitle({ tabId, title: reason })
+}
+
+async function read(tabId) {
+  try {
+    const [injection] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: capturePage,
+    })
+    return injection?.result
+  } catch {
+    // Chrome's own pages and the Chrome Web Store can't be read
+  }
+}
+
+/**
+ * Saves the recipe on a tab: reads its page and opens Feast Picker's /save
+ * page with it, in a new tab beside it.
+ *
+ * @param {chrome.tabs.Tab} tab
+ */
+export async function saveTab(tab) {
+  if (tab.id === undefined) return
+  if (tab.url?.startsWith(`${FEAST_PICKER}/`)) {
+    return explain(
+      tab.id,
+      'Open a recipe on another site, then click here to save it.',
+    )
+  }
+
+  const page = await read(tab.id)
+  if (!page) return explain(tab.id, "Feast Picker can't read this page.")
+
+  const link = await linkFor(FEAST_PICKER, page)
+  if (link.length > MAX_LINK) {
+    return explain(tab.id, 'This page is too big to send to Feast Picker.')
+  }
+
+  await chrome.action.setBadgeText({ tabId: tab.id, text: '' })
+  await chrome.action.setTitle({ tabId: tab.id, title: TITLE })
+  await chrome.tabs.create({
+    url: link,
+    index: tab.index + 1,
+    openerTabId: tab.id,
+  })
+}
+
+chrome.action.onClicked.addListener(saveTab)
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === MENU && tab) await saveTab(tab)
+})
+
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  await chrome.contextMenus.removeAll()
+  chrome.contextMenus.create({
+    id: MENU,
+    title: 'Save recipe to Feast Picker',
+    contexts: ['page'],
+  })
+  if (reason !== 'install') return
+
+  // Feast Picker tabs already open stop offering the extension straight away
+  const tabs = await chrome.tabs.query({ url: `${FEAST_PICKER}/*` })
+  await Promise.allSettled(
+    tabs.map(({ id }) =>
+      chrome.scripting.executeScript({
+        target: { tabId: id },
+        files: ['feast-picker.js'],
+      }),
+    ),
+  )
+})
