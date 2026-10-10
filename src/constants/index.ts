@@ -28,3 +28,6 @@ export const MAX_MEALS = 21
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner'] as const
 
 export type MealSlot = (typeof MEAL_SLOTS)[number]
+
+/** How many pages AI may read for one person in a day, to keep its cost down. */
+export const AI_READS_PER_DAY = 20
