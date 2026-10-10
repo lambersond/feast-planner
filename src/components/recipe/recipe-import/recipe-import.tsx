@@ -1,18 +1,26 @@
 import { type ClipboardEvent, type FormEvent, useRef, useState } from 'react'
-import { PencilLine } from 'lucide-react'
-import { Alert, Button, Form, Input } from '@/components/common'
+import { BookmarkPlus, PencilLine } from 'lucide-react'
+import Link from 'next/link'
+import { Alert, Button, buttonStyles, Form, Input } from '@/components/common'
 import { findLink } from '@/utils/find-link'
 import type { ImportedRecipe, RecipeImportProps } from './types'
 
 /** Step one of adding a recipe: paste a link and read the recipe from it. */
-export function RecipeImport({ onImported, onManual }: RecipeImportProps) {
+export function RecipeImport({
+  onImported,
+  onManual,
+  onLeave,
+}: RecipeImportProps) {
   const [url, setUrl] = useState('')
   const [error, setError] = useState<string>()
+  // The site turned Feast Picker away, but would show the page to a browser
+  const [refused, setRefused] = useState(false)
   const [importing, setImporting] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const fail = (message: string) => {
+  const fail = (message: string, isRefusal = false) => {
     setError(message)
+    setRefused(isRefusal)
     inputRef.current?.focus()
   }
 
@@ -42,7 +50,10 @@ export function RecipeImport({ onImported, onManual }: RecipeImportProps) {
       if (response.ok) {
         onImported(body as ImportedRecipe)
       } else {
-        fail(body.message ?? "That link couldn't be imported.")
+        fail(
+          body.message ?? "That link couldn't be imported.",
+          body.error === 'REFUSED',
+        )
       }
     } catch {
       setImporting(false)
@@ -95,17 +106,38 @@ export function RecipeImport({ onImported, onManual }: RecipeImportProps) {
           <Alert
             tone='warning'
             action={
-              <Button
-                variant='secondary'
-                size='sm'
-                icon={PencilLine}
-                onClick={() => onManual(url)}
-              >
-                Fill it in manually
-              </Button>
+              <div className='flex flex-wrap gap-2'>
+                {refused && (
+                  <Link
+                    href='/save'
+                    onClick={onLeave}
+                    className={buttonStyles({
+                      variant: 'secondary',
+                      size: 'sm',
+                    })}
+                  >
+                    <BookmarkPlus className='size-4' />
+                    Save it from your browser
+                  </Link>
+                )}
+                <Button
+                  variant='secondary'
+                  size='sm'
+                  icon={PencilLine}
+                  onClick={() => onManual(url)}
+                >
+                  Fill it in manually
+                </Button>
+              </div>
             }
           >
-            {error}
+            <p>{error}</p>
+            {refused && (
+              <p>
+                Your browser can still send the recipe to Feast Picker, with
+                Save to Feast Picker in your bookmarks.
+              </p>
+            )}
           </Alert>
         )}
         <Button

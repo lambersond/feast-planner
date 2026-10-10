@@ -31,3 +31,9 @@ export type MealSlot = (typeof MEAL_SLOTS)[number]
 
 /** How many pages AI may read for one person in a day, to keep its cost down. */
 export const AI_READS_PER_DAY = 20
+
+/**
+ * How much of a page a browser may send to be imported: the parts of its
+ * markup the importer reads, and its text for AI.
+ */
+export const PAGE_LIMITS = { html: 1_000_000, text: 100_000 } as const

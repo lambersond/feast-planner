@@ -115,10 +115,43 @@ describe('components/recipe/recipe-import', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
 
     expect(await screen.findByText('That site blocked it.')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Save it from your browser' }),
+    ).not.toBeInTheDocument()
     await userEvent.click(
       screen.getByRole('button', { name: 'Fill it in manually' }),
     )
     expect(onManual).toHaveBeenCalledWith('https://blocked.example.com/x')
+  })
+
+  it('offers to save from the browser when the site turned the import away', async () => {
+    mockFetch(422, {
+      error: 'REFUSED',
+      message:
+        "allrecipes.com blocked the import (HTTP 402). Some sites don't allow it.",
+    })
+    const onLeave = jest.fn()
+    render(
+      <RecipeImport
+        onImported={jest.fn()}
+        onManual={jest.fn()}
+        onLeave={onLeave}
+      />,
+    )
+
+    await userEvent.type(
+      screen.getByLabelText('Recipe link'),
+      'https://www.allrecipes.com/recipe/223042/chicken-parmesan/',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
+
+    expect(
+      await screen.findByText(/Your browser can still send the recipe/),
+    ).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Save it from your browser' })
+    expect(link).toHaveAttribute('href', '/save')
+    await userEvent.click(link)
+    expect(onLeave).toHaveBeenCalled()
   })
 
   it('waits for a link before importing', () => {

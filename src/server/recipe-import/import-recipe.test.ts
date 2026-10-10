@@ -170,6 +170,28 @@ describe('server/recipe-import/import-recipe', () => {
     expect(readWithAi).not.toHaveBeenCalled()
   })
 
+  it('points to the bookmarklet when the pin’s site turns the import away', async () => {
+    const fetchPage = jest.fn(async (url: string) => {
+      if (url !== 'https://www.pinterest.com/pin/1/') {
+        throw new PageFetchError(
+          'REFUSED',
+          'soup.example.com blocked the import (HTTP 402).',
+        )
+      }
+      return { html: PIN_PAGE, url: new URL(url) }
+    })
+
+    const result = await importRecipe('https://www.pinterest.com/pin/1/', {
+      fetchPage,
+    })
+
+    expect(result.ok && result.warnings).toEqual([
+      "This pin links to soup.example.com, but that page couldn't be read. soup.example.com blocked the import (HTTP 402).",
+      'To get its ingredients and steps, open the recipe on soup.example.com and use Save to Feast Picker in your bookmarks.',
+      "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
+    ])
+  })
+
   it('explains when a page has no recipe details', async () => {
     const result = await importFrom('https://blog.example.com/post', {
       'https://blog.example.com/post':

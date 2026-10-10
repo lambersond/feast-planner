@@ -11,11 +11,13 @@ jest.mock('ai', () => ({
 
 const generate = jest.mocked(generateText)
 
-const PAGE = `<body><main><h1>Grandma's Chili</h1>
-  <p>${'We make this every winter. '.repeat(30)}</p>
-  <h2>Ingredients</h2><ul><li>1 lb beans</li><li>2 cups stock</li></ul>
-  <h2>Steps</h2><ol><li>Simmer for an hour.</li></ol>
-</main></body>`
+const TEXT = `Grandma's Chili
+${'We make this every winter. '.repeat(30)}
+Ingredients
+- 1 lb beans
+- 2 cups stock
+Steps
+- Simmer for an hour.`
 
 const pageUrl = new URL('https://chili.example.com/grandma')
 
@@ -49,7 +51,7 @@ describe('server/recipe-import/ai-reader', () => {
     answer({})
 
     const recipe = await readRecipeWithAi(
-      PAGE,
+      TEXT,
       pageUrl,
       'anthropic/claude-haiku-5.5',
     )
@@ -77,7 +79,7 @@ describe('server/recipe-import/ai-reader', () => {
     expect(call.prompt).toContain(
       'Page address: https://chili.example.com/grandma',
     )
-    expect(call.prompt).toContain('- 1 lb beans')
+    expect(call.prompt).toContain(TEXT)
   })
 
   it.each([
@@ -87,13 +89,13 @@ describe('server/recipe-import/ai-reader', () => {
     answer(output)
 
     await expect(
-      readRecipeWithAi(PAGE, pageUrl, 'anthropic/claude-haiku-5.5'),
+      readRecipeWithAi(TEXT, pageUrl, 'anthropic/claude-haiku-5.5'),
     ).resolves.toBeUndefined()
   })
 
   it('doesn’t ask about a page with no text', async () => {
     await expect(
-      readRecipeWithAi('<body><script>x()</script></body>', pageUrl, 'm'),
+      readRecipeWithAi(' \n ', pageUrl, 'm'),
     ).resolves.toBeUndefined()
     expect(generate).not.toHaveBeenCalled()
   })
@@ -101,7 +103,7 @@ describe('server/recipe-import/ai-reader', () => {
   it('passes on failures for the importer to handle', async () => {
     generate.mockRejectedValue(new Error('Gateway unavailable'))
 
-    await expect(readRecipeWithAi(PAGE, pageUrl, 'm')).rejects.toThrow(
+    await expect(readRecipeWithAi(TEXT, pageUrl, 'm')).rejects.toThrow(
       'Gateway unavailable',
     )
   })

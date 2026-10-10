@@ -11,4 +11,6 @@ export type RecipeImportProps = {
   onImported: (result: ImportedRecipe) => void
   /** Continue without importing, keeping the link that was entered. */
   onManual: (url: string) => void
+  /** Called when a link here goes to another page, so a modal can close. */
+  onLeave?: () => void
 }

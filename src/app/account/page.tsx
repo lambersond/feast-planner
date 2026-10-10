@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Image from 'next/image'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import Loading from '../loading'
+import { BookmarkletSetup } from '@/components/recipe/bookmarklet'
 
 type MeResponse = {
   name: string
@@ -24,6 +25,7 @@ export default function Account() {
 
 const PageContent = () => {
   const [data, setData] = useState<MeResponse>()
+  const saveHeadingId = useId()
 
   useEffect(() => {
     async function fetchData() {
@@ -74,6 +76,15 @@ const PageContent = () => {
           </dl>
         </div>
       </div>
+      <section
+        aria-labelledby={saveHeadingId}
+        className='flex flex-col gap-4 rounded-2xl border border-border-light bg-card p-6 shadow-card'
+      >
+        <h2 id={saveHeadingId} className='text-xl font-bold'>
+          Save recipes from any site
+        </h2>
+        <BookmarkletSetup headingLevel={3} />
+      </section>
     </div>
   )
 }

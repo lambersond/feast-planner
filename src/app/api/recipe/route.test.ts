@@ -2,10 +2,12 @@
 import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { DELETE, GET, PUT } from './[id]/route'
+import { POST as IMPORT_PAGE } from './import/page/route'
 import { POST as IMPORT } from './import/route'
 import { POST } from './route'
+import { PAGE_LIMITS } from '@/constants'
 import { recipeService } from '@/server/recipe'
-import { importRecipeFor } from '@/server/recipe-import'
+import { importPageFor, importRecipeFor } from '@/server/recipe-import'
 
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 jest.mock('@/server/recipe', () => ({
@@ -17,7 +19,10 @@ jest.mock('@/server/recipe', () => ({
     findSavedFromSource: jest.fn(),
   },
 }))
-jest.mock('@/server/recipe-import', () => ({ importRecipeFor: jest.fn() }))
+jest.mock('@/server/recipe-import', () => ({
+  importPageFor: jest.fn(),
+  importRecipeFor: jest.fn(),
+}))
 
 const service = jest.mocked(recipeService)
 // getToken resolves to null when nobody is signed in
@@ -209,6 +214,84 @@ describe('app/api/recipe', () => {
         1,
         'https://soup.example.com/',
       )
+    })
+  })
+
+  describe('import a page sent from a browser', () => {
+    const page = {
+      url: 'https://soup.example.com/tomato',
+      html: '<title>Tomato Soup</title>',
+      text: 'Tomato Soup',
+    }
+
+    it('requires a signed-in user', async () => {
+      signIn()
+
+      const response = await IMPORT_PAGE(request('POST', page), {})
+
+      expect(response.status).toBe(401)
+      expect(importPageFor).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['an address that isn’t a web page', { ...page, url: 'file:///soup' }],
+      ['a page without its markup', { url: page.url }],
+      [
+        'a page too big to read',
+        { ...page, html: 'x'.repeat(PAGE_LIMITS.html + 1) },
+      ],
+    ])('rejects %s', async (_, body) => {
+      signIn(1)
+
+      const response = await IMPORT_PAGE(request('POST', body), {})
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'INVALID_PAGE',
+      })
+      expect(importPageFor).not.toHaveBeenCalled()
+    })
+
+    it('imports the page for the person, warning when it was saved', async () => {
+      signIn(1)
+      jest.mocked(importPageFor).mockResolvedValue({
+        ok: true,
+        found: true,
+        warnings: ['Read by AI.'],
+        recipe: { ...recipe, sourceUrl: page.url },
+      })
+      service.findSavedFromSource.mockResolvedValue({ id: 3, title: 'Soup' })
+
+      const response = await IMPORT_PAGE(request('POST', page), {})
+
+      expect(response.status).toBe(200)
+      await expect(response.json()).resolves.toEqual({
+        recipe: { ...recipe, sourceUrl: page.url },
+        found: true,
+        warnings: [
+          'You already saved this recipe as “Soup”. Saving it again adds a second copy.',
+          'Read by AI.',
+        ],
+      })
+      expect(importPageFor).toHaveBeenCalledWith(1, page)
+      expect(service.findSavedFromSource).toHaveBeenCalledWith(1, page.url)
+    })
+
+    it('passes along import errors', async () => {
+      signIn(1)
+      jest.mocked(importPageFor).mockResolvedValue({
+        ok: false,
+        error: 'REFUSED',
+        message: 'pinterest.com blocked the import (HTTP 403).',
+      })
+
+      const response = await IMPORT_PAGE(request('POST', page), {})
+
+      expect(response.status).toBe(422)
+      await expect(response.json()).resolves.toEqual({
+        error: 'REFUSED',
+        message: 'pinterest.com blocked the import (HTTP 403).',
+      })
     })
   })
 })

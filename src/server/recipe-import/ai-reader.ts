@@ -1,7 +1,6 @@
 import 'server-only'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
-import { pageText } from './page-text'
 import type { ExtractedRecipe } from './types'
 
 // The model answers within this, so the import fits its time limit
@@ -71,12 +70,11 @@ const parts = (items: z.infer<typeof partSchema>[]) =>
  * reached or gives no answer.
  */
 export async function readRecipeWithAi(
-  html: string,
+  text: string,
   pageUrl: URL,
   model: string,
 ): Promise<AiRecipe | undefined> {
-  const text = pageText(html)
-  if (!text) return
+  if (!text.trim()) return
 
   const { output } = await generateText({
     model,

@@ -8,10 +8,13 @@ import {
   saveImport,
 } from './import-cache'
 import {
+  type AiRead,
   type ImportCache,
   importRecipe,
   type ReadWithAi,
 } from './import-recipe'
+import { fitText, pageText } from './page-text'
+import { isPinterestUrl } from './pinterest'
 import { AI_READS_PER_DAY } from '@/constants'
 
 const DAY_MS = 86_400_000
@@ -49,11 +52,13 @@ function aiModel() {
   return process.env.RECIPE_AI_MODEL?.trim() || undefined
 }
 
-function aiReaderFor(userId: number): ReadWithAi | undefined {
+type ReadText = (text: string, pageUrl: URL) => Promise<AiRead>
+
+function aiReaderFor(userId: number): ReadText | undefined {
   const model = aiModel()
   if (!model) return
 
-  return async (html, pageUrl) => {
+  return async (text, pageUrl) => {
     const since = new Date(Date.now() - DAY_MS)
     if ((await countAiReads(userId, since)) >= AI_READS_PER_DAY) {
       return {
@@ -64,7 +69,7 @@ function aiReaderFor(userId: number): ReadWithAi | undefined {
     // Counted before reading, so pages without a recipe count too
     await recordAiRead(userId)
     try {
-      const recipe = await readRecipeWithAi(html, pageUrl, model)
+      const recipe = await readRecipeWithAi(text, pageUrl, model)
       return recipe ? { recipe } : {}
     } catch (error) {
       console.error('Reading a recipe with AI failed', error)
@@ -79,5 +84,48 @@ function aiReaderFor(userId: number): ReadWithAi | undefined {
  * doesn't have the whole recipe.
  */
 export function importRecipeFor(userId: number, url: string) {
-  return importRecipe(url, { cache, readWithAi: aiReaderFor(userId) })
+  const read = aiReaderFor(userId)
+  const readWithAi: ReadWithAi | undefined =
+    read && ((html, pageUrl) => read(pageText(html), pageUrl))
+
+  return importRecipe(url, { cache, readWithAi })
+}
+
+// Pages sent from a browser can be anything, so they may reuse what the
+// server read, but are never kept for others or tied to their links
+const lookupOnly: ImportCache = {
+  lookup: cache.lookup,
+  addUrls: async () => {},
+  save: async () => {},
+}
+
+/** A recipe page as someone's browser loaded it. */
+export type BrowserPage = {
+  url: string
+  /** The parts of the page the importer reads: its metadata and markup. */
+  html: string
+  /** The page's text, for AI to read when the markup has no recipe. */
+  text?: string
+}
+
+/**
+ * Imports a recipe from a page someone's browser sent, for sites that turn
+ * the server away. It's read like a downloaded page, by AI too when its
+ * markup doesn't have the whole recipe.
+ */
+export function importPageFor(userId: number, page: BrowserPage) {
+  const pageUrl = new URL(page.url)
+  // A pin only links to the recipe, so it's followed as when its link is pasted
+  if (isPinterestUrl(pageUrl)) return importRecipeFor(userId, page.url)
+
+  const read = aiReaderFor(userId)
+  const text = page.text?.trim() ? fitText(page.text) : undefined
+  const readWithAi: ReadWithAi | undefined =
+    read && ((html, url) => read(text ?? pageText(html), url))
+
+  return importRecipe(page.url, {
+    fetchPage: async () => ({ html: page.html, url: pageUrl }),
+    cache: lookupOnly,
+    readWithAi,
+  })
 }

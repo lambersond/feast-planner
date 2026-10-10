@@ -76,12 +76,15 @@ function useRecipeDetail(recipe?: RecipeSummary | RecipeDetail) {
 
 export function RecipeModal({
   recipe,
+  imported,
   onSaved,
   open = true,
 }: Readonly<RecipeModalProps>) {
   const { closeModal } = useModals()
   const { addRecipe, replaceRecipe } = useDataApis()
-  const [draft, setDraft] = useState<Draft>()
+  const [draft, setDraft] = useState<Draft | undefined>(
+    () => imported && { ...imported, manual: false },
+  )
   const editing = useRecipeDetail(recipe)
 
   const onClose = () => {
@@ -142,8 +145,9 @@ export function RecipeModal({
           defaultValues={draft.recipe}
           warnings={draft.warnings}
           onSaved={handleSaved}
-          onCancel={() => setDraft(undefined)}
-          cancelLabel='Start over'
+          // A recipe imported elsewhere has nothing here to start over from
+          onCancel={imported ? onClose : () => setDraft(undefined)}
+          cancelLabel={imported ? 'Cancel' : 'Start over'}
         />
       </Modal>
     )
@@ -152,7 +156,8 @@ export function RecipeModal({
   return (
     <Modal title='Add a recipe' isOpen={open} onClose={onClose} width={WIDTH}>
       <RecipeImport
-        onImported={imported => setDraft({ ...imported, manual: false })}
+        onImported={result => setDraft({ ...result, manual: false })}
+        onLeave={onClose}
         onManual={url =>
           setDraft({
             recipe: emptyRecipe(url),

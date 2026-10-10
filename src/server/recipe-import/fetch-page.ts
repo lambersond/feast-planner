@@ -9,6 +9,8 @@ export type PageFetchErrorCode =
   | 'BLOCKED_ADDRESS'
   | 'TIMEOUT'
   | 'HTTP_ERROR'
+  /** The site turned the import away, as some do with apps and crawlers. */
+  | 'REFUSED'
   | 'NOT_HTML'
   | 'TOO_LARGE'
   | 'TOO_MANY_REDIRECTS'
@@ -248,7 +250,7 @@ export function createPageFetcher({
       try {
         if (!response.ok) {
           throw new PageFetchError(
-            'HTTP_ERROR',
+            REFUSALS.has(response.status) ? 'REFUSED' : 'HTTP_ERROR',
             messageForStatus(response.status, url),
           )
         }
