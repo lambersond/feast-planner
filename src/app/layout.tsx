@@ -1,6 +1,7 @@
 import { Inter } from 'next/font/google'
 import { Providers } from './providers'
 import { ResponsiveAppBar } from '@/components/responsive-app-bar'
+import { SaveAnywhereFab } from '@/components/save-anywhere'
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 
@@ -32,6 +33,7 @@ export default function RootLayout({
           <main className='mx-auto flex w-full max-w-6xl flex-col items-center px-4 pb-16 sm:px-6 lg:px-8'>
             {children}
           </main>
+          <SaveAnywhereFab />
         </Providers>
       </body>
     </html>

@@ -19,6 +19,9 @@
 # production
 /build
 
+# the Chrome extension, as `npm run extension` builds it
+/extension/dist
+
 # misc
 .DS_Store
 *.pem

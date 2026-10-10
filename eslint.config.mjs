@@ -143,11 +143,18 @@ export default [
       ],
     },
   },
+  // The Chrome extension runs in the browser, with the extension APIs
+  {
+    files: ['extension/**/*.js'],
+    languageOptions: { globals: globals.webextensions },
+  },
   globalIgnores([
     // Default ignores of eslint-config-next:
     '.next/**',
     'out/**',
     'build/**',
     'next-env.d.ts',
+    // What `npm run extension` builds
+    'extension/dist/**',
   ]),
 ].filter(Boolean)
