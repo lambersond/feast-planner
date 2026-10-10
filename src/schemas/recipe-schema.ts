@@ -1,19 +1,23 @@
 import { z } from 'zod'
-import { RECIPE_LIMITS as LIMITS } from '@/constants'
+import { RECIPE_LIMITS as LIMITS, PAGE_LIMITS } from '@/constants'
+
+function isHttpUrl(value: string) {
+  try {
+    const { protocol } = new URL(value)
+    return protocol === 'http:' || protocol === 'https:'
+  } catch {
+    return false
+  }
+}
 
 const httpUrl = z
   .string()
   .trim()
   .max(LIMITS.url)
-  .refine(value => {
-    if (!value) return true
-    try {
-      const { protocol } = new URL(value)
-      return protocol === 'http:' || protocol === 'https:'
-    } catch {
-      return false
-    }
-  }, 'Enter a link that starts with http:// or https://')
+  .refine(
+    value => !value || isHttpUrl(value),
+    'Enter a link that starts with http:// or https://',
+  )
 
 // 0 means "not set", matching the database defaults
 const minutes = z
@@ -77,6 +81,22 @@ export const importRequestSchema = z.object({
     .trim()
     .min(1, 'Paste a link to a recipe')
     .max(LIMITS.url, 'That link is too long'),
+})
+
+const TOO_BIG = 'That page is too big to import.'
+
+/**
+ * A recipe page someone's browser sent, for sites that turn the server away:
+ * its address, the parts of its markup the importer reads, and its text.
+ */
+export const pageImportSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .max(LIMITS.url, 'That page’s address is too long to import.')
+    .refine(isHttpUrl, 'Only web pages can be imported.'),
+  html: z.string().max(PAGE_LIMITS.html, TOO_BIG),
+  text: z.string().max(PAGE_LIMITS.text, TOO_BIG).optional(),
 })
 
 /** A saved recipe, as the API returns it. */

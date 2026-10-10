@@ -1,12 +1,13 @@
 /** @jest-environment node */
 import { readRecipeWithAi } from './ai-reader'
 import {
+  addImportUrls,
   countAiReads,
   findImport,
   recordAiRead,
   saveImport,
 } from './import-cache'
-import { importRecipeFor } from './import-for-user'
+import { importPageFor, importRecipeFor } from './import-for-user'
 import { type ImportOptions, importRecipe } from './import-recipe'
 import { AI_READS_PER_DAY } from '@/constants'
 
@@ -23,11 +24,16 @@ jest.mock('./import-recipe', () => ({ importRecipe: jest.fn() }))
 
 const pageUrl = new URL('https://chili.example.com/grandma')
 
+// What the last import handed the importer
+function lastImport() {
+  const [url, options] = jest.mocked(importRecipe).mock.calls.at(-1) ?? []
+  return { url, options: options ?? {} }
+}
+
 // What importRecipeFor hands the importer for this person
 async function optionsFor(userId = 7): Promise<ImportOptions> {
   await importRecipeFor(userId, pageUrl.href)
-  const [, options] = jest.mocked(importRecipe).mock.calls.at(-1) ?? []
-  return options ?? {}
+  return lastImport().options
 }
 
 const MODEL = 'anthropic/claude-haiku-5.5'
@@ -56,11 +62,11 @@ describe('server/recipe-import/import-for-user', () => {
     jest.mocked(readRecipeWithAi).mockResolvedValue(recipe as never)
     const { readWithAi } = await optionsFor(7)
 
-    await expect(readWithAi?.('<p>Chili</p>', pageUrl)).resolves.toEqual({
-      recipe,
-    })
+    await expect(
+      readWithAi?.('<main><h1>Chili</h1><p>Simmer it.</p></main>', pageUrl),
+    ).resolves.toEqual({ recipe })
     expect(readRecipeWithAi).toHaveBeenCalledWith(
-      '<p>Chili</p>',
+      'Chili\nSimmer it.',
       pageUrl,
       MODEL,
     )
@@ -105,5 +111,92 @@ describe('server/recipe-import/import-for-user', () => {
     await expect(
       cache?.save({ urls: [], recipe: {} as never, method: 'markup' }),
     ).resolves.toBeUndefined()
+  })
+
+  describe('pages sent from a browser', () => {
+    const page = {
+      url: pageUrl.href,
+      html: '<title>Grandma’s Chili</title>',
+      text: 'Grandma’s Chili\n- 1 lb beans',
+    }
+
+    it('reads the page sent instead of downloading it', async () => {
+      await importPageFor(7, page)
+
+      const { url, options } = lastImport()
+      expect(url).toBe(page.url)
+      await expect(options.fetchPage?.(page.url)).resolves.toEqual({
+        html: page.html,
+        url: pageUrl,
+      })
+    })
+
+    it('reuses what was read before, but never keeps what was sent', async () => {
+      await importPageFor(7, page)
+      const { cache } = lastImport().options
+      const found = { id: 3, recipe: {}, method: 'markup' } as never
+
+      await cache?.lookup(['https://chili.example.com/grandma'])
+      await cache?.addUrls(found, ['https://chili.example.com/other'])
+      await cache?.save({ urls: [], recipe: {} as never, method: 'markup' })
+
+      expect(findImport).toHaveBeenCalledWith([
+        'https://chili.example.com/grandma',
+      ])
+      expect(addImportUrls).not.toHaveBeenCalled()
+      expect(saveImport).not.toHaveBeenCalled()
+    })
+
+    it('gives AI the text the browser read', async () => {
+      jest.mocked(readRecipeWithAi).mockResolvedValue(undefined as never)
+      await importPageFor(7, page)
+      const { readWithAi } = lastImport().options
+
+      await readWithAi?.(page.html, pageUrl)
+
+      expect(readRecipeWithAi).toHaveBeenCalledWith(page.text, pageUrl, MODEL)
+      expect(recordAiRead).toHaveBeenCalledWith(7)
+    })
+
+    it('cuts long text to what AI reads', async () => {
+      jest.mocked(readRecipeWithAi).mockResolvedValue(undefined as never)
+      await importPageFor(7, { ...page, text: 'x'.repeat(50_000) })
+
+      await lastImport().options.readWithAi?.(page.html, pageUrl)
+
+      const [text] = jest.mocked(readRecipeWithAi).mock.calls[0]
+      expect(text.length).toBeLessThan(41_000)
+    })
+
+    it('reads the markup sent when there’s no text', async () => {
+      jest.mocked(readRecipeWithAi).mockResolvedValue(undefined as never)
+      const html = '<body><p>Chili for a crowd</p></body>'
+      await importPageFor(7, { url: page.url, html, text: ' ' })
+
+      await lastImport().options.readWithAi?.(html, pageUrl)
+
+      expect(readRecipeWithAi).toHaveBeenCalledWith(
+        'Chili for a crowd',
+        pageUrl,
+        MODEL,
+      )
+    })
+
+    it('follows a pin to its recipe like a pasted link', async () => {
+      const pin = 'https://www.pinterest.com/pin/123/'
+
+      await importPageFor(7, { ...page, url: pin })
+
+      // Downloaded by the server, so what it reads is kept for others
+      const { url, options } = lastImport()
+      expect(url).toBe(pin)
+      expect(options.fetchPage).toBeUndefined()
+      await options.cache?.save({
+        urls: [],
+        recipe: {} as never,
+        method: 'markup',
+      })
+      expect(saveImport).toHaveBeenCalled()
+    })
   })
 })

@@ -69,6 +69,14 @@ export function pageText(html: string, maxLength = 40_000) {
     .map(line => line.replaceAll(/\s+/g, ' ').trim())
     .filter(Boolean)
     .join('\n')
+  return fitText(text, maxLength)
+}
+
+/**
+ * Text cut to `maxLength`, keeping its start and its end, where blogs put
+ * the recipe card.
+ */
+export function fitText(text: string, maxLength = 40_000) {
   if (text.length <= maxLength) return text
 
   const start = Math.floor(maxLength / 4)

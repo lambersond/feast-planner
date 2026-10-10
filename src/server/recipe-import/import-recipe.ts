@@ -193,9 +193,16 @@ export async function importRecipe(
           warnings.push(fromPin(page.url))
         } catch (error) {
           if (!(error instanceof PageFetchError)) throw error
+          const site = siteOf(pinTarget)
           warnings.push(
-            `This pin links to ${siteOf(pinTarget)}, but that page couldn't be read. ${error.message}`,
+            `This pin links to ${site}, but that page couldn't be read. ${error.message}`,
           )
+          // A browser can still read it, from the recipe page itself
+          if (error.code === 'REFUSED') {
+            warnings.push(
+              `To get its ingredients and steps, open the recipe on ${site} and use Save to Feast Picker in your bookmarks.`,
+            )
+          }
         }
       } else {
         warnings.push(

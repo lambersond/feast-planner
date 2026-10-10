@@ -177,7 +177,7 @@ describe('server/recipe-import/fetch-page', () => {
 
     it('treats payment required as the site blocking the import', async () => {
       await expect(fetchPage(url('/pay'))).rejects.toMatchObject({
-        code: 'HTTP_ERROR',
+        code: 'REFUSED',
         message:
           "localhost blocked the import (HTTP 402). Some sites don't allow it.",
       })
