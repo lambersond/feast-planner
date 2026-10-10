@@ -1,4 +1,4 @@
-export type Page = 'my-recipes'
+export type Page = 'meal-plan' | 'my-recipes'
 
 export type AppBarItem<T> = {
   key: T

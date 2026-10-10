@@ -4,7 +4,7 @@ import { PAGE_MAP } from './constants'
 
 const pages = Object.values(PAGE_MAP)
 
-// Phones reach these pages through the logo, which links to My recipes
+// Phones reach these pages through the account menu instead
 export default function Navigation() {
   const path = usePathname()
 

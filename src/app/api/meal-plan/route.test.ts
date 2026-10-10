@@ -1,0 +1,154 @@
+/** @jest-environment node */
+import { NextRequest } from 'next/server'
+import { getToken } from 'next-auth/jwt'
+import { DELETE } from './[id]/route'
+import { GET, POST } from './route'
+import { mealPlanService } from '@/server/meal-plan'
+
+jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
+jest.mock('@/server/meal-plan', () => ({
+  mealPlanService: {
+    listPlannedMeals: jest.fn(),
+    planMeals: jest.fn(),
+    removePlannedMeal: jest.fn(),
+  },
+}))
+
+const service = jest.mocked(mealPlanService)
+// getToken resolves to null when nobody is signed in
+const signIn = (id?: number) =>
+  jest.mocked(getToken).mockResolvedValue((id ? { id } : undefined) as never)
+
+function request(method: string, path = '', body?: unknown) {
+  return new NextRequest(`http://localhost/api/meal-plan${path}`, {
+    method,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+
+const context = (id: string) => ({ params: Promise.resolve({ id }) })
+
+const dinner = { recipeId: 3, date: '2026-10-12', slot: 'dinner' }
+
+describe('app/api/meal-plan', () => {
+  it('requires a signed-in user', async () => {
+    signIn()
+
+    const responses = await Promise.all([
+      GET(request('GET', '?from=2026-10-12'), {}),
+      POST(request('POST', '', { meals: [dinner] }), {}),
+      DELETE(request('DELETE', '/5'), context('5')),
+    ])
+
+    expect(responses.map(response => response.status)).toEqual([401, 401, 401])
+    expect(service.listPlannedMeals).not.toHaveBeenCalled()
+    expect(service.planMeals).not.toHaveBeenCalled()
+    expect(service.removePlannedMeal).not.toHaveBeenCalled()
+  })
+
+  describe('GET', () => {
+    it('lists the meals from the day the browser asks for', async () => {
+      signIn(1)
+      service.listPlannedMeals.mockResolvedValue([
+        { id: 9, ...dinner },
+      ] as never)
+
+      const response = await GET(request('GET', '?from=2026-10-12'), {})
+
+      expect(response.status).toBe(200)
+      await expect(response.json()).resolves.toEqual({
+        meals: [{ id: 9, ...dinner }],
+      })
+      expect(service.listPlannedMeals).toHaveBeenCalledWith(1, '2026-10-12')
+    })
+
+    it.each([[''], ['?from=tomorrow'], ['?from=2026-02-30']])(
+      'needs a real day to list from (%s)',
+      async query => {
+        signIn(1)
+
+        const response = await GET(request('GET', query), {})
+
+        expect(response.status).toBe(400)
+        await expect(response.json()).resolves.toMatchObject({
+          error: 'INVALID_DATE',
+        })
+      },
+    )
+  })
+
+  describe('POST', () => {
+    it('plans the meals', async () => {
+      signIn(1)
+      service.planMeals.mockResolvedValue([{ id: 9, ...dinner }] as never)
+
+      const response = await POST(request('POST', '', { meals: [dinner] }), {})
+
+      expect(response.status).toBe(201)
+      await expect(response.json()).resolves.toEqual({
+        meals: [{ id: 9, ...dinner }],
+      })
+      expect(service.planMeals).toHaveBeenCalledWith(1, [dinner])
+    })
+
+    it.each([
+      ['no meals', { meals: [] }],
+      ['an unknown meal', { meals: [{ ...dinner, slot: 'brunch' }] }],
+      ['a made-up day', { meals: [{ ...dinner, date: '2026-13-01' }] }],
+      ['too many meals', { meals: Array.from({ length: 22 }, () => dinner) }],
+      ['something else', 'dinner'],
+    ])('rejects %s', async (_, body) => {
+      signIn(1)
+
+      const response = await POST(request('POST', '', body), {})
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'INVALID_MEALS',
+      })
+      expect(service.planMeals).not.toHaveBeenCalled()
+    })
+
+    it('says when a recipe isn’t the user’s', async () => {
+      signIn(1)
+      service.planMeals.mockResolvedValue({
+        error: 'NOT_FOUND',
+        message: 'Some of those recipes aren’t in your recipes anymore.',
+      })
+
+      const response = await POST(request('POST', '', { meals: [dinner] }), {})
+
+      expect(response.status).toBe(404)
+    })
+  })
+
+  describe('DELETE', () => {
+    it('takes a meal off the plan', async () => {
+      signIn(1)
+      service.removePlannedMeal.mockResolvedValue(true)
+
+      const response = await DELETE(request('DELETE', '/5'), context('5'))
+
+      expect(response.status).toBe(204)
+      expect(service.removePlannedMeal).toHaveBeenCalledWith(1, 5)
+    })
+
+    it('says when the meal isn’t on the plan', async () => {
+      signIn(1)
+      service.removePlannedMeal.mockResolvedValue(false)
+
+      const response = await DELETE(request('DELETE', '/5'), context('5'))
+
+      expect(response.status).toBe(404)
+    })
+
+    it('ignores ids that aren’t ids', async () => {
+      signIn(1)
+
+      const response = await DELETE(request('DELETE', '/x'), context('x'))
+
+      expect(response.status).toBe(404)
+      expect(service.removePlannedMeal).not.toHaveBeenCalled()
+    })
+  })
+})

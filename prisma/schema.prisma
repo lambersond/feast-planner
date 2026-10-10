@@ -10,38 +10,40 @@ datasource db {
 // TODO: Redo migration before push
 
 model User {
-  id        Int       @id @default(autoincrement())
-  email     String    @unique
-  name      String?   @default("")
-  googleId  String?   @unique
-  image     String?   @default("")
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  lastLogon DateTime? @updatedAt
-  recipes   Recipe[]  @relation("SavedRecipes")
-  myRecipes Recipe[]
+  id           Int           @id @default(autoincrement())
+  email        String        @unique
+  name         String?       @default("")
+  googleId     String?       @unique
+  image        String?       @default("")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  lastLogon    DateTime?     @updatedAt
+  recipes      Recipe[]      @relation("SavedRecipes")
+  myRecipes    Recipe[]
+  plannedMeals PlannedMeal[]
 }
 
 model Recipe {
-  id          Int          @id @default(autoincrement())
-  title       String
-  sourceUrl   String?      @default("")
-  sourceName  String?      @default("")
-  imageUrl    String?      @default("")
-  description String?      @default("")
-  prepTime    Int?         @default(0)
-  cookTime    Int?         @default(0)
-  totalTime   Int?         @default(0)
-  servings    Int?         @default(0)
-  public      Boolean?     @default(false)
-  tags        String[]     @default([])
-  ingredients Ingredient[]
-  steps       Step[]
-  authorId    Int
-  author      User         @relation(fields: [authorId], references: [id])
-  savedBy     User[]       @relation("SavedRecipes")
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id           Int           @id @default(autoincrement())
+  title        String
+  sourceUrl    String?       @default("")
+  sourceName   String?       @default("")
+  imageUrl     String?       @default("")
+  description  String?       @default("")
+  prepTime     Int?          @default(0)
+  cookTime     Int?          @default(0)
+  totalTime    Int?          @default(0)
+  servings     Int?          @default(0)
+  public       Boolean?      @default(false)
+  tags         String[]      @default([])
+  ingredients  Ingredient[]
+  steps        Step[]
+  authorId     Int
+  author       User          @relation(fields: [authorId], references: [id])
+  savedBy      User[]        @relation("SavedRecipes")
+  plannedMeals PlannedMeal[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 }
 
 model Ingredient {
@@ -64,5 +66,28 @@ model Step {
   recipeId Int
   recipe   Recipe  @relation(fields: [recipeId], references: [id], onDelete: Cascade)
 
+  @@index([recipeId])
+}
+
+// Listed in the order they're eaten, which is how Postgres sorts them
+enum MealSlot {
+  BREAKFAST
+  LUNCH
+  DINNER
+}
+
+// A recipe someone plans to have for one meal of one day. A meal can have
+// more than one recipe, such as a main and a side.
+model PlannedMeal {
+  id        Int      @id @default(autoincrement())
+  date      DateTime @db.Date
+  slot      MealSlot
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipeId  Int
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, date, slot, recipeId])
   @@index([recipeId])
 }

@@ -1,0 +1,205 @@
+import { useState } from 'react'
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import {
+  PlannedMealsProvider,
+  useLoadPlannedMeals,
+  useMealPlanApis,
+  usePlannedMealsStatus,
+  useUpcomingMeals,
+} from './use-planned-meals'
+import { RecipesProvider, useLoadRecipes } from './use-recipes'
+import type { PlannedMeal } from '@/schemas/meal-plan-schema'
+
+const RECIPES = [
+  { id: 1, title: 'Tomato Soup', tags: [] },
+  { id: 2, title: 'Chili', tags: [] },
+]
+
+const dinner = (id: number, recipeId: number, date: string): PlannedMeal => ({
+  id,
+  recipeId,
+  date,
+  slot: 'dinner',
+})
+
+type Reply = { status?: number; body?: unknown }
+
+const reply = ({ status = 200, body = {} }: Reply) =>
+  Promise.resolve({
+    ok: status < 400,
+    status,
+    json: () => Promise.resolve(body),
+  })
+
+let planned: PlannedMeal[] = []
+let mutation: Reply = {}
+
+beforeEach(() => {
+  planned = []
+  mutation = {}
+  globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/user') return reply({ body: { recipes: RECIPES } })
+    if (url.startsWith('/api/meal-plan?')) {
+      return reply({ body: { meals: planned } })
+    }
+    if (init?.method) return reply(mutation)
+    return Promise.reject(new Error(`Unexpected fetch: ${url}`))
+  }) as never
+})
+
+function Plan() {
+  useLoadRecipes(true)
+  useLoadPlannedMeals(true)
+  const status = usePlannedMealsStatus()
+  const meals = useUpcomingMeals()
+  const { planMeals, removeMeal } = useMealPlanApis()
+  const [error, setError] = useState('')
+
+  return (
+    <>
+      <p>
+        {`${status}: ${meals
+          .map(meal => `${meal.date} ${meal.recipe.title}`)
+          .join(', ')}`}
+      </p>
+      <button
+        type='button'
+        onClick={() =>
+          planMeals([
+            { recipeId: 2, date: '2026-10-10', slot: 'dinner' },
+          ]).catch((error_: Error) => setError(error_.message))
+        }
+      >
+        Plan chili
+      </button>
+      <button
+        type='button'
+        onClick={() =>
+          removeMeal(5).catch((error_: Error) => setError(error_.message))
+        }
+      >
+        Remove soup
+      </button>
+      <output aria-label='Error'>{error}</output>
+    </>
+  )
+}
+
+const renderPlan = () =>
+  render(
+    <RecipesProvider>
+      <PlannedMealsProvider>
+        <Plan />
+      </PlannedMealsProvider>
+    </RecipesProvider>,
+  )
+
+describe('hooks/use-planned-meals', () => {
+  it('loads the plan from today with its recipes', async () => {
+    planned = [dinner(5, 1, '2026-10-11')]
+    renderPlan()
+
+    expect(
+      await screen.findByText('ready: 2026-10-11 Tomato Soup'),
+    ).toBeInTheDocument()
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/api\/meal-plan\?from=\d{4}-\d{2}-\d{2}$/),
+      expect.anything(),
+    )
+  })
+
+  it('leaves out meals whose recipe was deleted', async () => {
+    planned = [dinner(5, 1, '2026-10-11'), dinner(6, 99, '2026-10-12')]
+    renderPlan()
+
+    expect(
+      await screen.findByText('ready: 2026-10-11 Tomato Soup'),
+    ).toBeInTheDocument()
+  })
+
+  it('adds planned meals in the order they’re eaten', async () => {
+    planned = [dinner(5, 1, '2026-10-11')]
+    mutation = { status: 201, body: { meals: [dinner(7, 2, '2026-10-10')] } }
+    renderPlan()
+    await screen.findByText(/^ready/)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Plan chili' }))
+
+    expect(
+      await screen.findByText(
+        'ready: 2026-10-10 Chili, 2026-10-11 Tomato Soup',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('removes a meal, even one already gone', async () => {
+    planned = [dinner(5, 1, '2026-10-11')]
+    mutation = { status: 404 }
+    renderPlan()
+    await screen.findByText('ready: 2026-10-11 Tomato Soup')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove soup' }))
+
+    expect(await screen.findByText('ready:')).toBeInTheDocument()
+  })
+
+  it.each([
+    [500, 'That meal couldn’t be removed. Try again.'],
+    [401, 'Sign in to continue.'],
+  ])('keeps the meal when removing fails (%s)', async (status, message) => {
+    planned = [dinner(5, 1, '2026-10-11')]
+    mutation = { status, body: { error: 'X', message: 'Sign in to continue.' } }
+    renderPlan()
+    await screen.findByText('ready: 2026-10-11 Tomato Soup')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove soup' }))
+
+    expect(
+      await screen.findByRole('status', { name: 'Error' }),
+    ).toHaveTextContent(message)
+    expect(
+      screen.getByText('ready: 2026-10-11 Tomato Soup'),
+    ).toBeInTheDocument()
+  })
+
+  it('says why meals couldn’t be added when it can', async () => {
+    mutation = {
+      status: 404,
+      body: { error: 'NOT_FOUND', message: 'Some of those recipes are gone.' },
+    }
+    renderPlan()
+    await screen.findByText(/^ready/)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Plan chili' }))
+
+    expect(
+      await screen.findByRole('status', { name: 'Error' }),
+    ).toHaveTextContent('Some of those recipes are gone.')
+  })
+
+  it('refreshes when the tab comes back into view', async () => {
+    renderPlan()
+    await screen.findByText('ready:')
+
+    planned = [dinner(5, 2, '2026-10-12')]
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    expect(
+      await screen.findByText('ready: 2026-10-12 Chili'),
+    ).toBeInTheDocument()
+  })
+
+  it('reports a plan that fails to load', async () => {
+    globalThis.fetch = jest.fn((url: string) =>
+      url === '/api/user'
+        ? reply({ body: { recipes: RECIPES } })
+        : reply({ status: 500 }),
+    ) as never
+    renderPlan()
+
+    expect(await screen.findByText('error:')).toBeInTheDocument()
+  })
+})

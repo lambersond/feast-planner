@@ -1,17 +1,17 @@
 'use client'
 
 import Image from 'next/image'
-import { redirect } from 'next/navigation'
 import { signIn, useSession } from 'next-auth/react'
 import Loading from './loading'
 import { GoogleIcon } from '@/components/common/icons/google-logo'
+import { UpcomingMeals } from '@/components/meal-plan/upcoming-meals'
 
+// Signed in, home is the meal plan; signed out, it says what Feast Picker is
 export default function Home() {
   const { status } = useSession()
 
-  if (status === 'authenticated') redirect('/my-recipes')
-
-  return status === 'loading' ? <Loading /> : <PageContent />
+  if (status === 'loading') return <Loading />
+  return status === 'authenticated' ? <UpcomingMeals /> : <PageContent />
 }
 
 function PageContent() {
@@ -55,7 +55,7 @@ function PageContent() {
       <p>Don&apos;t let mealtime decisions be a chore. Let&apos;s Feast!</p>
       <button
         type='button'
-        onClick={() => signIn('google', { callbackUrl: '/my-recipes' })}
+        onClick={() => signIn('google', { callbackUrl: '/' })}
         className='mt-2 inline-flex h-12 w-full items-center justify-center gap-3 rounded-lg bg-white px-6 text-base font-medium text-black shadow-card transition-colors hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
       >
         <GoogleIcon />

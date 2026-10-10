@@ -1,41 +1,140 @@
-import { useId, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import clsx from 'clsx'
-import { Check } from 'lucide-react'
+import { Ban, Check } from 'lucide-react'
 import { NumberIncrementor, Switch } from '@/components/common'
-import { MAX_MEALS, type MealPlan } from '@/hooks/use-meal-plan'
+import { MAX_MEALS } from '@/constants'
+import type { MealPlanSettings } from '@/hooks/use-meal-plan'
 
 type MealFiltersProps = {
-  plan: MealPlan
+  plan: MealPlanSettings
   /** The chosen tags that still exist on a recipe. */
   tags: string[]
+  /** The excluded tags that still exist on a recipe. */
+  exclude: string[]
   /** Every tag in use, most used first. */
   allTags: string[]
-  onChange: (changes: Partial<Omit<MealPlan, 'mealIds'>>) => void
+  onChange: (changes: Partial<MealPlanSettings>) => void
 }
 
 // Imported recipes bring lots of tags; the most used come first
 const TAGS_SHOWN = 12
 
-/** How many meals to pick, and which tags they should have. */
+const PRESSED = {
+  include: {
+    Icon: Check,
+    chip: 'border-primary bg-primary/15',
+    icon: 'text-primary',
+  },
+  exclude: {
+    Icon: Ban,
+    chip: 'border-danger bg-danger/15',
+    icon: 'text-danger',
+  },
+}
+
+type TagChipsProps = {
+  legend: ReactNode
+  allTags: string[]
+  chosen: string[]
+  tone: keyof typeof PRESSED
+  onToggle: (tag: string) => void
+  children?: ReactNode
+}
+
+/** A group of tags to turn on and off, with the less used ones on request. */
+function TagChips({
+  legend,
+  allTags,
+  chosen,
+  tone,
+  onToggle,
+  children,
+}: Readonly<TagChipsProps>) {
+  const [showAll, setShowAll] = useState(false)
+  const shown = showAll
+    ? allTags
+    : allTags.filter((tag, index) => index < TAGS_SHOWN || chosen.includes(tag))
+  const { Icon, chip, icon } = PRESSED[tone]
+
+  return (
+    <fieldset className='flex flex-col gap-3'>
+      <legend className='text-sm font-medium text-text-primary'>
+        {legend}
+      </legend>
+      <div className='flex flex-wrap gap-2'>
+        {shown.map(tag => {
+          const pressed = chosen.includes(tag)
+          return (
+            <button
+              key={tag}
+              type='button'
+              aria-pressed={pressed}
+              onClick={() => onToggle(tag)}
+              className={clsx(
+                'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                pressed
+                  ? clsx(chip, 'text-text-primary')
+                  : 'border-border-light text-text-secondary hover:bg-hover hover:text-text-primary',
+              )}
+            >
+              {pressed && (
+                <Icon aria-hidden className={clsx('size-3.5', icon)} />
+              )}
+              {tag}
+            </button>
+          )
+        })}
+        {allTags.length > TAGS_SHOWN && (
+          <button
+            type='button'
+            aria-expanded={showAll}
+            onClick={() => setShowAll(all => !all)}
+            className='rounded-full px-3 py-1 text-sm text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary'
+          >
+            {showAll ? 'Fewer tags' : `All ${allTags.length} tags`}
+          </button>
+        )}
+      </div>
+      {children}
+    </fieldset>
+  )
+}
+
+const without = (tags: string[], tag: string) =>
+  tags.filter(item => item !== tag)
+
+/**
+ * How many meals to pick, which tags they should have, and which tags they
+ * shouldn't. A tag can be in one list or the other, not both.
+ */
 export function MealFilters({
   plan,
   tags,
+  exclude,
   allTags,
   onChange,
 }: Readonly<MealFiltersProps>) {
   const id = useId()
-  const [showAllTags, setShowAllTags] = useState(false)
-  const shownTags = showAllTags
-    ? allTags
-    : allTags.filter((tag, index) => index < TAGS_SHOWN || tags.includes(tag))
 
   const toggleTag = (tag: string) => {
-    onChange({
-      tags: tags.includes(tag)
-        ? tags.filter(item => item !== tag)
-        : [...tags, tag],
-    })
+    onChange(
+      tags.includes(tag)
+        ? { tags: without(tags, tag) }
+        : { tags: [...tags, tag], exclude: without(exclude, tag) },
+    )
   }
+
+  const toggleExclude = (tag: string) => {
+    onChange(
+      exclude.includes(tag)
+        ? { exclude: without(exclude, tag) }
+        : { exclude: [...exclude, tag], tags: without(tags, tag) },
+    )
+  }
+
+  const optional = (
+    <span className='font-normal text-text-secondary'>(optional)</span>
+  )
 
   return (
     <div className='flex flex-col gap-5'>
@@ -58,57 +157,36 @@ export function MealFilters({
       </div>
 
       {allTags.length > 0 && (
-        <fieldset className='flex flex-col gap-3'>
-          <legend className='text-sm font-medium text-text-primary'>
-            Only recipes tagged{' '}
-            <span className='font-normal text-text-secondary'>(optional)</span>
-          </legend>
-          <div className='flex flex-wrap gap-2'>
-            {shownTags.map(tag => {
-              const pressed = tags.includes(tag)
-              return (
-                <button
-                  key={tag}
-                  type='button'
-                  aria-pressed={pressed}
-                  onClick={() => toggleTag(tag)}
-                  className={clsx(
-                    'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                    pressed
-                      ? 'border-primary bg-primary/15 text-text-primary'
-                      : 'border-border-light text-text-secondary hover:bg-hover hover:text-text-primary',
-                  )}
-                >
-                  {pressed && <Check className='size-3.5 text-primary' />}
-                  {tag}
-                </button>
-              )
-            })}
-            {allTags.length > TAGS_SHOWN && (
-              <button
-                type='button'
-                aria-expanded={showAllTags}
-                onClick={() => setShowAllTags(shown => !shown)}
-                className='rounded-full px-3 py-1 text-sm text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary'
-              >
-                {showAllTags ? 'Fewer tags' : `All ${allTags.length} tags`}
-              </button>
+        <>
+          <TagChips
+            legend={<>Only recipes tagged {optional}</>}
+            allTags={allTags}
+            chosen={tags}
+            tone='include'
+            onToggle={toggleTag}
+          >
+            {tags.length > 1 && (
+              <Switch
+                name={`${id}-match-all`}
+                role='switch'
+                label='Only recipes with every chosen tag'
+                labelSize='sm'
+                size='lg'
+                checked={plan.match === 'all'}
+                onChange={event =>
+                  onChange({ match: event.target.checked ? 'all' : 'any' })
+                }
+              />
             )}
-          </div>
-          {tags.length > 1 && (
-            <Switch
-              name={`${id}-match-all`}
-              role='switch'
-              label='Only recipes with every chosen tag'
-              labelSize='sm'
-              size='lg'
-              checked={plan.match === 'all'}
-              onChange={event =>
-                onChange({ match: event.target.checked ? 'all' : 'any' })
-              }
-            />
-          )}
-        </fieldset>
+          </TagChips>
+          <TagChips
+            legend={<>Skip recipes tagged {optional}</>}
+            allTags={allTags}
+            chosen={exclude}
+            tone='exclude'
+            onToggle={toggleExclude}
+          />
+        </>
       )}
     </div>
   )

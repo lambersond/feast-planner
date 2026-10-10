@@ -17,3 +17,11 @@ export const RECIPE_LIMITS = {
   step: 4000,
   section: 120,
 } as const
+
+/** The most meals the planner picks and plans at once: three a day for a week. */
+export const MAX_MEALS = 21
+
+/** The meals of the day, in the order they're eaten. */
+export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner'] as const
+
+export type MealSlot = (typeof MEAL_SLOTS)[number]
