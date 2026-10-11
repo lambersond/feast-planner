@@ -1,7 +1,13 @@
 import { AMOUNT, NUMBER, PAREN, UNIT } from './parse-ingredient'
 
 /** An ingredient of a planned recipe, listed once for each meal it's planned for. */
-export type MealIngredient = { quantity: string; name: string; recipe: string }
+export type MealIngredient = {
+  quantity: string
+  name: string
+  recipe: string
+  /** The planned meal it's for. */
+  meal: number
+}
 
 /** A line on the shopping list. */
 export type ShoppingItem = {
@@ -12,6 +18,8 @@ export type ShoppingItem = {
   amount: string
   /** The recipes that need it, in the order they're planned. */
   recipes: string[]
+  /** The planned meals that need it. */
+  meals: number[]
 }
 
 type Measure = { low: number; high: number; unit: string; size: string }
@@ -291,6 +299,7 @@ type Line = {
   /** How many times it's needed without saying how much. */
   unmeasured: number
   recipes: string[]
+  meals: Set<number>
 }
 
 /**
@@ -328,12 +337,14 @@ export function shoppingItems(ingredients: MealIngredient[]): ShoppingItem[] {
         words: new Set(),
         unmeasured: 0,
         recipes: [],
+        meals: new Set(),
       }
       lines.set(key, line)
     }
     if (!line.recipes.includes(ingredient.recipe)) {
       line.recipes.push(ingredient.recipe)
     }
+    line.meals.add(ingredient.meal)
 
     if (words) line.words.add(words)
     else if (measures.length === 0) line.unmeasured++
@@ -362,6 +373,7 @@ export function shoppingItems(ingredients: MealIngredient[]): ShoppingItem[] {
         name: line.name,
         amount: parts.join(' + '),
         recipes: line.recipes,
+        meals: [...line.meals],
       }
     })
     .toSorted((a, b) =>

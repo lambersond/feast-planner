@@ -14,6 +14,7 @@ const listFields = {
       name: true,
       amount: true,
       recipes: true,
+      mealIds: true,
       checked: true,
     },
   },
@@ -32,6 +33,7 @@ export type NewShoppingList = {
     name: string
     amount: string
     recipes: string[]
+    mealIds: number[]
     checked: boolean
   }[]
 }

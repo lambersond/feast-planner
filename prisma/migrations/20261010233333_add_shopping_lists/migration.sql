@@ -19,6 +19,7 @@ CREATE TABLE "ShoppingListItem" (
     "name" TEXT NOT NULL,
     "amount" TEXT NOT NULL,
     "recipes" TEXT[],
+    "mealIds" INTEGER[],
     "checked" BOOLEAN NOT NULL DEFAULT false,
     "position" INTEGER NOT NULL,
 

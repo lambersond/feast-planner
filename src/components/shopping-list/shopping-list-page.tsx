@@ -243,7 +243,7 @@ function ShoppingListContent() {
           }
         >
           Your meal plan has changed since this list was made. Updating it keeps
-          what you’ve checked off.
+          your checks, except on things the new meals need.
         </Alert>
       )}
       {error && <Alert tone='error'>{error}</Alert>}

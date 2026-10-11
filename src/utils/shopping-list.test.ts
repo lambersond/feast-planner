@@ -1,11 +1,19 @@
 import { formatNumber, shoppingItems } from './shopping-list'
 
-const from = (recipe: string, ...lines: [string, string][]) =>
-  lines.map(([quantity, name]) => ({ quantity, name, recipe }))
+// Each call is another meal planned with the recipe, numbered from 1
+let meals = 0
+const from = (recipe: string, ...lines: [string, string][]) => {
+  const meal = ++meals
+  return lines.map(([quantity, name]) => ({ quantity, name, recipe, meal }))
+}
 
 // What the list says for each thing to buy
 const amounts = (...lines: Parameters<typeof shoppingItems>[0]) =>
   Object.fromEntries(shoppingItems(lines).map(item => [item.name, item.amount]))
+
+beforeEach(() => {
+  meals = 0
+})
 
 describe('utils/shopping-list', () => {
   it('adds up the same ingredient across recipes', () => {
@@ -21,24 +29,39 @@ describe('utils/shopping-list', () => {
         name: 'All-purpose flour',
         amount: '1 1/2 cups',
         recipes: ['Bread'],
+        meals: [2],
       },
-      { key: 'egg', name: 'Eggs', amount: '5', recipes: ['Pancakes', 'Cake'] },
+      {
+        key: 'egg',
+        name: 'Eggs',
+        amount: '5',
+        recipes: ['Pancakes', 'Cake'],
+        meals: [1, 3],
+      },
       {
         key: 'flour',
         name: 'Flour',
         amount: '3 cups',
         recipes: ['Pancakes', 'Cake'],
+        meals: [1, 3],
       },
     ])
   })
 
   it('counts a recipe once for each meal it’s planned for', () => {
     expect(
-      amounts(
+      shoppingItems([
         ...from('Chili', ['1 lb', 'ground beef']),
         ...from('Chili', ['1 lb', 'ground beef']),
-      ),
-    ).toEqual({ 'Ground beef': '2 lb' })
+      ]),
+    ).toEqual([
+      expect.objectContaining({
+        name: 'Ground beef',
+        amount: '2 lb',
+        recipes: ['Chili'],
+        meals: [1, 2],
+      }),
+    ])
   })
 
   it.each([
@@ -61,7 +84,12 @@ describe('utils/shopping-list', () => {
   ])('reads %s', (_, quantities, amount) => {
     expect(
       amounts(
-        ...quantities.map(quantity => ({ quantity, name: 'x', recipe: 'r' })),
+        ...quantities.map(quantity => ({
+          quantity,
+          name: 'x',
+          recipe: 'r',
+          meal: 1,
+        })),
       ),
     ).toEqual({ X: amount })
   })

@@ -12,7 +12,7 @@ function toShoppingList(row: repository.ShoppingListRow): ShoppingList {
     firstDay: fromStoredDate(row.firstDay),
     lastDay: fromStoredDate(row.lastDay),
     meals: row.mealIds.length,
-    // The key only matters to the server
+    // The key and meals only matter to the server
     items: row.items.map(({ id, name, amount, recipes, checked }) => ({
       id,
       name,
@@ -26,6 +26,7 @@ function toShoppingList(row: repository.ShoppingListRow): ShoppingList {
 /**
  * The user's shopping list, with how many meals they have planned from the
  * day `from` on, and whether meals were added or taken off since it was made.
+ * A list whose meals are all over was for an earlier shop, so there's none.
  */
 export async function getShoppingList(
   userId: number,
@@ -35,7 +36,9 @@ export async function getShoppingList(
     repository.findList(userId),
     repository.findPlannedMealIdsFrom(userId, toStoredDate(from)),
   ])
-  if (!row) return { planned: planned.length, changed: false }
+  if (!row || fromStoredDate(row.lastDay) < from) {
+    return { planned: planned.length, changed: false }
+  }
 
   const listed = new Set(row.mealIds)
   // Meals in the past stay on the plan, so any gone were taken off
@@ -49,8 +52,8 @@ export async function getShoppingList(
 /**
  * Makes the user's shopping list from the meals they have planned from the
  * day `from` on, in place of their last one. What they'd checked off stays
- * checked, unless the meals now need a different amount of it. Undefined
- * when nothing's planned.
+ * checked, unless a meal that wasn't on the last list needs it too.
+ * Undefined when nothing's planned.
  */
 export async function makeShoppingList(userId: number, from: string) {
   const [meals, previous] = await Promise.all([
@@ -60,22 +63,28 @@ export async function makeShoppingList(userId: number, from: string) {
   const last = meals.at(-1)
   if (!last) return
 
-  const checked = new Set(
+  // The meals each thing checked off was bought for
+  const boughtFor = new Map(
     previous?.items
       .filter(item => item.checked)
-      .map(item => `${item.key}|${item.amount}`),
+      .map(item => [item.key, new Set(item.mealIds)]),
   )
   const items = shoppingItems(
-    meals.flatMap(({ recipe }) =>
+    meals.flatMap(({ id, recipe }) =>
       recipe.ingredients.map(ingredient => ({
         ...ingredient,
         recipe: recipe.title,
+        meal: id,
       })),
     ),
-  ).map(item => ({
-    ...item,
-    checked: checked.has(`${item.key}|${item.amount}`),
-  }))
+  ).map(({ meals: mealIds, ...item }) => {
+    const bought = boughtFor.get(item.key)
+    return {
+      ...item,
+      mealIds,
+      checked: !!bought && mealIds.every(id => bought.has(id)),
+    }
+  })
 
   const row = await repository.saveList(userId, {
     mealIds: meals.map(meal => meal.id),

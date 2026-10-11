@@ -157,6 +157,9 @@ model ShoppingListItem {
   amount   String
   // The recipes that need it, in the order they're planned
   recipes  String[]
+  // The planned meals that need it. A check carries over to a new list only
+  // when no other meal needs it
+  mealIds  Int[]
   checked  Boolean      @default(false)
   position Int
 
