@@ -1,0 +1,234 @@
+import Link from 'next/link'
+import type { ReactNode } from 'react'
+
+/** Who to write to about privacy, and to have an account deleted. */
+export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
+
+/** When the policy last changed. Change it with the policy. */
+export const POLICY_DATE = 'October 11, 2026'
+
+const LINK = 'text-primary underline-offset-2 hover:underline'
+
+function Section({
+  id,
+  title,
+  children,
+}: Readonly<{ id: string; title: string; children: ReactNode }>) {
+  return (
+    <section aria-labelledby={id} className='flex flex-col gap-3'>
+      <h2 id={id} className='text-xl font-bold text-text-primary'>
+        {title}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+function List({ children }: Readonly<{ children: ReactNode }>) {
+  return <ul className='flex list-disc flex-col gap-2 pl-5'>{children}</ul>
+}
+
+const Email = () => (
+  <a href={`mailto:${PRIVACY_CONTACT}`} className={LINK}>
+    {PRIVACY_CONTACT}
+  </a>
+)
+
+/**
+ * What Feast Picker and its extension keep about people, why, and who else
+ * sees it. Keep it true to the code: a change to what's collected, kept or
+ * shared needs a change here, and a new date.
+ */
+export function PrivacyPolicy() {
+  return (
+    <article className='flex w-full max-w-3xl flex-col gap-8 pt-8 leading-relaxed text-text-primary/85'>
+      <header className='flex flex-col gap-2'>
+        <h1 className='text-3xl font-bold tracking-tight text-text-primary'>
+          Privacy policy
+        </h1>
+        <p className='text-sm text-text-secondary'>{`Updated ${POLICY_DATE}`}</p>
+      </header>
+
+      <p>
+        Feast Picker keeps your recipes, plans your meals and makes your
+        shopping list. This page says what it keeps about you, why, and who else
+        sees it. In short: it keeps what you put in, uses it only to run Feast
+        Picker for you, and never sells it or shows you ads.
+      </p>
+
+      <Section id='what-it-keeps' title='What Feast Picker keeps'>
+        <List>
+          <li>
+            <b>Your Google account basics.</b> When you sign in with Google,
+            Feast Picker gets your name, email address, Google account ID and
+            profile photo, and keeps them with when you last signed in.
+          </li>
+          <li>
+            <b>What you add.</b> Your recipes, with their ingredients, steps,
+            tags, times, servings, calories, links and photos; the recipes you
+            save; your meal plan and the meals you’ve cooked; and your shopping
+            list, with what you’ve checked off.
+          </li>
+          <li>
+            <b>How many pages AI read for you each day,</b> to keep to a daily
+            limit.
+          </li>
+        </List>
+        <p>
+          It’s used only to run Feast Picker for you: to show your recipes, plan
+          your meals, make your shopping list and read recipes from the pages
+          you give it.
+        </p>
+      </Section>
+
+      <Section id='other-sites' title='Reading recipes from other sites'>
+        <List>
+          <li>
+            When you import a link, Feast Picker’s server opens the page, and
+            for a Pinterest pin, the recipe page the pin links to. The site sees
+            Feast Picker asking for the page, not you.
+          </li>
+          <li>
+            Feast Picker keeps the recipe it found there, without who asked, for
+            up to 90 days, so anyone who imports the same link gets it straight
+            away.
+          </li>
+          <li>
+            When a page doesn’t set out its recipe clearly, Feast Picker may
+            send the page’s address and text to an AI model, through Vercel AI
+            Gateway, to read the recipe. Nothing about you is sent with it.
+          </li>
+          <li>
+            Recipe photos and your Google profile photo are loaded through Feast
+            Picker’s server, so the sites they come from don’t see you looking
+            at them.
+          </li>
+        </List>
+      </Section>
+
+      <Section id='extension' title='The extension and the bookmark'>
+        <p>
+          The Save to Feast Picker extension for Chrome, and the Save to Feast
+          Picker bookmark, save the recipe on the page you’re looking at. They
+          do nothing until you click them.
+        </p>
+        <List>
+          <li>
+            When you click, they read the page you’re on: its address and title,
+            what it tells search engines and social sites about itself (such as
+            its description and photo), its recipe markup, and the text of its
+            main part, or of the whole page when it has no main part. Nothing
+            else: not your other tabs, your history, or what you’ve typed into
+            forms.
+          </li>
+          <li>
+            They open Feast Picker in a new tab with that page in the part of
+            the address after the #, which browsers don’t send to servers. Feast
+            Picker keeps it in that tab until the recipe’s been read, and sends
+            it to its server to read the recipe, for you to check and save.
+          </li>
+          <li>
+            What they send is used only to read that recipe for you, and isn’t
+            kept for anyone else. It’s never sold, or used for anything else.
+          </li>
+          <li>
+            The extension asks Chrome to read the page you’re on when you click
+            it, to add its item to the right-click menu, and to run on Feast
+            Picker’s own pages, only to tell Feast Picker it’s installed. It
+            keeps nothing itself.
+          </li>
+        </List>
+        <p>
+          The extension’s use of the information it receives follows the{' '}
+          <a
+            href='https://developer.chrome.com/docs/webstore/program-policies/policies'
+            className={LINK}
+          >
+            Chrome Web Store User Data Policy
+          </a>
+          , including its Limited Use requirements.
+        </p>
+      </Section>
+
+      <Section id='public-recipes' title='Public recipes'>
+        <p>
+          Your recipes are private unless you make them public. You can make up
+          to three public: anyone with the link can see them, including people
+          who aren’t signed in, and search engines may list them. Your name and
+          email address aren’t shown with them.
+        </p>
+      </Section>
+
+      <Section id='browser' title='Cookies and your browser'>
+        <p>
+          A cookie keeps you signed in. Feast Picker has no advertising or
+          tracking cookies, and no analytics. Your browser also remembers a few
+          choices for you, such as your meal planner settings and how your
+          shopping list is grouped; these stay in your browser.
+        </p>
+      </Section>
+
+      <Section id='who-else' title='Who else handles it'>
+        <List>
+          <li>
+            <b>Google</b>, to sign you in. Feast Picker’s use of information
+            received from Google follows the{' '}
+            <a
+              href='https://developers.google.com/terms/api-services-user-data-policy'
+              className={LINK}
+            >
+              Google API Services User Data Policy
+            </a>
+            , including its Limited Use requirements.
+          </li>
+          <li>
+            <b>Vercel</b>, which hosts Feast Picker, and the service that stores
+            its database.
+          </li>
+          <li>
+            <b>AI models</b>, through Vercel AI Gateway, which get a page’s
+            address and text as above.
+          </li>
+          <li>
+            <b>The sites you import from</b>, which see Feast Picker’s server
+            asking for their pages.
+          </li>
+        </List>
+        <p>
+          No one else. Feast Picker doesn’t sell your data or share it for
+          advertising.
+        </p>
+      </Section>
+
+      <Section id='deleting' title='Keeping and deleting'>
+        <p>
+          What you add is kept until you delete it. You can delete your recipes
+          and planned meals at any time; deleting a recipe deletes its
+          ingredients and steps, and takes it off your plan. To delete your
+          account and everything in it, email <Email />.
+        </p>
+      </Section>
+
+      <Section id='children' title='Children'>
+        <p>Feast Picker isn’t meant for children under 13.</p>
+      </Section>
+
+      <Section id='changes' title='Changes'>
+        <p>
+          If what Feast Picker keeps or shares changes, this page will say so,
+          with a new date at the top.
+        </p>
+      </Section>
+
+      <Section id='contact' title='Questions'>
+        <p>
+          Email <Email /> about anything on this page. You can also{' '}
+          <Link href='/' className={LINK}>
+            go back to Feast Picker
+          </Link>
+          .
+        </p>
+      </Section>
+    </article>
+  )
+}

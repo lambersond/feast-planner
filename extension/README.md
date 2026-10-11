@@ -26,10 +26,18 @@ Loading `extension/` itself also works, saving to the Feast Picker in `config.js
 
 1. Sign up as a Chrome Web Store developer at https://chrome.google.com/webstore/devconsole.
 2. Run `npm run extension` and upload `extension/dist/feast-picker-<version>.zip` as a new item.
-3. Fill in the listing:
-   - a description and screenshots, with `icons/icon-128.png` as the icon
-   - on the **Privacy** tab, its single purpose (saving recipes to Feast Picker) and why it needs each permission
-   - that it sends the page's content to Feast Picker when you click it, with a link to a privacy policy
-4. Once it's approved, set `NEXT_PUBLIC_CHROME_EXTENSION_URL` in Vercel to the listing's address and redeploy. Chrome users then get **Add to Chrome** from Feast Picker's save-from-anywhere button. Until then, the button offers the bookmarklet.
+3. Fill in the **Store listing** tab: a description, a category, the screenshots and the small promo tile in `store/`. The icon comes from the zip.
+4. Fill in the **Privacy** tab:
+   - Single purpose: saves the recipe on the page you're viewing to Feast Picker.
+   - `activeTab` and `scripting`: read the page you're on, only when you click the button or menu item.
+   - `contextMenus`: adds **Save recipe to Feast Picker** to the right-click menu.
+   - Host permission: tells Feast Picker's own pages the extension is installed, so they stop offering it.
+   - Remote code: none.
+   - Data: website content, sent to Feast Picker when you click, only to read the recipe. Certify the Limited Use policy.
+   - Privacy policy: Feast Picker's `/privacy` page, such as https://food-picker-preview.vercel.app/privacy.
+5. To try it before everyone can, set visibility to **Private** on the **Distribution** tab and add testers in the dashboard's account settings. Or load `dist/unpacked` in `chrome://extensions` yourself.
+6. Once it's public, set `NEXT_PUBLIC_CHROME_EXTENSION_URL` in Vercel to the listing's address and redeploy. Chrome users then get **Add to Chrome** from Feast Picker's save-from-anywhere button. Until then, the button offers the bookmarklet.
 
 To update it, raise `version` in `manifest.json`, build again and upload the new zip.
+
+If the extension starts reading or sending anything new, update the privacy policy (`src/components/privacy/privacy-policy.tsx`) and the **Privacy** tab with it.

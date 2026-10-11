@@ -1,6 +1,7 @@
 'use client'
 
 import Image from 'next/image'
+import Link from 'next/link'
 import { signIn, useSession } from 'next-auth/react'
 import Loading from './loading'
 import { GoogleIcon } from '@/components/common/icons/google-logo'
@@ -61,6 +62,16 @@ function PageContent() {
         <GoogleIcon />
         Sign in with Google
       </button>
+      <p className='text-center text-sm text-text-secondary'>
+        See what Feast Picker keeps about you in its{' '}
+        <Link
+          href='/privacy'
+          className='text-primary underline-offset-2 hover:underline'
+        >
+          privacy policy
+        </Link>
+        .
+      </p>
     </div>
   )
 }
