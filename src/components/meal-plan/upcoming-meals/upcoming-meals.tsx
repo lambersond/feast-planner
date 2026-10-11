@@ -21,12 +21,10 @@ import {
 } from '@/hooks/use-planned-meals'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
 import {
-  dayLabel,
-  dayName,
-  daysBetween,
   groupByDay,
   isMealOver,
   mealWhen,
+  throughDay,
   toDateKey,
 } from '@/utils/meal-schedule'
 
@@ -44,11 +42,7 @@ const messageOf = (error: unknown, fallback: string) =>
 // dinner count as one meal.
 function planSummary(count: number, lastDay: string, now: Date) {
   const meals = `${count} ${count === 1 ? 'meal' : 'meals'} planned`
-  const days = daysBetween(toDateKey(now), lastDay)
-  if (days === 0) return `${meals} for today`
-  if (days === 1) return `${meals} through tomorrow`
-  if (days < 7) return `${meals} through ${dayName(lastDay, now)}`
-  return `${meals} through ${dayLabel(lastDay, now)}`
+  return `${meals} ${throughDay(lastDay, now)}`
 }
 
 /**

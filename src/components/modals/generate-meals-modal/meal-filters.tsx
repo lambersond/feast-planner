@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useState } from 'react'
 import clsx from 'clsx'
 import { Ban, Check } from 'lucide-react'
-import { NumberIncrementor, Switch } from '@/components/common'
+import { Input, NumberIncrementor, Switch } from '@/components/common'
 import { MAX_MEALS } from '@/constants'
 import type { MealPlanSettings } from '@/hooks/use-meal-plan'
 
@@ -35,25 +35,36 @@ const PRESSED = {
 type TagChipsProps = {
   legend: ReactNode
   allTags: string[]
+  /** The tags found by a search, when there is one. */
+  found?: string[]
   chosen: string[]
   tone: keyof typeof PRESSED
   onToggle: (tag: string) => void
   children?: ReactNode
 }
 
-/** A group of tags to turn on and off, with the less used ones on request. */
+/**
+ * A group of tags to turn on and off, with the less used ones on request,
+ * or the ones searched for. Chosen tags always stay in view.
+ */
 function TagChips({
   legend,
   allTags,
+  found,
   chosen,
   tone,
   onToggle,
   children,
 }: Readonly<TagChipsProps>) {
   const [showAll, setShowAll] = useState(false)
-  const shown = showAll
-    ? allTags
-    : allTags.filter((tag, index) => index < TAGS_SHOWN || chosen.includes(tag))
+  let shown = allTags
+  if (found) {
+    shown = [...found, ...chosen.filter(tag => !found.includes(tag))]
+  } else if (!showAll) {
+    shown = allTags.filter(
+      (tag, index) => index < TAGS_SHOWN || chosen.includes(tag),
+    )
+  }
   const { Icon, chip, icon } = PRESSED[tone]
 
   return (
@@ -84,7 +95,7 @@ function TagChips({
             </button>
           )
         })}
-        {allTags.length > TAGS_SHOWN && (
+        {!found && allTags.length > TAGS_SHOWN && (
           <button
             type='button'
             aria-expanded={showAll}
@@ -103,6 +114,13 @@ function TagChips({
 const without = (tags: string[], tag: string) =>
   tags.filter(item => item !== tag)
 
+// The tags with the words in them, the ones that start with them first
+function findTags(tags: string[], words: string) {
+  const matching = tags.filter(tag => tag.toLowerCase().includes(words))
+  const starting = matching.filter(tag => tag.toLowerCase().startsWith(words))
+  return [...starting, ...matching.filter(tag => !starting.includes(tag))]
+}
+
 /**
  * How many meals to pick, which tags they should have, and which tags they
  * shouldn't. A tag can be in one list or the other, not both.
@@ -115,6 +133,9 @@ export function MealFilters({
   onChange,
 }: Readonly<MealFiltersProps>) {
   const id = useId()
+  const [query, setQuery] = useState('')
+  const words = query.trim().toLowerCase()
+  const found = words ? findTags(allTags, words) : undefined
 
   const toggleTag = (tag: string) => {
     onChange(
@@ -158,9 +179,41 @@ export function MealFilters({
 
       {allTags.length > 0 && (
         <>
+          {/* Only needed once some tags are tucked away */}
+          {allTags.length > TAGS_SHOWN && (
+            <div className='flex flex-col gap-1'>
+              <label
+                htmlFor={`${id}-tag-search`}
+                className='text-sm font-medium text-text-primary'
+              >
+                Find a tag
+              </label>
+              <Input
+                name={`${id}-tag-search`}
+                type='search'
+                placeholder='Such as chicken'
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+                onKeyDown={event => {
+                  // Escape clears the search before it closes the planner
+                  if (event.key === 'Escape' && query) {
+                    event.preventDefault()
+                    setQuery('')
+                  }
+                }}
+                hideError
+              />
+              {found?.length === 0 && (
+                <p className='text-sm text-text-secondary' role='status'>
+                  {`No tags match “${query.trim()}”.`}
+                </p>
+              )}
+            </div>
+          )}
           <TagChips
             legend={<>Only recipes tagged {optional}</>}
             allTags={allTags}
+            found={found}
             chosen={tags}
             tone='include'
             onToggle={toggleTag}
@@ -182,6 +235,7 @@ export function MealFilters({
           <TagChips
             legend={<>Skip recipes tagged {optional}</>}
             allTags={allTags}
+            found={found}
             chosen={exclude}
             tone='exclude'
             onToggle={toggleExclude}

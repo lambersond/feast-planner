@@ -142,6 +142,12 @@ const MEASURE = new RegExp(
   'i',
 )
 
+// A package size, such as 15-ounce
+const SIZE = new RegExp(String.raw`^(${AMOUNT})\s*-?\s*(${UNIT})$`, 'i')
+
+// Words about how full to fill a measure, which don't change what to buy
+const MEASURING = /\b(?:heaping|heaped|level|scant|rounded|generous|packed)\b/gi
+
 function unitOf(text: string) {
   const word = text.replace(/\.$/, '').replaceAll(/\s+/g, ' ')
   // Recipes write a tablespoon as T, and a teaspoon as t
@@ -172,13 +178,31 @@ function rangeOf(text: string): [number, number] | undefined {
   return high < low ? [low + high, low + high] : [low, high]
 }
 
+/** A package size written the same way each time: "15 oz" for "(15-ounce)". */
+function sizeOf(text = '') {
+  const size = text.replaceAll(/^\(|\)$/g, '').trim()
+  const match = SIZE.exec(size)
+  const range = match && rangeOf(match[1])
+  if (!match || !range) return size
+  const [low, high] = range
+  const amount =
+    low === high
+      ? formatNumber(low)
+      : `${formatNumber(low)}-${formatNumber(high)}`
+  return `${amount} ${unitOf(match[2])}`
+}
+
 /**
  * The measures in a quantity such as "1 1/2 cups" or "½ cup + 2 tbsp", or
  * the quantity as words when it isn't one, such as "to taste".
  */
 function measuresOf(quantity: string): { measures: Measure[]; words?: string } {
   // Recipes give other units after a slash, as in 100g/3½oz: the first will do
-  let rest = quantity.split(/(?<=[a-z.)])\s*\/\s*/i, 1)[0].trim()
+  let rest = quantity
+    .split(/(?<=[a-z.)])\s*\/\s*/i, 1)[0]
+    .replaceAll(MEASURING, ' ')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
   const measures: Measure[] = []
   while (rest) {
     const match = MEASURE.exec(rest)
@@ -189,7 +213,7 @@ function measuresOf(quantity: string): { measures: Measure[]; words?: string } {
       low,
       high,
       unit: match[4] ? unitOf(match[4]) : '',
-      size: (match[3] ?? '').replaceAll(/^\(|\)$/g, '').trim(),
+      size: sizeOf(match[3]),
     })
     rest = rest
       .slice(match[0].length)
@@ -224,6 +248,10 @@ const PREPARATION = new RegExp(
     'melted',
     'beaten',
     'divided',
+    'packed',
+    'firmly',
+    'lightly',
+    'loosely',
   ].join('|')})\b`,
   'gi',
 )

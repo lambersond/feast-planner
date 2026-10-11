@@ -170,6 +170,18 @@ export function dayLabel(date: string, now: Date) {
   return `${name}, ${shortDate(date)}`
 }
 
+/**
+ * How far meals go, such as "for today", "through Friday" or "through Fri,
+ * Oct 23" when it's a week or more away.
+ */
+export function throughDay(lastDay: string, now: Date) {
+  const days = daysBetween(toDateKey(now), lastDay)
+  if (days === 0) return 'for today'
+  if (days === 1) return 'through tomorrow'
+  if (days > 1 && days < 7) return `through ${dayName(lastDay, now)}`
+  return `through ${dayLabel(lastDay, now)}`
+}
+
 /** When a meal is, such as "Dinner tonight" or "Lunch on Monday". */
 export function mealWhen({ date, slot }: MealTime, now: Date) {
   const meal = SLOT_LABELS[slot]

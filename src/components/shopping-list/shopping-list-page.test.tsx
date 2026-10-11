@@ -73,9 +73,10 @@ describe('components/shopping-list', () => {
     render(<ShoppingListPage />)
 
     expect(await screen.findByText('Flour')).toBeInTheDocument()
-    expect(screen.getByText(/For 3 meals/)).toBeInTheDocument()
+    expect(screen.getByText(/^For 3 meals through /)).toBeInTheDocument()
+    expect(screen.getByText('0 of 2 checked off')).toBeInTheDocument()
     expect(within(toBuy()).getAllByRole('checkbox')).toHaveLength(2)
-    expect(screen.getByText('For Pancakes and Bread')).toBeInTheDocument()
+    expect(screen.getByText('Pancakes, Bread')).toBeInTheDocument()
     expect(globalThis.fetch).toHaveBeenCalledWith(
       `/api/shopping-list?from=${toDateKey(new Date())}`,
       expect.anything(),
@@ -95,16 +96,24 @@ describe('components/shopping-list', () => {
     })
   })
 
-  it('checks things off, moving them down', async () => {
+  it('checks things off, tucking them away', async () => {
     render(<ShoppingListPage />)
 
     await userEvent.click(
       await screen.findByRole('checkbox', { name: /Flour/ }),
     )
 
-    const done = screen.getByRole('region', { name: 'Checked off' })
-    expect(within(done).getByRole('checkbox', { name: /Flour/ })).toBeChecked()
+    expect(
+      within(toBuy()).queryByRole('checkbox', { name: /Flour/ }),
+    ).not.toBeInTheDocument()
     expect(screen.getByText('1 of 2 checked off')).toBeInTheDocument()
+    const shown = screen.getByRole('button', { name: 'Checked off (1)' })
+    expect(shown).toHaveAttribute('aria-expanded', 'false')
+
+    await userEvent.click(shown)
+
+    const done = screen.getByRole('region', { name: 'Checked off (1)' })
+    expect(within(done).getByRole('checkbox', { name: /Flour/ })).toBeChecked()
     expect(calls('PATCH')[0]).toEqual([
       '/api/shopping-list/items/2',
       expect.objectContaining({ body: JSON.stringify({ checked: true }) }),
@@ -221,8 +230,11 @@ describe('components/shopping-list', () => {
     await waitFor(() =>
       expect(screen.queryByText('Beef')).not.toBeInTheDocument(),
     )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Checked off (1)' }),
+    )
     expect(
-      within(screen.getByRole('region', { name: 'Checked off' })).getByText(
+      within(screen.getByRole('region', { name: 'Checked off (1)' })).getByText(
         'Flour',
       ),
     ).toBeInTheDocument()
