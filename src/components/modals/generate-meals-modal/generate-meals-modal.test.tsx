@@ -181,6 +181,10 @@ const tagGroup = (name: RegExp) => within(screen.getByRole('group', { name }))
 const included = () => tagGroup(/Only recipes tagged/)
 const skipped = () => tagGroup(/Skip recipes tagged/)
 
+// The tags a tag list shows, in order
+const tagsIn = (group: ReturnType<typeof included>) =>
+  group.queryAllByRole('button').map(button => button.textContent)
+
 const dayOf = (title: string) =>
   screen.getByRole('combobox', { name: `Day for ${title}` })
 const mealOf = (title: string) =>
@@ -352,6 +356,81 @@ describe('components/modals/generate-meals-modal', () => {
       expect(
         skipped().queryByRole('button', { name: 'tag 13' }),
       ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('finding tags', () => {
+    // More tags than are shown at first, so there's a search
+    const MANY = [
+      ...Array.from({ length: 14 }, (_, index) =>
+        recipe(10 + index, `Recipe ${index}`, [
+          `tag ${String(index).padStart(2, '0')}`,
+        ]),
+      ),
+      recipe(30, 'Wings', ['spicy chicken']),
+      recipe(31, 'Roast', ['chicken']),
+    ]
+
+    it('isn’t needed when every tag is shown', async () => {
+      renderModal()
+
+      await pickButton()
+
+      expect(
+        screen.queryByRole('searchbox', { name: 'Find a tag' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('narrows both lists to the tags searched for', async () => {
+      renderModal({ recipes: MANY })
+
+      await pickButton()
+      const search = screen.getByRole('searchbox', { name: 'Find a tag' })
+      await userEvent.type(search, 'CHICK')
+
+      // The ones starting with it come first
+      expect(tagsIn(included())).toEqual(['chicken', 'spicy chicken'])
+      expect(tagsIn(skipped())).toEqual(['chicken', 'spicy chicken'])
+
+      await userEvent.click(included().getByRole('button', { name: 'chicken' }))
+      await userEvent.clear(search)
+      await userEvent.type(search, 'tag 1')
+
+      // A chosen tag stays in view
+      expect(tagsIn(included())).toEqual([
+        'tag 10',
+        'tag 11',
+        'tag 12',
+        'tag 13',
+        'chicken',
+      ])
+      expect(screen.getByText('1 of 16 recipes matches')).toBeInTheDocument()
+
+      await userEvent.clear(search)
+      await userEvent.type(search, 'tofu')
+      expect(screen.getByText('No tags match “tofu”.')).toBeInTheDocument()
+    })
+
+    it('clears the search on Escape before closing', async () => {
+      renderOpener({ recipes: MANY })
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Open planner' }),
+      )
+      const search = await screen.findByRole('searchbox', {
+        name: 'Find a tag',
+      })
+      await userEvent.type(search, 'chick')
+
+      await userEvent.keyboard('{Escape}')
+
+      expect(search).toHaveValue('')
+      expect(screen.getByRole('dialog', { name: 'Plan meals' })).toBeVisible()
+
+      await userEvent.keyboard('{Escape}')
+
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      )
     })
   })
 

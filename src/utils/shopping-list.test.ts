@@ -101,7 +101,27 @@ describe('utils/shopping-list', () => {
         ...from('Tacos', ['2 (15 ounce) cans', 'black beans, rinsed']),
         ...from('Soup', ['1 (28 ounce) can', 'black beans']),
       ),
-    ).toEqual({ 'Black beans': '3 cans (15 ounce) + 1 can (28 ounce)' })
+    ).toEqual({ 'Black beans': '3 cans (15 oz) + 1 can (28 oz)' })
+  })
+
+  it('writes package sizes the same way, so they add up', () => {
+    expect(
+      amounts(
+        ...from('Chili', ['1 (15 ounce) can', 'black beans']),
+        ...from('Tacos', ['1 (15-oz.) can', 'black beans']),
+        ...from('Soup', ['2 15-ounce cans', 'black beans']),
+      ),
+    ).toEqual({ 'Black beans': '4 cans (15 oz)' })
+  })
+
+  it('leaves out how full to fill a measure', () => {
+    expect(
+      amounts(
+        ...from('Cookies', ['1 heaping cup', 'firmly packed brown sugar']),
+        ...from('Cake', ['1 scant cup', 'brown sugar']),
+        ...from('Pie', ['1/2 cup packed', 'light brown sugar']),
+      ),
+    ).toEqual({ 'Brown sugar': '2 cups', 'Light brown sugar': '1/2 cup' })
   })
 
   it('reads a unit written after the name', () => {

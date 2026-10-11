@@ -5,6 +5,7 @@ import clsx from 'clsx'
 import {
   CalendarPlus,
   Check,
+  ChevronRight,
   Copy,
   RefreshCw,
   ShoppingCart,
@@ -14,7 +15,7 @@ import { useSession } from 'next-auth/react'
 import { Alert, Button, LogoLoader } from '@/components/common'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
-import { dayLabel, toDateKey } from '@/utils/meal-schedule'
+import { throughDay, toDateKey } from '@/utils/meal-schedule'
 import {
   checkShoppingItem,
   fetchShoppingList,
@@ -29,9 +30,6 @@ type Loaded =
   | { status: 'loading' }
   | { status: 'error'; message: string }
   | { status: 'ready'; state: ShoppingListState }
-
-const listOf = (titles: string[]) =>
-  new Intl.ListFormat('en-US', { type: 'conjunction' }).format(titles)
 
 const mealCount = (count: number) =>
   `${count} ${count === 1 ? 'meal' : 'meals'}`
@@ -50,6 +48,7 @@ async function openList(from: string): Promise<ShoppingListState> {
   }
 }
 
+// One line for each thing to buy, with the recipes that need it to the side
 function ItemRow({
   item,
   onToggle,
@@ -57,37 +56,43 @@ function ItemRow({
   item: ShoppingListItem
   onToggle: (item: ShoppingListItem) => void
 }>) {
+  const recipes = item.recipes.join(', ')
+
   return (
     <li>
-      <label className='flex cursor-pointer items-start gap-3 rounded-xl border border-border-light bg-card px-4 py-3 transition-colors hover:bg-hover/40'>
+      <label className='flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-hover/40'>
         <input
           type='checkbox'
           checked={item.checked}
           onChange={() => onToggle(item)}
-          className='mt-0.5 size-5 shrink-0 cursor-pointer accent-primary'
+          className='size-4.5 shrink-0 cursor-pointer accent-primary'
         />
-        <span className='min-w-0 flex-1'>
-          <span
-            className={clsx(
-              'font-medium',
-              item.checked && 'text-text-secondary line-through',
-            )}
-          >
-            {item.name}
-          </span>
+        <span
+          className={clsx(
+            'min-w-0 flex-1',
+            item.checked && 'text-text-secondary line-through',
+          )}
+        >
+          <span className='font-medium'>{item.name}</span>
           {item.amount && (
             <span className='text-text-secondary'>{` · ${item.amount}`}</span>
           )}
-          {item.recipes.length > 0 && (
-            <span className='block text-xs text-text-tertiary'>
-              {`For ${listOf(item.recipes)}`}
-            </span>
-          )}
         </span>
+        {recipes && (
+          <span
+            title={recipes}
+            className='max-w-[40%] shrink-0 truncate text-xs text-text-tertiary'
+          >
+            {recipes}
+          </span>
+        )}
       </label>
     </li>
   )
 }
+
+const LIST_STYLES =
+  'divide-y divide-border-light overflow-hidden rounded-xl border border-border-light bg-card'
 
 function ShoppingListContent() {
   const now = useNow()
@@ -97,6 +102,8 @@ function ShoppingListContent() {
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string>()
   const [copied, setCopied] = useState(false)
+  // What's checked off is tucked away, so what's left to buy stays short
+  const [showDone, setShowDone] = useState(false)
   const doneId = useId()
 
   // Loads the list, and again when the tab comes back into view, as when
@@ -206,9 +213,15 @@ function ShoppingListContent() {
           <h1 className='text-3xl font-bold tracking-tight'>Shopping list</h1>
           {list && (
             <p className='mt-1 text-sm text-text-secondary'>
-              {list.firstDay === list.lastDay
-                ? `For ${mealCount(list.meals)}, ${dayLabel(list.firstDay, now)}`
-                : `For ${mealCount(list.meals)}, ${dayLabel(list.firstDay, now)} to ${dayLabel(list.lastDay, now)}`}
+              {`For ${mealCount(list.meals)} ${throughDay(list.lastDay, now)}`}
+              {list.items.length > 0 && (
+                <>
+                  {' · '}
+                  <span aria-live='polite'>
+                    {`${done.length} of ${list.items.length} checked off`}
+                  </span>
+                </>
+              )}
             </p>
           )}
         </div>
@@ -276,11 +289,8 @@ function ShoppingListContent() {
 
       {list && list.items.length > 0 && (
         <>
-          <p className='text-sm text-text-secondary' aria-live='polite'>
-            {`${done.length} of ${list.items.length} checked off`}
-          </p>
           {toBuy.length > 0 ? (
-            <ul aria-label='To buy' className='flex flex-col gap-2'>
+            <ul aria-label='To buy' className={LIST_STYLES}>
               {toBuy.map(item => (
                 <ItemRow key={item.id} item={item} onToggle={toggle} />
               ))}
@@ -290,14 +300,30 @@ function ShoppingListContent() {
           )}
           {done.length > 0 && (
             <section aria-labelledby={doneId} className='flex flex-col gap-2'>
-              <h2 id={doneId} className='text-lg font-semibold'>
-                Checked off
+              <h2 id={doneId}>
+                <button
+                  type='button'
+                  aria-expanded={showDone}
+                  onClick={() => setShowDone(open => !open)}
+                  className='inline-flex items-center gap-1 rounded-md text-sm font-semibold text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
+                >
+                  <ChevronRight
+                    aria-hidden
+                    className={clsx(
+                      'size-4 transition-transform',
+                      showDone && 'rotate-90',
+                    )}
+                  />
+                  {`Checked off (${done.length})`}
+                </button>
               </h2>
-              <ul className='flex flex-col gap-2'>
-                {done.map(item => (
-                  <ItemRow key={item.id} item={item} onToggle={toggle} />
-                ))}
-              </ul>
+              {showDone && (
+                <ul className={LIST_STYLES}>
+                  {done.map(item => (
+                    <ItemRow key={item.id} item={item} onToggle={toggle} />
+                  ))}
+                </ul>
+              )}
             </section>
           )}
         </>
