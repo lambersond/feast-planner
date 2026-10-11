@@ -55,6 +55,7 @@ type Api = {
   planned?: PlannedMeal[]
   planStatus?: number
   removeStatus?: number
+  cookStatus?: number
 }
 
 function mockApi({
@@ -63,6 +64,7 @@ function mockApi({
   planned = [],
   planStatus = 200,
   removeStatus = 204,
+  cookStatus = 204,
 }: Api) {
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
     if (url === '/api/user') return reply({ recipes }, recipesStatus)
@@ -70,9 +72,17 @@ function mockApi({
       return reply({ meals: planned }, planStatus)
     }
     if (init?.method === 'DELETE') return reply({}, removeStatus)
+    if (init?.method === 'PATCH') return reply({}, cookStatus)
     return Promise.reject(new Error(`Unexpected fetch: ${url}`))
   }) as never
 }
+
+// What was sent each time meals were marked cooked or put back
+const cookRequests = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([, init]) => init?.method === 'PATCH')
+    .map(([, init]) => JSON.parse(String(init?.body)))
 
 function Home() {
   useLoadRecipes(true)
@@ -347,6 +357,139 @@ describe('components/meal-plan/upcoming-meals', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Meal plan' })).toHaveFocus(),
     )
+  })
+
+  describe('marking meals cooked', () => {
+    it('takes the whole meal off the plan, and can put it back', async () => {
+      renderHome({
+        planned: [
+          meal(2, '2026-10-10', 'dinner'),
+          meal(3, '2026-10-10', 'dinner'),
+          meal(4, '2026-10-11', 'dinner'),
+        ],
+      })
+
+      await screen.findByRole('heading', { name: 'Meal plan' })
+      await userEvent.click(
+        within(upNext()).getByRole('button', {
+          name: 'Mark cooked: Dinner tonight',
+        }),
+      )
+
+      expect(
+        await screen.findByText(
+          'Dinner tonight is marked cooked and off the plan.',
+        ),
+      ).toBeInTheDocument()
+      expect(within(upNext()).getByText('Dinner tomorrow')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Rice' }),
+      ).not.toBeInTheDocument()
+      const undo = screen.getByRole('button', { name: 'Undo' })
+      await waitFor(() => expect(undo).toHaveFocus())
+      expect(cookRequests()).toEqual([
+        { ids: [1, 2], cooked: true, today: '2026-10-10' },
+      ])
+
+      await userEvent.click(undo)
+
+      expect(
+        await within(upNext()).findByText('Dinner tonight'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(/is marked cooked/)).not.toBeInTheDocument()
+      await waitFor(() =>
+        expect(
+          within(upNext()).getByRole('button', {
+            name: 'Mark cooked: Dinner tonight',
+          }),
+        ).toHaveFocus(),
+      )
+      expect(cookRequests().at(-1)).toEqual({
+        ids: [1, 2],
+        cooked: false,
+        today: '2026-10-10',
+      })
+    })
+
+    it('keeps a meal it couldn’t mark cooked', async () => {
+      renderHome({
+        planned: [meal(2, '2026-10-10', 'dinner')],
+        cookStatus: 500,
+      })
+
+      await screen.findByRole('heading', { name: 'Meal plan' })
+      await userEvent.click(
+        within(upNext()).getByRole('button', {
+          name: 'Mark cooked: Dinner tonight',
+        }),
+      )
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That meal couldn’t be marked cooked. Try again.',
+      )
+      expect(
+        within(upNext()).getByRole('heading', { name: 'Chicken Tikka' }),
+      ).toBeInTheDocument()
+    })
+
+    it('leaves out meals cooked already', async () => {
+      renderHome({
+        planned: [
+          { ...meal(2, '2026-10-10', 'dinner'), cookedOn: '2026-10-10' },
+          meal(4, '2026-10-11', 'dinner'),
+        ],
+      })
+
+      await screen.findByRole('heading', { name: 'Meal plan' })
+      expect(within(upNext()).getByText('Dinner tomorrow')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Chicken Tikka' }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByText('1 meal planned through tomorrow'),
+      ).toBeInTheDocument()
+    })
+  })
+
+  describe('adding a dish', () => {
+    it('opens the dish chooser for that meal', async () => {
+      renderHome({
+        planned: [
+          meal(2, '2026-10-10', 'dinner'),
+          meal(4, '2026-10-11', 'dinner'),
+        ],
+      })
+
+      await screen.findByRole('heading', { name: 'Meal plan' })
+      await userEvent.click(
+        within(day(/^Tomorrow/)).getByRole('button', {
+          name: 'Add a dish to Dinner tomorrow',
+        }),
+      )
+
+      expect(openModal).toHaveBeenCalledWith('AddDishModal', {
+        date: '2026-10-11',
+        slot: 'dinner',
+      })
+    })
+
+    it('isn’t offered for a meal that’s over', async () => {
+      renderHome({
+        planned: [
+          meal(1, '2026-10-10', 'breakfast'),
+          meal(2, '2026-10-10', 'dinner'),
+        ],
+      })
+
+      await screen.findByRole('heading', { name: 'Meal plan' })
+      expect(
+        screen.queryByRole('button', { name: 'Add a dish to Breakfast today' }),
+      ).not.toBeInTheDocument()
+      // It can still be marked cooked
+      expect(
+        screen.getByRole('button', { name: 'Mark cooked: Breakfast today' }),
+      ).toBeInTheDocument()
+    })
   })
 
   it('opens the planner for more meals', async () => {

@@ -29,10 +29,14 @@ function toPlannedMeal(row: repository.PlannedMealRow): PlannedMeal {
     recipeId: row.recipeId,
     date: fromStoredDate(row.date),
     slot: fromStoredSlot(row.slot),
+    ...(row.cookedOn && { cookedOn: fromStoredDate(row.cookedOn) }),
   }
 }
 
-/** The user's planned meals from the day `from` on, in the order they're eaten. */
+/**
+ * The user's planned meals from the day `from` on, in the order they're
+ * eaten, with the ones they've cooked already.
+ */
 export async function listPlannedMeals(userId: number, from: string) {
   const rows = await repository.findPlannedMeals(userId, toStoredDate(from))
   return rows.map(row => toPlannedMeal(row))
@@ -67,20 +71,43 @@ export async function removePlannedMeal(userId: number, id: number) {
 }
 
 /**
- * The recipes the user had in the weeks before the day `before`, each with
- * the day they last had it and how many times. Meals on the plan for days
- * that have passed count as had.
+ * Marks the user's planned meals cooked on the day `cookedOn`, which takes
+ * them off the plan and counts them as had, or back on the plan when there's
+ * no day. False when none of them are on their plan.
+ */
+export async function setCooked(
+  userId: number,
+  ids: number[],
+  cookedOn?: string,
+) {
+  const day = cookedOn === undefined ? undefined : toStoredDate(cookedOn)
+  return (await repository.setCookedOn(userId, ids, day)) > 0
+}
+
+/**
+ * The recipes the user had in the weeks up to `today`, each with the day
+ * they last had it and how many times. Meals count as had on the day they
+ * were cooked. Meals planned for days that have passed count too, even if
+ * nobody marked them cooked.
  */
 export async function recentMeals(
   userId: number,
-  before: string,
+  today: string,
 ): Promise<RecentMeal[]> {
-  const end = toStoredDate(before)
+  const end = toStoredDate(today)
   const since = new Date(end.getTime() - HISTORY_DAYS * DAY_MS)
-  const rows = await repository.groupMealsBetween(userId, since, end)
-  return rows.flatMap(({ recipeId, _max, _count }) =>
-    _max.date
-      ? [{ recipeId, lastHad: fromStoredDate(_max.date), times: _count._all }]
-      : [],
-  )
+  const rows = await repository.findMealsHadBetween(userId, since, end)
+
+  const had = new Map<number, RecentMeal>()
+  for (const { recipeId, date, cookedOn } of rows) {
+    const day = fromStoredDate(cookedOn ?? date)
+    const seen = had.get(recipeId)
+    if (seen) {
+      seen.times++
+      if (day > seen.lastHad) seen.lastHad = day
+    } else {
+      had.set(recipeId, { recipeId, lastHad: day, times: 1 })
+    }
+  }
+  return [...had.values()]
 }

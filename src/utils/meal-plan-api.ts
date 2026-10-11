@@ -40,9 +40,9 @@ export async function fetchPlannedMeals(from: string): Promise<PlannedMeal[]> {
   return data?.meals ?? []
 }
 
-/** The recipes the signed-in user had in the weeks before the day `before`. */
-export async function fetchMealHistory(before: string): Promise<RecentMeal[]> {
-  const response = await fetch(`/api/meal-plan/history?before=${before}`, {
+/** The recipes the signed-in user had in the weeks up to the day `today`. */
+export async function fetchMealHistory(today: string): Promise<RecentMeal[]> {
+  const response = await fetch(`/api/meal-plan/history?today=${today}`, {
     credentials: 'include',
   })
 
@@ -82,5 +82,31 @@ export async function deletePlannedMeal(id: number) {
   // Already gone is as good as removed
   if (!response?.ok && response?.status !== 404) {
     throw await failure(response, 'That meal couldn’t be removed. Try again.')
+  }
+}
+
+/**
+ * Marks planned meals cooked on the day `today`, which takes them off the
+ * plan, or puts them back on it.
+ */
+export async function patchCookedMeals(
+  ids: number[],
+  cooked: boolean,
+  today: string,
+) {
+  const response = await fetch('/api/meal-plan', {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ids, cooked, today }),
+  }).catch(() => {})
+
+  if (!response?.ok) {
+    throw await failure(
+      response,
+      cooked
+        ? 'That meal couldn’t be marked cooked. Try again.'
+        : 'That meal couldn’t be put back on the plan. Try again.',
+    )
   }
 }

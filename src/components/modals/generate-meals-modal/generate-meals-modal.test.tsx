@@ -517,6 +517,33 @@ describe('components/modals/generate-meals-modal', () => {
       }
     })
 
+    it('skips a meal cooked already, which is off the plan', async () => {
+      renderModal({
+        planned: [
+          {
+            id: 9,
+            recipeId: 2,
+            date: '2026-10-10',
+            slot: 'dinner',
+            cookedOn: '2026-10-10',
+          },
+        ],
+      })
+
+      await pickButton()
+      await setCount(2)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+
+      const days = screen
+        .getAllByRole('combobox', { name: /^Day for/ })
+        .map(select => (select as HTMLSelectElement).value)
+      expect(days).toEqual(['2026-10-11', '2026-10-12'])
+      // Nor is it planned for anything still to come
+      expect(
+        screen.queryByText(/It’s on your plan for/),
+      ).not.toBeInTheDocument()
+    })
+
     it('fills other meals of the day, from a later day', async () => {
       renderModal()
 

@@ -81,14 +81,17 @@ enum MealSlot {
 // A recipe someone plans to have for one meal of one day. A meal can have
 // more than one recipe, such as a main and a side.
 model PlannedMeal {
-  id        Int      @id @default(autoincrement())
-  date      DateTime @db.Date
+  id        Int       @id @default(autoincrement())
+  date      DateTime  @db.Date
   slot      MealSlot
   userId    Int
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   recipeId  Int
-  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+  recipe    Recipe    @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  // The day it was cooked, once it has been. Cooked meals are off the plan
+  // but count as had that day
+  cookedOn  DateTime? @db.Date
+  createdAt DateTime  @default(now())
 
   @@unique([userId, date, slot, recipeId])
   @@index([recipeId])

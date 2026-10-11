@@ -1,4 +1,5 @@
 import 'server-only'
+import { NOT_COOKED } from '../meal-plan/meal-plan-repository'
 import prisma from '@/lib/prisma'
 import type { Prisma } from '@prisma/client'
 
@@ -48,10 +49,13 @@ export function findList(userId: number) {
   })
 }
 
-/** The user's planned meals from a day on, with what their recipes need. */
+/**
+ * The user's planned meals from a day on, with what their recipes need.
+ * Meals they've cooked are done, so they're left out.
+ */
 export function findMealsWithIngredients(userId: number, from: Date) {
   return prisma.plannedMeal.findMany({
-    where: { userId, date: { gte: from } },
+    where: { userId, date: { gte: from }, ...NOT_COOKED },
     orderBy: [{ date: 'asc' }, { slot: 'asc' }, { id: 'asc' }],
     take: MAX_MEALS,
     select: {
@@ -70,17 +74,17 @@ export function findMealsWithIngredients(userId: number, from: Date) {
   })
 }
 
-/** The ids of the user's planned meals from a day on. */
+/** The ids of the user's planned meals from a day on, but not cooked. */
 export async function findPlannedMealIdsFrom(userId: number, from: Date) {
   const meals = await prisma.plannedMeal.findMany({
-    where: { userId, date: { gte: from } },
+    where: { userId, date: { gte: from }, ...NOT_COOKED },
     select: { id: true },
     take: MAX_MEALS,
   })
   return meals.map(meal => meal.id)
 }
 
-/** Which of these planned meals are still on the user's plan. */
+/** Which of these planned meals the user still has, cooked or not. */
 export async function findKeptMealIds(userId: number, ids: number[]) {
   const meals = await prisma.plannedMeal.findMany({
     where: { userId, id: { in: ids } },

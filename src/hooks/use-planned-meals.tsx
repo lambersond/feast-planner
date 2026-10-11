@@ -13,9 +13,14 @@ import {
   deletePlannedMeal,
   fetchMealHistory,
   fetchPlannedMeals,
+  patchCookedMeals,
   postPlannedMeals,
 } from '@/utils/meal-plan-api'
-import { compareMealTimes, toDateKey } from '@/utils/meal-schedule'
+import {
+  compareMealTimes,
+  type MealTime,
+  toDateKey,
+} from '@/utils/meal-schedule'
 import type {
   MealAssignment,
   PlannedMeal,
@@ -69,8 +74,8 @@ export function PlannedMealsProvider({
 
 /**
  * Loads the signed-in user's meals from today on while `enabled`, with what
- * they had in the weeks before, and again whenever the tab comes back into
- * view, which also catches a new day.
+ * they had in the weeks up to today, and again whenever the tab comes back
+ * into view, which also catches a new day.
  */
 export function useLoadPlannedMeals(enabled: boolean) {
   const { setMeals, setHistory, setStatus, changes } = use(ApiContext)
@@ -123,9 +128,20 @@ export function useLoadPlannedMeals(enabled: boolean) {
 const byTime = (a: PlannedMeal, b: PlannedMeal) =>
   compareMealTimes(a, b) || a.id - b.id
 
-/** Adds meals to the plan and takes them off, keeping every page in step. */
+// The meal, cooked on the day `cookedOn`, or not cooked without one
+function cookedOnDay(meal: PlannedMeal, cookedOn?: string): PlannedMeal {
+  const { id, recipeId, date, slot } = meal
+  return cookedOn
+    ? { id, recipeId, date, slot, cookedOn }
+    : { id, recipeId, date, slot }
+}
+
+/**
+ * Adds meals to the plan, takes them off and marks them cooked, keeping
+ * every page in step.
+ */
 export function useMealPlanApis() {
-  const { setMeals, changes } = use(ApiContext)
+  const { setMeals, setHistory, changes } = use(ApiContext)
 
   const planMeals = async (meals: MealAssignment[]) => {
     const added = await postPlannedMeals(meals)
@@ -146,7 +162,28 @@ export function useMealPlanApis() {
     setMeals(current => current.filter(meal => meal.id !== id))
   }
 
-  return { planMeals, removeMeal }
+  /**
+   * Marks meals cooked today, which takes them off the plan and counts them
+   * as had, or puts them back on the plan.
+   */
+  const setCooked = async (ids: number[], cooked: boolean) => {
+    const today = toDateKey(new Date())
+    await patchCookedMeals(ids, cooked, today)
+    changes.count++
+    const marked = new Set(ids)
+    setMeals(current =>
+      current.map(meal =>
+        marked.has(meal.id)
+          ? cookedOnDay(meal, cooked ? today : undefined)
+          : meal,
+      ),
+    )
+    // What they've had changed, so picking catches up. Without it, the
+    // next load does.
+    fetchMealHistory(today).then(setHistory, () => {})
+  }
+
+  return { planMeals, removeMeal, setCooked }
 }
 
 /**
@@ -170,7 +207,8 @@ export type UpcomingMeal = PlannedMeal & { recipe: RecipeSummary }
 
 /**
  * The planned meals with their recipes, in the order they're eaten. Meals
- * whose recipe has since been deleted drop out.
+ * cooked already are off the plan, and meals whose recipe has since been
+ * deleted drop out.
  */
 export function useUpcomingMeals(): UpcomingMeal[] {
   const meals = use(DataContext)
@@ -180,7 +218,22 @@ export function useUpcomingMeals(): UpcomingMeal[] {
     const byId = new Map(recipes.map(recipe => [recipe.id, recipe]))
     return meals.flatMap(meal => {
       const recipe = byId.get(meal.recipeId)
-      return recipe ? [{ ...meal, recipe }] : []
+      return recipe && !meal.cookedOn ? [{ ...meal, recipe }] : []
     })
+  }, [meals, recipes])
+}
+
+/**
+ * When meals are planned from today on, counting ones cooked already, so new
+ * meals don't land on a meal that's been had. Meals whose recipe has since
+ * been deleted drop out.
+ */
+export function useMealTimesTaken(): readonly MealTime[] {
+  const meals = use(DataContext)
+  const recipes = useRecipes()
+
+  return useMemo(() => {
+    const known = new Set(recipes.map(recipe => recipe.id))
+    return meals.filter(meal => known.has(meal.recipeId))
   }, [meals, recipes])
 }

@@ -7,7 +7,14 @@ const plannedMealFields = {
   date: true,
   slot: true,
   recipeId: true,
+  cookedOn: true,
 } satisfies Prisma.PlannedMealSelect
+
+/** Planned meals that haven't been cooked, which are still on the plan. */
+export const NOT_COOKED = {
+  // eslint-disable-next-line unicorn/no-null -- how Prisma finds an empty column
+  cookedOn: null,
+} satisfies Prisma.PlannedMealWhereInput
 
 export type PlannedMealRow = Prisma.PlannedMealGetPayload<{
   select: typeof plannedMealFields
@@ -53,12 +60,40 @@ export async function deletePlannedMeal(userId: number, id: number) {
   return count
 }
 
-/** Each recipe the user had between two days, with when last and how often. */
-export function groupMealsBetween(userId: number, since: Date, before: Date) {
-  return prisma.plannedMeal.groupBy({
-    by: ['recipeId'],
-    where: { userId, date: { gte: since, lt: before } },
-    _max: { date: true },
-    _count: { _all: true },
+/**
+ * Marks the user's planned meals cooked on a day, or not cooked when there's
+ * no day. Returns how many of them it found.
+ */
+export async function setCookedOn(
+  userId: number,
+  ids: number[],
+  cookedOn?: Date,
+) {
+  const { count } = await prisma.plannedMeal.updateMany({
+    where: { id: { in: ids }, userId },
+    data: { cookedOn: cookedOn ?? NOT_COOKED.cookedOn },
+  })
+  return count
+}
+
+// More meals than eight weeks of three a day, with sides
+const MAX_HAD = 1000
+
+/**
+ * The meals the user had from the day `since` to `today`: the ones cooked
+ * on those days, and the ones planned for them before today that weren't
+ * marked cooked.
+ */
+export function findMealsHadBetween(userId: number, since: Date, today: Date) {
+  return prisma.plannedMeal.findMany({
+    where: {
+      userId,
+      OR: [
+        { cookedOn: { gte: since, lte: today } },
+        { ...NOT_COOKED, date: { gte: since, lt: today } },
+      ],
+    },
+    select: { recipeId: true, date: true, cookedOn: true },
+    take: MAX_HAD,
   })
 }
