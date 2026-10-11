@@ -22,6 +22,7 @@ model User {
   myRecipes    Recipe[]
   plannedMeals PlannedMeal[]
   aiPageReads  AiPageRead[]
+  shoppingList ShoppingList?
 }
 
 model Recipe {
@@ -126,4 +127,41 @@ model AiPageRead {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// The shopping list someone made from their meal plan. Each person has one,
+// made again from the plan when they choose, so what they check off stays
+// put on every device while they shop.
+model ShoppingList {
+  id        Int                @id @default(autoincrement())
+  userId    Int                @unique
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The planned meals it was made from, to tell when the plan has changed
+  mealIds   Int[]
+  // The days it covers, from the day it was made to the last planned meal
+  firstDay  DateTime           @db.Date
+  lastDay   DateTime           @db.Date
+  items     ShoppingListItem[]
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+}
+
+// One thing to buy, with how much of it the meals need altogether
+model ShoppingListItem {
+  id       Int          @id @default(autoincrement())
+  listId   Int
+  list     ShoppingList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  // The same whenever the list is made, so what's checked off carries over
+  key      String
+  name     String
+  amount   String
+  // The recipes that need it, in the order they're planned
+  recipes  String[]
+  // The planned meals that need it. A check carries over to a new list only
+  // when no other meal needs it
+  mealIds  Int[]
+  checked  Boolean      @default(false)
+  position Int
+
+  @@index([listId])
 }

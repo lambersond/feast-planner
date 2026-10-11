@@ -1,4 +1,10 @@
-import { matchingRecipes, pickMeals, swapMeal, tagsByUse } from './pick-meals'
+import {
+  matchingRecipes,
+  pickMeals,
+  swapMeal,
+  tagsByUse,
+  varietyWeight,
+} from './pick-meals'
 
 const recipes = [
   { id: 1, tags: ['dinner', 'soup'] },
@@ -92,6 +98,78 @@ describe('utils/pick-meals', () => {
     it('picks nothing for a count below one', () => {
       expect(pickMeals(recipes, 0)).toEqual([])
       expect(pickMeals(recipes, -2)).toEqual([])
+    })
+  })
+
+  describe('varietyWeight', () => {
+    it.each([
+      [undefined, 1],
+      [0, 0.02],
+      [3, 0.02],
+      [7, 1 / 16],
+      [14, 1 / 4],
+      [28, 1],
+      [90, 1],
+    ])('weighs a recipe last had %p days ago as %p', (days, weight) => {
+      expect(varietyWeight(days)).toBeCloseTo(weight)
+    })
+  })
+
+  describe('with recipes had lately', () => {
+    // Had three days ago
+    const lately = new Set([1, 2])
+    const weigh = (recipe: { id: number }) =>
+      lately.has(recipe.id) ? varietyWeight(3) : 1
+
+    afterEach(() => {
+      jest.restoreAllMocks()
+    })
+
+    it('picks ones not had lately first', () => {
+      // The same draw for each, so their weight alone decides
+      jest.spyOn(Math, 'random').mockReturnValue(0.5)
+
+      expect(ids(pickMeals(recipes, 3, weigh)).toSorted()).toEqual([3, 4, 5])
+    })
+
+    it('still picks them when there’s nothing else to pick', () => {
+      expect(ids(pickMeals(recipes, 5, weigh)).toSorted()).toEqual([
+        1, 2, 3, 4, 5,
+      ])
+    })
+
+    it('makes them rare, though still possible', () => {
+      const picks = Array.from(
+        { length: 2000 },
+        () => pickMeals([recipes[0], recipes[2]], 1, weigh)[0].id,
+      )
+      const repeats = picks.filter(id => id === 1).length
+
+      // About 2 in 100
+      expect(repeats).toBeGreaterThan(0)
+      expect(repeats).toBeLessThan(120)
+    })
+
+    it('picks evenly without weights', () => {
+      const picks = Array.from(
+        { length: 2000 },
+        () => pickMeals(recipes, 1)[0].id,
+      )
+
+      for (const { id } of recipes) {
+        const share = picks.filter(picked => picked === id).length / 2000
+        expect(share).toBeGreaterThan(0.12)
+        expect(share).toBeLessThan(0.28)
+      }
+    })
+
+    it('swaps in one not had lately', () => {
+      jest.spyOn(Math, 'random').mockReturnValue(0.5)
+      const plan = [recipes[2], recipes[3]]
+
+      const swapped = swapMeal(plan, 1, recipes, weigh)
+
+      expect(swapped[1].id).toBe(5)
     })
   })
 

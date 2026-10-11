@@ -1,5 +1,3 @@
-import { selectNUnique } from './select-n-unique'
-
 export type TagMatch = 'any' | 'all'
 
 type Tagged = { tags?: string[] }
@@ -42,24 +40,72 @@ export function tagsByUse(recipes: Tagged[]): string[] {
     .map(([tag]) => tag)
 }
 
-/** Picks up to `count` different recipes at random. */
-export function pickMeals<T>(candidates: T[], count: number): T[] {
-  return selectNUnique(candidates, Math.max(0, Math.floor(count)))
+/** How likely a recipe is to be picked, against 1 for one not had lately. */
+export type Weigh<T> = (candidate: T) => number
+
+const evenly = () => 1
+
+/** Days until a recipe someone had is as likely to be picked as any other. */
+export const FRESH_AFTER_DAYS = 28
+
+// Still possible, for when nothing else is left to pick
+const LEAST_LIKELY = 0.02
+
+/**
+ * How likely a recipe is to be picked, by how many days ago it was last had
+ * or is planned for: hardly at all at first, a quarter as likely after two
+ * weeks, then as likely as any other after four. Undefined is never had.
+ */
+export function varietyWeight(daysSince?: number) {
+  if (daysSince === undefined) return 1
+  const fresh = (Math.max(0, daysSince) / FRESH_AFTER_DAYS) ** 2
+  return Math.min(1, Math.max(LEAST_LIKELY, fresh))
+}
+
+/**
+ * Up to `count` different candidates at random, each as likely to be picked
+ * as its weight says: weighted 1, twice as likely as one weighted 0.5.
+ */
+function weightedPicks<T>(candidates: T[], count: number, weigh: Weigh<T>) {
+  // Each gets a random rank skewed by its weight; the highest ranks win
+  return candidates
+    .map(candidate => ({
+      candidate,
+      rank: Math.random() ** (1 / weigh(candidate)),
+    }))
+    .toSorted((a, b) => b.rank - a.rank)
+    .slice(0, Math.max(0, Math.floor(count)))
+    .map(({ candidate }) => candidate)
+}
+
+/**
+ * Picks up to `count` different recipes at random, favoring the ones
+ * `weigh` gives more weight, such as ones not had lately.
+ */
+export function pickMeals<T>(
+  candidates: T[],
+  count: number,
+  weigh: Weigh<T> = evenly,
+): T[] {
+  return weightedPicks(candidates, count, weigh)
 }
 
 /**
  * Swaps the meal at `index` for a random candidate that isn't already in the
- * plan. Returns the plan unchanged when there's nothing left to swap in.
+ * plan, favoring the ones `weigh` gives more weight. Returns the plan
+ * unchanged when there's nothing left to swap in.
  */
 export function swapMeal<T extends { id: number }>(
   plan: T[],
   index: number,
   candidates: T[],
+  weigh: Weigh<T> = evenly,
 ): T[] {
   const planned = new Set(plan.map(meal => meal.id))
-  const [replacement] = selectNUnique(
+  const [replacement] = weightedPicks(
     candidates.filter(recipe => !planned.has(recipe.id)),
     1,
+    weigh,
   )
   return replacement ? plan.with(index, replacement) : plan
 }

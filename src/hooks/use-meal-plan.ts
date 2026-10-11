@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { useSession } from 'next-auth/react'
 import { z } from 'zod'
 import { useNow } from './use-now'
-import { useUpcomingMeals } from './use-planned-meals'
+import { useMealHistory, useUpcomingMeals } from './use-planned-meals'
 import { useRecipes } from './use-recipes'
 import { MAX_MEALS } from '@/constants'
 import {
@@ -12,12 +12,13 @@ import {
 } from '@/schemas/meal-plan-schema'
 import {
   dayFrom,
+  daysBetween,
   isMealOver,
   type MealTime,
   openMealTimes,
   toDateKey,
 } from '@/utils/meal-schedule'
-import { pickMeals, swapMeal } from '@/utils/pick-meals'
+import { pickMeals, swapMeal, varietyWeight } from '@/utils/pick-meals'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 // Each setting falls back on its own, so a plan saved by an older version
@@ -163,6 +164,7 @@ export function useMealPlan() {
   const key = storageKey(session?.user?.id)
   const recipes = useRecipes()
   const upcoming = useUpcomingMeals()
+  const history = useMealHistory()
   const now = useNow()
   // Each person has their own plan, so signing in as someone else switches
   const plan = useSyncExternalStore(
@@ -225,9 +227,18 @@ export function useMealPlan() {
     }
   }
 
+  // Recipes already on the plan, or had lately, are less likely to come up,
+  // so the same ones aren't picked week after week
+  const planned = new Set(upcoming.map(meal => meal.recipe.id))
+  const weigh = (recipe: RecipeSummary) => {
+    if (planned.has(recipe.id)) return varietyWeight(0)
+    const had = history.get(recipe.id)
+    return varietyWeight(had && daysBetween(had.lastHad, today))
+  }
+
   /** Picks meals at random from `candidates` and schedules them. */
   const pick = (candidates: RecipeSummary[]) => {
-    savePicks(schedule(pickMeals(candidates, plan.count), plan))
+    savePicks(schedule(pickMeals(candidates, plan.count, weigh), plan))
   }
 
   /** Swaps one picked meal for another candidate, keeping when it's for. */
@@ -236,6 +247,7 @@ export function useMealPlan() {
       picks.map(meal => meal.recipe),
       index,
       candidates,
+      weigh,
     )
     savePicks(picks.map((meal, at) => ({ ...meal, recipe: meals[at] })))
   }

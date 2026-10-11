@@ -1,4 +1,10 @@
-import { BookOpen, CalendarDays, LogOut, UserRound } from 'lucide-react'
+import {
+  BookOpen,
+  CalendarDays,
+  LogOut,
+  ShoppingCart,
+  UserRound,
+} from 'lucide-react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { type Session } from 'next-auth'
@@ -48,6 +54,12 @@ function AccountMenu({ user }: Readonly<{ user: Session['user'] }>) {
       label: PAGE_MAP['my-recipes'].label,
       icon: <BookOpen className='size-4' />,
       onClick: goTo(PAGE_MAP['my-recipes'].href),
+      className: 'md:hidden',
+    },
+    {
+      label: PAGE_MAP['shopping-list'].label,
+      icon: <ShoppingCart className='size-4' />,
+      onClick: goTo(PAGE_MAP['shopping-list'].href),
       className: 'md:hidden',
     },
     {

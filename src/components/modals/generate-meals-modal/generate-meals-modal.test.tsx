@@ -9,7 +9,7 @@ import {
   useLoadPlannedMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
-import type { PlannedMeal } from '@/schemas/meal-plan-schema'
+import type { PlannedMeal, RecentMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
@@ -47,6 +47,8 @@ const NOW = new Date(2026, 9, 10, 9)
 type Api = {
   recipes?: RecipeSummary[]
   planned?: PlannedMeal[]
+  /** What was had before today. */
+  history?: RecentMeal[]
   fail?: boolean
   /** Recipes deleted elsewhere once the first list has loaded. */
   deleted?: number[]
@@ -62,6 +64,7 @@ const json = (body: unknown, status = 200) =>
 function mockApi({
   recipes = RECIPES,
   planned = [],
+  history = [],
   fail = false,
   deleted = [],
 }: Api) {
@@ -75,6 +78,9 @@ function mockApi({
             ? recipes
             : recipes.filter(recipe => !deleted.includes(recipe.id)),
       })
+    }
+    if (url.startsWith('/api/meal-plan/history?')) {
+      return json({ recipes: history })
     }
     if (url.startsWith('/api/meal-plan?')) return json({ meals: planned })
     if (url === '/api/meal-plan' && init?.method === 'POST') {
@@ -424,6 +430,53 @@ describe('components/modals/generate-meals-modal', () => {
 
       await userEvent.click(first)
       expect(screen.getByRole('button', { name: 'Pick meals' })).toHaveFocus()
+    })
+
+    describe('for variety', () => {
+      afterEach(() => {
+        jest.restoreAllMocks()
+      })
+
+      it('favors recipes not had lately, saying when a pick was', async () => {
+        // The same draw for each, so their weight alone decides
+        jest.spyOn(Math, 'random').mockReturnValue(0.5)
+        renderModal({
+          history: [{ recipeId: 3, lastHad: '2026-10-07', times: 1 }],
+        })
+
+        await pickButton()
+        await setCount(3)
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Pick meals' }),
+        )
+        expect(plannedMeals()).toEqual(['Gazpacho', 'Pancakes', 'Tomato Soup'])
+        expect(screen.queryByText(/You had it/)).not.toBeInTheDocument()
+
+        // With nothing else left, it's picked after all
+        await setCount(4)
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Pick again' }),
+        )
+        expect(plannedMeals()).toContain('Chili')
+        expect(screen.getByText('You had it 3 days ago')).toBeInTheDocument()
+      })
+
+      it('says when a pick is on the plan already', async () => {
+        renderModal({
+          planned: [
+            { id: 9, recipeId: 2, date: '2026-10-12', slot: 'breakfast' },
+          ],
+        })
+
+        await pickButton()
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Pick meals' }),
+        )
+
+        expect(
+          screen.getByText('It’s on your plan for Mon, Oct 12 too'),
+        ).toBeInTheDocument()
+      })
     })
 
     it('only says it ran out when the picks hold every match', async () => {

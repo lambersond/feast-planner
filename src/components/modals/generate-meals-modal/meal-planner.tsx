@@ -7,11 +7,24 @@ import { ScheduleFields } from './schedule-fields'
 import { Alert, Button, ModalFooter } from '@/components/common'
 import { useMealPlan } from '@/hooks/use-meal-plan'
 import { useNow } from '@/hooks/use-now'
-import { useMealPlanApis, useUpcomingMeals } from '@/hooks/use-planned-meals'
+import {
+  useMealHistory,
+  useMealPlanApis,
+  useUpcomingMeals,
+} from '@/hooks/use-planned-meals'
 import { useDataApis, useRecipes } from '@/hooks/use-recipes'
 import { MealPlanError } from '@/utils/meal-plan-api'
-import { daysBetween, daysFrom, toDateKey } from '@/utils/meal-schedule'
-import { matchingRecipes, tagsByUse } from '@/utils/pick-meals'
+import {
+  dayLabel,
+  daysBetween,
+  daysFrom,
+  toDateKey,
+} from '@/utils/meal-schedule'
+import {
+  FRESH_AFTER_DAYS,
+  matchingRecipes,
+  tagsByUse,
+} from '@/utils/pick-meals'
 
 // How far ahead meals can be planned, unless they're already further out
 const DAYS_AHEAD = 28
@@ -37,6 +50,7 @@ export function MealPlanner({ onClose }: Readonly<{ onClose: VoidFunction }>) {
   const recipes = useRecipes()
   const { refreshRecipes } = useDataApis()
   const upcoming = useUpcomingMeals()
+  const history = useMealHistory()
   const { planMeals } = useMealPlanApis()
   const now = useNow()
   const allTags = useMemo(() => tagsByUse(recipes), [recipes])
@@ -110,6 +124,18 @@ export function MealPlanner({ onClose }: Readonly<{ onClose: VoidFunction }>) {
         (meal, at) => at !== index && meal.date === date && meal.slot === slot,
       ),
     ].map(meal => meal.recipe.title)
+  }
+
+  // Why a pick might seem a repeat: it's planned already, or was had lately
+  const repeatNote = (recipeId: number) => {
+    const planned = upcoming.find(meal => meal.recipe.id === recipeId)
+    if (planned)
+      return `It’s on your plan for ${dayLabel(planned.date, now)} too`
+    const had = history.get(recipeId)
+    if (!had) return
+    const days = daysBetween(had.lastHad, today)
+    if (days >= FRESH_AFTER_DAYS) return
+    return `You had it ${days === 1 ? 'yesterday' : `${days} days ago`}`
   }
 
   const removePick = (index: number) => {
@@ -210,6 +236,7 @@ export function MealPlanner({ onClose }: Readonly<{ onClose: VoidFunction }>) {
                   days={days}
                   now={now}
                   sharedWith={sharedWith(index)}
+                  note={repeatNote(meal.recipe.id)}
                   canSwap={canSwap}
                   onSwap={() => swap(index, candidates)}
                   onRemove={() => removePick(index)}
