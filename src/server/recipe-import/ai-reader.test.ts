@@ -82,6 +82,23 @@ describe('server/recipe-import/ai-reader', () => {
     expect(call.prompt).toContain(TEXT)
   })
 
+  it('gives calories only when the page says', async () => {
+    answer({ calories: 410 })
+    await expect(
+      readRecipeWithAi(TEXT, pageUrl, 'anthropic/claude-haiku-5.5'),
+    ).resolves.toMatchObject({ calories: 410 })
+
+    answer({ calories: NOT_SAID })
+    const recipe = await readRecipeWithAi(
+      TEXT,
+      pageUrl,
+      'anthropic/claude-haiku-5.5',
+    )
+    expect(recipe?.calories).toBeUndefined()
+    const [call] = generate.mock.calls[0]
+    expect(call.instructions).toContain('never estimate them')
+  })
+
   it.each([
     ['says there is no recipe', { isRecipe: false }],
     ['finds nothing to cook', { ingredients: [], steps: [] }],

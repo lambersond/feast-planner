@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
           prepTime: true,
           cookTime: true,
           totalTime: true,
+          calories: true,
         },
       },
     },

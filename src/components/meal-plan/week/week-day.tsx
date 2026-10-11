@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { Check, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { MEAL_SLOTS } from '@/constants'
+import { caloriesLabel } from '@/utils/calories'
 import {
   fromDateKey,
   isMealOver,
@@ -112,6 +113,7 @@ export function WeekDay({
   onAddDish,
 }: Readonly<WeekDayProps>) {
   const headingId = useId()
+  const calories = meals && caloriesLabel(meals)
 
   return (
     <li className='flex'>
@@ -136,6 +138,14 @@ export function WeekDay({
           </span>
           <span className='text-xs text-text-secondary'>{shortDate(date)}</span>
         </h2>
+        {calories && (
+          <p
+            title='One serving of each dish'
+            className='-mt-2 text-xs text-text-secondary'
+          >
+            {calories}
+          </p>
+        )}
         {meals === undefined ? (
           <p className='text-xs text-text-tertiary'>Loading…</p>
         ) : (

@@ -15,11 +15,12 @@ jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
 
-function recipe(id: number, title: string): RecipeSummary {
+function recipe(id: number, title: string, calories = 0): RecipeSummary {
   return {
     id,
     authorId: 1,
     title,
+    calories,
     tags: [],
     sourceUrl: '',
     sourceName: '',
@@ -33,9 +34,9 @@ function recipe(id: number, title: string): RecipeSummary {
 
 const RECIPES = [
   recipe(1, 'Chili'),
-  recipe(2, 'Cornbread'),
-  recipe(3, 'Pancakes'),
-  recipe(4, 'Tacos'),
+  recipe(2, 'Cornbread', 200),
+  recipe(3, 'Pancakes', 450),
+  recipe(4, 'Tacos', 650),
 ]
 
 let nextId = 1
@@ -164,6 +165,10 @@ describe('components/meal-plan/week', () => {
       '/recipes/1',
     )
     expect(day(/^Today/).getByRole('link', { name: 'Tacos' })).toBeVisible()
+    // A serving of each dish, when the recipes say
+    expect(day(/^Today/).getByText('850 cal')).toBeInTheDocument()
+    expect(day(/^Sat/).getByText('450 cal')).toBeInTheDocument()
+    expect(day(/^Mon/).queryByText(/ cal$/)).not.toBeInTheDocument()
     expect(day(/^Today/).getByRole('link', { name: 'Cornbread' })).toBeVisible()
     expect(pastRequests()).toEqual([
       '/api/meal-plan?from=2026-10-11&to=2026-10-13',

@@ -82,7 +82,11 @@ describe('app/api/recipe', () => {
     const response = await POST(request('POST', recipe), {})
 
     expect(response.status).toBe(201)
-    expect(service.createRecipe).toHaveBeenCalledWith(1, recipe)
+    // Left out, calories are 0
+    expect(service.createRecipe).toHaveBeenCalledWith(1, {
+      ...recipe,
+      calories: 0,
+    })
   })
 
   it('reports the public recipe limit as a conflict', async () => {
@@ -126,7 +130,10 @@ describe('app/api/recipe', () => {
     const response = await PUT(request('PUT', recipe), context('5'))
 
     expect(response.status).toBe(200)
-    expect(service.updateRecipe).toHaveBeenCalledWith(1, 5, recipe)
+    expect(service.updateRecipe).toHaveBeenCalledWith(1, 5, {
+      ...recipe,
+      calories: 0,
+    })
   })
 
   it("returns 404 when updating someone else's recipe", async () => {

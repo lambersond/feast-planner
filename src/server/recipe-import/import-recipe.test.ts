@@ -60,6 +60,7 @@ const AI_CHILI: AiRecipe = {
   title: 'Grandma’s Chili',
   description: 'A winter chili.',
   servings: 6,
+  calories: 410,
   prepTime: 10,
   cookTime: 60,
   totalTime: undefined,
@@ -117,6 +118,7 @@ describe('server/recipe-import/import-recipe', () => {
         cookTime: 0,
         totalTime: 40,
         servings: 4,
+        calories: 0,
         tags: ['soup'],
         ingredients: [
           { quantity: '2 lbs', name: 'tomatoes', section: undefined },
@@ -346,6 +348,7 @@ describe('server/recipe-import/import-recipe', () => {
           description: 'A winter chili.',
           imageUrl: 'https://chili.example.com/chili.jpg',
           servings: 6,
+          calories: 410,
           totalTime: 70,
           ingredients: [
             { quantity: '1 lb', name: 'beans' },
@@ -361,6 +364,20 @@ describe('server/recipe-import/import-recipe', () => {
       expect(cache.save).toHaveBeenCalledWith(
         expect.objectContaining({ method: 'ai' }),
       )
+    })
+
+    it('leaves out calories more than a serving could have', async () => {
+      const readWithAi = jest.fn().mockResolvedValue({
+        recipe: { ...AI_CHILI, calories: 12_000 },
+      })
+
+      const result = await importFrom(
+        'https://chili.example.com/grandma',
+        { 'https://chili.example.com/grandma': BLOG_PAGE },
+        { readWithAi },
+      )
+
+      expect(result).toMatchObject({ ok: true, recipe: { calories: 0 } })
     })
 
     it('only fills in what the markup leaves out', async () => {

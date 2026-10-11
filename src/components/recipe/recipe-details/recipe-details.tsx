@@ -19,6 +19,12 @@ function Facts({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
     ['Cook', formatMinutes(recipe.cookTime)],
     ['Total', formatMinutes(totalMinutes(recipe))],
     ['Servings', recipe.servings ? String(recipe.servings) : ''],
+    [
+      'Calories',
+      recipe.calories
+        ? `${recipe.calories.toLocaleString('en-US')} a serving`
+        : '',
+    ],
   ].filter(([, value]) => value)
 
   if (facts.length === 0) return

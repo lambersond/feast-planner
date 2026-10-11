@@ -158,6 +158,51 @@ describe('server/recipe-import/extract-recipe', () => {
     ])
   })
 
+  it.each([
+    ['in a nutrition object', { calories: '320 kcal' }, 320],
+    ['in kilojoules', { calories: '1465 kJ' }, 350],
+    ['with thousands', { calories: '1,200 calories' }, 1200],
+    ['as a number', { calories: 280 }, 280],
+    ['when it isn’t a number', { calories: 'n/a' }, undefined],
+  ])('reads calories per serving %s', (_, nutrition, calories) => {
+    const html = page(
+      jsonLd({
+        '@type': 'Recipe',
+        name: 'Lemon Pasta',
+        nutrition: { '@type': 'NutritionInformation', ...nutrition },
+      }),
+    )
+
+    expect(extractRecipe(html, PAGE).recipe.calories).toBe(calories)
+  })
+
+  it('reads calories from nutrition referenced by @id', () => {
+    const html = page(
+      jsonLd({
+        '@graph': [
+          { '@type': 'NutritionInformation', '@id': '#n', calories: '450' },
+          { '@type': 'Recipe', name: 'Stew', nutrition: { '@id': '#n' } },
+        ],
+      }),
+    )
+
+    expect(extractRecipe(html, PAGE).recipe.calories).toBe(450)
+  })
+
+  it('reads calories from microdata nutrition', () => {
+    const html = page(
+      '',
+      `<div itemscope itemtype="https://schema.org/Recipe">
+        <h1 itemprop="name">Muffins</h1>
+        <div itemprop="nutrition" itemscope itemtype="https://schema.org/NutritionInformation">
+          <span itemprop="calories">240 calories</span>
+        </div>
+      </div>`,
+    )
+
+    expect(extractRecipe(html, PAGE).recipe.calories).toBe(240)
+  })
+
   it('falls back to microdata, including the older property names', () => {
     const html = page(
       '',

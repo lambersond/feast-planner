@@ -27,6 +27,7 @@ const data: RecipeData = {
   cookTime: 30,
   totalTime: 40,
   servings: 4,
+  calories: 180,
   tags: ['soup'],
   ingredients: [
     { quantity: '2 lbs', name: 'tomatoes' },
@@ -82,6 +83,7 @@ describe('server/recipe/recipe-service', () => {
         cookTime: 30,
         totalTime: 40,
         servings: 4,
+        calories: 0,
         public: false,
         tags: ['soup'],
         ingredients: [{ quantity: '2 lbs', name: 'tomatoes' }],

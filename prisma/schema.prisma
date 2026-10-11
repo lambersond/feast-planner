@@ -36,6 +36,8 @@ model Recipe {
   cookTime     Int?          @default(0)
   totalTime    Int?          @default(0)
   servings     Int?          @default(0)
+  // Calories per serving, 0 when not known
+  calories     Int?          @default(0)
   public       Boolean?      @default(false)
   tags         String[]      @default([])
   ingredients  Ingredient[]
@@ -141,6 +143,8 @@ model ShoppingList {
   user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   // The planned meals it was made from, to tell when the plan has changed
   mealIds   Int[]
+  // How many meals that is, counting dishes eaten together once
+  meals     Int                @default(0)
   // The days it covers, from the day it was made to the last planned meal
   firstDay  DateTime           @db.Date
   lastDay   DateTime           @db.Date
@@ -163,6 +167,8 @@ model ShoppingListItem {
   // The planned meals that need it. A check carries over to a new list only
   // when no other meal needs it
   mealIds  Int[]
+  // What each meal and each dish needs of it, so the list can be grouped
+  uses     Json         @default("{}")
   checked  Boolean      @default(false)
   position Int
 

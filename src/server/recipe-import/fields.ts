@@ -16,6 +16,23 @@ export function parseServings(value: unknown): number | undefined {
 }
 
 /**
+ * Reads calories from a schema.org `calories`, such as `350 kcal`, `1,200
+ * calories` or `1465 kJ`, which it turns into calories.
+ */
+export function parseCalories(value: unknown): number | undefined {
+  for (const item of toList(value)) {
+    const text = typeof item === 'number' ? String(item) : cleanText(item)
+    const match =
+      /(\d{1,3}(?:,\d{3})+|\d+)(?:[.,]\d+)?\s*(kj|kilojoules?)?/i.exec(text)
+    if (!match) continue
+    const amount = Number(match[1].replaceAll(',', ''))
+    const calories = Math.round(match[2] ? amount / 4.184 : amount)
+    if (calories > 0) return calories
+  }
+  return undefined
+}
+
+/**
  * Builds lowercase, de-duplicated tags from categories, cuisines and
  * keywords. Keyword fields are often a single comma-separated string.
  */

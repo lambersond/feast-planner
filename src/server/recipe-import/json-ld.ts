@@ -1,6 +1,7 @@
 import {
   groupIngredients,
   normalizeTags,
+  parseCalories,
   parseServings,
   resplitSteps,
 } from './fields'
@@ -127,6 +128,15 @@ function nameOf(value: unknown, resolve: Resolve): string {
   return ''
 }
 
+// Calories are in the recipe's nutrition, a NutritionInformation item
+function caloriesOf(value: unknown, resolve: Resolve) {
+  for (const item of toList(resolve(value))) {
+    const node = resolve(item)
+    const calories = isObject(node) ? parseCalories(node.calories) : undefined
+    if (calories !== undefined) return calories
+  }
+}
+
 function stepsOf(
   value: unknown,
   resolve: Resolve,
@@ -184,6 +194,7 @@ export function recipeFromJsonLd(
     cookTime: parseDuration(recipe.cookTime),
     totalTime: parseDuration(recipe.totalTime),
     servings: parseServings(recipe.recipeYield ?? recipe.yield),
+    calories: caloriesOf(recipe.nutrition, resolve),
     tags: normalizeTags(
       recipe.recipeCategory,
       recipe.recipeCuisine,

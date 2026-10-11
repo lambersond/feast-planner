@@ -3,7 +3,7 @@ import { useRecipeForm } from './use-recipe-form'
 import { Input } from '@/components/common/input'
 
 type NumberFieldProps = {
-  name: 'prepTime' | 'cookTime' | 'totalTime' | 'servings'
+  name: 'prepTime' | 'cookTime' | 'totalTime' | 'servings' | 'calories'
   label: string
 }
 

@@ -56,6 +56,15 @@ export const recipeSchema = z.object({
   prepTime: minutes,
   cookTime: minutes,
   totalTime: minutes,
+  calories: z
+    .number({ error: 'Enter a number of calories' })
+    .int('Use a whole number')
+    .min(0, 'Calories cannot be negative')
+    .max(
+      LIMITS.calories,
+      `Use up to ${LIMITS.calories.toLocaleString('en-US')} calories a serving`,
+    )
+    .default(0),
   servings: z
     .number({ error: 'Enter a number of servings' })
     .int('Use a whole number')
@@ -116,4 +125,5 @@ export type RecipeSummary = Pick<
   | 'prepTime'
   | 'cookTime'
   | 'totalTime'
+  | 'calories'
 >

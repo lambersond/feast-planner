@@ -38,6 +38,7 @@ function emptyRecipe(url: string): RecipeInput {
     cookTime: 0,
     totalTime: 0,
     servings: 0,
+    calories: 0,
     tags: [],
     ingredients: [],
     steps: [],

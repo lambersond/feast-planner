@@ -65,6 +65,11 @@ function sectionOf(section?: string) {
   return section ? truncate(section, LIMITS.section) : undefined
 }
 
+// More than a serving could have is most likely the whole recipe's
+function servingCalories(calories = 0) {
+  return calories <= LIMITS.calories ? calories : 0
+}
+
 /** Shapes extracted data into a draft that fits the recipe schema's limits. */
 function toDraft(recipe: ExtractedRecipe): RecipeInput {
   return {
@@ -77,6 +82,7 @@ function toDraft(recipe: ExtractedRecipe): RecipeInput {
     cookTime: recipe.cookTime ?? 0,
     totalTime: recipe.totalTime ?? 0,
     servings: recipe.servings ?? 0,
+    calories: servingCalories(recipe.calories),
     tags: recipe.tags.slice(0, LIMITS.tags),
     ingredients: recipe.ingredients
       .slice(0, LIMITS.ingredients)
@@ -131,6 +137,7 @@ function withAi(
     cookTime,
     totalTime: recipe.totalTime ?? ai.totalTime ?? sumOf(prepTime, cookTime),
     servings: recipe.servings ?? ai.servings,
+    calories: recipe.calories ?? ai.calories,
     tags: recipe.tags.length > 0 ? recipe.tags : ai.tags,
     ingredients:
       recipe.ingredients.length > 0 ? recipe.ingredients : ai.ingredients,

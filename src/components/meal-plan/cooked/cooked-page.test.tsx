@@ -11,11 +11,17 @@ jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
 
-function recipe(id: number, title: string, tags: string[] = []): RecipeSummary {
+function recipe(
+  id: number,
+  title: string,
+  tags: string[] = [],
+  calories = 0,
+): RecipeSummary {
   return {
     id,
     authorId: 1,
     title,
+    calories,
     tags,
     sourceUrl: '',
     sourceName: '',
@@ -28,7 +34,7 @@ function recipe(id: number, title: string, tags: string[] = []): RecipeSummary {
 }
 
 const RECIPES = [
-  recipe(1, 'Chili', ['dinner']),
+  recipe(1, 'Chili', ['dinner'], 650),
   recipe(2, 'Cornbread'),
   recipe(3, 'Tacos'),
 ]
@@ -150,6 +156,8 @@ describe('components/meal-plan/cooked', () => {
       'Cornbread',
     ])
     expect(screen.getByText('Chili ×2')).toBeInTheDocument()
+    // Cornbread doesn't say, so there's more than this
+    expect(today.getByText('650+ cal')).toBeInTheDocument()
     expect(cookedRequests()).toEqual([
       '/api/meal-plan/cooked?since=2026-07-17&until=2026-10-14',
     ])
