@@ -9,6 +9,12 @@ export default function About() {
         Go to the home page
       </Link>
       <Copyright />
+      <Link
+        href='/privacy'
+        className='text-sm text-text-secondary underline-offset-2 hover:underline'
+      >
+        Privacy policy
+      </Link>
     </div>
   )
 }

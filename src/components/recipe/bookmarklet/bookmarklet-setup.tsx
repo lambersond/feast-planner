@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Check, Copy, Puzzle } from 'lucide-react'
+import Link from 'next/link'
 import { BookmarkletLink } from './bookmarklet-link'
 import { Alert, Button, buttonStyles } from '@/components/common'
 import {
@@ -146,6 +147,15 @@ export function BookmarkletSetup({
       <p className='text-sm text-text-secondary'>
         If nothing happens when you use it, that site doesn’t allow bookmarks
         like this one. Add the recipe by hand instead.
+      </p>
+      <p className='text-sm text-text-secondary'>
+        The extension and the bookmark read a page only when you click them.{' '}
+        <Link
+          href='/privacy#extension'
+          className='text-primary underline-offset-2 hover:underline'
+        >
+          See what they read
+        </Link>
       </p>
     </div>
   )

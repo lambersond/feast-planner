@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import Loading from '../loading'
@@ -85,6 +86,17 @@ const PageContent = () => {
         </h2>
         <BookmarkletSetup headingLevel={3} />
       </section>
+      <p className='text-sm text-text-secondary'>
+        To see what Feast Picker keeps about you, or to delete your account, see
+        the{' '}
+        <Link
+          href='/privacy'
+          className='text-primary underline-offset-2 hover:underline'
+        >
+          privacy policy
+        </Link>
+        .
+      </p>
     </div>
   )
 }

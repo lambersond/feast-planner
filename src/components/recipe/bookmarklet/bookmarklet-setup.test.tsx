@@ -20,6 +20,14 @@ describe('components/recipe/bookmarklet', () => {
     ).toHaveAttribute('href', BOOKMARKLET)
   })
 
+  it('leads to what the extension and bookmark read', () => {
+    render(<BookmarkletSetup />)
+
+    expect(
+      screen.getByRole('link', { name: 'See what they read' }),
+    ).toHaveAttribute('href', '/privacy#extension')
+  })
+
   it('says to drag it when it’s clicked here', async () => {
     render(<BookmarkletSetup />)
 
