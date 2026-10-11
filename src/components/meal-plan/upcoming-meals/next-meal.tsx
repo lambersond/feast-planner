@@ -1,8 +1,9 @@
 import { useId } from 'react'
-import { BookOpen, Clock, CookingPot } from 'lucide-react'
+import { BookOpen, Check, Clock, CookingPot, Plus } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { buttonStyles } from '@/components/common'
+import { type AddDish, type CookMeal, mealKey } from './types'
+import { Button, buttonStyles } from '@/components/common'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import { type MealGroup, mealWhen } from '@/utils/meal-schedule'
 import type { UpcomingMeal } from '@/hooks/use-planned-meals'
@@ -10,14 +11,25 @@ import type { UpcomingMeal } from '@/hooks/use-planned-meals'
 type NextMealProps = {
   group: MealGroup<UpcomingMeal>
   now: Date
+  /** Whether it's being marked cooked right now. */
+  cooking: boolean
+  onCook: CookMeal
+  onAddDish: AddDish
 }
 
 /** The next meal, front and centre, with any other recipes for it. */
-export function NextMeal({ group, now }: Readonly<NextMealProps>) {
+export function NextMeal({
+  group,
+  now,
+  cooking,
+  onCook,
+  onAddDish,
+}: Readonly<NextMealProps>) {
   const headingId = useId()
   const [{ recipe }, ...sides] = group.meals
   const time = formatMinutes(totalMinutes(recipe))
   const href = `/recipes/${recipe.id}`
+  const when = mealWhen(group, now)
 
   return (
     <section
@@ -46,9 +58,7 @@ export function NextMeal({ group, now }: Readonly<NextMealProps>) {
           >
             Up next
           </h2>
-          <p className='text-sm font-medium text-text-secondary'>
-            {mealWhen(group, now)}
-          </p>
+          <p className='text-sm font-medium text-text-secondary'>{when}</p>
           <h3 className='text-2xl leading-tight font-bold text-text-primary sm:text-3xl'>
             <Link href={href} className='hover:underline'>
               {recipe.title}
@@ -86,11 +96,29 @@ export function NextMeal({ group, now }: Readonly<NextMealProps>) {
               </ul>
             </div>
           )}
-          <div className='mt-auto pt-3'>
+          <div className='mt-auto flex flex-wrap gap-2 pt-3'>
             <Link href={href} className={buttonStyles({ className: 'gap-2' })}>
               <BookOpen aria-hidden className='size-4' />
               View recipe
             </Link>
+            <Button
+              variant='secondary'
+              icon={Check}
+              loading={cooking}
+              data-cook={mealKey(group)}
+              aria-label={`Mark cooked: ${when}`}
+              onClick={() => onCook(group)}
+            >
+              Mark cooked
+            </Button>
+            <Button
+              variant='ghost'
+              icon={Plus}
+              aria-label={`Add a dish to ${when}`}
+              onClick={() => onAddDish(group)}
+            >
+              Add a dish
+            </Button>
           </div>
         </div>
       </div>

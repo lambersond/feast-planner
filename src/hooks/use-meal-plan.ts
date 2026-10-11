@@ -2,8 +2,9 @@ import { useSyncExternalStore } from 'react'
 import { useSession } from 'next-auth/react'
 import { z } from 'zod'
 import { useNow } from './use-now'
-import { useMealHistory, useUpcomingMeals } from './use-planned-meals'
+import { useMealTimesTaken } from './use-planned-meals'
 import { useRecipes } from './use-recipes'
+import { useVariety } from './use-variety'
 import { MAX_MEALS } from '@/constants'
 import {
   dateKeySchema,
@@ -12,13 +13,12 @@ import {
 } from '@/schemas/meal-plan-schema'
 import {
   dayFrom,
-  daysBetween,
   isMealOver,
   type MealTime,
   openMealTimes,
   toDateKey,
 } from '@/utils/meal-schedule'
-import { pickMeals, swapMeal, varietyWeight } from '@/utils/pick-meals'
+import { pickMeals, swapMeal } from '@/utils/pick-meals'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 // Each setting falls back on its own, so a plan saved by an older version
@@ -59,7 +59,11 @@ function storageKey(userId?: number) {
 // Picks whose meal is over by the time the planner opens, such as ones from
 // an earlier day, move to the next open meal of the same kind. The rest keep
 // the times they have.
-function freshen(plan: MealPlan, now: Date, taken: MealTime[]): MealPlan {
+function freshen(
+  plan: MealPlan,
+  now: Date,
+  taken: readonly MealTime[],
+): MealPlan {
   if (!plan.picks.some(pick => isMealOver(pick, now))) return plan
 
   const busy = [...taken, ...plan.picks.filter(pick => !isMealOver(pick, now))]
@@ -134,7 +138,7 @@ function subscribe(listener: VoidFunction) {
 }
 
 /** The plan as the planner opens it, with picks that are over moved on. */
-function getPlan(key: string, taken: MealTime[] = []) {
+function getPlan(key: string, taken: readonly MealTime[] = []) {
   let plan = plans.get(key)
   if (!plan) {
     plan = freshen(readPlan(key), new Date(), taken)
@@ -163,13 +167,13 @@ export function useMealPlan() {
   const { data: session } = useSession()
   const key = storageKey(session?.user?.id)
   const recipes = useRecipes()
-  const upcoming = useUpcomingMeals()
-  const history = useMealHistory()
+  const taken = useMealTimesTaken()
+  const { weigh } = useVariety()
   const now = useNow()
   // Each person has their own plan, so signing in as someone else switches
   const plan = useSyncExternalStore(
     subscribe,
-    () => getPlan(key, upcoming),
+    () => getPlan(key, taken),
     serverPlan,
   )
   const today = toDateKey(now)
@@ -208,7 +212,7 @@ export function useMealPlan() {
     const times = openMealTimes(meals.length, {
       start: dayFrom(settings.start, today),
       slots: settings.slots,
-      taken: upcoming,
+      taken,
       now,
     })
     return meals.map((recipe, index) => ({ recipe, ...times[index] }))
@@ -225,15 +229,6 @@ export function useMealPlan() {
     } else {
       save(changes)
     }
-  }
-
-  // Recipes already on the plan, or had lately, are less likely to come up,
-  // so the same ones aren't picked week after week
-  const planned = new Set(upcoming.map(meal => meal.recipe.id))
-  const weigh = (recipe: RecipeSummary) => {
-    if (planned.has(recipe.id)) return varietyWeight(0)
-    const had = history.get(recipe.id)
-    return varietyWeight(had && daysBetween(had.lastHad, today))
   }
 
   /** Picks meals at random from `candidates` and schedules them. */

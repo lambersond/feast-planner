@@ -1,9 +1,10 @@
 import { useId } from 'react'
 import clsx from 'clsx'
-import { CookingPot, X } from 'lucide-react'
+import { Check, CookingPot, Plus, X } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { IconButton } from '@/components/common'
+import { type AddDish, type CookMeal, mealKey, type RemoveMeal } from './types'
+import { Button, IconButton } from '@/components/common'
 import {
   type DayGroup,
   dayName,
@@ -13,7 +14,6 @@ import {
   shortDate,
   SLOT_LABELS,
 } from '@/utils/meal-schedule'
-import type { RemoveMeal } from './types'
 import type { UpcomingMeal } from '@/hooks/use-planned-meals'
 
 type MealDayProps = {
@@ -23,7 +23,11 @@ type MealDayProps = {
   next?: MealTime
   /** Meals being taken off the plan right now. */
   removing: ReadonlySet<number>
+  /** Meals being marked cooked right now, by `mealKey`. */
+  cooking: ReadonlySet<string>
   onRemove: RemoveMeal
+  onCook: CookMeal
+  onAddDish: AddDish
 }
 
 /** One day of the plan, meal by meal. Meals already over are dimmed. */
@@ -32,7 +36,10 @@ export function MealDay({
   now,
   next,
   removing,
+  cooking,
   onRemove,
+  onCook,
+  onAddDish,
 }: Readonly<MealDayProps>) {
   const headingId = useId()
 
@@ -57,11 +64,10 @@ export function MealDay({
           {day.slots.map(group => {
             const isNext = next?.slot === group.slot && next.date === group.date
             const when = mealWhen(group, now)
+            const over = isMealOver(group, now)
+            const key = mealKey(group)
             return (
-              <li
-                key={group.slot}
-                className={clsx({ 'opacity-60': isMealOver(group, now) })}
-              >
+              <li key={group.slot} className={clsx({ 'opacity-60': over })}>
                 <p className='flex h-5 items-center gap-2 text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
                   {SLOT_LABELS[group.slot]}
                   {isNext && (
@@ -103,6 +109,31 @@ export function MealDay({
                     </li>
                   ))}
                 </ul>
+                <div className='mt-2 flex flex-wrap gap-1'>
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    icon={Check}
+                    loading={cooking.has(key)}
+                    data-cook={key}
+                    aria-label={`Mark cooked: ${when}`}
+                    onClick={() => onCook(group)}
+                  >
+                    Mark cooked
+                  </Button>
+                  {/* A meal that's over is done with */}
+                  {!over && (
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      icon={Plus}
+                      aria-label={`Add a dish to ${when}`}
+                      onClick={() => onAddDish(group)}
+                    >
+                      Add a dish
+                    </Button>
+                  )}
+                </div>
               </li>
             )
           })}

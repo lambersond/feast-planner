@@ -41,7 +41,7 @@ export async function getShoppingList(
   }
 
   const listed = new Set(row.mealIds)
-  // Meals in the past stay on the plan, so any gone were taken off
+  // Meals that are over or cooked are still kept, so any gone were taken off
   const kept = await repository.findKeptMealIds(userId, row.mealIds)
   const changed =
     planned.some(id => !listed.has(id)) || row.mealIds.some(id => !kept.has(id))

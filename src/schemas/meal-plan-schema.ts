@@ -23,7 +23,21 @@ export const planMealsSchema = z.object({
 })
 
 /** A meal on someone's plan, as the API returns it. */
-export type PlannedMeal = MealAssignment & { id: number }
+export type PlannedMeal = MealAssignment & {
+  id: number
+  /** The day it was cooked, once it has been, which takes it off the plan. */
+  cookedOn?: string
+}
+
+export const cookMealsSchema = z.object({
+  ids: z
+    .array(z.number().int().positive().max(MAX_ID))
+    .min(1, 'Say which meals')
+    .max(MAX_MEALS, `Mark up to ${MAX_MEALS} meals at a time`),
+  cooked: z.boolean(),
+  // The browser's day, which is when they were cooked
+  today: dateKeySchema,
+})
 
 /** A recipe someone had lately: the day they last had it, and how often. */
 export type RecentMeal = { recipeId: number; lastHad: string; times: number }

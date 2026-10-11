@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { DELETE } from './[id]/route'
 import { GET as HISTORY } from './history/route'
-import { GET, POST } from './route'
+import { GET, PATCH, POST } from './route'
 import { mealPlanService } from '@/server/meal-plan'
 
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
@@ -13,6 +13,7 @@ jest.mock('@/server/meal-plan', () => ({
     listPlannedMeals: jest.fn(),
     planMeals: jest.fn(),
     removePlannedMeal: jest.fn(),
+    setCooked: jest.fn(),
   },
 }))
 
@@ -31,6 +32,7 @@ function request(method: string, path = '', body?: unknown) {
 const context = (id: string) => ({ params: Promise.resolve({ id }) })
 
 const dinner = { recipeId: 3, date: '2026-10-12', slot: 'dinner' }
+const cook = { ids: [4, 5], cooked: true, today: '2026-10-12' }
 
 describe('app/api/meal-plan', () => {
   it('requires a signed-in user', async () => {
@@ -39,12 +41,16 @@ describe('app/api/meal-plan', () => {
     const responses = await Promise.all([
       GET(request('GET', '?from=2026-10-12'), {}),
       POST(request('POST', '', { meals: [dinner] }), {}),
+      PATCH(request('PATCH', '', cook), {}),
       DELETE(request('DELETE', '/5'), context('5')),
     ])
 
-    expect(responses.map(response => response.status)).toEqual([401, 401, 401])
+    expect(responses.map(response => response.status)).toEqual([
+      401, 401, 401, 401,
+    ])
     expect(service.listPlannedMeals).not.toHaveBeenCalled()
     expect(service.planMeals).not.toHaveBeenCalled()
+    expect(service.setCooked).not.toHaveBeenCalled()
     expect(service.removePlannedMeal).not.toHaveBeenCalled()
   })
 
@@ -125,6 +131,60 @@ describe('app/api/meal-plan', () => {
     })
   })
 
+  describe('PATCH', () => {
+    it('marks meals cooked on the browser’s day', async () => {
+      signIn(1)
+      service.setCooked.mockResolvedValue(true)
+
+      const response = await PATCH(request('PATCH', '', cook), {})
+
+      expect(response.status).toBe(204)
+      expect(service.setCooked).toHaveBeenCalledWith(1, [4, 5], '2026-10-12')
+    })
+
+    it('puts them back on the plan', async () => {
+      signIn(1)
+      service.setCooked.mockResolvedValue(true)
+
+      const response = await PATCH(
+        request('PATCH', '', { ...cook, cooked: false }),
+        {},
+      )
+
+      expect(response.status).toBe(204)
+      expect(service.setCooked).toHaveBeenCalledWith(1, [4, 5], undefined)
+    })
+
+    it.each([
+      ['no meals', { ...cook, ids: [] }],
+      ['an id that isn’t one', { ...cook, ids: ['5'] }],
+      ['no day', { ids: [4], cooked: true }],
+      ['no say whether', { ids: [4], today: '2026-10-12' }],
+    ])('turns away %s', async (_, body) => {
+      signIn(1)
+
+      const response = await PATCH(request('PATCH', '', body), {})
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'INVALID_MEALS',
+      })
+      expect(service.setCooked).not.toHaveBeenCalled()
+    })
+
+    it('says when the meals aren’t on the plan', async () => {
+      signIn(1)
+      service.setCooked.mockResolvedValue(false)
+
+      const response = await PATCH(request('PATCH', '', cook), {})
+
+      expect(response.status).toBe(404)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'NOT_FOUND',
+      })
+    })
+  })
+
   describe('DELETE', () => {
     it('takes a meal off the plan', async () => {
       signIn(1)
@@ -163,7 +223,7 @@ describe('app/api/meal-plan', () => {
       signIn()
 
       const response = await HISTORY(
-        request('GET', '/history?before=2026-10-12'),
+        request('GET', '/history?today=2026-10-12'),
         {},
       )
 
@@ -182,14 +242,14 @@ describe('app/api/meal-plan', () => {
       })
     })
 
-    it('lists what was had before the browser’s day', async () => {
+    it('lists what was had up to the browser’s day', async () => {
       signIn(1)
       service.recentMeals.mockResolvedValue([
         { recipeId: 3, lastHad: '2026-10-08', times: 2 },
       ])
 
       const response = await HISTORY(
-        request('GET', '/history?before=2026-10-12'),
+        request('GET', '/history?today=2026-10-12'),
         {},
       )
 

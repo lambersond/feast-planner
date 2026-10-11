@@ -1,0 +1,122 @@
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useRouter } from 'next/navigation'
+import { RecipeActions } from './recipe-actions'
+import { useModals } from '@/hooks/use-modals'
+import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import type { RecipeDetail } from '@/schemas/recipe-schema'
+
+jest.mock('next/navigation', () => ({ useRouter: jest.fn() }))
+jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
+
+const RECIPE: RecipeDetail = {
+  id: 7,
+  authorId: 1,
+  title: 'Cornbread',
+  description: '',
+  sourceUrl: '',
+  sourceName: '',
+  imageUrl: '',
+  prepTime: 10,
+  cookTime: 20,
+  totalTime: 30,
+  servings: 8,
+  tags: ['side'],
+  ingredients: [],
+  steps: [],
+  public: true,
+}
+
+const openModal = jest.fn()
+
+function Page({ isAuthor = true }: Readonly<{ isAuthor?: boolean }>) {
+  useLoadRecipes(true)
+  return <RecipeActions recipe={RECIPE} isAuthor={isAuthor} />
+}
+
+function renderPage(saved: boolean, isAuthor?: boolean) {
+  globalThis.fetch = jest.fn(() =>
+    Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({
+          recipes: saved ? [{ ...RECIPE, ingredients: [] }] : [],
+        }),
+    }),
+  ) as never
+  return render(
+    <RecipesProvider>
+      <Page isAuthor={isAuthor} />
+    </RecipesProvider>,
+  )
+}
+
+beforeEach(() => {
+  openModal.mockReset()
+  jest.mocked(useModals).mockReturnValue({ openModal, closeModal: jest.fn() })
+  jest.mocked(useRouter).mockReturnValue({ push: jest.fn() } as never)
+  // Saturday, October 10, 2026 at noon
+  jest.useFakeTimers({
+    now: new Date(2026, 9, 10, 12),
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  })
+})
+
+afterEach(() => {
+  jest.useRealTimers()
+})
+
+describe('components/recipe/recipe-actions', () => {
+  it('plans a saved recipe, then says where it went', async () => {
+    renderPage(true)
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Add to plan' }),
+    )
+
+    expect(openModal).toHaveBeenCalledWith('AddToPlanModal', {
+      recipe: { id: 7, title: 'Cornbread', tags: ['side'] },
+      onAdded: expect.any(Function),
+    })
+    const [[, { onAdded }]] = openModal.mock.calls
+    act(() => onAdded({ date: '2026-10-11', slot: 'dinner' }))
+
+    expect(screen.getByText('Added to dinner tomorrow.')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'See your meal plan' }),
+    ).toHaveAttribute('href', '/')
+  })
+
+  it('isn’t offered for someone else’s recipe they haven’t saved', async () => {
+    renderPage(false, false)
+
+    // Once their recipes have loaded
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)))
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/user',
+      expect.anything(),
+    )
+    expect(
+      screen.getByRole('button', { name: 'Copy link' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Add to plan' }),
+    ).not.toBeInTheDocument()
+  })
+})

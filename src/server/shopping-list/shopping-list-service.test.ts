@@ -16,6 +16,8 @@ const prisma = prismaClient as unknown as ReturnType<
 const USER = 7
 // eslint-disable-next-line unicorn/no-null -- what Prisma finds when there's no list
 const NO_LIST = null
+// eslint-disable-next-line unicorn/no-null -- how Prisma finds meals not cooked
+const NOT_COOKED = null
 const day = (date: string) => new Date(`${date}T00:00:00.000Z`)
 
 type Item = {
@@ -82,9 +84,14 @@ describe('server/shopping-list/shopping-list-service', () => {
       await expect(
         shoppingListService.getShoppingList(USER, '2026-10-12'),
       ).resolves.toEqual({ planned: 2, changed: false })
+      // Meals cooked already need nothing more
       expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { userId: USER, date: { gte: day('2026-10-12') } },
+          where: {
+            userId: USER,
+            date: { gte: day('2026-10-12') },
+            cookedOn: NOT_COOKED,
+          },
         }),
       )
     })
@@ -200,6 +207,16 @@ describe('server/shopping-list/shopping-list-service', () => {
           }),
         ],
       })
+      // Leaving out meals cooked already
+      expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId: USER,
+            date: { gte: day('2026-10-12') },
+            cookedOn: NOT_COOKED,
+          },
+        }),
+      )
       const [{ where, create, update }] =
         prisma.shoppingList.upsert.mock.calls[0]
       expect(where).toEqual({ userId: USER })

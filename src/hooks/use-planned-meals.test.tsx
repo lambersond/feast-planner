@@ -6,6 +6,7 @@ import {
   useLoadPlannedMeals,
   useMealHistory,
   useMealPlanApis,
+  useMealTimesTaken,
   usePlannedMealsStatus,
   useUpcomingMeals,
 } from './use-planned-meals'
@@ -57,7 +58,8 @@ function Plan() {
   useLoadPlannedMeals(true)
   const status = usePlannedMealsStatus()
   const meals = useUpcomingMeals()
-  const { planMeals, removeMeal } = useMealPlanApis()
+  const taken = useMealTimesTaken()
+  const { planMeals, removeMeal, setCooked } = useMealPlanApis()
   const [error, setError] = useState('')
 
   return (
@@ -85,6 +87,27 @@ function Plan() {
       >
         Remove soup
       </button>
+      <button
+        type='button'
+        onClick={() =>
+          setCooked([5], true).catch((error_: Error) =>
+            setError(error_.message),
+          )
+        }
+      >
+        Cook soup
+      </button>
+      <button
+        type='button'
+        onClick={() =>
+          setCooked([5], false).catch((error_: Error) =>
+            setError(error_.message),
+          )
+        }
+      >
+        Put soup back
+      </button>
+      <p>{`taken: ${taken.map(time => time.date).join(', ')}`}</p>
       <output aria-label='Error'>{error}</output>
     </>
   )
@@ -202,6 +225,71 @@ describe('hooks/use-planned-meals', () => {
     ).toHaveTextContent('Some of those recipes are gone.')
   })
 
+  it('leaves out meals cooked already, keeping their times taken', async () => {
+    planned = [
+      { ...dinner(5, 1, '2026-10-11'), cookedOn: '2026-10-11' },
+      dinner(6, 2, '2026-10-12'),
+    ]
+    renderPlan()
+
+    expect(
+      await screen.findByText('ready: 2026-10-12 Chili'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('taken: 2026-10-11, 2026-10-12'),
+    ).toBeInTheDocument()
+  })
+
+  it('marks a meal cooked, and puts it back', async () => {
+    planned = [dinner(5, 1, '2026-10-11')]
+    mutation = { status: 204 }
+    renderPlan()
+    await screen.findByText('ready: 2026-10-11 Tomato Soup')
+    const historyLoads = () =>
+      jest
+        .mocked(globalThis.fetch)
+        .mock.calls.filter(([url]) =>
+          String(url).startsWith('/api/meal-plan/history?'),
+        ).length
+    const loadsBefore = historyLoads()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cook soup' }))
+
+    expect(await screen.findByText('ready:')).toBeInTheDocument()
+    const [, init] = jest
+      .mocked(globalThis.fetch)
+      .mock.calls.find(([, init]) => init?.method === 'PATCH') ?? [undefined]
+    expect(JSON.parse(String(init?.body))).toEqual({
+      ids: [5],
+      cooked: true,
+      today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    })
+    // What was had changed, so it loads again
+    expect(historyLoads()).toBe(loadsBefore + 1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Put soup back' }))
+
+    expect(
+      await screen.findByText('ready: 2026-10-11 Tomato Soup'),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps the meal on the plan when it can’t be marked cooked', async () => {
+    planned = [dinner(5, 1, '2026-10-11')]
+    mutation = { status: 500 }
+    renderPlan()
+    await screen.findByText('ready: 2026-10-11 Tomato Soup')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cook soup' }))
+
+    expect(
+      await screen.findByRole('status', { name: 'Error' }),
+    ).toHaveTextContent('That meal couldn’t be marked cooked. Try again.')
+    expect(
+      screen.getByText('ready: 2026-10-11 Tomato Soup'),
+    ).toBeInTheDocument()
+  })
+
   it('refreshes when the tab comes back into view', async () => {
     renderPlan()
     await screen.findByText('ready:')
@@ -256,7 +344,7 @@ describe('hooks/use-planned-meals', () => {
     expect(await screen.findByText('error:')).toBeInTheDocument()
   })
 
-  it('loads what was had before today along with the plan', async () => {
+  it('loads what was had up to today along with the plan', async () => {
     history = {
       body: { recipes: [{ recipeId: 2, lastHad: '2026-10-07', times: 1 }] },
     }
@@ -267,7 +355,7 @@ describe('hooks/use-planned-meals', () => {
     ).toBeInTheDocument()
     expect(globalThis.fetch).toHaveBeenCalledWith(
       expect.stringMatching(
-        /^\/api\/meal-plan\/history\?before=\d{4}-\d{2}-\d{2}$/,
+        /^\/api\/meal-plan\/history\?today=\d{4}-\d{2}-\d{2}$/,
       ),
       expect.anything(),
     )
