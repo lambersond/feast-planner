@@ -52,6 +52,11 @@ export function dayFrom(date: string | undefined, today: string) {
   return date
 }
 
+/** The Sunday that starts the week a day is in. */
+export function weekStart(date: string) {
+  return addDays(date, -fromDateKey(date).getDay())
+}
+
 /** `count` days in a row, starting with `from`. */
 export function daysFrom(from: string, count: number) {
   return Array.from({ length: count }, (_, index) => addDays(from, index))

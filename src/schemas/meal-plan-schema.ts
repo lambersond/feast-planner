@@ -39,5 +39,8 @@ export const cookMealsSchema = z.object({
   today: dateKeySchema,
 })
 
+/** Meals someone cooked, the latest first, and whether they cooked earlier ones. */
+export type CookedMeals = { meals: PlannedMeal[]; earlier: boolean }
+
 /** A recipe someone had lately: the day they last had it, and how often. */
 export type RecentMeal = { recipeId: number; lastHad: string; times: number }

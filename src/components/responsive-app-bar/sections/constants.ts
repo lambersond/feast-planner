@@ -6,6 +6,11 @@ export const PAGE_MAP: AppBarPages = {
     label: 'Meal plan',
     href: '/',
   },
+  week: {
+    key: 'week',
+    label: 'Week',
+    href: '/week',
+  },
   'my-recipes': {
     key: 'my-recipes',
     label: 'My recipes',

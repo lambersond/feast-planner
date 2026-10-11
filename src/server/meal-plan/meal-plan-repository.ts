@@ -25,13 +25,33 @@ export type PlannedMealInput = { recipeId: number; date: Date; slot: MealSlot }
 // Far more than anyone plans ahead, so a runaway plan can't flood the page
 const MAX_LISTED = 500
 
-export function findPlannedMeals(userId: number, from: Date) {
+/** The user's meals from the day `from` on, or up to the day `to`. */
+export function findPlannedMeals(userId: number, from: Date, to?: Date) {
   return prisma.plannedMeal.findMany({
-    where: { userId, date: { gte: from } },
+    where: { userId, date: { gte: from, ...(to && { lte: to }) } },
     orderBy: [{ date: 'asc' }, { slot: 'asc' }, { id: 'asc' }],
     select: plannedMealFields,
     take: MAX_LISTED,
   })
+}
+
+/** The meals the user cooked between two days, the latest first. */
+export function findCookedMeals(userId: number, since: Date, until: Date) {
+  return prisma.plannedMeal.findMany({
+    where: { userId, cookedOn: { gte: since, lte: until } },
+    orderBy: [{ cookedOn: 'desc' }, { slot: 'desc' }, { id: 'asc' }],
+    select: plannedMealFields,
+    take: MAX_LISTED,
+  })
+}
+
+/** Whether the user cooked anything before a day. */
+export async function hasCookedBefore(userId: number, before: Date) {
+  const meal = await prisma.plannedMeal.findFirst({
+    where: { userId, cookedOn: { lt: before } },
+    select: { id: true },
+  })
+  return meal !== null
 }
 
 /** The ids, out of `ids`, of recipes the user has saved. */

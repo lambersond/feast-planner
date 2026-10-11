@@ -20,7 +20,8 @@ export function ResponsiveAppBar() {
           className='flex shrink-0 items-center gap-2 rounded-lg text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
         >
           <Image src='/logo.png' alt='' width={40} height={40} />
-          <span className='text-xl font-extrabold tracking-tight max-sm:sr-only'>
+          {/* Phones and tablets need the room for the menu and navigation */}
+          <span className='text-xl font-extrabold tracking-tight max-sm:sr-only md:max-lg:sr-only'>
             Feast Picker
           </span>
         </Link>
