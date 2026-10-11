@@ -1,10 +1,12 @@
 import 'server-only'
 import { NOT_COOKED } from '../meal-plan/meal-plan-repository'
 import prisma from '@/lib/prisma'
+import type { ItemUses } from '@/schemas/shopping-list-schema'
 import type { Prisma } from '@prisma/client'
 
 const listFields = {
   mealIds: true,
+  meals: true,
   firstDay: true,
   lastDay: true,
   items: {
@@ -16,6 +18,7 @@ const listFields = {
       amount: true,
       recipes: true,
       mealIds: true,
+      uses: true,
       checked: true,
     },
   },
@@ -27,6 +30,8 @@ export type ShoppingListRow = Prisma.ShoppingListGetPayload<{
 
 export type NewShoppingList = {
   mealIds: number[]
+  /** How many meals, counting dishes eaten together once. */
+  meals: number
   firstDay: Date
   lastDay: Date
   items: {
@@ -35,6 +40,7 @@ export type NewShoppingList = {
     amount: string
     recipes: string[]
     mealIds: number[]
+    uses: ItemUses
     checked: boolean
   }[]
 }
@@ -61,8 +67,10 @@ export function findMealsWithIngredients(userId: number, from: Date) {
     select: {
       id: true,
       date: true,
+      slot: true,
       recipe: {
         select: {
+          id: true,
           title: true,
           ingredients: {
             orderBy: { position: 'asc' },
@@ -100,11 +108,17 @@ export function saveList(userId: number, list: NewShoppingList) {
       data: list.items.map((item, position) => ({ ...item, position })),
     },
   }
-  const { mealIds, firstDay, lastDay } = list
+  const { mealIds, meals, firstDay, lastDay } = list
   return prisma.shoppingList.upsert({
     where: { userId },
-    create: { userId, mealIds, firstDay, lastDay, items },
-    update: { mealIds, firstDay, lastDay, items: { deleteMany: {}, ...items } },
+    create: { userId, mealIds, meals, firstDay, lastDay, items },
+    update: {
+      mealIds,
+      meals,
+      firstDay,
+      lastDay,
+      items: { deleteMany: {}, ...items },
+    },
     select: listFields,
   })
 }

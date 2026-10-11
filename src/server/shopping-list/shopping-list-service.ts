@@ -1,24 +1,99 @@
 import 'server-only'
 import { fromStoredDate, toStoredDate } from '../calendar-day'
 import * as repository from './shopping-list-repository'
-import { shoppingItems } from '@/utils/shopping-list'
-import type {
-  ShoppingList,
-  ShoppingListState,
+import {
+  type ItemUses,
+  readItemUses,
+  type ShoppingList,
+  type ShoppingListState,
 } from '@/schemas/shopping-list-schema'
+import { type MealIngredient, shoppingItems } from '@/utils/shopping-list'
+import type { MealSlot } from '@/constants'
+import type { MealSlot as StoredMealSlot } from '@prisma/client'
+
+type MealRow = Awaited<
+  ReturnType<typeof repository.findMealsWithIngredients>
+>[number]
+
+const fromStoredSlot = (slot: StoredMealSlot) => slot.toLowerCase() as MealSlot
+
+// Each meal's ingredients, as the list combines them
+const linesOf = (meals: MealRow[]): MealIngredient[] =>
+  meals.flatMap(({ id, recipe }) =>
+    recipe.ingredients.map(ingredient => ({
+      ...ingredient,
+      recipe: recipe.title,
+      meal: id,
+    })),
+  )
+
+// Dishes eaten together share a day and a meal
+const mealTimeOf = (meal: MealRow) =>
+  `${fromStoredDate(meal.date)} ${meal.slot}`
+
+// Meals by what they share, in the order they come
+function groupMeals(meals: MealRow[], keyOf: (meal: MealRow) => string) {
+  const groups = new Map<string, MealRow[]>()
+  for (const meal of meals) {
+    const key = keyOf(meal)
+    groups.set(key, [...(groups.get(key) ?? []), meal])
+  }
+  return [...groups.values()]
+}
+
+/**
+ * What each meal, and each dish, needs of every thing to buy, by the item's
+ * key: the same combining as the whole list, one meal or dish at a time.
+ */
+function usesOf(meals: MealRow[]) {
+  const uses = new Map<string, ItemUses>()
+  const useOf = (key: string) => {
+    const use = uses.get(key) ?? { meals: [], dishes: [] }
+    uses.set(key, use)
+    return use
+  }
+
+  for (const group of groupMeals(meals, mealTimeOf)) {
+    const [{ date, slot }] = group
+    for (const item of shoppingItems(linesOf(group))) {
+      useOf(item.key).meals.push({
+        date: fromStoredDate(date),
+        slot: fromStoredSlot(slot),
+        amount: item.amount,
+        dishes: item.recipes,
+      })
+    }
+  }
+
+  for (const group of groupMeals(meals, meal => String(meal.recipe.id))) {
+    const [{ recipe }] = group
+    for (const item of shoppingItems(linesOf(group))) {
+      useOf(item.key).dishes.push({
+        recipeId: recipe.id,
+        title: recipe.title,
+        amount: item.amount,
+        meals: group.length,
+      })
+    }
+  }
+
+  return uses
+}
 
 function toShoppingList(row: repository.ShoppingListRow): ShoppingList {
   return {
     firstDay: fromStoredDate(row.firstDay),
     lastDay: fromStoredDate(row.lastDay),
-    meals: row.mealIds.length,
+    // Lists made before meals were counted this way count every dish
+    meals: row.meals || row.mealIds.length,
     // The key and meals only matter to the server
-    items: row.items.map(({ id, name, amount, recipes, checked }) => ({
+    items: row.items.map(({ id, name, amount, recipes, checked, uses }) => ({
       id,
       name,
       amount,
       recipes,
       checked,
+      uses: readItemUses(uses),
     })),
   }
 }
@@ -69,25 +144,22 @@ export async function makeShoppingList(userId: number, from: string) {
       .filter(item => item.checked)
       .map(item => [item.key, new Set(item.mealIds)]),
   )
-  const items = shoppingItems(
-    meals.flatMap(({ id, recipe }) =>
-      recipe.ingredients.map(ingredient => ({
-        ...ingredient,
-        recipe: recipe.title,
-        meal: id,
-      })),
-    ),
-  ).map(({ meals: mealIds, ...item }) => {
-    const bought = boughtFor.get(item.key)
-    return {
-      ...item,
-      mealIds,
-      checked: !!bought && mealIds.every(id => bought.has(id)),
-    }
-  })
+  const uses = usesOf(meals)
+  const items = shoppingItems(linesOf(meals)).map(
+    ({ meals: mealIds, ...item }) => {
+      const bought = boughtFor.get(item.key)
+      return {
+        ...item,
+        mealIds,
+        uses: uses.get(item.key) ?? { meals: [], dishes: [] },
+        checked: !!bought && mealIds.every(id => bought.has(id)),
+      }
+    },
+  )
 
   const row = await repository.saveList(userId, {
     mealIds: meals.map(meal => meal.id),
+    meals: groupMeals(meals, mealTimeOf).length,
     firstDay: toStoredDate(from),
     lastDay: last.date,
     items,

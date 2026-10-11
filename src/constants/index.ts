@@ -8,6 +8,7 @@ export const RECIPE_LIMITS = {
   url: 2048,
   minutes: 10_080,
   servings: 1000,
+  calories: 10_000,
   tags: 20,
   tag: 40,
   ingredients: 200,

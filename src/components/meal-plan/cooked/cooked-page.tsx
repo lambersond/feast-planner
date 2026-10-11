@@ -17,6 +17,7 @@ import { MEAL_SLOTS } from '@/constants'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
+import { caloriesLabel } from '@/utils/calories'
 import { fetchCookedMeals } from '@/utils/meal-plan-api'
 import {
   addDays,
@@ -129,13 +130,27 @@ function CookedDay({
   onPlan: (dish: CookedDish) => void
 }>) {
   const headingId = useId()
+  const calories = caloriesLabel(dishes)
 
   return (
     <li>
       <section aria-labelledby={headingId} className='flex flex-col gap-2'>
-        <h2 id={headingId} className='text-sm font-semibold text-text-primary'>
-          {cookedDay(date, now)}
-        </h2>
+        <div className='flex items-baseline justify-between gap-2'>
+          <h2
+            id={headingId}
+            className='text-sm font-semibold text-text-primary'
+          >
+            {cookedDay(date, now)}
+          </h2>
+          {calories && (
+            <p
+              title='One serving of each dish'
+              className='text-xs text-text-secondary'
+            >
+              {calories}
+            </p>
+          )}
+        </div>
         <div className='divide-y divide-border-light overflow-hidden rounded-xl border border-border-light bg-card'>
           {MEAL_SLOTS.toReversed().map(slot => {
             const meal = dishes.filter(dish => dish.slot === slot)

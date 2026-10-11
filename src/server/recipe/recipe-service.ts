@@ -31,6 +31,7 @@ function toDetail(recipe: repository.RecipeWithDetails): RecipeDetail {
     cookTime: recipe.cookTime ?? 0,
     totalTime: recipe.totalTime ?? 0,
     servings: recipe.servings ?? 0,
+    calories: recipe.calories ?? 0,
     tags: recipe.tags,
     public: recipe.public ?? false,
     ingredients: recipe.ingredients.map(({ quantity, name, section }) => ({

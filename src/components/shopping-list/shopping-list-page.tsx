@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import {
   CalendarPlus,
@@ -12,6 +12,14 @@ import {
 } from 'lucide-react'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
+import {
+  canGroup,
+  groupedText,
+  type Grouping,
+  groupsByDish,
+  groupsByMeal,
+  type ListGroup,
+} from './groups'
 import { Alert, Button, LogoLoader } from '@/components/common'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
@@ -48,15 +56,20 @@ async function openList(from: string): Promise<ShoppingListState> {
   }
 }
 
-// One line for each thing to buy, with the recipes that need it to the side
+// One line for each thing to buy, with the recipes that need it to the side.
+// In a group, the amount and note are the group's.
 function ItemRow({
   item,
+  amount = item.amount,
+  note,
   onToggle,
 }: Readonly<{
   item: ShoppingListItem
+  amount?: string
+  note?: string
   onToggle: (item: ShoppingListItem) => void
 }>) {
-  const recipes = item.recipes.join(', ')
+  const recipes = note ?? item.recipes.join(', ')
 
   return (
     <li>
@@ -74,8 +87,8 @@ function ItemRow({
           )}
         >
           <span className='font-medium'>{item.name}</span>
-          {item.amount && (
-            <span className='text-text-secondary'>{` · ${item.amount}`}</span>
+          {amount && (
+            <span className='text-text-secondary'>{` · ${amount}`}</span>
           )}
         </span>
         {recipes && (
@@ -94,6 +107,109 @@ function ItemRow({
 const LIST_STYLES =
   'divide-y divide-border-light overflow-hidden rounded-xl border border-border-light bg-card'
 
+// How the list is grouped, remembered in this browser. Kept here too, for
+// browsers that block storage.
+const GROUPING_KEY = 'feast-picker:shopping-list-grouping'
+const groupingListeners = new Set<VoidFunction>()
+let chosenGrouping: Grouping | undefined
+
+function readGrouping(): Grouping {
+  try {
+    const saved = localStorage.getItem(GROUPING_KEY)
+    return saved === 'meal' || saved === 'dish' ? saved : 'item'
+  } catch {
+    return chosenGrouping ?? 'item'
+  }
+}
+
+function chooseGrouping(grouping: Grouping) {
+  chosenGrouping = grouping
+  try {
+    localStorage.setItem(GROUPING_KEY, grouping)
+  } catch {
+    // Kept for this visit only
+  }
+  for (const listener of groupingListeners) listener()
+}
+
+function subscribeGrouping(listener: VoidFunction) {
+  groupingListeners.add(listener)
+  return () => {
+    groupingListeners.delete(listener)
+  }
+}
+
+const GROUPINGS: { value: Grouping; label: string }[] = [
+  { value: 'item', label: 'Item' },
+  { value: 'meal', label: 'Meal' },
+  { value: 'dish', label: 'Dish' },
+]
+
+function GroupingChoice({ grouping }: Readonly<{ grouping: Grouping }>) {
+  const name = useId()
+
+  return (
+    <fieldset className='flex items-center gap-2'>
+      <legend className='sr-only'>Group by</legend>
+      <span aria-hidden className='text-sm text-text-secondary'>
+        Group by
+      </span>
+      <div className='inline-flex rounded-lg border border-border-light p-0.5'>
+        {GROUPINGS.map(({ value, label }) => (
+          <label key={value} className='cursor-pointer'>
+            <input
+              type='radio'
+              name={name}
+              value={value}
+              checked={grouping === value}
+              onChange={() => chooseGrouping(value)}
+              className='peer sr-only'
+            />
+            <span className='block rounded-md px-3 py-1 text-sm text-text-secondary transition-colors peer-checked:bg-primary/15 peer-checked:font-medium peer-checked:text-primary peer-focus-visible:outline-2 peer-focus-visible:outline-primary hover:text-text-primary'>
+              {label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+// One meal or dish, and what it needs. What's checked off stays in place.
+function GroupSection({
+  group,
+  onToggle,
+}: Readonly<{
+  group: ListGroup
+  onToggle: (item: ShoppingListItem) => void
+}>) {
+  const headingId = useId()
+
+  return (
+    <section aria-labelledby={headingId} className='flex flex-col gap-2'>
+      <div className='flex items-baseline justify-between gap-3'>
+        <h2 id={headingId} className='text-sm font-semibold text-text-primary'>
+          {group.title}
+        </h2>
+        {group.detail && (
+          <p className='truncate text-xs text-text-secondary'>{group.detail}</p>
+        )}
+      </div>
+      <ul className={LIST_STYLES}>
+        {group.rows.map(row => (
+          <ItemRow
+            key={row.item.id}
+            item={row.item}
+            amount={row.amount}
+            note={row.note}
+            onToggle={onToggle}
+          />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function ShoppingListContent() {
   const now = useNow()
   const today = toDateKey(now)
@@ -105,6 +221,11 @@ function ShoppingListContent() {
   // What's checked off is tucked away, so what's left to buy stays short
   const [showDone, setShowDone] = useState(false)
   const doneId = useId()
+  const grouping = useSyncExternalStore(
+    subscribeGrouping,
+    readGrouping,
+    () => 'item' as const,
+  )
 
   // Loads the list, and again when the tab comes back into view, as when
   // it's been checked off on another device
@@ -143,6 +264,13 @@ function ShoppingListContent() {
   const list = state?.list
   const toBuy = list?.items.filter(item => !item.checked) ?? []
   const done = list?.items.filter(item => item.checked) ?? []
+  const groupable = list ? canGroup(list.items) : false
+  let groups: ListGroup[] | undefined
+  if (list && groupable && grouping === 'meal') {
+    groups = groupsByMeal(list.items, now)
+  } else if (list && groupable && grouping === 'dish') {
+    groups = groupsByDish(list.items)
+  }
 
   const setChecked = (id: number, checked: boolean) => {
     setLoaded(current =>
@@ -194,12 +322,17 @@ function ShoppingListContent() {
     setMaking(false)
   }
 
+  // Copied the way it's shown, grouped or A to Z
   const copy = async () => {
-    const lines = toBuy.map(item =>
-      item.amount ? `${item.name}, ${item.amount}` : item.name,
-    )
+    const text = groups
+      ? groupedText(groups)
+      : toBuy
+          .map(item =>
+            item.amount ? `${item.name}, ${item.amount}` : item.name,
+          )
+          .join('\n')
     try {
-      await navigator.clipboard.writeText(lines.join('\n'))
+      await navigator.clipboard.writeText(text)
       setCopied(true)
     } catch {
       setError('Your browser didn’t let Feast Picker copy the list.')
@@ -287,7 +420,40 @@ function ShoppingListContent() {
         </p>
       )}
 
-      {list && list.items.length > 0 && (
+      {list && list.items.length > 0 && <GroupingChoice grouping={grouping} />}
+
+      {list && list.items.length > 0 && grouping !== 'item' && !groupable && (
+        <Alert
+          tone='info'
+          action={
+            <Button
+              variant='secondary'
+              size='sm'
+              icon={RefreshCw}
+              loading={making}
+              onClick={make}
+            >
+              Update list
+            </Button>
+          }
+        >
+          This list was made before it could be grouped. Update it to group it
+          by meal or dish.
+        </Alert>
+      )}
+
+      {groups && (
+        <>
+          {toBuy.length === 0 && (
+            <Alert tone='success'>You’ve got everything on the list.</Alert>
+          )}
+          {groups.map(group => (
+            <GroupSection key={group.key} group={group} onToggle={toggle} />
+          ))}
+        </>
+      )}
+
+      {list && list.items.length > 0 && !groups && (
         <>
           {toBuy.length > 0 ? (
             <ul aria-label='To buy' className={LIST_STYLES}>

@@ -1,10 +1,42 @@
 import { z } from 'zod'
-import { dateKeySchema } from './meal-plan-schema'
+import { dateKeySchema, mealSlotSchema } from './meal-plan-schema'
 
 /** Makes the list from the meals planned from a day on, today for the browser. */
 export const makeShoppingListSchema = z.object({ from: dateKeySchema })
 
 export const checkItemSchema = z.object({ checked: z.boolean() })
+
+const itemUsesSchema = z.object({
+  meals: z.array(
+    z.object({
+      date: dateKeySchema,
+      slot: mealSlotSchema,
+      /** How much this meal needs. */
+      amount: z.string(),
+      /** The recipes in this meal that need it. */
+      dishes: z.array(z.string()),
+    }),
+  ),
+  dishes: z.array(
+    z.object({
+      recipeId: z.number().int(),
+      title: z.string(),
+      /** How much this recipe needs, for every meal it's planned for. */
+      amount: z.string(),
+      /** How many meals it's planned for. */
+      meals: z.number().int(),
+    }),
+  ),
+})
+
+/** What each meal and each dish on the list needs of a thing to buy. */
+export type ItemUses = z.infer<typeof itemUsesSchema>
+
+/** What was kept of an item's uses, or none for a list made before them. */
+export function readItemUses(value: unknown): ItemUses {
+  const parsed = itemUsesSchema.safeParse(value)
+  return parsed.success ? parsed.data : { meals: [], dishes: [] }
+}
 
 /** One thing to buy, as the API returns it. */
 export type ShoppingListItem = {
@@ -15,6 +47,7 @@ export type ShoppingListItem = {
   /** The recipes that need it. */
   recipes: string[]
   checked: boolean
+  uses: ItemUses
 }
 
 export type ShoppingList = {

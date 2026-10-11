@@ -1,6 +1,7 @@
 import {
   groupIngredients,
   normalizeTags,
+  parseCalories,
   parseServings,
   resplitSteps,
 } from './fields'
@@ -53,6 +54,18 @@ export function recipeFromMicrodata(
     return attribute ?? element.text()
   }
 
+  // Calories are a property of the recipe's nutrition, a nested item, or of
+  // the recipe itself on older pages
+  const caloriesOf = () => {
+    const calories = props('nutrition')
+      .first()
+      .find('[itemprop~="calories"]')
+      .first()
+    return parseCalories(
+      calories.length > 0 ? valueOf(calories) : first('calories'),
+    )
+  }
+
   const first = (...names: string[]) => {
     const element = props(...names).first()
     return element.length > 0 ? valueOf(element) : ''
@@ -89,6 +102,7 @@ export function recipeFromMicrodata(
     cookTime: parseDuration(first('cookTime')),
     totalTime: parseDuration(first('totalTime')),
     servings: parseServings(first('recipeYield', 'yield')),
+    calories: caloriesOf(),
     tags: normalizeTags(
       all('recipeCategory', 'recipeType'),
       all('recipeCuisine'),

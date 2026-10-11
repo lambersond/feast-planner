@@ -155,11 +155,12 @@ export function RecipeForm({
               error={errors.description?.message}
               className='max-h-80 field-sizing-content'
             />
-            <div className='grid grid-cols-2 gap-x-3 sm:grid-cols-4'>
+            <div className='grid grid-cols-2 gap-x-3 sm:grid-cols-5'>
               <NumberField name='prepTime' label='Prep (min)' />
               <NumberField name='cookTime' label='Cook (min)' />
               <NumberField name='totalTime' label='Total (min)' />
               <NumberField name='servings' label='Servings' />
+              <NumberField name='calories' label='Calories each' />
             </div>
             <TagsField />
           </div>

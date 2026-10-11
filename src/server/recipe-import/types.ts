@@ -20,6 +20,8 @@ export type ExtractedRecipe = {
   cookTime?: number
   totalTime?: number
   servings?: number
+  /** Calories per serving, when the page gives them. */
+  calories?: number
   tags: string[]
   ingredients: ExtractedIngredient[]
   steps: ExtractedStep[]

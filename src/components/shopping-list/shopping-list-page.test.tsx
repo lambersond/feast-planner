@@ -23,6 +23,17 @@ const LIST: ShoppingList = {
       amount: '1 lb',
       recipes: ['Chili'],
       checked: false,
+      uses: {
+        meals: [
+          {
+            date: '2026-10-13',
+            slot: 'dinner',
+            amount: '1 lb',
+            dishes: ['Chili'],
+          },
+        ],
+        dishes: [{ recipeId: 2, title: 'Chili', amount: '1 lb', meals: 1 }],
+      },
     },
     {
       id: 2,
@@ -30,6 +41,26 @@ const LIST: ShoppingList = {
       amount: '4 cups',
       recipes: ['Pancakes', 'Bread'],
       checked: false,
+      uses: {
+        meals: [
+          {
+            date: '2026-10-12',
+            slot: 'breakfast',
+            amount: '3 cups',
+            dishes: ['Pancakes'],
+          },
+          {
+            date: '2026-10-13',
+            slot: 'dinner',
+            amount: '1 cup',
+            dishes: ['Bread'],
+          },
+        ],
+        dishes: [
+          { recipeId: 1, title: 'Pancakes', amount: '3 cups', meals: 1 },
+          { recipeId: 3, title: 'Bread', amount: '1 cup', meals: 1 },
+        ],
+      },
     },
   ],
 }
@@ -49,6 +80,7 @@ let made: Reply
 let checked: Reply
 
 beforeEach(() => {
+  localStorage.clear()
   shown = { body: { list: LIST, planned: 3, changed: false } }
   made = { status: 201, body: { list: LIST } }
   checked = { status: 204 }
@@ -67,6 +99,16 @@ const calls = (method?: string) =>
     .mock.calls.filter(([, init]) => (init as RequestInit)?.method === method)
 
 const toBuy = () => screen.getByRole('list', { name: 'To buy' })
+
+// A grouped list: picking how, one group, and the rows in it
+const groupBy = async (name: string) =>
+  userEvent.click(await screen.findByRole('radio', { name }))
+const group = (name: RegExp | string) =>
+  within(screen.getByRole('region', { name }))
+const rows = (name: RegExp | string) =>
+  group(name)
+    .getAllByRole('listitem')
+    .map(row => row.textContent)
 
 describe('components/shopping-list', () => {
   it('shows the list, as of today', async () => {
@@ -238,6 +280,105 @@ describe('components/shopping-list', () => {
         'Flour',
       ),
     ).toBeInTheDocument()
+  })
+
+  describe('grouping', () => {
+    it('groups by meal, with what each meal needs', async () => {
+      render(<ShoppingListPage />)
+
+      await groupBy('Meal')
+
+      expect(screen.getByRole('radio', { name: 'Meal' })).toBeChecked()
+      const titles = screen
+        .getAllByRole('region')
+        .map(region => region.querySelector('h2')?.textContent)
+      expect(titles).toEqual([
+        expect.stringMatching(/^Breakfast/),
+        expect.stringMatching(/^Dinner/),
+      ])
+      expect(rows(/^Breakfast/)).toEqual(['Flour · 3 cups'])
+      // The meal has two dishes, so each thing says which needs it
+      expect(group(/^Dinner/).getByText('Bread, Chili')).toBeInTheDocument()
+      expect(rows(/^Dinner/)).toEqual([
+        'Beef · 1 lbChili',
+        'Flour · 1 cupBread',
+      ])
+    })
+
+    it('groups by dish, A to Z', async () => {
+      render(<ShoppingListPage />)
+
+      await groupBy('Dish')
+
+      expect(
+        screen
+          .getAllByRole('region')
+          .map(region => region.querySelector('h2')?.textContent),
+      ).toEqual(['Bread', 'Chili', 'Pancakes'])
+      expect(rows('Pancakes')).toEqual(['Flour · 3 cups'])
+    })
+
+    it('keeps checks in place, shared by every group', async () => {
+      render(<ShoppingListPage />)
+      await groupBy('Meal')
+
+      await userEvent.click(
+        group(/^Breakfast/).getByRole('checkbox', { name: /Flour/ }),
+      )
+
+      expect(
+        group(/^Dinner/).getByRole('checkbox', { name: /Flour/ }),
+      ).toBeChecked()
+      expect(screen.getByText('1 of 2 checked off')).toBeInTheDocument()
+    })
+
+    it('copies what’s left the way it’s grouped', async () => {
+      const user = userEvent.setup()
+      render(<ShoppingListPage />)
+      await user.click(await screen.findByRole('radio', { name: 'Meal' }))
+      await user.click(group(/^Dinner/).getByRole('checkbox', { name: /Beef/ }))
+
+      await user.click(screen.getByRole('button', { name: 'Copy list' }))
+
+      await expect(navigator.clipboard.readText()).resolves.toMatch(
+        /^Breakfast .+\nFlour, 3 cups\n\nDinner .+\nFlour, 1 cup$/,
+      )
+    })
+
+    it('remembers the grouping in this browser', async () => {
+      const { unmount } = render(<ShoppingListPage />)
+      await groupBy('Dish')
+      unmount()
+
+      render(<ShoppingListPage />)
+
+      expect(await screen.findByRole('radio', { name: 'Dish' })).toBeChecked()
+    })
+
+    it('asks to update a list made before it could be grouped', async () => {
+      shown = {
+        body: {
+          list: {
+            ...LIST,
+            items: LIST.items.map(item => ({
+              ...item,
+              uses: { meals: [], dishes: [] },
+            })),
+          },
+          planned: 3,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      await groupBy('Meal')
+
+      expect(
+        screen.getByText(/made before it could be grouped/),
+      ).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Update list' }))
+      expect(calls('POST')).toHaveLength(1)
+    })
   })
 
   it('says when the list can’t be loaded', async () => {

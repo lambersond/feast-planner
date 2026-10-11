@@ -58,7 +58,8 @@ describe('server/recipe-import/import-cache', () => {
       await expect(findImport([URL_A, URL_B], now)).resolves.toEqual({
         id: 3,
         urls: [URL_A],
-        recipe: SOUP,
+        // Kept before recipes had calories, it still reads, with none
+        recipe: { ...SOUP, calories: 0 },
         method: 'ai',
       })
       expect(prisma.recipeImport.findFirst).toHaveBeenCalledWith(

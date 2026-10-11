@@ -58,6 +58,23 @@ describe('schemas/recipe-schema', () => {
     )
   })
 
+  it('takes calories a serving, or none', () => {
+    expect(recipeSchema.parse(valid).calories).toBe(0)
+    expect(recipeSchema.parse({ ...valid, calories: 450 }).calories).toBe(450)
+    expect(
+      recipeSchema.safeParse({ ...valid, calories: 10_001 }).error?.issues[0],
+    ).toMatchObject({
+      path: ['calories'],
+      message: 'Use up to 10,000 calories a serving',
+    })
+    expect(recipeSchema.safeParse({ ...valid, calories: -1 }).success).toBe(
+      false,
+    )
+    expect(recipeSchema.safeParse({ ...valid, calories: 12.5 }).success).toBe(
+      false,
+    )
+  })
+
   it('rejects empty ingredients and steps', () => {
     expect(
       recipeSchema.safeParse({

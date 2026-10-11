@@ -18,6 +18,7 @@ const draft: RecipeInput = {
   cookTime: 30,
   totalTime: 40,
   servings: 4,
+  calories: 180,
   tags: ['soup'],
   ingredients: [
     { quantity: '2 lbs', name: 'tomatoes' },
@@ -88,6 +89,7 @@ describe('components/recipe/recipe-form', () => {
 
     expect(screen.getByLabelText(/Title/)).toHaveValue('Tomato Soup')
     expect(screen.getByLabelText('Prep (min)')).toHaveValue(10)
+    expect(screen.getByLabelText('Calories each')).toHaveValue(180)
     expect(screen.getByLabelText('Amount 1')).toHaveValue('2 lbs')
     expect(screen.getByLabelText('Ingredient 2')).toHaveValue('salt')
     expect(screen.getByText('To finish')).toBeInTheDocument()
@@ -114,6 +116,8 @@ describe('components/recipe/recipe-form', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'Add step' }))
     await userEvent.type(screen.getByLabelText('Step 3'), 'Serve hot.')
+    await userEvent.clear(screen.getByLabelText('Calories each'))
+    await userEvent.type(screen.getByLabelText('Calories each'), '210')
     await userEvent.click(screen.getByRole('button', { name: 'Save recipe' }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
@@ -121,6 +125,7 @@ describe('components/recipe/recipe-form', () => {
     expect(fetchMock.mock.calls[0][1].method).toBe('POST')
     expect(sentBody(fetchMock)).toMatchObject({
       title: 'Roasted Tomato Soup',
+      calories: 210,
       ingredients: [{ quantity: '1 tsp', name: 'salt', section: 'To finish' }],
       steps: [
         { text: 'Roast the tomatoes.' },

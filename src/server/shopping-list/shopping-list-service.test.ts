@@ -30,9 +30,10 @@ type Item = {
 }
 
 // A list as stored, made from these meals for the 12th to the 14th
-function storedList(mealIds: number[], items: Item[] = []) {
+function storedList(mealIds: number[], items: Item[] = [], meals = 0) {
   return {
     mealIds,
+    meals,
     firstDay: day('2026-10-12'),
     lastDay: day('2026-10-14'),
     items: items.map((item, index) => ({
@@ -45,11 +46,27 @@ function storedList(mealIds: number[], items: Item[] = []) {
   } as never
 }
 
-const meal = (id: number, date: string, title: string, lines: string[][]) =>
+// The same recipe has the same id, wherever it's planned
+const RECIPE_IDS: Record<string, number> = {
+  Pancakes: 11,
+  Chili: 12,
+  Tacos: 13,
+  Cornbread: 14,
+}
+
+const meal = (
+  id: number,
+  date: string,
+  title: string,
+  lines: string[][],
+  slot = 'DINNER',
+) =>
   ({
     id,
     date: day(date),
+    slot,
     recipe: {
+      id: RECIPE_IDS[title],
       title,
       ingredients: lines.map(([quantity, name]) => ({ quantity, name })),
     },
@@ -112,6 +129,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         list: {
           firstDay: '2026-10-12',
           lastDay: '2026-10-14',
+          // Made before lists could be grouped, it counts every dish
           meals: 2,
           items: [
             {
@@ -120,12 +138,29 @@ describe('server/shopping-list/shopping-list-service', () => {
               amount: '3 cups',
               recipes: [],
               checked: true,
+              // And it has no uses
+              uses: { meals: [], dishes: [] },
             },
           ],
         },
         planned: 2,
         changed: false,
       })
+    })
+
+    it('counts dishes eaten together as one meal', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList([1, 2], [], 1),
+      )
+      plannedIds(1, 2)
+      plannedIds(1, 2)
+
+      const { list } = await shoppingListService.getShoppingList(
+        USER,
+        '2026-10-12',
+      )
+
+      expect(list?.meals).toBe(1)
     })
 
     it('stays the same as days go by and meals pass', async () => {
@@ -233,6 +268,56 @@ describe('server/shopping-list/shopping-list-service', () => {
       ])
       // Making it again replaces what was on it
       expect(update.items).toMatchObject({ deleteMany: {} })
+    })
+
+    it('keeps what each meal and dish needs, to group the list by', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([
+        meal(1, '2026-10-12', 'Pancakes', [['2 cups', 'flour']], 'BREAKFAST'),
+        meal(2, '2026-10-13', 'Chili', [['1 lb', 'beef']]),
+        meal(4, '2026-10-13', 'Cornbread', [['1 cup', 'flour']]),
+        meal(3, '2026-10-15', 'Pancakes', [['2 cups', 'flour']], 'BREAKFAST'),
+      ])
+      prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
+      prisma.shoppingList.upsert.mockResolvedValue(storedList([]))
+
+      await shoppingListService.makeShoppingList(USER, '2026-10-12')
+
+      const [{ create }] = prisma.shoppingList.upsert.mock.calls[0]
+      // Chili and Cornbread are eaten together, so it's for 3 meals
+      expect(create).toMatchObject({ mealIds: [1, 2, 4, 3], meals: 3 })
+      const data = create.items?.createMany?.data
+      const flour = (Array.isArray(data) ? data : []).find(
+        item => item.key === 'flour',
+      )
+      expect(flour).toMatchObject({
+        amount: '5 cups',
+        uses: {
+          meals: [
+            {
+              date: '2026-10-12',
+              slot: 'breakfast',
+              amount: '2 cups',
+              dishes: ['Pancakes'],
+            },
+            {
+              date: '2026-10-13',
+              slot: 'dinner',
+              amount: '1 cup',
+              dishes: ['Cornbread'],
+            },
+            {
+              date: '2026-10-15',
+              slot: 'breakfast',
+              amount: '2 cups',
+              dishes: ['Pancakes'],
+            },
+          ],
+          dishes: [
+            { recipeId: 11, title: 'Pancakes', amount: '4 cups', meals: 2 },
+            { recipeId: 14, title: 'Cornbread', amount: '1 cup', meals: 1 },
+          ],
+        },
+      })
     })
 
     it('keeps checks while only meals on the last list need them', async () => {

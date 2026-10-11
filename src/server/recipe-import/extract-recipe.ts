@@ -51,6 +51,7 @@ export function extractRecipe(
     totalTime:
       structured.totalTime ?? totalOf(structured.prepTime, structured.cookTime),
     servings: structured.servings,
+    calories: structured.calories,
     tags: structured.tags ?? [],
     ingredients: structured.ingredients ?? [],
     steps: structured.steps ?? [],
