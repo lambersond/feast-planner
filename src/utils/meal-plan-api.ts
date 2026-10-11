@@ -1,4 +1,5 @@
 import type {
+  CookedMeals,
   MealAssignment,
   PlannedMeal,
   RecentMeal,
@@ -26,9 +27,13 @@ async function failure(response: Response | void, fallback: string) {
   return new MealPlanError(fallback, response?.status)
 }
 
-/** The signed-in user's planned meals from the day `from` on. */
-export async function fetchPlannedMeals(from: string): Promise<PlannedMeal[]> {
-  const response = await fetch(`/api/meal-plan?from=${from}`, {
+/** The signed-in user's planned meals from the day `from` on, or up to `to`. */
+export async function fetchPlannedMeals(
+  from: string,
+  to?: string,
+): Promise<PlannedMeal[]> {
+  const days = to ? `from=${from}&to=${to}` : `from=${from}`
+  const response = await fetch(`/api/meal-plan?${days}`, {
     credentials: 'include',
   })
 
@@ -52,6 +57,24 @@ export async function fetchMealHistory(today: string): Promise<RecentMeal[]> {
 
   const data = await response.json()
   return data?.recipes ?? []
+}
+
+/** The meals the signed-in user cooked from the day `since` to `until`. */
+export async function fetchCookedMeals(
+  since: string,
+  until: string,
+): Promise<CookedMeals> {
+  const response = await fetch(
+    `/api/meal-plan/cooked?since=${since}&until=${until}`,
+    { credentials: 'include' },
+  )
+
+  if (!response.ok) {
+    throw new Error(`Cooked meals failed to load: ${response.status}`)
+  }
+
+  const data = await response.json()
+  return { meals: data?.meals ?? [], earlier: data?.earlier === true }
 }
 
 /** Adds meals to the plan. Returns the ones it added. */

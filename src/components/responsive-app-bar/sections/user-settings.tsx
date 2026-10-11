@@ -1,6 +1,8 @@
 import {
   BookOpen,
   CalendarDays,
+  CalendarRange,
+  History,
   LogOut,
   ShoppingCart,
   UserRound,
@@ -51,6 +53,12 @@ function AccountMenu({ user }: Readonly<{ user: Session['user'] }>) {
       className: 'md:hidden',
     },
     {
+      label: PAGE_MAP.week.label,
+      icon: <CalendarRange className='size-4' />,
+      onClick: goTo(PAGE_MAP.week.href),
+      className: 'md:hidden',
+    },
+    {
       label: PAGE_MAP['my-recipes'].label,
       icon: <BookOpen className='size-4' />,
       onClick: goTo(PAGE_MAP['my-recipes'].href),
@@ -61,6 +69,11 @@ function AccountMenu({ user }: Readonly<{ user: Session['user'] }>) {
       icon: <ShoppingCart className='size-4' />,
       onClick: goTo(PAGE_MAP['shopping-list'].href),
       className: 'md:hidden',
+    },
+    {
+      label: 'Cooked meals',
+      icon: <History className='size-4' />,
+      onClick: goTo('/cooked'),
     },
     {
       label: 'My account',

@@ -224,6 +224,24 @@ export function useUpcomingMeals(): UpcomingMeal[] {
 }
 
 /**
+ * Every meal loaded, from today on, with its recipe, cooked ones too, in
+ * the order they're eaten. Meals whose recipe has since been deleted drop
+ * out.
+ */
+export function useMealsFromToday(): UpcomingMeal[] {
+  const meals = use(DataContext)
+  const recipes = useRecipes()
+
+  return useMemo(() => {
+    const byId = new Map(recipes.map(recipe => [recipe.id, recipe]))
+    return meals.flatMap(meal => {
+      const recipe = byId.get(meal.recipeId)
+      return recipe ? [{ ...meal, recipe }] : []
+    })
+  }, [meals, recipes])
+}
+
+/**
  * When meals are planned from today on, counting ones cooked already, so new
  * meals don't land on a meal that's been had. Meals whose recipe has since
  * been deleted drop out.

@@ -8,18 +8,34 @@ import {
 } from '@/schemas/meal-plan-schema'
 import { mealPlanService } from '@/server/meal-plan'
 
-// The browser says which day it is, since only it knows the user's time zone
+/**
+ * The meals from the day `from` on, or up to the day `to`. The browser says
+ * which days, since only it knows the user's time zone.
+ */
 export const GET = withUser(async (req: NextRequest, _context, user) => {
-  const from = dateKeySchema.safeParse(req.nextUrl.searchParams.get('from'))
-  if (!from.success) {
+  const params = req.nextUrl.searchParams
+  const from = dateKeySchema.safeParse(params.get('from'))
+  const to = dateKeySchema.optional().safeParse(params.get('to') ?? undefined)
+  if (!from.success || !to.success) {
     return errorResponse(
       'INVALID_DATE',
-      'Give the first day to list as YYYY-MM-DD.',
+      'Give the days to list as YYYY-MM-DD.',
+      400,
+    )
+  }
+  if (to.data && to.data < from.data) {
+    return errorResponse(
+      'INVALID_DATE',
+      'The last day to list can’t come before the first.',
       400,
     )
   }
 
-  const meals = await mealPlanService.listPlannedMeals(user.id, from.data)
+  const meals = await mealPlanService.listPlannedMeals(
+    user.id,
+    from.data,
+    to.data,
+  )
   return NextResponse.json({ meals })
 })
 

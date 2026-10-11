@@ -3,6 +3,7 @@ import { fromStoredDate, toStoredDate } from '../calendar-day'
 import * as repository from './meal-plan-repository'
 import type { MealSlot } from '@/constants'
 import type {
+  CookedMeals,
   MealAssignment,
   PlannedMeal,
   RecentMeal,
@@ -34,12 +35,40 @@ function toPlannedMeal(row: repository.PlannedMealRow): PlannedMeal {
 }
 
 /**
- * The user's planned meals from the day `from` on, in the order they're
- * eaten, with the ones they've cooked already.
+ * The user's planned meals from the day `from` on, or up to the day `to`,
+ * in the order they're eaten, with the ones they've cooked already.
  */
-export async function listPlannedMeals(userId: number, from: string) {
-  const rows = await repository.findPlannedMeals(userId, toStoredDate(from))
+export async function listPlannedMeals(
+  userId: number,
+  from: string,
+  to?: string,
+) {
+  const rows = await repository.findPlannedMeals(
+    userId,
+    toStoredDate(from),
+    to === undefined ? undefined : toStoredDate(to),
+  )
   return rows.map(row => toPlannedMeal(row))
+}
+
+/**
+ * The meals the user cooked from the day `since` to `until`, the latest
+ * first, and whether they cooked any before.
+ */
+export async function cookedMeals(
+  userId: number,
+  since: string,
+  until: string,
+): Promise<CookedMeals> {
+  const [rows, earlier] = await Promise.all([
+    repository.findCookedMeals(
+      userId,
+      toStoredDate(since),
+      toStoredDate(until),
+    ),
+    repository.hasCookedBefore(userId, toStoredDate(since)),
+  ])
+  return { meals: rows.map(row => toPlannedMeal(row)), earlier }
 }
 
 /**

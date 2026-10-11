@@ -2,6 +2,7 @@
 import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { DELETE } from './[id]/route'
+import { GET as COOKED } from './cooked/route'
 import { GET as HISTORY } from './history/route'
 import { GET, PATCH, POST } from './route'
 import { mealPlanService } from '@/server/meal-plan'
@@ -9,6 +10,7 @@ import { mealPlanService } from '@/server/meal-plan'
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 jest.mock('@/server/meal-plan', () => ({
   mealPlanService: {
+    cookedMeals: jest.fn(),
     recentMeals: jest.fn(),
     listPlannedMeals: jest.fn(),
     planMeals: jest.fn(),
@@ -67,22 +69,46 @@ describe('app/api/meal-plan', () => {
       await expect(response.json()).resolves.toEqual({
         meals: [{ id: 9, ...dinner }],
       })
-      expect(service.listPlannedMeals).toHaveBeenCalledWith(1, '2026-10-12')
+      expect(service.listPlannedMeals).toHaveBeenCalledWith(
+        1,
+        '2026-10-12',
+        undefined,
+      )
     })
 
-    it.each([[''], ['?from=tomorrow'], ['?from=2026-02-30']])(
-      'needs a real day to list from (%s)',
-      async query => {
-        signIn(1)
+    it('lists the meals between two days', async () => {
+      signIn(1)
+      service.listPlannedMeals.mockResolvedValue([])
 
-        const response = await GET(request('GET', query), {})
+      const response = await GET(
+        request('GET', '?from=2026-10-04&to=2026-10-10'),
+        {},
+      )
 
-        expect(response.status).toBe(400)
-        await expect(response.json()).resolves.toMatchObject({
-          error: 'INVALID_DATE',
-        })
-      },
-    )
+      expect(response.status).toBe(200)
+      expect(service.listPlannedMeals).toHaveBeenCalledWith(
+        1,
+        '2026-10-04',
+        '2026-10-10',
+      )
+    })
+
+    it.each([
+      [''],
+      ['?from=tomorrow'],
+      ['?from=2026-02-30'],
+      ['?from=2026-10-04&to=Saturday'],
+      ['?from=2026-10-10&to=2026-10-04'],
+    ])('needs real days to list (%s)', async query => {
+      signIn(1)
+
+      const response = await GET(request('GET', query), {})
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'INVALID_DATE',
+      })
+    })
   })
 
   describe('POST', () => {
@@ -216,6 +242,62 @@ describe('app/api/meal-plan', () => {
         expect(service.removePlannedMeal).not.toHaveBeenCalled()
       },
     )
+  })
+
+  describe('cooked', () => {
+    it('requires a signed-in user', async () => {
+      signIn()
+
+      const response = await COOKED(
+        request('GET', '/cooked?since=2026-07-13&until=2026-10-10'),
+        {},
+      )
+
+      expect(response.status).toBe(401)
+      expect(service.cookedMeals).not.toHaveBeenCalled()
+    })
+
+    it('lists what was cooked between the days asked for', async () => {
+      signIn(1)
+      const cooked = {
+        meals: [
+          {
+            id: 4,
+            recipeId: 3,
+            date: '2026-10-09',
+            slot: 'dinner' as const,
+            cookedOn: '2026-10-09',
+          },
+        ],
+        earlier: false,
+      }
+      service.cookedMeals.mockResolvedValue(cooked)
+
+      const response = await COOKED(
+        request('GET', '/cooked?since=2026-07-13&until=2026-10-10'),
+        {},
+      )
+
+      await expect(response.json()).resolves.toEqual(cooked)
+      expect(service.cookedMeals).toHaveBeenCalledWith(
+        1,
+        '2026-07-13',
+        '2026-10-10',
+      )
+    })
+
+    it.each([
+      ['no days', ''],
+      ['days out of order', '?since=2026-10-10&until=2026-10-01'],
+      ['a day that isn’t one', '?since=2026-07-13&until=today'],
+    ])('turns away %s', async (_, query) => {
+      signIn(1)
+
+      const response = await COOKED(request('GET', `/cooked${query}`), {})
+
+      expect(response.status).toBe(400)
+      expect(service.cookedMeals).not.toHaveBeenCalled()
+    })
   })
 
   describe('history', () => {

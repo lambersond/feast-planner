@@ -16,7 +16,7 @@ export default function Navigation() {
             <Link
               href={href}
               aria-current={href === path ? 'page' : undefined}
-              className='rounded-lg px-3 py-2 font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:text-primary'
+              className='rounded-lg px-2 py-2 font-medium whitespace-nowrap text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:text-primary lg:px-3'
             >
               {label}
             </Link>

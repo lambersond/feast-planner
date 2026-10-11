@@ -69,6 +69,91 @@ describe('server/meal-plan/meal-plan-service', () => {
     })
   })
 
+  describe('listPlannedMeals', () => {
+    it('lists the meals up to a day too, past ones included', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([
+        stored(1, '2026-10-05', 'DINNER', 3, '2026-10-05'),
+        stored(2, '2026-10-08', 'LUNCH', 4),
+      ])
+
+      await expect(
+        mealPlanService.listPlannedMeals(USER, '2026-10-04', '2026-10-10'),
+      ).resolves.toEqual([
+        {
+          id: 1,
+          recipeId: 3,
+          date: '2026-10-05',
+          slot: 'dinner',
+          cookedOn: '2026-10-05',
+        },
+        { id: 2, recipeId: 4, date: '2026-10-08', slot: 'lunch' },
+      ])
+      expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId: USER,
+            date: { gte: day('2026-10-04'), lte: day('2026-10-10') },
+          },
+        }),
+      )
+    })
+  })
+
+  describe('cookedMeals', () => {
+    it('lists what was cooked between two days, the latest first', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([
+        stored(2, '2026-10-09', 'DINNER', 4, '2026-10-09'),
+        stored(1, '2026-10-08', 'LUNCH', 3, '2026-10-08'),
+      ])
+      prisma.plannedMeal.findFirst.mockResolvedValue({ id: 9 } as never)
+
+      await expect(
+        mealPlanService.cookedMeals(USER, '2026-07-13', '2026-10-10'),
+      ).resolves.toEqual({
+        meals: [
+          {
+            id: 2,
+            recipeId: 4,
+            date: '2026-10-09',
+            slot: 'dinner',
+            cookedOn: '2026-10-09',
+          },
+          {
+            id: 1,
+            recipeId: 3,
+            date: '2026-10-08',
+            slot: 'lunch',
+            cookedOn: '2026-10-08',
+          },
+        ],
+        earlier: true,
+      })
+      expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId: USER,
+            cookedOn: { gte: day('2026-07-13'), lte: day('2026-10-10') },
+          },
+          orderBy: [{ cookedOn: 'desc' }, { slot: 'desc' }, { id: 'asc' }],
+        }),
+      )
+      expect(prisma.plannedMeal.findFirst).toHaveBeenCalledWith({
+        where: { userId: USER, cookedOn: { lt: day('2026-07-13') } },
+        select: { id: true },
+      })
+    })
+
+    it('says when nothing was cooked before', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([])
+      // eslint-disable-next-line unicorn/no-null -- what Prisma finds when there's nothing
+      prisma.plannedMeal.findFirst.mockResolvedValue(null)
+
+      await expect(
+        mealPlanService.cookedMeals(USER, '2026-07-13', '2026-10-10'),
+      ).resolves.toEqual({ meals: [], earlier: false })
+    })
+  })
+
   describe('planMeals', () => {
     it('adds the meals, skipping ones already planned', async () => {
       prisma.recipe.findMany.mockResolvedValue([{ id: 3 }, { id: 4 }] as never)
