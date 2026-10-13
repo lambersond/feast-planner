@@ -137,6 +137,24 @@ afterEach(() => {
 
 const upNext = () => screen.getByRole('region', { name: 'Up next' })
 const day = (name: RegExp) => screen.getByRole('region', { name })
+const more = (when: string) =>
+  screen.findByRole('button', { name: `More for ${when}` })
+
+// What a meal's More menu offers, once open
+async function openMenu(when: string) {
+  await userEvent.click(await more(when))
+  return within(screen.getByRole('dialog'))
+    .getAllByRole('button')
+    .map(item => item.textContent)
+}
+
+// Picks from a meal's More menu
+async function fromMenu(when: string, item: string) {
+  await userEvent.click(await more(when))
+  await userEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: item }),
+  )
+}
 
 describe('components/meal-plan/upcoming-meals', () => {
   it('puts the next meal first, with when it is', async () => {
@@ -155,7 +173,11 @@ describe('components/meal-plan/upcoming-meals', () => {
       next.getByRole('heading', { name: 'Chicken Tikka' }),
     ).toBeInTheDocument()
     expect(next.getByText('45 min')).toBeInTheDocument()
-    expect(next.getByText('indian · chicken')).toBeInTheDocument()
+    expect(
+      within(next.getByRole('list', { name: 'Tags' }))
+        .getAllByRole('listitem')
+        .map(tag => tag.textContent),
+    ).toEqual(['indian', 'chicken'])
     expect(next.getByRole('link', { name: 'View recipe' })).toHaveAttribute(
       'href',
       '/recipes/2',
@@ -220,7 +242,7 @@ describe('components/meal-plan/upcoming-meals', () => {
     expect(
       next.getByRole('heading', { name: 'Chicken Tikka' }),
     ).toBeInTheDocument()
-    expect(next.getByText('With')).toBeInTheDocument()
+    expect(next.getByText(/^with/)).toHaveTextContent('with Rice')
     expect(next.getByRole('link', { name: 'Rice' })).toHaveAttribute(
       'href',
       '/recipes/3',
@@ -262,10 +284,13 @@ describe('components/meal-plan/upcoming-meals', () => {
       ],
     })
 
+    expect(await openMenu('Dinner tonight')).toEqual([
+      'Mark cooked',
+      'Add a dish',
+      'Remove from plan',
+    ])
     await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Remove Chicken Tikka from Dinner tonight',
-      }),
+      screen.getByRole('button', { name: 'Remove from plan' }),
     )
 
     expect(
@@ -286,11 +311,7 @@ describe('components/meal-plan/upcoming-meals', () => {
       removeStatus: 500,
     })
 
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Remove Chicken Tikka from Dinner tonight',
-      }),
-    )
+    await fromMenu('Dinner tonight', 'Remove from plan')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'That meal couldn’t be removed. Try again.',
@@ -298,11 +319,42 @@ describe('components/meal-plan/upcoming-meals', () => {
     expect(
       within(upNext()).getByRole('heading', { name: 'Chicken Tikka' }),
     ).toBeInTheDocument()
+    // It can be tried again
+    expect(await openMenu('Dinner tonight')).toContain('Remove from plan')
+  })
+
+  it('takes one recipe off a meal with several', async () => {
+    renderHome({
+      planned: [
+        meal(2, '2026-10-10', 'dinner'),
+        meal(3, '2026-10-10', 'dinner'),
+      ],
+    })
+
+    expect(await openMenu('Dinner tonight')).toEqual([
+      'Mark cooked',
+      'Add a dish',
+      'Remove Chicken Tikka',
+      'Remove Rice',
+    ])
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Rice' }))
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('link', { name: 'Rice' }),
+      ).not.toBeInTheDocument(),
+    )
     expect(
-      screen.getByRole('button', {
-        name: 'Remove Chicken Tikka from Dinner tonight',
-      }),
-    ).toBeEnabled()
+      within(upNext()).getByRole('heading', { name: 'Chicken Tikka' }),
+    ).toBeInTheDocument()
+    // The meal is still there, so focus stays on it
+    await waitFor(async () =>
+      expect(await more('Dinner tonight')).toHaveFocus(),
+    )
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/meal-plan/2',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
   })
 
   it('counts a main and a side for one dinner as one meal', async () => {
@@ -345,17 +397,11 @@ describe('components/meal-plan/upcoming-meals', () => {
       ],
     })
 
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Remove Chicken Tikka from Dinner tonight',
-      }),
-    )
-    const next = await screen.findByRole('button', {
-      name: 'Remove Chili from Dinner tomorrow',
-    })
+    await fromMenu('Dinner tonight', 'Remove from plan')
+    const next = await more('Dinner tomorrow')
     await waitFor(() => expect(next).toHaveFocus())
 
-    await userEvent.click(next)
+    await fromMenu('Dinner tomorrow', 'Remove from plan')
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Meal plan' })).toHaveFocus(),
     )
@@ -413,6 +459,36 @@ describe('components/meal-plan/upcoming-meals', () => {
       })
     })
 
+    it('marks a meal cooked from its menu, and puts focus back there', async () => {
+      renderHome({
+        planned: [
+          meal(2, '2026-10-10', 'dinner'),
+          meal(4, '2026-10-11', 'dinner'),
+        ],
+      })
+
+      await fromMenu('Dinner tomorrow', 'Mark cooked')
+
+      expect(
+        await screen.findByText(
+          'Dinner tomorrow is marked cooked and off the plan.',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Chili' }),
+      ).not.toBeInTheDocument()
+      const undo = screen.getByRole('button', { name: 'Undo' })
+      await waitFor(() => expect(undo).toHaveFocus())
+      expect(cookRequests()).toEqual([
+        { ids: [2], cooked: true, today: '2026-10-10' },
+      ])
+
+      await userEvent.click(undo)
+
+      const back = await more('Dinner tomorrow')
+      await waitFor(() => expect(back).toHaveFocus())
+    })
+
     it('keeps a meal it couldn’t mark cooked', async () => {
       renderHome({
         planned: [meal(2, '2026-10-10', 'dinner')],
@@ -463,11 +539,12 @@ describe('components/meal-plan/upcoming-meals', () => {
       })
 
       await screen.findByRole('heading', { name: 'Meal plan' })
-      await userEvent.click(
+      expect(
         within(day(/^Tomorrow/)).getByRole('button', {
-          name: 'Add a dish to Dinner tomorrow',
+          name: 'More for Dinner tomorrow',
         }),
-      )
+      ).toBeInTheDocument()
+      await fromMenu('Dinner tomorrow', 'Add a dish')
 
       expect(openModal).toHaveBeenCalledWith('AddDishModal', {
         date: '2026-10-11',
@@ -483,14 +560,11 @@ describe('components/meal-plan/upcoming-meals', () => {
         ],
       })
 
-      await screen.findByRole('heading', { name: 'Meal plan' })
-      expect(
-        screen.queryByRole('button', { name: 'Add a dish to Breakfast today' }),
-      ).not.toBeInTheDocument()
-      // It can still be marked cooked
-      expect(
-        screen.getByRole('button', { name: 'Mark cooked: Breakfast today' }),
-      ).toBeInTheDocument()
+      // It can still be marked cooked, or taken off
+      expect(await openMenu('Breakfast today')).toEqual([
+        'Mark cooked',
+        'Remove from plan',
+      ])
     })
   })
 

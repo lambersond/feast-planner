@@ -5,8 +5,11 @@ import { CalendarPlus, ChevronLeft, ChevronRight, History } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { WeekDay } from './week-day'
+import { WeekDayMeals } from './week-day-meals'
+import { WeekDayStrip } from './week-day-strip'
+import { WeekGrid } from './week-grid'
 import { Alert, buttonStyles, LogoLoader } from '@/components/common'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import {
@@ -19,12 +22,15 @@ import { dateKeySchema, type PlannedMeal } from '@/schemas/meal-plan-schema'
 import { fetchPlannedMeals } from '@/utils/meal-plan-api'
 import {
   addDays,
+  compareMealTimes,
   daysFrom,
+  isMealOver,
   type MealTime,
   shortDate,
   toDateKey,
   weekStart,
 } from '@/utils/meal-schedule'
+import type { WeekViewProps } from './types'
 
 const isLoading = (status: string) => status === 'idle' || status === 'loading'
 
@@ -48,7 +54,14 @@ function weekSummary(meals: PlannedMeal[]) {
     : mealCount(times.size)
 }
 
-const navLink = buttonStyles({ variant: 'secondary', size: 'sm' })
+const navLink = buttonStyles({ variant: 'secondary' })
+const arrow =
+  'grid size-11 place-items-center rounded-xl text-text-primary transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-primary'
+
+// The grid needs the width of a laptop; tablets get the days as a list, and
+// phones a row of day buttons
+const GRID = '(min-width: 64rem)'
+const LIST = '(min-width: 48rem)'
 
 function Week({ start: asked }: Readonly<{ start?: string }>) {
   const now = useNow()
@@ -59,6 +72,8 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
   const fromToday = useMealsFromToday()
   const { openModal } = useModals()
   const [past, setPast] = useState<Past>()
+  const grid = useMediaQuery(GRID)
+  const list = useMediaQuery(LIST)
 
   const start = weekStart(
     dateKeySchema.safeParse(asked).success && asked ? asked : today,
@@ -108,17 +123,63 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
     openModal('AddDishModal', { date, slot })
   }
 
+  // The next meal on the plan, which is this week's only if it's in it
+  const next = fromToday
+    .filter(meal => !meal.cookedOn && !isMealOver(meal, now))
+    .toSorted(compareMealTimes)
+    .at(0)
+
+  const view: WeekViewProps = {
+    days,
+    mealsOn: date =>
+      date < today && pastLoading
+        ? undefined
+        : shown.filter(meal => meal.date === date),
+    today,
+    now,
+    next,
+    onAddDish: addDish,
+  }
+
   return (
-    <div className='flex w-full flex-col gap-6 pt-8'>
+    <div className='flex w-full flex-col gap-8 pt-8'>
       <header className='flex flex-wrap items-end justify-between gap-4'>
-        <div>
+        <div className='flex flex-col gap-1'>
           <h1 className='font-display text-3xl'>
             {thisWeek ? 'This week' : `Week of ${shortDate(start)}`}
           </h1>
-          <p className='mt-1 text-sm text-text-secondary'>
-            {`${shortDate(start)} to ${shortDate(end)}`}
-            {!pastLoading && ` · ${weekSummary(shown)}`}
-          </p>
+          <div className='flex flex-wrap items-center gap-x-5 gap-y-1'>
+            <nav aria-label='Weeks' className='-ml-3 flex items-center gap-1'>
+              <Link
+                href={`/week?start=${addDays(start, -7)}`}
+                aria-label='Last week'
+                className={arrow}
+              >
+                <ChevronLeft aria-hidden className='size-5' />
+              </Link>
+              <span className='px-1 font-semibold'>
+                {`${shortDate(start)} to ${shortDate(end)}`}
+              </span>
+              <Link
+                href={`/week?start=${addDays(start, 7)}`}
+                aria-label='Next week'
+                className={arrow}
+              >
+                <ChevronRight aria-hidden className='size-5' />
+              </Link>
+              {!thisWeek && (
+                <Link
+                  href='/week'
+                  className={buttonStyles({ variant: 'ghost', size: 'sm' })}
+                >
+                  This week
+                </Link>
+              )}
+            </nav>
+            {!pastLoading && (
+              <p className='text-text-secondary'>{weekSummary(shown)}</p>
+            )}
+          </div>
         </div>
         <div className='flex flex-wrap items-center gap-2'>
           <Link href='/cooked' className={navLink}>
@@ -133,25 +194,6 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
           )}
         </div>
       </header>
-
-      <nav
-        aria-label='Weeks'
-        className='flex items-center justify-between gap-2'
-      >
-        <Link href={`/week?start=${addDays(start, -7)}`} className={navLink}>
-          <ChevronLeft aria-hidden className='size-4' />
-          Last week
-        </Link>
-        {!thisWeek && (
-          <Link href='/week' className={navLink}>
-            This week
-          </Link>
-        )}
-        <Link href={`/week?start=${addDays(start, 7)}`} className={navLink}>
-          Next week
-          <ChevronRight aria-hidden className='size-4' />
-        </Link>
-      </nav>
 
       {recipesStatus === 'error' && (
         <Alert tone='error'>
@@ -170,22 +212,24 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
         </Alert>
       )}
 
-      <ol className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7'>
-        {days.map(date => (
-          <WeekDay
-            key={date}
-            date={date}
-            meals={
-              date < today && pastLoading
-                ? undefined
-                : shown.filter(meal => meal.date === date)
-            }
-            isToday={date === today}
-            now={now}
-            onAddDish={addDish}
-          />
-        ))}
-      </ol>
+      {grid && <WeekGrid {...view} />}
+      {!grid && list && (
+        <ol className='grid grid-cols-2 gap-x-6 gap-y-8'>
+          {days.map(date => (
+            <li key={date}>
+              <WeekDayMeals
+                date={date}
+                meals={view.mealsOn(date)}
+                now={now}
+                next={next}
+                onAddDish={addDish}
+              />
+            </li>
+          ))}
+        </ol>
+      )}
+      {/* A new week opens on its own day */}
+      {!list && <WeekDayStrip key={start} {...view} />}
     </div>
   )
 }
