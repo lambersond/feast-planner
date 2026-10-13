@@ -3,6 +3,8 @@ export type Page = 'meal-plan' | 'week' | 'my-recipes' | 'shopping-list'
 export type AppBarItem<T> = {
   key: T
   label: string
+  /** A shorter label, for the tabs along the bottom on phones. */
+  shortLabel: string
   href: string
 }
 
