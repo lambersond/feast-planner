@@ -15,7 +15,13 @@ const loadRecipe = cache(async (rawId: string) => {
 
   const viewerId = await getSessionUserId()
   const recipe = await recipeService.getRecipe(id, viewerId)
-  return recipe && { recipe, isAuthor: recipe.authorId === viewerId }
+  return (
+    recipe && {
+      recipe,
+      isAuthor: recipe.authorId === viewerId,
+      signedIn: viewerId !== undefined,
+    }
+  )
 })
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -53,5 +59,11 @@ export default async function RecipePage({ params }: Props) {
   const found = await loadRecipe(id)
   if (!found) notFound()
 
-  return <RecipeDetails recipe={found.recipe} isAuthor={found.isAuthor} />
+  return (
+    <RecipeDetails
+      recipe={found.recipe}
+      isAuthor={found.isAuthor}
+      signedIn={found.signedIn}
+    />
+  )
 }

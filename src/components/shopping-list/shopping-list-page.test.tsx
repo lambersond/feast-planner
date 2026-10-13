@@ -289,13 +289,10 @@ describe('components/shopping-list', () => {
         expect.stringMatching(/^Breakfast/),
         expect.stringMatching(/^Dinner/),
       ])
-      expect(rows(/^Breakfast/)).toEqual(['Flour · 3 cups'])
+      expect(rows(/^Breakfast/)).toEqual(['Flour, 3 cups'])
       // The meal has two dishes, so each thing says which needs it
       expect(group(/^Dinner/).getByText('Bread, Chili')).toBeInTheDocument()
-      expect(rows(/^Dinner/)).toEqual([
-        'Beef · 1 lbChili',
-        'Flour · 1 cupBread',
-      ])
+      expect(rows(/^Dinner/)).toEqual(['Beef, 1 lbChili', 'Flour, 1 cupBread'])
     })
 
     it('groups by dish, A to Z', async () => {
@@ -308,7 +305,7 @@ describe('components/shopping-list', () => {
           .getAllByRole('region')
           .map(region => region.querySelector('h2')?.textContent),
       ).toEqual(['Bread', 'Chili', 'Pancakes'])
-      expect(rows('Pancakes')).toEqual(['Flour · 3 cups'])
+      expect(rows('Pancakes')).toEqual(['Flour, 3 cups'])
     })
 
     it('keeps checks in place, shared by every group', async () => {
