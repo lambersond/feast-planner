@@ -1,10 +1,8 @@
 import { memo } from 'react'
-import { Clock, CookingPot, Globe, Pencil, Trash2 } from 'lucide-react'
+import { Calendar, Clock, CookingPot, Globe } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { IconButton } from '@/components/common'
-import { useDeleteRecipe } from '@/hooks/use-delete-recipe'
-import { useModals } from '@/hooks/use-modals'
+import { RecipeActionsMenu } from '../recipe-actions-menu'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import type { RecipeCardProps } from './types'
 
@@ -12,18 +10,17 @@ const MAX_TAGS = 3
 
 function _RecipeCard({
   recipe,
+  status,
   readonly = false,
   onNavigate,
   eager = false,
 }: Readonly<RecipeCardProps>) {
-  const { openModal } = useModals()
-  const confirmDelete = useDeleteRecipe()
   const time = formatMinutes(totalMinutes(recipe))
   const extraTags = recipe.tags.length - MAX_TAGS
 
   return (
     <article className='group relative flex w-full flex-col overflow-hidden rounded-2xl border border-border-light bg-card shadow-card transition-shadow hover:shadow-card-hover'>
-      <div className='relative grid aspect-4/3 place-items-center overflow-hidden bg-tertiary text-text-tertiary'>
+      <div className='relative grid aspect-3/2 place-items-center overflow-hidden bg-tertiary text-text-tertiary'>
         {recipe.imageUrl ? (
           <Image
             src={recipe.imageUrl}
@@ -45,7 +42,7 @@ function _RecipeCard({
       </div>
 
       <div className='flex flex-1 flex-col gap-2 p-4'>
-        <h2 className='line-clamp-2 font-display leading-snug text-text-primary'>
+        <h2 className='line-clamp-2 font-display text-lg leading-snug text-text-primary'>
           {/* The link covers the whole card */}
           <Link
             href={`/recipes/${recipe.id}`}
@@ -56,7 +53,7 @@ function _RecipeCard({
           </Link>
         </h2>
         {(time || recipe.sourceName) && (
-          <p className='flex min-w-0 items-center gap-3 text-xs text-text-secondary'>
+          <p className='flex min-w-0 items-center gap-3 text-sm text-text-secondary'>
             {time && (
               <span className='inline-flex shrink-0 items-center gap-1'>
                 <Clock className='size-3.5' />
@@ -66,6 +63,12 @@ function _RecipeCard({
             {recipe.sourceName && (
               <span className='truncate'>{recipe.sourceName}</span>
             )}
+          </p>
+        )}
+        {status && (
+          <p className='flex items-center gap-1.5 text-sm font-semibold text-primary'>
+            <Calendar aria-hidden className='size-3.5 shrink-0' />
+            {status}
           </p>
         )}
         {recipe.tags.length > 0 && (
@@ -88,24 +91,10 @@ function _RecipeCard({
       </div>
 
       {!readonly && (
-        <div className='absolute top-2 right-2 flex gap-1'>
-          <IconButton
-            icon={Pencil}
-            tooltip='Edit recipe'
-            label={`Edit ${recipe.title}`}
-            intent='custom'
-            className='bg-scrim/55 text-on-scrim backdrop-blur-sm hover:bg-scrim/75'
-            onClick={() => openModal('RecipeModal', { recipe })}
-          />
-          <IconButton
-            icon={Trash2}
-            tooltip='Delete recipe'
-            label={`Delete ${recipe.title}`}
-            intent='custom'
-            className='bg-scrim/55 text-on-scrim backdrop-blur-sm hover:bg-scrim/75'
-            onClick={() => confirmDelete(recipe)}
-          />
-        </div>
+        <RecipeActionsMenu
+          recipe={recipe}
+          className='absolute top-2 right-2 bg-scrim/55 text-on-scrim backdrop-blur-sm hover:bg-scrim/75 data-[state=open]:bg-scrim/75'
+        />
       )}
     </article>
   )
