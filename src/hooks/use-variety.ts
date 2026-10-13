@@ -22,7 +22,10 @@ export function useVariety() {
     return varietyWeight(had && daysBetween(had.lastHad, today))
   }
 
-  /** Why a recipe might seem a repeat: it's planned already, or was had lately. */
+  /**
+   * Why a recipe might seem a repeat: it's planned already, or was had
+   * lately, in days for the last week and in weeks after that.
+   */
   const repeatNote = (recipeId: number) => {
     const plannedFor = upcoming.find(meal => meal.recipe.id === recipeId)
     if (plannedFor) {
@@ -33,7 +36,10 @@ export function useVariety() {
     const days = daysBetween(had.lastHad, today)
     if (days >= FRESH_AFTER_DAYS) return
     if (days <= 0) return 'You had it today'
-    return `You had it ${days === 1 ? 'yesterday' : `${days} days ago`}`
+    if (days === 1) return 'You had it yesterday'
+    if (days < 7) return `You had it ${days} days ago`
+    const weeks = Math.floor(days / 7)
+    return `You had it ${weeks === 1 ? 'last week' : `${weeks} weeks ago`}`
   }
 
   return { weigh, repeatNote }

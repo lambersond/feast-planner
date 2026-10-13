@@ -13,6 +13,8 @@ type MealFiltersProps = {
   exclude: string[]
   /** Every tag in use, most used first. */
   allTags: string[]
+  /** Which meals of which days to fill, shown after how many. */
+  schedule?: ReactNode
   onChange: (changes: Partial<MealPlanSettings>) => void
 }
 
@@ -69,7 +71,7 @@ function TagChips({
 
   return (
     <fieldset className='flex flex-col gap-3'>
-      <legend className='text-sm font-medium text-text-primary'>
+      <legend className='text-sm font-semibold text-text-primary'>
         {legend}
       </legend>
       <div className='flex flex-wrap gap-2'>
@@ -82,7 +84,7 @@ function TagChips({
               aria-pressed={pressed}
               onClick={() => onToggle(tag)}
               className={clsx(
-                'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                'inline-flex min-h-9 items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                 pressed
                   ? clsx(chip, 'text-text-primary')
                   : 'border-border-light text-text-secondary hover:bg-hover hover:text-text-primary',
@@ -100,7 +102,7 @@ function TagChips({
             type='button'
             aria-expanded={showAll}
             onClick={() => setShowAll(all => !all)}
-            className='rounded-full px-3 py-1 text-sm text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary'
+            className='min-h-9 rounded-full px-3 py-1 text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary'
           >
             {showAll ? 'Fewer tags' : `All ${allTags.length} tags`}
           </button>
@@ -130,6 +132,7 @@ export function MealFilters({
   tags,
   exclude,
   allTags,
+  schedule,
   onChange,
 }: Readonly<MealFiltersProps>) {
   const id = useId()
@@ -162,7 +165,7 @@ export function MealFilters({
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <label
           htmlFor={`${id}-count`}
-          className='text-sm font-medium text-text-primary'
+          className='text-sm font-semibold text-text-primary'
         >
           How many meals?
         </label>
@@ -177,14 +180,17 @@ export function MealFilters({
         />
       </div>
 
+      {schedule}
+
       {allTags.length > 0 && (
         <>
+          <hr className='border-border-light' />
           {/* Only needed once some tags are tucked away */}
           {allTags.length > TAGS_SHOWN && (
             <div className='flex flex-col gap-1'>
               <label
                 htmlFor={`${id}-tag-search`}
-                className='text-sm font-medium text-text-primary'
+                className='text-sm font-semibold text-text-primary'
               >
                 Find a tag
               </label>
@@ -195,7 +201,7 @@ export function MealFilters({
                 value={query}
                 onChange={event => setQuery(event.target.value)}
                 onKeyDown={event => {
-                  // Escape clears the search before it closes the planner
+                  // Escape clears the search, so it's quick to start over
                   if (event.key === 'Escape' && query) {
                     event.preventDefault()
                     setQuery('')

@@ -96,9 +96,9 @@ export function SaveAnywhereFab() {
   const extensionUrl = useChromeExtensionUrl()
   const [dismissed, dismiss] = useDismissed(DISMISSED)
 
-  // The save page already shows how
   if (status !== 'authenticated' || installed || dismissed) return
-  if (pathname === '/save') return
+  // The save page already shows how, and the planner's bar would sit under it
+  if (pathname === '/save' || pathname === '/plan') return
 
   return (
     // Only with a mouse: phones and tablets can't add extensions or drag

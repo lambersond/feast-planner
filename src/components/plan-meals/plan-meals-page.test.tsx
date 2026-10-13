@@ -1,9 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { usePathname, useRouter } from 'next/navigation'
+import { redirect, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { GenerateMealsModal } from './generate-meals-modal'
-import { ModalProvider, useModals } from '@/hooks/use-modals'
+import { PlanMealsPage } from './plan-meals-page'
+import { ModalProvider } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
   useLoadPlannedMeals,
@@ -14,7 +14,7 @@ import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({
-  usePathname: jest.fn(),
+  redirect: jest.fn(),
   useRouter: jest.fn(),
 }))
 
@@ -105,13 +105,14 @@ function mockApi({
   return fetchMock
 }
 
+// The page with the recipes and the plan loading, as the app's providers do
 function Loaded() {
   useLoadRecipes(true)
   useLoadPlannedMeals(true)
-  return <GenerateMealsModal />
+  return <PlanMealsPage />
 }
 
-function renderModal(api: Api = {}) {
+function renderPage(api: Api = {}) {
   const fetchMock = mockApi(api)
   const view = render(
     <RecipesProvider>
@@ -124,35 +125,6 @@ function renderModal(api: Api = {}) {
   )
   return { ...view, fetchMock }
 }
-
-// Opened the way the app opens it, so adding the meals or closing removes it
-function Opener() {
-  useLoadRecipes(true)
-  useLoadPlannedMeals(true)
-  const { openModal } = useModals()
-  return (
-    <button type='button' onClick={() => openModal('GenerateMealsModal', {})}>
-      Open planner
-    </button>
-  )
-}
-
-function renderOpener(api: Api = {}) {
-  const fetchMock = mockApi(api)
-  render(
-    <RecipesProvider>
-      <PlannedMealsProvider>
-        <ModalProvider>
-          <Opener />
-        </ModalProvider>
-      </PlannedMealsProvider>
-    </RecipesProvider>,
-  )
-  return { fetchMock, open: openPlanner }
-}
-
-const openPlanner = () =>
-  userEvent.click(screen.getByRole('button', { name: 'Open planner' }))
 
 // Adding to the plan waits until the returned function is called
 function holdPosts() {
@@ -169,10 +141,8 @@ function holdPosts() {
 }
 
 function plannedMeals() {
-  const plan = screen.queryByRole('region', { name: 'Your meals' })
-  if (!plan) return []
-  return within(plan)
-    .getAllByRole('link')
+  return within(screen.getByRole('region', { name: 'Your meals' }))
+    .queryAllByRole('link')
     .map(link => link.textContent)
     .toSorted()
 }
@@ -197,6 +167,12 @@ async function setCount(count: number) {
 }
 
 const pickButton = () => screen.findByRole('button', { name: 'Pick meals' })
+
+// What a pick's row says about when it was last had
+const noteFor = (title: string) => {
+  const row = screen.getByRole('link', { name: title }).closest('li')
+  return within(row as HTMLElement).queryByText(/^You had it/)?.textContent
+}
 
 const push = jest.fn()
 
@@ -228,17 +204,16 @@ beforeEach(() => {
     update: jest.fn(),
   })
   jest.mocked(useRouter).mockReturnValue({ push } as never)
-  jest.mocked(usePathname).mockReturnValue('/my-recipes')
 })
 
 afterEach(() => {
   jest.useRealTimers()
 })
 
-describe('components/modals/generate-meals-modal', () => {
+describe('components/plan-meals', () => {
   describe('tags', () => {
     it('picks meals only from recipes with the chosen tags', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await userEvent.click(included().getByRole('button', { name: 'soup' }))
@@ -254,7 +229,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('can require every chosen tag', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await userEvent.click(included().getByRole('button', { name: 'soup' }))
@@ -272,7 +247,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('leaves out recipes with skipped tags', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await userEvent.click(skipped().getByRole('button', { name: 'soup' }))
@@ -283,7 +258,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('skips tags on top of the chosen ones', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await userEvent.click(included().getByRole('button', { name: 'dinner' }))
@@ -295,7 +270,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('can’t pick when no recipe matches', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await userEvent.click(included().getByRole('button', { name: 'summer' }))
@@ -308,7 +283,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('moves a tag between chosen and skipped', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       const chosen = included().getByRole('button', { name: 'soup' })
@@ -331,7 +306,7 @@ describe('components/modals/generate-meals-modal', () => {
           ...(index < 3 ? ['dinner'] : []),
         ]),
       )
-      renderModal({ recipes: many })
+      renderPage({ recipes: many })
 
       await pickButton()
       const more = included().getByRole('button', { name: 'All 15 tags' })
@@ -372,7 +347,7 @@ describe('components/modals/generate-meals-modal', () => {
     ]
 
     it('isn’t needed when every tag is shown', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
 
@@ -382,7 +357,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('narrows both lists to the tags searched for', async () => {
-      renderModal({ recipes: MANY })
+      renderPage({ recipes: MANY })
 
       await pickButton()
       const search = screen.getByRole('searchbox', { name: 'Find a tag' })
@@ -411,11 +386,8 @@ describe('components/modals/generate-meals-modal', () => {
       expect(screen.getByText('No tags match “tofu”.')).toBeInTheDocument()
     })
 
-    it('clears the search on Escape before closing', async () => {
-      renderOpener({ recipes: MANY })
-      await userEvent.click(
-        await screen.findByRole('button', { name: 'Open planner' }),
-      )
+    it('clears the search on Escape', async () => {
+      renderPage({ recipes: MANY })
       const search = await screen.findByRole('searchbox', {
         name: 'Find a tag',
       })
@@ -424,19 +396,13 @@ describe('components/modals/generate-meals-modal', () => {
       await userEvent.keyboard('{Escape}')
 
       expect(search).toHaveValue('')
-      expect(screen.getByRole('dialog', { name: 'Plan meals' })).toBeVisible()
-
-      await userEvent.keyboard('{Escape}')
-
-      await waitFor(() =>
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-      )
+      expect(tagsIn(included())).toContain('All 16 tags')
     })
   })
 
   describe('picking', () => {
     it('picks the number of meals asked for', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await setCount(3)
@@ -447,7 +413,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('keeps the count within what it can plan', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await setCount(30)
@@ -458,7 +424,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('swaps or removes a single meal, keeping when it’s for', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await userEvent.click(included().getByRole('button', { name: 'dinner' }))
@@ -483,7 +449,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('keeps focus in the list as meals are swapped and removed', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await setCount(3)
@@ -519,7 +485,7 @@ describe('components/modals/generate-meals-modal', () => {
       it('favors recipes not had lately, saying when a pick was', async () => {
         // The same draw for each, so their weight alone decides
         jest.spyOn(Math, 'random').mockReturnValue(0.5)
-        renderModal({
+        renderPage({
           history: [{ recipeId: 3, lastHad: '2026-10-07', times: 1 }],
         })
 
@@ -540,8 +506,27 @@ describe('components/modals/generate-meals-modal', () => {
         expect(screen.getByText('You had it 3 days ago')).toBeInTheDocument()
       })
 
+      it('counts in weeks once a pick was had a week or more ago', async () => {
+        renderPage({
+          history: [
+            { recipeId: 1, lastHad: '2026-09-30', times: 1 },
+            { recipeId: 2, lastHad: '2026-09-26', times: 1 },
+            { recipeId: 3, lastHad: '2026-09-19', times: 1 },
+            { recipeId: 4, lastHad: '2026-09-12', times: 1 },
+          ],
+        })
+
+        await userEvent.click(await pickButton())
+
+        expect(noteFor('Tomato Soup')).toBe('You had it last week')
+        expect(noteFor('Pancakes')).toBe('You had it 2 weeks ago')
+        expect(noteFor('Chili')).toBe('You had it 3 weeks ago')
+        // Four weeks on, it's as good as new
+        expect(noteFor('Gazpacho')).toBeUndefined()
+      })
+
       it('says when a pick is on the plan already', async () => {
-        renderModal({
+        renderPage({
           planned: [
             { id: 9, recipeId: 2, date: '2026-10-12', slot: 'breakfast' },
           ],
@@ -559,7 +544,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('only says it ran out when the picks hold every match', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
@@ -577,7 +562,7 @@ describe('components/modals/generate-meals-modal', () => {
 
   describe('scheduling', () => {
     it('plans dinners from today, skipping ones already planned', async () => {
-      renderModal({
+      renderPage({
         planned: [{ id: 9, recipeId: 2, date: '2026-10-11', slot: 'dinner' }],
       })
 
@@ -597,7 +582,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('skips a meal cooked already, which is off the plan', async () => {
-      renderModal({
+      renderPage({
         planned: [
           {
             id: 9,
@@ -624,7 +609,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('fills other meals of the day, from a later day', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await setCount(2)
@@ -647,7 +632,7 @@ describe('components/modals/generate-meals-modal', () => {
 
     it('skips meals that are already over today', async () => {
       jest.setSystemTime(new Date(2026, 9, 10, 21, 30))
-      renderModal()
+      renderPage()
 
       await pickButton()
       await setCount(1)
@@ -658,7 +643,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('moves one meal to another day and meal', async () => {
-      renderModal({
+      renderPage({
         planned: [{ id: 9, recipeId: 2, date: '2026-10-11', slot: 'lunch' }],
       })
 
@@ -681,7 +666,7 @@ describe('components/modals/generate-meals-modal', () => {
 
   describe('adding to the plan', () => {
     it('adds the meals, then shows what’s coming up', async () => {
-      const { fetchMock } = renderModal()
+      const { fetchMock } = renderPage()
 
       await pickButton()
       await userEvent.click(included().getByRole('button', { name: 'soup' }))
@@ -713,25 +698,23 @@ describe('components/modals/generate-meals-modal', () => {
       ).toEqual([])
     })
 
-    it('starts afresh the next time it opens', async () => {
-      const { open } = renderOpener()
-
-      await open()
+    it('starts afresh the next time the page opens', async () => {
+      const { unmount } = renderPage()
       await userEvent.click(await pickButton())
       await userEvent.click(
         screen.getByRole('button', { name: 'Add 4 meals to plan' }),
       )
-      await waitFor(() => {
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-      })
-      await open()
+      await waitFor(() => expect(push).toHaveBeenCalledWith('/'))
+      unmount()
+
+      renderPage()
 
       expect(await pickButton()).toBeEnabled()
       expect(plannedMeals()).toEqual([])
     })
 
     it('holds the picks still while adding them', async () => {
-      renderModal()
+      renderPage()
       await pickButton()
       await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
       const release = holdPosts()
@@ -747,20 +730,19 @@ describe('components/modals/generate-meals-modal', () => {
       await waitFor(() => expect(push).toHaveBeenCalledWith('/'))
     })
 
-    it('leaves you where you are when closed while adding', async () => {
-      const { open } = renderOpener()
-      await open()
+    it('leaves you where you went when you leave while adding', async () => {
+      const { unmount } = renderPage()
       await userEvent.click(await pickButton())
       const release = holdPosts()
       await userEvent.click(
         screen.getByRole('button', { name: 'Add 4 meals to plan' }),
       )
 
-      await userEvent.keyboard('{Escape}')
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      // Off to another page before the meals are added
+      unmount()
       release()
 
-      // The meals were added, so the picks go even though it's closed
+      // The meals were added, so the picks go even though the page has
       await waitFor(() =>
         expect(
           JSON.parse(localStorage.getItem('feast-picker:meal-plan:1') ?? '{}')
@@ -771,7 +753,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('takes out recipes deleted elsewhere', async () => {
-      renderModal({ deleted: [2] })
+      renderPage({ deleted: [2] })
 
       await pickButton()
       await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
@@ -790,22 +772,8 @@ describe('components/modals/generate-meals-modal', () => {
       ).toBeEnabled()
     })
 
-    it('stays on the home page when it’s already open', async () => {
-      jest.mocked(usePathname).mockReturnValue('/')
-      renderModal()
-
-      await pickButton()
-      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Add 4 meals to plan' }),
-      )
-
-      expect(plannedMeals()).toEqual([])
-      expect(push).not.toHaveBeenCalled()
-    })
-
     it('keeps the picks when they can’t be added', async () => {
-      renderModal({ fail: true })
+      renderPage({ fail: true })
 
       await pickButton()
       await setCount(1)
@@ -825,7 +793,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('clears the picks, then goes back to picking', async () => {
-      renderModal()
+      renderPage()
 
       await pickButton()
       await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
@@ -841,14 +809,14 @@ describe('components/modals/generate-meals-modal', () => {
 
   describe('remembering', () => {
     it('remembers the picks the next time it opens', async () => {
-      const { unmount } = renderModal()
+      const { unmount } = renderPage()
       await pickButton()
       await setCount(2)
       await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
       const picked = plannedMeals()
       unmount()
 
-      renderModal()
+      renderPage()
 
       await screen.findByRole('button', { name: 'Pick again' })
       expect(plannedMeals()).toEqual(picked)
@@ -871,7 +839,7 @@ describe('components/modals/generate-meals-modal', () => {
           ],
         }),
       )
-      renderModal({
+      renderPage({
         planned: [
           { id: 9, recipeId: 4, date: '2026-10-11', slot: 'breakfast' },
         ],
@@ -894,13 +862,12 @@ describe('components/modals/generate-meals-modal', () => {
         .mockImplementation(() => {
           throw new Error('Storage is blocked')
         })
-      const { open } = renderOpener()
-      await open()
+      const { unmount } = renderPage()
       await userEvent.click(await pickButton())
       const picked = plannedMeals()
-      await userEvent.keyboard('{Escape}')
+      unmount()
 
-      await open()
+      renderPage()
 
       await screen.findByRole('button', { name: 'Pick again' })
       expect(plannedMeals()).toEqual(picked)
@@ -922,7 +889,7 @@ describe('components/modals/generate-meals-modal', () => {
           ],
         }),
       )
-      renderModal()
+      renderPage()
 
       await screen.findByRole('button', { name: 'Pick again' })
 
@@ -941,7 +908,7 @@ describe('components/modals/generate-meals-modal', () => {
           start: 'someday',
         }),
       )
-      renderModal()
+      renderPage()
 
       await pickButton()
 
@@ -955,7 +922,7 @@ describe('components/modals/generate-meals-modal', () => {
     })
 
     it('keeps a separate plan for each person', async () => {
-      const { unmount } = renderModal()
+      const { unmount } = renderPage()
       await pickButton()
       await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
       unmount()
@@ -965,7 +932,7 @@ describe('components/modals/generate-meals-modal', () => {
         status: 'authenticated',
         update: jest.fn(),
       })
-      renderModal()
+      renderPage()
 
       await pickButton()
       expect(plannedMeals()).toEqual([])
@@ -977,7 +944,7 @@ describe('components/modals/generate-meals-modal', () => {
   })
 
   it('asks for recipes when there are none yet', async () => {
-    renderModal({ recipes: [] })
+    renderPage({ recipes: [] })
 
     expect(
       await screen.findByText(/Save a few recipes first/),
@@ -985,5 +952,113 @@ describe('components/modals/generate-meals-modal', () => {
     expect(
       screen.getByRole('button', { name: 'Add a recipe' }),
     ).toBeInTheDocument()
+  })
+
+  describe('the page', () => {
+    it('waits for the recipes and the plan', async () => {
+      renderPage()
+
+      expect(screen.getByRole('status')).toBeInTheDocument()
+      expect(
+        await screen.findByRole('heading', { name: 'Plan meals', level: 1 }),
+      ).toBeInTheDocument()
+      expect(screen.getByText('Nothing picked yet')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('region', { name: 'Picked meals' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('sends people signed out to the home page', () => {
+      jest
+        .mocked(useSession)
+        .mockReturnValue({ status: 'unauthenticated' } as never)
+
+      renderPage()
+
+      expect(redirect).toHaveBeenCalledWith('/')
+    })
+  })
+
+  describe('the bar of picks', () => {
+    it('shows how many are picked, and when', async () => {
+      renderPage()
+      await pickButton()
+      await setCount(2)
+      await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+
+      const bar = within(screen.getByRole('region', { name: 'Picked meals' }))
+      expect(bar.getByText('2 meals picked')).toBeInTheDocument()
+      expect(
+        bar.getByText('Today, Oct 10 to Tomorrow, Oct 11'),
+      ).toBeInTheDocument()
+      expect(
+        bar.getByRole('button', { name: 'Add 2 meals to plan' }),
+      ).toBeEnabled()
+      // The same dates head the list
+      expect(
+        within(screen.getByRole('region', { name: 'Your meals' })).getByText(
+          'Today, Oct 10 to Tomorrow, Oct 11',
+        ),
+      ).toBeInTheDocument()
+
+      await userEvent.click(
+        screen.getAllByRole('button', { name: /^Remove / })[1],
+      )
+
+      expect(bar.getByText('1 meal picked')).toBeInTheDocument()
+      expect(bar.getByText('Today, Oct 10')).toBeInTheDocument()
+    })
+  })
+
+  describe('on phones', () => {
+    it('sums up what to pick, with the settings a tap away', async () => {
+      renderPage()
+      const change = await screen.findByRole('button', { name: 'Change' })
+      // eslint-disable-next-line unicorn/prefer-query-selector -- React's ids aren't CSS selectors
+      const settings = document.getElementById(
+        change.getAttribute('aria-controls') ?? '',
+      )
+
+      expect(change).toHaveAttribute('aria-expanded', 'false')
+      expect(settings).toHaveClass('max-lg:hidden')
+      expect(screen.getByText('7 dinners from today')).toBeInTheDocument()
+      expect(screen.getByText('From all your recipes')).toBeInTheDocument()
+
+      await userEvent.click(change)
+
+      expect(change).toHaveAttribute('aria-expanded', 'true')
+      expect(change).toHaveTextContent('Done')
+      expect(settings).not.toHaveClass('max-lg:hidden')
+      expect(screen.queryByText('7 dinners from today')).not.toBeInTheDocument()
+
+      // What's changed shows once they're folded away again
+      await setCount(3)
+      await userEvent.click(screen.getByRole('button', { name: 'Lunch' }))
+      await userEvent.selectOptions(
+        screen.getByRole('combobox', { name: 'Starting' }),
+        'Mon, Oct 12',
+      )
+      await userEvent.click(included().getByRole('button', { name: 'soup' }))
+      await userEvent.click(skipped().getByRole('button', { name: 'summer' }))
+      await userEvent.click(change)
+
+      expect(
+        screen.getByText('3 meals for lunch and dinner from Mon, Oct 12'),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText('Tagged soup, skipping summer'),
+      ).toBeInTheDocument()
+
+      await userEvent.click(change)
+      await setCount(1)
+      await userEvent.click(screen.getByRole('button', { name: 'Dinner' }))
+      await userEvent.selectOptions(
+        screen.getByRole('combobox', { name: 'Starting' }),
+        'Tomorrow, Oct 11',
+      )
+      await userEvent.click(change)
+
+      expect(screen.getByText('1 lunch from tomorrow')).toBeInTheDocument()
+    })
   })
 })

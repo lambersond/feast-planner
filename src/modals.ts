@@ -6,11 +6,6 @@ export const MODALS = {
       default: module.RecipeModal,
     })),
   ),
-  GenerateMealsModal: lazy(() =>
-    import('./components/modals/generate-meals-modal').then(module => ({
-      default: module.GenerateMealsModal,
-    })),
-  ),
   ConfirmationModal: lazy(() =>
     import('./components/modals/confirmation-modal').then(module => ({
       default: module.ConfirmationModal,
