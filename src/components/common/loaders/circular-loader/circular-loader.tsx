@@ -32,7 +32,7 @@ export function CircularLoader({
   }
 
   return (
-    <div className='fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm'>
+    <div className='fixed inset-0 z-50 flex items-center justify-center bg-scrim/30 backdrop-blur-sm'>
       <div className='rounded-xl bg-appbar/90 p-6 shadow-xl'>
         <div className='flex flex-col items-center gap-3'>
           {spinner}

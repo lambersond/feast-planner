@@ -38,7 +38,7 @@ export function ScheduleFields({
   return (
     <div className='flex flex-wrap items-end gap-x-6 gap-y-3'>
       <fieldset>
-        <legend className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
+        <legend className='text-sm font-semibold text-text-secondary'>
           Plan for
         </legend>
         <div className='mt-1 flex flex-wrap gap-1.5'>

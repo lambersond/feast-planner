@@ -112,7 +112,7 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
     <div className='flex w-full flex-col gap-6 pt-8'>
       <header className='flex flex-wrap items-end justify-between gap-4'>
         <div>
-          <h1 className='text-3xl font-bold tracking-tight'>
+          <h1 className='font-display text-3xl'>
             {thisWeek ? 'This week' : `Week of ${shortDate(start)}`}
           </h1>
           <p className='mt-1 text-sm text-text-secondary'>

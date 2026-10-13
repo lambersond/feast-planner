@@ -113,7 +113,7 @@ export function SaveAnywhereFab() {
       >
         <button
           type='button'
-          className='flex h-12 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 font-medium text-white shadow-lg transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+          className='flex h-12 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 font-medium text-on-primary shadow-lg transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
         >
           <BookmarkPlus className='size-5' />
           Save from anywhere

@@ -133,7 +133,7 @@ export function RecipeForm({
                 icon={X}
                 tooltip='Remove photo'
                 intent='custom'
-                className='absolute top-2 right-2 bg-black/55 text-white backdrop-blur-sm hover:bg-black/75'
+                className='absolute top-2 right-2 bg-scrim/55 text-on-scrim backdrop-blur-sm hover:bg-scrim/75'
                 onClick={() => setValue('imageUrl', '', { shouldDirty: true })}
               />
             </div>

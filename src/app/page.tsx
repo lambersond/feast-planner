@@ -26,7 +26,7 @@ function PageContent() {
           height={128}
           className='hidden md:block'
         />
-        <h1 className='text-4xl font-bold text-text-primary'>
+        <h1 className='font-display text-4xl text-text-primary'>
           Welcome to Feast Picker!
         </h1>
       </div>
@@ -54,6 +54,7 @@ function PageContent() {
         task of deciding what to eat into an exciting reveal.
       </p>
       <p>Don&apos;t let mealtime decisions be a chore. Let&apos;s Feast!</p>
+      {/* White, with Google's own logo colors, as Google asks of its button */}
       <button
         type='button'
         onClick={() => signIn('google', { callbackUrl: '/' })}

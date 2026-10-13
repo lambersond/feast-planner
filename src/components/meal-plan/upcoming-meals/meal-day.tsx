@@ -68,10 +68,10 @@ export function MealDay({
             const key = mealKey(group)
             return (
               <li key={group.slot} className={clsx({ 'opacity-60': over })}>
-                <p className='flex h-5 items-center gap-2 text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
+                <p className='flex h-5 items-center gap-2 text-sm font-semibold text-text-secondary'>
                   {SLOT_LABELS[group.slot]}
                   {isNext && (
-                    <span className='rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold tracking-normal text-primary normal-case'>
+                    <span className='rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary'>
                       Up next
                     </span>
                   )}
@@ -94,7 +94,7 @@ export function MealDay({
                       </div>
                       <Link
                         href={`/recipes/${meal.recipe.id}`}
-                        className='line-clamp-2 min-w-0 flex-1 font-medium text-text-primary hover:underline'
+                        className='line-clamp-2 min-w-0 flex-1 font-display text-text-primary hover:underline'
                       >
                         {meal.recipe.title}
                       </Link>

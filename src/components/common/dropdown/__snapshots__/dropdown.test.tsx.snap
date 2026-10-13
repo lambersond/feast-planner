@@ -6,7 +6,7 @@ exports[`components/common/dropdown should render correctly 1`] = `
     class="relative inline-flex flex-col text-left rounded-md w-full"
   >
     <label
-      class="text-text-secondary font-semibold uppercase tracking-widest text-sm"
+      class="text-text-secondary font-semibold text-sm"
       for="dropdown"
     >
       test
@@ -54,7 +54,7 @@ exports[`components/common/dropdown should render correctly with defaultEmpty 1`
     class="relative inline-flex flex-col text-left rounded-md w-full"
   >
     <label
-      class="text-text-secondary font-semibold uppercase tracking-widest text-sm"
+      class="text-text-secondary font-semibold text-sm"
       for="dropdown"
     >
       test

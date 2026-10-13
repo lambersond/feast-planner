@@ -43,7 +43,7 @@ function DayMeals({ date, meals, now, onAddDish }: Readonly<DayMealsProps>) {
       {slots.map(({ time, dishes, open }) => (
         <li key={time.slot}>
           <div className='flex items-center justify-between gap-2'>
-            <p className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
+            <p className='text-sm font-semibold text-text-secondary'>
               {SLOT_LABELS[time.slot]}
             </p>
             {open && (
@@ -74,10 +74,10 @@ function DayMeals({ date, meals, now, onAddDish }: Readonly<DayMealsProps>) {
                   <Link
                     href={`/recipes/${dish.recipe.id}`}
                     className={clsx(
-                      'line-clamp-2 min-w-0 hover:underline',
+                      'line-clamp-2 min-w-0 font-display hover:underline',
                       dish.cookedOn || !open
                         ? 'text-text-secondary'
-                        : 'font-medium text-text-primary',
+                        : 'text-text-primary',
                     )}
                   >
                     {dish.recipe.title}

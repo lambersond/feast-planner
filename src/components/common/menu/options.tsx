@@ -15,11 +15,11 @@ export function Options({ options, indent = false }: Readonly<OptionsProps>) {
           className = '',
         }) => (
           <Fragment key={label}>
-            {divider && <div className='border-t border-black/10' />}
+            {divider && <div className='border-t border-border-light' />}
             <button
               type='button'
               onClick={handleOnClick(onClick)}
-              className={`${indent ? 'pl-4' : 'pl-2'} w-full p-2 gap-2 ${colorMap[color]} text-md flex items-center justify-between cursor-pointer hover:bg-black/5 focus:outline-none ${className}`}
+              className={`${indent ? 'pl-4' : 'pl-2'} w-full p-2 gap-2 ${colorMap[color]} text-md flex items-center justify-between cursor-pointer hover:bg-hover focus:outline-none ${className}`}
             >
               {label}
               {icon}

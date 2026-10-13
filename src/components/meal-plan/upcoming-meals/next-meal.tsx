@@ -52,14 +52,11 @@ export function NextMeal({
           )}
         </div>
         <div className='flex flex-col gap-2 p-5 sm:p-6'>
-          <h2
-            id={headingId}
-            className='text-xs font-semibold tracking-widest text-primary uppercase'
-          >
+          <h2 id={headingId} className='text-sm font-semibold text-primary'>
             Up next
           </h2>
           <p className='text-sm font-medium text-text-secondary'>{when}</p>
-          <h3 className='text-2xl leading-tight font-bold text-text-primary sm:text-3xl'>
+          <h3 className='font-display text-2xl leading-tight text-text-primary sm:text-3xl'>
             <Link href={href} className='hover:underline'>
               {recipe.title}
             </Link>
@@ -79,15 +76,13 @@ export function NextMeal({
           )}
           {sides.length > 0 && (
             <div className='mt-1'>
-              <p className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
-                With
-              </p>
+              <p className='text-sm font-semibold text-text-secondary'>With</p>
               <ul className='mt-1 flex flex-col gap-1'>
                 {sides.map(side => (
                   <li key={side.id}>
                     <Link
                       href={`/recipes/${side.recipe.id}`}
-                      className='font-medium text-text-primary hover:underline'
+                      className='font-display text-text-primary hover:underline'
                     >
                       {side.recipe.title}
                     </Link>

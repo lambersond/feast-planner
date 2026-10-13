@@ -37,7 +37,7 @@ function _RecipeCard({
           <CookingPot className='size-12' />
         )}
         {recipe.public && (
-          <span className='absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white backdrop-blur-sm'>
+          <span className='absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-scrim/60 px-2 py-0.5 text-xs font-medium text-on-scrim backdrop-blur-sm'>
             <Globe className='size-3' />
             Public
           </span>
@@ -45,7 +45,7 @@ function _RecipeCard({
       </div>
 
       <div className='flex flex-1 flex-col gap-2 p-4'>
-        <h2 className='line-clamp-2 leading-snug font-semibold text-text-primary'>
+        <h2 className='line-clamp-2 font-display leading-snug text-text-primary'>
           {/* The link covers the whole card */}
           <Link
             href={`/recipes/${recipe.id}`}
@@ -94,7 +94,7 @@ function _RecipeCard({
             tooltip='Edit recipe'
             label={`Edit ${recipe.title}`}
             intent='custom'
-            className='bg-black/55 text-white backdrop-blur-sm hover:bg-black/75'
+            className='bg-scrim/55 text-on-scrim backdrop-blur-sm hover:bg-scrim/75'
             onClick={() => openModal('RecipeModal', { recipe })}
           />
           <IconButton
@@ -102,7 +102,7 @@ function _RecipeCard({
             tooltip='Delete recipe'
             label={`Delete ${recipe.title}`}
             intent='custom'
-            className='bg-black/55 text-white backdrop-blur-sm hover:bg-black/75'
+            className='bg-scrim/55 text-on-scrim backdrop-blur-sm hover:bg-scrim/75'
             onClick={() => confirmDelete(recipe)}
           />
         </div>

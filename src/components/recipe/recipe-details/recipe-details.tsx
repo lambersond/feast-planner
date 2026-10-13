@@ -33,9 +33,7 @@ function Facts({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
     <dl className='flex flex-wrap gap-x-8 gap-y-3'>
       {facts.map(([label, value]) => (
         <div key={label}>
-          <dt className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
-            {label}
-          </dt>
+          <dt className='text-sm font-semibold text-text-secondary'>{label}</dt>
           <dd className='mt-0.5 font-medium'>{value}</dd>
         </div>
       ))}
@@ -45,9 +43,7 @@ function Facts({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
 
 function GroupHeading({ children }: Readonly<{ children: string }>) {
   return (
-    <h3 className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
-      {children}
-    </h3>
+    <h3 className='text-sm font-semibold text-text-secondary'>{children}</h3>
   )
 }
 
@@ -77,7 +73,7 @@ export function RecipeDetails({
           </div>
         )}
         <div className='flex min-w-0 flex-col gap-4'>
-          <h1 className='text-3xl font-bold tracking-tight text-balance md:text-4xl'>
+          <h1 className='font-display text-3xl text-balance md:text-4xl'>
             {recipe.title}
           </h1>
           {recipe.sourceUrl && (

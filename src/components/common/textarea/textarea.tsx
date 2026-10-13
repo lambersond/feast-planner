@@ -25,7 +25,7 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(
       <div className='flex flex-col gap-1 mb-2'>
         {!!label && (
           <label
-            className='text-sm text-text-secondary font-bold uppercase'
+            className='text-sm font-semibold text-text-secondary'
             htmlFor={name}
           >
             {label}

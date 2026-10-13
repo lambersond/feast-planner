@@ -46,7 +46,7 @@ export function NumberIncrementor({
 
   return (
     <div
-      className=' w-fit flex items-center border border-border-light rounded-md overflow-hidden bg-white
+      className=' w-fit flex items-center border border-border-light rounded-md overflow-hidden bg-paper
         focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10'
     >
       <button

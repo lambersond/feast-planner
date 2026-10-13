@@ -43,7 +43,7 @@ export function PrivacyPolicy() {
   return (
     <article className='flex w-full max-w-3xl flex-col gap-8 pt-8 leading-relaxed text-text-primary/85'>
       <header className='flex flex-col gap-2'>
-        <h1 className='text-3xl font-bold tracking-tight text-text-primary'>
+        <h1 className='font-display text-3xl text-text-primary'>
           Privacy policy
         </h1>
         <p className='text-sm text-text-secondary'>{`Updated ${POLICY_DATE}`}</p>
