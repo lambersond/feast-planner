@@ -2,6 +2,7 @@ import {
   matchingRecipes,
   pickMeals,
   swapMeal,
+  tagCounts,
   tagsByUse,
   varietyWeight,
 } from './pick-meals'
@@ -81,6 +82,24 @@ describe('utils/pick-meals', () => {
       expect(
         tagsByUse([{ tags: ['soup', 'soup'] }, { tags: ['dinner'] }]),
       ).toEqual(['dinner', 'soup'])
+    })
+  })
+
+  describe('tagCounts', () => {
+    it('counts the recipes with each tag, the most used first', () => {
+      expect(tagCounts(recipes)).toEqual([
+        { tag: 'dinner', count: 2 },
+        { tag: 'soup', count: 2 },
+        { tag: 'breakfast', count: 1 },
+        { tag: 'summer', count: 1 },
+      ])
+    })
+
+    it('counts a tag once per recipe, and nothing for no recipes', () => {
+      expect(tagCounts([{ tags: ['soup', 'soup'] }, {}])).toEqual([
+        { tag: 'soup', count: 1 },
+      ])
+      expect(tagCounts([])).toEqual([])
     })
   })
 

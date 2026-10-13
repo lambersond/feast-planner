@@ -27,8 +27,11 @@ export function matchingRecipes<T extends Tagged>(
   })
 }
 
-/** Every tag on the recipes, the most used first, then A to Z. */
-export function tagsByUse(recipes: Tagged[]): string[] {
+/**
+ * How many recipes have each tag, the most used first, then A to Z, such
+ * as for the counts on tag buttons.
+ */
+export function tagCounts(recipes: Tagged[]): { tag: string; count: number }[] {
   const uses = new Map<string, number>()
   for (const recipe of recipes) {
     for (const tag of new Set(recipe.tags)) {
@@ -36,8 +39,13 @@ export function tagsByUse(recipes: Tagged[]): string[] {
     }
   }
   return [...uses.entries()]
-    .toSorted(([a, aUses], [b, bUses]) => bUses - aUses || a.localeCompare(b))
-    .map(([tag]) => tag)
+    .map(([tag, count]) => ({ tag, count }))
+    .toSorted((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+}
+
+/** Every tag on the recipes, the most used first, then A to Z. */
+export function tagsByUse(recipes: Tagged[]): string[] {
+  return tagCounts(recipes).map(({ tag }) => tag)
 }
 
 /** How likely a recipe is to be picked, against 1 for one not had lately. */
