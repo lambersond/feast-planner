@@ -6,6 +6,9 @@ import type { SelectProps } from './types'
 const SIZES = {
   sm: 'h-8 pl-2.5 pr-8 text-sm',
   md: 'h-10 pl-3 pr-9',
+  // 44 px, as tall as a medium button, with room for "Tomorrow, Oct 15"
+  // beside the meal on a phone
+  lg: 'h-11 pl-3 pr-7 text-[0.9375rem] font-semibold',
 }
 
 /**

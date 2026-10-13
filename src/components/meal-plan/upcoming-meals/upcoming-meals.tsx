@@ -114,10 +114,6 @@ export function UpcomingMeals() {
   // Only meals over earlier today can be left once nothing is coming up
   const onlyEarlier = meals.length > 0 && !next
 
-  const planMeals = () => {
-    openModal('GenerateMealsModal', {})
-  }
-
   const addRecipe = () => {
     openModal('RecipeModal', {})
   }
@@ -261,9 +257,10 @@ export function UpcomingMeals() {
               </p>
             </div>
             {recipes.length > 0 ? (
-              <Button size='lg' icon={CalendarPlus} onClick={planMeals}>
+              <Link href='/plan' className={buttonStyles({ size: 'lg' })}>
+                <CalendarPlus aria-hidden className='size-5' />
                 Plan meals
-              </Button>
+              </Link>
             ) : (
               <Button size='lg' icon={Plus} onClick={addRecipe}>
                 Add your first recipe
@@ -287,9 +284,10 @@ export function UpcomingMeals() {
           <p className='text-text-secondary'>
             That’s everything planned for now.
           </p>
-          <Button icon={CalendarPlus} onClick={planMeals}>
+          <Link href='/plan' className={buttonStyles()}>
+            <CalendarPlus aria-hidden className='size-4' />
             Plan meals
-          </Button>
+          </Link>
         </div>
       )}
 
@@ -300,14 +298,13 @@ export function UpcomingMeals() {
               {onlyEarlier ? 'Earlier today' : 'Coming up'}
             </h2>
             {!onlyEarlier && (
-              <Button
-                variant='ghost'
-                size='sm'
-                icon={CalendarPlus}
-                onClick={planMeals}
+              <Link
+                href='/plan'
+                className={buttonStyles({ variant: 'ghost', size: 'sm' })}
               >
+                <CalendarPlus aria-hidden className='size-4' />
                 Plan more
-              </Button>
+              </Link>
             )}
           </div>
           <ol

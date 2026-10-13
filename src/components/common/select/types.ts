@@ -6,6 +6,6 @@ export interface SelectProps extends Omit<
 > {
   label?: string
   name?: string
-  size?: 'sm' | 'md'
+  size?: 'sm' | 'md' | 'lg'
   containerClassName?: string
 }

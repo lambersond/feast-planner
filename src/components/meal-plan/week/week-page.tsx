@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { WeekDay } from './week-day'
-import { Alert, Button, buttonStyles, LogoLoader } from '@/components/common'
+import { Alert, buttonStyles, LogoLoader } from '@/components/common'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import {
@@ -126,14 +126,10 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
             Cooked meals
           </Link>
           {end >= today && (
-            <Button
-              variant='secondary'
-              size='sm'
-              icon={CalendarPlus}
-              onClick={() => openModal('GenerateMealsModal', {})}
-            >
+            <Link href='/plan' className={navLink}>
+              <CalendarPlus aria-hidden className='size-4' />
               Plan meals
-            </Button>
+            </Link>
           )}
         </div>
       </header>

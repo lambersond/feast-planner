@@ -10,6 +10,7 @@ import {
   RefreshCw,
   ShoppingCart,
 } from 'lucide-react'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import {
@@ -20,8 +21,7 @@ import {
   groupsByMeal,
   type ListGroup,
 } from './groups'
-import { Alert, Button, LogoLoader } from '@/components/common'
-import { useModals } from '@/hooks/use-modals'
+import { Alert, Button, buttonStyles, LogoLoader } from '@/components/common'
 import { useNow } from '@/hooks/use-now'
 import { throughDay, toDateKey } from '@/utils/meal-schedule'
 import {
@@ -213,7 +213,6 @@ function GroupSection({
 function ShoppingListContent() {
   const now = useNow()
   const today = toDateKey(now)
-  const { openModal } = useModals()
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string>()
@@ -404,13 +403,10 @@ function ShoppingListContent() {
               recipes.
             </p>
           </div>
-          <Button
-            size='lg'
-            icon={CalendarPlus}
-            onClick={() => openModal('GenerateMealsModal', {})}
-          >
+          <Link href='/plan' className={buttonStyles({ size: 'lg' })}>
+            <CalendarPlus aria-hidden className='size-5' />
             Plan meals
-          </Button>
+          </Link>
         </div>
       )}
 

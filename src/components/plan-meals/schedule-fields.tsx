@@ -18,7 +18,10 @@ type ScheduleFieldsProps = {
   ) => void
 }
 
-/** Which meals of the day the picked meals fill, and from which day on. */
+/**
+ * Which meals of the day the picked meals fill, and from which day on.
+ * Changing either moves the picked meals to match.
+ */
 export function ScheduleFields({
   slots,
   start,
@@ -36,12 +39,10 @@ export function ScheduleFields({
   }
 
   return (
-    <div className='flex flex-wrap items-end gap-x-6 gap-y-3'>
+    <div className='flex flex-col gap-5'>
       <fieldset>
-        <legend className='text-sm font-semibold text-text-secondary'>
-          Plan for
-        </legend>
-        <div className='mt-1 flex flex-wrap gap-1.5'>
+        <legend className='text-sm font-semibold text-text-primary'>For</legend>
+        <div className='mt-2 grid grid-cols-3 gap-1.5'>
           {MEAL_SLOTS.map(slot => {
             const pressed = slots.includes(slot)
             return (
@@ -53,7 +54,7 @@ export function ScheduleFields({
                 disabled={pressed && slots.length === 1}
                 onClick={() => toggleSlot(slot)}
                 className={clsx(
-                  'inline-flex h-8 items-center gap-1 rounded-full border px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default',
+                  'inline-flex h-11 items-center justify-center gap-1 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default',
                   pressed
                     ? 'border-primary bg-primary/15 text-text-primary'
                     : 'border-border-light text-text-secondary hover:bg-hover hover:text-text-primary',
@@ -68,20 +69,27 @@ export function ScheduleFields({
           })}
         </div>
       </fieldset>
-      <Select
-        name={`${id}-start`}
-        label='Starting'
-        size='sm'
-        value={start}
-        onChange={event => onChange({ start: event.target.value })}
-        containerClassName='w-44'
-      >
-        {days.map(day => (
-          <option key={day} value={day}>
-            {dayLabel(day, now)}
-          </option>
-        ))}
-      </Select>
+      <div className='flex flex-col gap-2'>
+        <label
+          htmlFor={`${id}-start`}
+          className='text-sm font-semibold text-text-primary'
+        >
+          Starting
+        </label>
+        <Select
+          name={`${id}-start`}
+          size='lg'
+          value={start}
+          onChange={event => onChange({ start: event.target.value })}
+          containerClassName='w-full'
+        >
+          {days.map(day => (
+            <option key={day} value={day}>
+              {dayLabel(day, now)}
+            </option>
+          ))}
+        </Select>
+      </div>
     </div>
   )
 }

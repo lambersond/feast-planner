@@ -331,8 +331,10 @@ describe('components/meal-plan/upcoming-meals', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/meals? planned/)).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Plan meals' }))
-    expect(openModal).toHaveBeenCalledWith('GenerateMealsModal', {})
+    expect(screen.getByRole('link', { name: 'Plan meals' })).toHaveAttribute(
+      'href',
+      '/plan',
+    )
   })
 
   it('moves focus on as meals come off the plan', async () => {
@@ -492,14 +494,12 @@ describe('components/meal-plan/upcoming-meals', () => {
     })
   })
 
-  it('opens the planner for more meals', async () => {
+  it('leads to the planner for more meals', async () => {
     renderHome({ planned: [meal(2, '2026-10-10', 'dinner')] })
 
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Plan more' }),
-    )
-
-    expect(openModal).toHaveBeenCalledWith('GenerateMealsModal', {})
+    expect(
+      await screen.findByRole('link', { name: 'Plan more' }),
+    ).toHaveAttribute('href', '/plan')
   })
 
   it('leads to the shopping list for what’s planned', async () => {
@@ -523,8 +523,10 @@ describe('components/meal-plan/upcoming-meals', () => {
         screen.queryByRole('link', { name: 'Shopping list' }),
       ).not.toBeInTheDocument()
 
-      await userEvent.click(screen.getByRole('button', { name: 'Plan meals' }))
-      expect(openModal).toHaveBeenCalledWith('GenerateMealsModal', {})
+      expect(screen.getByRole('link', { name: 'Plan meals' })).toHaveAttribute(
+        'href',
+        '/plan',
+      )
     })
 
     it('asks for a recipe first when there are none', async () => {

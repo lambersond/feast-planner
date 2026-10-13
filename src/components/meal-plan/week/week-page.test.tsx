@@ -253,7 +253,7 @@ describe('components/meal-plan/week', () => {
       '/api/meal-plan?from=2026-09-27&to=2026-10-03',
     ])
     expect(
-      screen.queryByRole('button', { name: 'Plan meals' }),
+      screen.queryByRole('link', { name: 'Plan meals' }),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: /Add a dish/ }),
@@ -282,7 +282,9 @@ describe('components/meal-plan/week', () => {
     expect(
       await screen.findByRole('link', { name: 'Cooked meals' }),
     ).toHaveAttribute('href', '/cooked')
-    await userEvent.click(screen.getByRole('button', { name: 'Plan meals' }))
-    expect(openModal).toHaveBeenCalledWith('GenerateMealsModal', {})
+    expect(screen.getByRole('link', { name: 'Plan meals' })).toHaveAttribute(
+      'href',
+      '/plan',
+    )
   })
 })

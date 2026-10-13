@@ -147,6 +147,10 @@ describe('components/save-anywhere', () => {
       'on the save page, which shows how',
       () => signedIn('authenticated', '/save'),
     ],
+    [
+      'on the planner, over its bar of picks',
+      () => signedIn('authenticated', '/plan'),
+    ],
   ])('isn’t shown %s', (_, setUp) => {
     setUp()
 

@@ -1,5 +1,7 @@
+import clsx from 'clsx'
 import { CalendarDays, Plus } from 'lucide-react'
-import { Button } from '@/components/common/button'
+import Link from 'next/link'
+import { Button, buttonStyles } from '@/components/common/button'
 import { useModals } from '@/hooks/use-modals'
 
 // Icons only on phones, and on tablets where the navigation needs the room.
@@ -12,14 +14,13 @@ export default function Actions() {
 
   return (
     <>
-      <Button
-        variant='secondary'
-        icon={CalendarDays}
-        className={COMPACT}
-        onClick={() => openModal('GenerateMealsModal', {})}
+      <Link
+        href='/plan'
+        className={clsx(buttonStyles({ variant: 'secondary' }), COMPACT)}
       >
+        <CalendarDays aria-hidden className='size-4' />
         <span className={LABEL}>Plan meals</span>
-      </Button>
+      </Link>
       <Button
         icon={Plus}
         className={COMPACT}

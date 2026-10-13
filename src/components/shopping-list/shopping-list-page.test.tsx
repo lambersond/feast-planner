@@ -2,15 +2,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { ShoppingListPage } from './shopping-list-page'
-import { useModals } from '@/hooks/use-modals'
 import { toDateKey } from '@/utils/meal-schedule'
 import type { ShoppingList } from '@/schemas/shopping-list-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
-jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
-
-const openModal = jest.fn()
 
 const LIST: ShoppingList = {
   firstDay: '2026-10-12',
@@ -85,7 +81,6 @@ beforeEach(() => {
   made = { status: 201, body: { list: LIST } }
   checked = { status: 204 }
   jest.mocked(useSession).mockReturnValue({ status: 'authenticated' } as never)
-  jest.mocked(useModals).mockReturnValue({ openModal, closeModal: jest.fn() })
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
     if (init?.method === 'POST') return reply(made)
     if (init?.method === 'PATCH') return reply(checked)
@@ -219,12 +214,10 @@ describe('components/shopping-list', () => {
     shown = { body: { planned: 0, changed: false } }
     render(<ShoppingListPage />)
 
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Plan meals' }),
-    )
-
+    expect(
+      await screen.findByRole('link', { name: 'Plan meals' }),
+    ).toHaveAttribute('href', '/plan')
     expect(screen.getByText('Nothing to shop for yet')).toBeInTheDocument()
-    expect(openModal).toHaveBeenCalledWith('GenerateMealsModal', {})
     expect(calls('POST')).toHaveLength(0)
   })
 
