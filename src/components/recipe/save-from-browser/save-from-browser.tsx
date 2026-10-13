@@ -56,7 +56,7 @@ async function importPage(page: CapturedPage): Promise<Outcome> {
 function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className='flex w-full max-w-2xl flex-col gap-6 pt-8'>
-      <h1 className='text-3xl font-bold tracking-tight'>{title}</h1>
+      <h1 className='font-display text-3xl'>{title}</h1>
       {children}
     </div>
   )

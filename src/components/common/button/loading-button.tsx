@@ -8,7 +8,7 @@ export function LoadingButton({
   hasEdit = false,
   loadedText = 'Loaded',
   loadedTextDurationMs = 2000,
-  loadingIconClasses = 'text-white size-5',
+  loadingIconClasses = 'text-on-primary size-5',
   ...props
 }: Readonly<
   React.ButtonHTMLAttributes<HTMLButtonElement> & {

@@ -194,7 +194,7 @@ export function UpcomingMeals() {
           <h1
             ref={heading}
             tabIndex={-1}
-            className='text-3xl font-bold tracking-tight outline-none'
+            className='font-display text-3xl outline-none'
           >
             Meal plan
           </h1>

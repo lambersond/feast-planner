@@ -260,7 +260,7 @@ export function AddDishModal({
               aria-label='Picked for you'
               className='flex flex-col gap-2'
             >
-              <h3 className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
+              <h3 className='text-sm font-semibold text-text-secondary'>
                 Picked for you
               </h3>
               <ul>{row(shownPick, true)}</ul>
@@ -271,7 +271,7 @@ export function AddDishModal({
             <div className='flex flex-col gap-2'>
               {/* Set apart from the one picked */}
               {shownPick && (
-                <h3 className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
+                <h3 className='text-sm font-semibold text-text-secondary'>
                   Your recipes
                 </h3>
               )}

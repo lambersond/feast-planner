@@ -46,7 +46,7 @@ const PageContent = () => {
 
   return (
     <div className='flex w-full max-w-4xl flex-col gap-8 pt-8'>
-      <h1 className='text-3xl font-bold tracking-tight'>Your account</h1>
+      <h1 className='font-display text-3xl'>Your account</h1>
       <div className='flex flex-col items-center gap-6 rounded-2xl border border-border-light bg-card p-6 shadow-card md:flex-row'>
         {!!data?.image && (
           <Image
@@ -63,13 +63,13 @@ const PageContent = () => {
           <p className='text-2xl font-semibold'>{data?.name}</p>
           <dl className='flex gap-8'>
             <div>
-              <dt className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
+              <dt className='text-sm font-semibold text-text-secondary'>
                 Recipes created
               </dt>
               <dd className='text-2xl font-bold'>{data?.createdRecipes}</dd>
             </div>
             <div>
-              <dt className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
+              <dt className='text-sm font-semibold text-text-secondary'>
                 Recipes saved
               </dt>
               <dd className='text-2xl font-bold'>{data?.savedRecipes}</dd>

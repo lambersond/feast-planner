@@ -1,4 +1,5 @@
-import { Inter } from 'next/font/google'
+// eslint-disable-next-line camelcase -- next/font's name for it
+import { Figtree, Young_Serif } from 'next/font/google'
 import { Providers } from './providers'
 import { ResponsiveAppBar } from '@/components/responsive-app-bar'
 import { SaveAnywhereFab } from '@/components/save-anywhere'
@@ -8,7 +9,13 @@ import type { ReactNode } from 'react'
 
 import './globals.css'
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
+// Figtree for everything, and Young Serif for page titles and dish names
+const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree' })
+const youngSerif = Young_Serif({
+  subsets: ['latin'],
+  weight: '400',
+  variable: '--font-young-serif',
+})
 
 export const metadata: Metadata = {
   // Links shared from any page are made whole from this
@@ -31,8 +38,11 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   return (
-    // Dark for now; the gr8-retros tokens also define a light theme
-    <html lang='en' className={`${inter.variable} dark`}>
+    // Dark for now; a light theme only needs its own token values
+    <html
+      lang='en'
+      className={`${figtree.variable} ${youngSerif.variable} dark`}
+    >
       <body className='min-h-dvh'>
         <Providers>
           <ResponsiveAppBar />

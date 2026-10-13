@@ -48,7 +48,7 @@ export function Switch({
     'flex items-center flex-shrink-0 rounded-full duration-300 ease-in-out cursor-pointer',
     'after:rounded-full after:shadow-md after:duration-300 group-hover:after:translate-x-1',
     SIZE_CLASSES[size],
-    'bg-secondary/15 after:bg-secondary/80 peer-checked:bg-primary peer-checked:after:bg-white',
+    'bg-secondary/15 after:bg-secondary/80 peer-checked:bg-primary peer-checked:after:bg-on-primary',
     disabled && 'opacity-50 cursor-not-allowed',
   )
 

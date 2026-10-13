@@ -70,7 +70,7 @@ export function MealRow({
           <Link
             href={`/recipes/${recipe.id}`}
             onClick={onNavigate}
-            className='line-clamp-2 font-medium text-text-primary hover:underline'
+            className='line-clamp-2 font-display text-text-primary hover:underline'
           >
             {recipe.title}
           </Link>

@@ -29,7 +29,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
       <div className={clsx('flex flex-col', containerClassName)}>
         {!!label && (
           <label
-            className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'
+            className='text-sm font-semibold text-text-secondary'
             htmlFor={name}
           >
             {label}

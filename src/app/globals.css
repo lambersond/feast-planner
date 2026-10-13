@@ -2,7 +2,12 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design tokens shared with gr8-retros, so its common components look the same here */
+/*
+ * Design tokens. The names are shared with gr8-retros, so the common
+ * components copied from it fit here; the dark values below are Feast
+ * Picker's own. Every color in a component comes from one of these, so a
+ * light theme only needs its own values.
+ */
 @theme {
   /* Background colors  */
   --color-page: #ffffff;
@@ -29,6 +34,12 @@
   --color-text-primary: #000000;
   --color-text-secondary: #949494;
   --color-text-tertiary: #a1a1a1;
+  /* Text and icons on a primary or danger fill */
+  --color-on-primary: #ffffff;
+
+  /* Over photos, and behind modals: the same in every theme */
+  --color-scrim: #000000;
+  --color-on-scrim: #ffffff;
 
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-card-hover:
@@ -36,7 +47,9 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  /* Page titles and dish names. It has one weight, so it's never bold */
+  --font-display: var(--font-young-serif), ui-serif, Georgia, serif;
 
   /* Used by the common Input for errors and disabled text */
   --color-error: var(--color-danger);
@@ -47,30 +60,31 @@
   color-scheme: dark;
 
   /* Background colors */
-  --color-page: #0b1120; /* near-black with cool tint   */
-  --color-paper: #0e1418; /* slightly lifted surface     */
-  --color-card: #16202e; /* card surface                */
-  --color-appbar: #0f172a; /* dark top bar                */
+  --color-page: #0e2235; /* deep navy                   */
+  --color-paper: #0e2235; /* inputs, menus and modals    */
+  --color-card: #15304a; /* card surface                */
+  --color-appbar: #0e2235; /* top bar, as the page        */
 
   /* Primary colors */
-  --color-primary: oklch(62% 0.22 264); /* vivid blue, lightened for contrast  */
-  --color-secondary: oklch(68% 0.22 16); /* vivid orange, lightened             */
-  --color-tertiary: oklch(22% 0.015 255); /* inverted (was very light)           */
-  --color-border-light: oklch(30% 0.015 286); /* subtle border on dark bg            */
-  --color-border-dark: oklch(46% 0.025 256); /* stronger border                     */
+  --color-primary: #f4c553; /* butter yellow               */
+  --color-secondary: oklch(68% 0.22 16);
+  --color-tertiary: #1c3b59; /* raised from the card        */
+  --color-border-light: #2a4d6e; /* dividers and quiet borders  */
+  --color-border-dark: #4a6f92; /* stronger border             */
 
   --color-hover: rgba(255, 255, 255, 0.08);
 
-  /* Status colors — already mid-tone, slight tweak for dark-bg legibility */
+  /* Status colors */
   --color-info: oklch(62% 0.155 242);
-  --color-success: oklch(74% 0.215 150);
+  --color-success: #9ed39a;
   --color-warning: oklch(70% 0.172 58);
-  --color-danger: oklch(65.771% 0.22859 24.798 / 0.735);
+  --color-danger: #ffa48c;
 
   /* Text colors */
-  --color-text-primary: oklch(94% 0 0); /* near-white                  */
-  --color-text-secondary: oklch(64% 0 0); /* mid-gray, readable on dark  */
-  --color-text-tertiary: oklch(52% 0 0); /* muted                       */
+  --color-text-primary: #f6eedf; /* warm cream                  */
+  --color-text-secondary: #c9bfae; /* 7.4:1 on cards              */
+  --color-text-tertiary: #9aa9b6; /* 5.6:1 on cards              */
+  --color-on-primary: #0e2235; /* navy, as white fails on yellow */
 
   /* Shadows — more prominent on dark backgrounds */
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);

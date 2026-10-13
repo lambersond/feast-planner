@@ -115,10 +115,7 @@ export function TagInput({
   return (
     // Laid out like the common Input, so it sits in forms beside them
     <div className='flex w-full flex-col'>
-      <label
-        htmlFor={id}
-        className='text-[10px] font-semibold tracking-widest text-text-secondary uppercase'
-      >
+      <label htmlFor={id} className='text-sm font-semibold text-text-secondary'>
         {label}
       </label>
       <div className='relative mt-1'>

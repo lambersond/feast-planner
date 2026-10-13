@@ -157,7 +157,7 @@ function CookedDay({
             if (meal.length === 0) return
             return (
               <div key={slot} className='py-1'>
-                <p className='px-3 pt-1 text-[10px] font-semibold tracking-widest text-text-secondary uppercase'>
+                <p className='px-3 pt-1 text-sm font-semibold text-text-secondary'>
                   {SLOT_LABELS[slot]}
                 </p>
                 <ul>
@@ -255,7 +255,7 @@ function CookedMeals() {
   return (
     <div className='flex w-full max-w-2xl flex-col gap-6 pt-8'>
       <header>
-        <h1 className='text-3xl font-bold tracking-tight'>Cooked meals</h1>
+        <h1 className='font-display text-3xl'>Cooked meals</h1>
         {loaded.status === 'ready' && dishes.length > 0 && (
           <p className='mt-1 text-sm text-text-secondary'>
             {`${meals.size} ${meals.size === 1 ? 'meal' : 'meals'} cooked since ${shortDate(loaded.since)}`}

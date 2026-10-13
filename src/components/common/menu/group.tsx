@@ -12,7 +12,7 @@ export function Group({
     <div className='text-text-secondary hover:text-text-primary text-md'>
       <div
         key={label}
-        className={`bg-black/4 py-1 p-2 text-text-secondary font-semibold tracking-tight flex items-center justify-between ${showHeader ? 'block' : 'hidden'}`}
+        className={`bg-card py-1 p-2 text-text-secondary font-semibold tracking-tight flex items-center justify-between ${showHeader ? 'block' : 'hidden'}`}
       >
         {label}
         {icon}

@@ -12,7 +12,7 @@ const SIZE_VARIANTS = {
     icon: 'size-4',
     option: 'px-3 py-1.5 text-sm',
     searchInput: 'px-2 py-1.5 text-xs',
-    label: 'text-[10px] tracking-widest',
+    label: 'text-[13px]',
     checkbox: 'size-3.5',
     clearButton: 'right-8',
   },
@@ -30,7 +30,7 @@ const SIZE_VARIANTS = {
     icon: 'size-6',
     option: 'px-5 py-3 text-lg',
     searchInput: 'px-4 py-2.5 text-base',
-    label: 'text-base',
+    label: 'text-sm',
     checkbox: 'size-5',
     clearButton: 'right-11',
   },
@@ -283,7 +283,7 @@ export function Dropdown<S, T>({
                     'flex-shrink-0 rounded border-2 flex items-center justify-center transition-colors',
                     sizeClasses.checkbox,
                     isOptionSelected(option.id)
-                      ? 'bg-primary border-primary text-white'
+                      ? 'bg-primary border-primary text-on-primary'
                       : 'border-border bg-page',
                   )}
                 >
@@ -311,7 +311,7 @@ export function Dropdown<S, T>({
       {!!label && (
         <label
           className={clsx(
-            'text-text-secondary font-semibold uppercase tracking-widest',
+            'text-text-secondary font-semibold',
             sizeClasses.label,
           )}
           htmlFor={name}

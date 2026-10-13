@@ -39,7 +39,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     >
       {!!label && (
         <label
-          className='text-[10px] font-semibold text-text-secondary uppercase tracking-widest'
+          className='text-sm font-semibold text-text-secondary'
           htmlFor={name}
         >
           {label}

@@ -43,7 +43,7 @@ const reducer = (state: ModalState, action: ModalAction): ModalState => {
 // common CircularLoader's full-screen look, which hooks can't import.
 function LoadingModal() {
   return (
-    <div className='fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm'>
+    <div className='fixed inset-0 z-50 flex items-center justify-center bg-scrim/30 backdrop-blur-sm'>
       <div className='rounded-xl bg-appbar/90 p-6 shadow-xl'>
         <div
           role='status'
