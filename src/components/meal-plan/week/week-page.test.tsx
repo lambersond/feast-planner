@@ -98,16 +98,49 @@ function renderWeek(api: Api = {}, start?: string) {
 }
 
 const openModal = jest.fn()
-const day = (name: RegExp) => within(screen.getByRole('region', { name }))
 const pastRequests = () =>
   jest
     .mocked(globalThis.fetch)
     .mock.calls.map(([url]) => String(url))
     .filter(url => url.includes('&to='))
 
+// The layout goes by the screen: the grid on laptops, a list of days on
+// tablets, and a row of day buttons on phones
+function screenIs(size: 'phone' | 'tablet' | 'laptop') {
+  const width = { phone: 390, tablet: 800, laptop: 1280 }[size]
+  jest.mocked(globalThis.matchMedia).mockImplementation(
+    (query: string) =>
+      ({
+        matches: width >= Number(/(\d+)rem/.exec(query)?.[1]) * 16,
+        media: query,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      }) as never,
+  )
+}
+
+// A cell of the grid, by its meal and day of the week from Sunday
+function cell(meal: string | RegExp, day: number) {
+  const row = screen.getByRole('rowheader', { name: meal }).closest('tr')
+  return within(within(row as HTMLElement).getAllByRole('cell')[day])
+}
+
+const region = (name: string) => within(screen.getByRole('region', { name }))
+const dayButton = (name: RegExp) => screen.getByRole('button', { name })
+
+const THIS_WEEK = {
+  past: [meal(1, '2026-10-12', 'dinner', '2026-10-12')],
+  planned: [
+    meal(4, '2026-10-14', 'dinner'),
+    meal(2, '2026-10-14', 'dinner'),
+    meal(3, '2026-10-17', 'breakfast'),
+  ],
+}
+
 beforeEach(() => {
   nextId = 1
   openModal.mockReset()
+  screenIs('phone')
   jest.mocked(useSession).mockReturnValue({ status: 'authenticated' } as never)
   jest.mocked(useModals).mockReturnValue({ openModal, closeModal: jest.fn() })
   // Wednesday, October 14, 2026 at noon. Only the clock is fake.
@@ -137,76 +170,209 @@ afterEach(() => {
 })
 
 describe('components/meal-plan/week', () => {
-  it('shows this week, Sunday to Saturday, with what was cooked', async () => {
-    renderWeek({
-      past: [meal(1, '2026-10-12', 'dinner', '2026-10-12')],
-      planned: [
-        meal(4, '2026-10-14', 'dinner'),
-        meal(2, '2026-10-14', 'dinner'),
-        meal(3, '2026-10-17', 'breakfast'),
-      ],
-    })
+  it('shows this week, Sunday to Saturday, with how many meals', async () => {
+    renderWeek(THIS_WEEK)
 
     expect(
       await screen.findByRole('heading', { name: 'This week', level: 1 }),
     ).toBeInTheDocument()
-    expect(
-      await screen.findByText('Oct 11 to Oct 17 · 3 meals, 1 cooked'),
-    ).toBeInTheDocument()
-    expect(
-      screen
-        .getAllByRole('region')
-        .map(region => region.querySelector('h2 span')?.textContent),
-    ).toEqual(['Sun', 'Mon', 'Tue', 'Today', 'Thu', 'Fri', 'Sat'])
-    expect(day(/^Sun/).getByText('Nothing planned')).toBeInTheDocument()
-    expect(day(/^Mon/).getByText('Cooked:')).toBeInTheDocument()
-    expect(day(/^Mon/).getByRole('link', { name: 'Chili' })).toHaveAttribute(
-      'href',
-      '/recipes/1',
-    )
-    expect(day(/^Today/).getByRole('link', { name: 'Tacos' })).toBeVisible()
-    // A serving of each dish, when the recipes say
-    expect(day(/^Today/).getByText('850 cal')).toBeInTheDocument()
-    expect(day(/^Sat/).getByText('450 cal')).toBeInTheDocument()
-    expect(day(/^Mon/).queryByText(/ cal$/)).not.toBeInTheDocument()
-    expect(day(/^Today/).getByRole('link', { name: 'Cornbread' })).toBeVisible()
+    expect(screen.getByText('Oct 11 to Oct 17')).toBeInTheDocument()
+    expect(await screen.findByText('3 meals, 1 cooked')).toBeInTheDocument()
     expect(pastRequests()).toEqual([
       '/api/meal-plan?from=2026-10-11&to=2026-10-13',
     ])
   })
 
-  it('adds dishes only to meals still to come', async () => {
-    renderWeek({ planned: [meal(4, '2026-10-14', 'dinner')] })
-    await screen.findByText(/Oct 11 to Oct 17 ·/)
+  describe('on a laptop', () => {
+    beforeEach(() => screenIs('laptop'))
 
-    // Breakfast and lunch are over by noon, and the days before are past
-    expect(
-      day(/^Today/).queryByRole('button', { name: /Breakfast/ }),
-    ).not.toBeInTheDocument()
-    expect(day(/^Tue/).queryAllByRole('button')).toHaveLength(0)
+    it('lines the meals up across the week, with today’s marked', async () => {
+      renderWeek(THIS_WEEK)
+      await screen.findByText('3 meals, 1 cooked')
 
-    await userEvent.click(
-      day(/^Today/).getByRole('button', {
-        name: 'Add a dish to Dinner tonight',
-      }),
-    )
+      expect(
+        screen.getAllByRole('columnheader').map(header => header.textContent),
+      ).toEqual([
+        'Sun, Oct 11Sun11',
+        'Mon, Oct 12Mon12',
+        'Tue, Oct 13Tue13',
+        'Today, Oct 14Today14',
+        'Tomorrow, Oct 15Thu15',
+        'Fri, Oct 16Fri16',
+        'Sat, Oct 17Sat17',
+      ])
+      expect(
+        screen.getAllByRole('rowheader').map(header => header.textContent),
+      ).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Caloriesa serving each'])
 
-    expect(openModal).toHaveBeenCalledWith('AddDishModal', {
-      date: '2026-10-14',
-      slot: 'dinner',
+      expect(cell('Dinner', 1).getByText('Cooked:')).toBeInTheDocument()
+      expect(
+        cell('Dinner', 1).getByRole('link', { name: /Chili/ }),
+      ).toHaveAttribute('href', '/recipes/1')
+      expect(
+        cell('Dinner', 3).getByRole('link', { name: 'Tacos' }),
+      ).toBeVisible()
+      expect(
+        cell('Dinner', 3).getByRole('link', { name: 'Cornbread' }),
+      ).toBeVisible()
+      expect(cell('Dinner', 3).getByText('Up next')).toBeInTheDocument()
+      expect(
+        cell('Breakfast', 6).getByRole('link', { name: 'Pancakes' }),
+      ).toBeVisible()
+      // A serving of each dish, when the recipes say
+      expect(cell(/^Calories/, 3).getByText('850 cal')).toBeInTheDocument()
+      expect(cell(/^Calories/, 6).getByText('450 cal')).toBeInTheDocument()
+      expect(cell(/^Calories/, 1).queryByText(/ cal$/)).toBeNull()
+    })
+
+    it('adds dishes only to meals still to come', async () => {
+      renderWeek(THIS_WEEK)
+      await screen.findByText('3 meals, 1 cooked')
+
+      // Breakfast is over by noon, and the days before are past
+      expect(cell('Breakfast', 3).queryByRole('button')).toBeNull()
+      expect(
+        cell('Lunch', 3).getByRole('button', {
+          name: 'Add a dish to Lunch today',
+        }),
+      ).toBeInTheDocument()
+      for (const meal of ['Breakfast', 'Lunch', 'Dinner']) {
+        expect(cell(meal, 2).queryByRole('button')).toBeNull()
+      }
+      // A meal with dishes gets a small Add, an empty one a box to add one
+      expect(
+        cell('Dinner', 3).getByRole('button', {
+          name: 'Add a dish to Dinner tonight',
+        }),
+      ).toHaveTextContent('Add')
+      await userEvent.click(
+        cell('Lunch', 5).getByRole('button', {
+          name: 'Add a dish to Lunch on Friday',
+        }),
+      )
+
+      expect(openModal).toHaveBeenCalledWith('AddDishModal', {
+        date: '2026-10-16',
+        slot: 'lunch',
+      })
+    })
+
+    it('doesn’t add to a meal that’s been cooked', async () => {
+      renderWeek({
+        planned: [meal(4, '2026-10-14', 'dinner', '2026-10-14')],
+      })
+      await screen.findByText('1 meal, 1 cooked')
+
+      expect(cell('Dinner', 3).getByText('Cooked:')).toBeInTheDocument()
+      expect(cell('Dinner', 3).queryByRole('button')).toBeNull()
+      expect(cell('Dinner', 3).queryByText('Up next')).toBeNull()
     })
   })
 
-  it('doesn’t add to a meal that’s been cooked', async () => {
-    renderWeek({
-      planned: [meal(4, '2026-10-14', 'dinner', '2026-10-14')],
-    })
-    await screen.findByText(/Oct 11 to Oct 17 ·/)
+  describe('on a phone', () => {
+    it('opens on today, with a dot for each meal planned', async () => {
+      renderWeek(THIS_WEEK)
+      await screen.findByText('3 meals, 1 cooked')
 
-    expect(day(/^Today/).getByText('Cooked:')).toBeInTheDocument()
+      expect(
+        within(screen.getByRole('group', { name: 'Days' }))
+          .getAllByRole('button')
+          .map(button => button.getAttribute('aria-label')),
+      ).toEqual([
+        'Sunday, Oct 11',
+        'Monday, Oct 12, 1 meal',
+        'Tuesday, Oct 13',
+        'Today, Oct 14, 1 meal',
+        'Tomorrow, Oct 15',
+        'Friday, Oct 16',
+        'Saturday, Oct 17, 1 meal',
+      ])
+      expect(dayButton(/^Today/)).toHaveAttribute('aria-pressed', 'true')
+
+      const today = region('Today, Oct 14')
+      expect(today.getByText('850 cal')).toBeInTheDocument()
+      // Breakfast is over with nothing planned; lunch is still to come
+      expect(today.queryByText('Breakfast')).toBeNull()
+      expect(
+        today.getByRole('button', { name: 'Add a dish to Lunch today' }),
+      ).toHaveTextContent('LunchAdd a dish')
+      const dinner = within(today.getByRole('region', { name: 'Dinner' }))
+      expect(dinner.getByText('Up next')).toBeInTheDocument()
+      expect(dinner.getByRole('link', { name: 'Tacos' })).toBeVisible()
+      await userEvent.click(
+        dinner.getByRole('button', { name: 'Add a dish to Dinner tonight' }),
+      )
+      expect(openModal).toHaveBeenCalledWith('AddDishModal', {
+        date: '2026-10-14',
+        slot: 'dinner',
+      })
+    })
+
+    it('shows the day you choose', async () => {
+      renderWeek(THIS_WEEK)
+      await screen.findByText('3 meals, 1 cooked')
+
+      await userEvent.click(dayButton(/^Monday/))
+      expect(dayButton(/^Monday/)).toHaveAttribute('aria-pressed', 'true')
+      expect(dayButton(/^Today/)).toHaveAttribute('aria-pressed', 'false')
+      const monday = region('Monday, Oct 12')
+      expect(monday.getByText('Cooked:')).toBeInTheDocument()
+      expect(monday.queryByRole('button')).toBeNull()
+
+      await userEvent.click(dayButton(/^Sunday/))
+      expect(
+        region('Sunday, Oct 11').getByText('Nothing was planned for this day.'),
+      ).toBeInTheDocument()
+
+      // Each meal of a day to come can take a dish
+      await userEvent.click(dayButton(/^Tomorrow/))
+      expect(
+        region('Tomorrow, Oct 15')
+          .getAllByRole('button')
+          .map(button => button.getAttribute('aria-label')),
+      ).toEqual([
+        'Add a dish to Breakfast tomorrow',
+        'Add a dish to Lunch tomorrow',
+        'Add a dish to Dinner tomorrow',
+      ])
+    })
+
+    it('opens another week on its first day', async () => {
+      renderWeek(
+        { planned: [meal(3, '2026-10-20', 'breakfast')] },
+        '2026-10-21',
+      )
+
+      await screen.findByRole('heading', { name: 'Week of Oct 18', level: 1 })
+      expect(dayButton(/^Sunday, Oct 18/)).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      expect(dayButton(/^Tuesday, Oct 20/)).toHaveAccessibleName(
+        'Tuesday, Oct 20, 1 meal',
+      )
+    })
+  })
+
+  it('lists the days on a tablet', async () => {
+    screenIs('tablet')
+    renderWeek(THIS_WEEK)
+    await screen.findByText('3 meals, 1 cooked')
+
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Days' })).toBeNull()
     expect(
-      day(/^Today/).queryByRole('button', { name: /Dinner/ }),
-    ).not.toBeInTheDocument()
+      screen.getAllByRole('heading', { level: 2 }).map(day => day.textContent),
+    ).toEqual([
+      'Sunday, Oct 11',
+      'Monday, Oct 12',
+      'Tuesday, Oct 13',
+      'Today, Oct 14',
+      'Tomorrow, Oct 15',
+      'Friday, Oct 16',
+      'Saturday, Oct 17',
+    ])
+    expect(region('Saturday, Oct 17').getByText('450 cal')).toBeInTheDocument()
   })
 
   it('moves between weeks', async () => {
@@ -223,7 +389,8 @@ describe('components/meal-plan/week', () => {
     expect(
       await screen.findByRole('heading', { name: 'Week of Oct 18', level: 1 }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Oct 18 to Oct 24 · 1 meal')).toBeInTheDocument()
+    expect(screen.getByText('Oct 18 to Oct 24')).toBeInTheDocument()
+    expect(screen.getByText('1 meal')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Last week' })).toHaveAttribute(
       'href',
       '/week?start=2026-10-11',
@@ -241,17 +408,17 @@ describe('components/meal-plan/week', () => {
   })
 
   it('shows a week that’s over', async () => {
+    screenIs('laptop')
     renderWeek(
       { past: [meal(1, '2026-09-30', 'dinner', '2026-09-30')] },
       '2026-10-01',
     )
 
-    expect(
-      await screen.findByText('Sep 27 to Oct 3 · 1 meal, 1 cooked'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('1 meal, 1 cooked')).toBeInTheDocument()
     expect(pastRequests()).toEqual([
       '/api/meal-plan?from=2026-09-27&to=2026-10-03',
     ])
+    expect(cell('Dinner', 3).getByText('Cooked:')).toBeInTheDocument()
     expect(
       screen.queryByRole('link', { name: 'Plan meals' }),
     ).not.toBeInTheDocument()

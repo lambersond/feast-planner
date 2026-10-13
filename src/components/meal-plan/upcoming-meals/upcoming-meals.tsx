@@ -9,12 +9,11 @@ import {
 import Link from 'next/link'
 import { MealDay } from './meal-day'
 import { NextMeal } from './next-meal'
-import { type AddDish, type CookMeal, mealKey } from './types'
+import { type AddDish, type CookMeal, mealKey, type RemoveMeal } from './types'
 import { Alert, Button, buttonStyles, LogoLoader } from '@/components/common'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import {
-  type UpcomingMeal,
   useMealPlanApis,
   usePlannedMealsStatus,
   useUpcomingMeals,
@@ -30,10 +29,17 @@ import {
 
 const isLoading = (status: string) => status === 'idle' || status === 'loading'
 
-const REMOVE_BUTTONS = 'button[aria-label^="Remove "]'
+// Each meal's More button, which carries the meal's key
+const MORE_BUTTONS = 'button[data-meal]'
+
+type CookedFrom = Parameters<CookMeal>[1]
 
 // The meal last marked cooked, which can still be put back on the plan
-type Cooked = { ids: number[]; key: string; when: string }
+type Cooked = { ids: number[]; key: string; when: string; from: CookedFrom }
+
+const buttonsIn = (element: HTMLElement | null, selector: string) => [
+  ...(element?.querySelectorAll<HTMLButtonElement>(selector) ?? []),
+]
 
 const messageOf = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback
@@ -67,24 +73,30 @@ export function UpcomingMeals() {
   const heading = useRef<HTMLHeadingElement>(null)
   const agenda = useRef<HTMLOListElement>(null)
   const undoButton = useRef<HTMLButtonElement>(null)
-  const removedAt = useRef<number>(undefined)
+  // The meal a recipe came off, and where its More button was in the list
+  const removedFrom = useRef<{ key: string; index: number }>(undefined)
   // Where focus goes once a meal is marked cooked, or put back on the plan
-  const focusAfterCook = useRef<'undo' | { key: string }>(undefined)
+  const focusAfterCook = useRef<'undo' | { key: string; from: CookedFrom }>(
+    undefined,
+  )
 
-  // After a meal comes off the plan, focus moves to the next one's Remove
-  // button, or to the page heading when none are left
+  // After a recipe comes off the plan, focus moves to its meal's More button
+  // while the meal has others, then to the next meal's, or to the page
+  // heading when none are left
   useEffect(() => {
-    const index = removedAt.current
-    if (index === undefined) return
-    removedAt.current = undefined
-    const buttons =
-      agenda.current?.querySelectorAll<HTMLButtonElement>(REMOVE_BUTTONS)
-    const next = buttons?.[Math.min(index, buttons.length - 1)]
+    const from = removedFrom.current
+    if (from === undefined) return
+    removedFrom.current = undefined
+    const buttons = buttonsIn(agenda.current, MORE_BUTTONS)
+    const next =
+      buttons.find(button => button.dataset.meal === from.key) ??
+      buttons[Math.min(from.index, buttons.length - 1)]
     ;(next ?? heading.current)?.focus()
   })
 
   // A meal marked cooked leaves the plan, so focus moves to Undo. Put back,
-  // focus returns to its Mark cooked button.
+  // focus returns to where it was marked: the Up next card's Mark cooked
+  // button, or the meal's More button.
   useEffect(() => {
     const target = focusAfterCook.current
     if (target === undefined) return
@@ -92,11 +104,14 @@ export function UpcomingMeals() {
     const button =
       target === 'undo'
         ? undoButton.current
-        : [
-            ...(page.current?.querySelectorAll<HTMLButtonElement>(
-              'button[data-cook]',
-            ) ?? []),
-          ].find(cookButton => cookButton.dataset.cook === target.key)
+        : ((target.from === 'card'
+            ? buttonsIn(page.current, 'button[data-cook]').find(
+                cookButton => cookButton.dataset.cook === target.key,
+              )
+            : undefined) ??
+          buttonsIn(agenda.current, MORE_BUTTONS).find(
+            more => more.dataset.meal === target.key,
+          ))
     ;(button ?? heading.current)?.focus()
   })
 
@@ -122,14 +137,16 @@ export function UpcomingMeals() {
     openModal('AddDishModal', { date, slot })
   }
 
-  const remove = async (meal: UpcomingMeal, button: HTMLButtonElement) => {
-    const buttons = agenda.current?.querySelectorAll(REMOVE_BUTTONS) ?? []
-    const index = [...buttons].indexOf(button)
+  const remove: RemoveMeal = async meal => {
+    const key = mealKey(meal)
+    const index = buttonsIn(agenda.current, MORE_BUTTONS).findIndex(
+      button => button.dataset.meal === key,
+    )
     setActionError(undefined)
     setRemoving(current => new Set(current).add(meal.id))
     try {
       await removeMeal(meal.id)
-      removedAt.current = index
+      removedFrom.current = { key, index }
     } catch (error) {
       setActionError(
         messageOf(error, 'That meal couldn’t be removed. Try again.'),
@@ -143,14 +160,14 @@ export function UpcomingMeals() {
   }
 
   // Every recipe of the meal is cooked together
-  const cook: CookMeal = async group => {
+  const cook: CookMeal = async (group, from) => {
     const key = mealKey(group)
     const ids = group.meals.map(meal => meal.id)
     setActionError(undefined)
     setCooking(current => new Set(current).add(key))
     try {
       await setCooked(ids, true)
-      setCookedMeal({ ids, key, when: mealWhen(group, now) })
+      setCookedMeal({ ids, key, when: mealWhen(group, now), from })
       focusAfterCook.current = 'undo'
     } catch (error) {
       setActionError(
@@ -171,7 +188,7 @@ export function UpcomingMeals() {
     try {
       await setCooked(cooked.ids, false)
       setCookedMeal(undefined)
-      focusAfterCook.current = { key: cooked.key }
+      focusAfterCook.current = { key: cooked.key, from: cooked.from }
     } catch (error) {
       setActionError(
         messageOf(
@@ -294,7 +311,7 @@ export function UpcomingMeals() {
       {days.length > 0 && (
         <section aria-labelledby={headingId} className='flex flex-col gap-4'>
           <div className='flex flex-wrap items-center justify-between gap-2'>
-            <h2 id={headingId} className='text-xl font-bold'>
+            <h2 id={headingId} className='font-display text-2xl sm:text-3xl'>
               {onlyEarlier ? 'Earlier today' : 'Coming up'}
             </h2>
             {!onlyEarlier && (
@@ -307,10 +324,7 @@ export function UpcomingMeals() {
               </Link>
             )}
           </div>
-          <ol
-            ref={agenda}
-            className='grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'
-          >
+          <ol ref={agenda} className='border-t border-border-light'>
             {days.map(day => (
               <MealDay
                 key={day.date}

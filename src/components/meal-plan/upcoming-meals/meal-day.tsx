@@ -1,10 +1,9 @@
 import { useId } from 'react'
 import clsx from 'clsx'
-import { Check, CookingPot, Plus, X } from 'lucide-react'
-import Image from 'next/image'
 import Link from 'next/link'
+import { MealActionsMenu } from './meal-actions-menu'
+import { Sides } from './sides'
 import { type AddDish, type CookMeal, mealKey, type RemoveMeal } from './types'
-import { Button, IconButton } from '@/components/common'
 import {
   type DayGroup,
   dayName,
@@ -30,7 +29,10 @@ type MealDayProps = {
   onAddDish: AddDish
 }
 
-/** One day of the plan, meal by meal. Meals already over are dimmed. */
+/**
+ * One day of the plan, as a row of the agenda: the day, then each meal with
+ * its More menu. Meals already over are dimmed.
+ */
 export function MealDay({
   day,
   now,
@@ -44,96 +46,71 @@ export function MealDay({
   const headingId = useId()
 
   return (
-    <li className='flex'>
+    <li className='border-b border-border-light'>
       <section
         aria-labelledby={headingId}
-        className='flex w-full flex-col gap-4 rounded-2xl border border-border-light bg-card p-4 shadow-card'
+        className='flex flex-col gap-1 py-3 sm:flex-row sm:gap-6 sm:py-4'
       >
         <h3
           id={headingId}
-          className='flex items-baseline justify-between gap-2'
+          className='flex items-baseline gap-2 sm:w-42 sm:shrink-0 sm:flex-col sm:gap-0 sm:pt-2.5'
         >
           <span className='text-lg font-bold text-text-primary'>
             {dayName(day.date, now)}
           </span>{' '}
-          <span className='text-sm text-text-secondary'>
+          <span className='text-sm font-medium text-text-secondary'>
             {shortDate(day.date)}
           </span>
         </h3>
-        <ul className='flex flex-col gap-4'>
+        <ul className='flex min-w-0 flex-1 flex-col'>
           {day.slots.map(group => {
             const isNext = next?.slot === group.slot && next.date === group.date
-            const when = mealWhen(group, now)
             const over = isMealOver(group, now)
             const key = mealKey(group)
+            const [main, ...sides] = group.meals
+            const busy =
+              cooking.has(key) ||
+              group.meals.some(meal => removing.has(meal.id))
             return (
-              <li key={group.slot} className={clsx({ 'opacity-60': over })}>
-                <p className='flex h-5 items-center gap-2 text-sm font-semibold text-text-secondary'>
-                  {SLOT_LABELS[group.slot]}
-                  {isNext && (
-                    <span className='rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary'>
-                      Up next
-                    </span>
-                  )}
-                </p>
-                <ul className='mt-2 flex flex-col gap-2'>
-                  {group.meals.map(meal => (
-                    <li key={meal.id} className='flex items-center gap-3'>
-                      <div className='relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-tertiary text-text-tertiary'>
-                        {meal.recipe.imageUrl ? (
-                          <Image
-                            src={meal.recipe.imageUrl}
-                            alt=''
-                            fill
-                            sizes='40px'
-                            className='object-cover'
-                          />
-                        ) : (
-                          <CookingPot className='size-5' />
-                        )}
-                      </div>
-                      <Link
-                        href={`/recipes/${meal.recipe.id}`}
-                        className='line-clamp-2 min-w-0 flex-1 font-display text-text-primary hover:underline'
-                      >
-                        {meal.recipe.title}
-                      </Link>
-                      <IconButton
-                        icon={X}
-                        tooltip='Remove from plan'
-                        label={`Remove ${meal.recipe.title} from ${when}`}
-                        intent='normal'
-                        disabled={removing.has(meal.id)}
-                        onClick={event => onRemove(meal, event.currentTarget)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-                <div className='mt-2 flex flex-wrap gap-1'>
-                  <Button
-                    variant='ghost'
-                    size='sm'
-                    icon={Check}
-                    loading={cooking.has(key)}
-                    data-cook={key}
-                    aria-label={`Mark cooked: ${when}`}
-                    onClick={() => onCook(group)}
-                  >
-                    Mark cooked
-                  </Button>
-                  {/* A meal that's over is done with */}
-                  {!over && (
-                    <Button
-                      variant='ghost'
-                      size='sm'
-                      icon={Plus}
-                      aria-label={`Add a dish to ${when}`}
-                      onClick={() => onAddDish(group)}
+              <li
+                key={group.slot}
+                className={clsx(
+                  'flex min-h-15 items-center gap-3 transition-opacity sm:gap-4',
+                  (over || busy) && 'opacity-60',
+                )}
+              >
+                <div className='flex min-w-0 flex-1 flex-col py-1.5 sm:flex-row sm:items-center sm:gap-4'>
+                  <p className='flex items-center gap-2 text-sm font-semibold text-text-secondary sm:w-24 sm:shrink-0 sm:flex-col sm:items-start sm:gap-1'>
+                    {SLOT_LABELS[group.slot]}
+                    {isNext && (
+                      <span className='rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary'>
+                        Up next
+                      </span>
+                    )}
+                  </p>
+                  <div className='min-w-0'>
+                    <Link
+                      href={`/recipes/${main.recipe.id}`}
+                      className='line-clamp-2 font-display text-lg leading-snug text-text-primary hover:underline sm:text-xl'
                     >
-                      Add a dish
-                    </Button>
-                  )}
+                      {main.recipe.title}
+                    </Link>
+                    <Sides
+                      sides={sides}
+                      className='text-sm text-text-secondary sm:text-base'
+                    />
+                  </div>
                 </div>
+                <MealActionsMenu
+                  group={group}
+                  when={mealWhen(group, now)}
+                  over={over}
+                  cooking={cooking.has(key)}
+                  removing={removing}
+                  onCook={onCook}
+                  onAddDish={onAddDish}
+                  onRemove={onRemove}
+                />
               </li>
             )
           })}
