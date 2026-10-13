@@ -1,10 +1,27 @@
 'use client'
 
-import { useState } from 'react'
-import { CalendarPlus, Copy, Globe, Lock, Pencil, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  CalendarPlus,
+  Copy,
+  Ellipsis,
+  Globe,
+  Lock,
+  Pencil,
+  Trash2,
+} from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Alert, Button, buttonStyles, LoadingButton } from '@/components/common'
+import {
+  Alert,
+  Button,
+  buttonStyles,
+  LoadingButton,
+  Menu,
+  type Option,
+  Popover,
+  usePopover,
+} from '@/components/common'
 import { useDeleteRecipe } from '@/hooks/use-delete-recipe'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
@@ -23,8 +40,86 @@ function mealPhrase(time: MealTime, now: Date) {
   return when.charAt(0).toLowerCase() + when.slice(1)
 }
 
+type MoreMenuProps = {
+  recipe: RecipeDetail
+  isAuthor: boolean
+  onCopy: VoidFunction
+  onEdit: VoidFunction
+  onDelete: VoidFunction
+}
+
+// On phones, everything but Add to plan, under whether the recipe is public
+function MoreMenu({
+  recipe,
+  isAuthor,
+  onCopy,
+  onEdit,
+  onDelete,
+}: Readonly<MoreMenuProps>) {
+  const { setOpen } = usePopover()
+
+  // The menu closes first, and focus goes back to its button
+  const then = (action: VoidFunction) => () => {
+    setOpen(false)
+    action()
+  }
+
+  const options: Option[] = [
+    ...(recipe.public
+      ? [
+          {
+            label: 'Copy link',
+            icon: <Copy className='size-4' />,
+            onClick: then(onCopy),
+          },
+        ]
+      : []),
+    ...(isAuthor
+      ? [
+          {
+            label: 'Edit',
+            icon: <Pencil className='size-4' />,
+            onClick: then(onEdit),
+          },
+          {
+            label: 'Delete',
+            icon: <Trash2 className='size-4' />,
+            color: 'danger' as const,
+            divider: true,
+            onClick: then(onDelete),
+          },
+        ]
+      : []),
+  ]
+
+  // Its author sees whether it's public; anyone else can only copy the link
+  if (!isAuthor) return <Menu options={options} />
+
+  return (
+    <Menu
+      options={[
+        {
+          key: 'recipe',
+          label: recipe.public ? 'Public' : 'Private',
+          icon: recipe.public ? (
+            <Globe className='size-4' />
+          ) : (
+            <Lock className='size-4' />
+          ),
+          showHeader: true,
+          options,
+        },
+      ]}
+    />
+  )
+}
+
+// How long "Link copied" shows, after copying from the menu
+const COPIED_FOR_MS = 3000
+
 /**
  * Planning it, visibility, and the author's edit, delete and share actions.
+ * On phones, all but Add to plan go in a More menu.
  */
 export function RecipeActions({
   recipe,
@@ -36,6 +131,7 @@ export function RecipeActions({
   const recipes = useRecipes()
   const now = useNow()
   const [planned, setPlanned] = useState<MealTime>()
+  const [copied, setCopied] = useState<'copied' | 'failed'>()
   // Only recipes someone has saved can go on their plan
   const saved = recipes.some(own => own.id === recipe.id)
 
@@ -55,58 +151,108 @@ export function RecipeActions({
     confirmDelete(recipe, () => router.push('/my-recipes'))
   }
 
+  // The menu closes as the link is copied, so the page says it worked
+  const onCopy = () => {
+    copyPageLink().then(
+      () => setCopied('copied'),
+      () => setCopied('failed'),
+    )
+  }
+
+  useEffect(() => {
+    if (copied !== 'copied') return
+    const timer = setTimeout(() => setCopied(undefined), COPIED_FOR_MS)
+    return () => clearTimeout(timer)
+  }, [copied])
+
   return (
     <>
-      <div className='flex flex-wrap items-center gap-2'>
+      <div className='flex flex-wrap items-center gap-2.5 pt-1'>
         {saved && (
           <Button
-            variant='secondary'
-            size='sm'
+            size='lg'
             icon={CalendarPlus}
             onClick={onPlan}
+            className='max-md:flex-1'
           >
             Add to plan
           </Button>
         )}
-        {isAuthor && (
-          <span className='inline-flex h-8 items-center gap-1.5 rounded-full border border-border-light px-3 text-xs font-medium text-text-secondary'>
-            {recipe.public ? (
-              <Globe className='size-3.5 text-primary' />
-            ) : (
-              <Lock className='size-3.5' />
-            )}
-            {recipe.public ? 'Public' : 'Private'}
-          </span>
-        )}
-        {recipe.public && (
-          <LoadingButton
-            hasEdit
-            type='button'
-            Icon={<Copy className='size-4' />}
-            loadedText='Link copied'
-            loadingIconClasses='size-4'
-            onClick={copyPageLink}
-            className={buttonStyles({ variant: 'ghost', size: 'sm' })}
-          >
-            Copy link
-          </LoadingButton>
-        )}
-        {isAuthor && (
-          <>
-            <Button variant='ghost' size='sm' icon={Pencil} onClick={onEdit}>
-              Edit
-            </Button>
-            <Button
-              variant='danger-ghost'
-              size='sm'
-              icon={Trash2}
-              onClick={onDelete}
+        <div className='hidden md:contents'>
+          {isAuthor && (
+            // A status, so a chip rather than something to press
+            <span className='inline-flex h-9 items-center gap-1.5 rounded-full bg-tertiary px-3.5 text-sm font-semibold text-text-secondary'>
+              {recipe.public ? (
+                <Globe aria-hidden className='size-4 text-primary' />
+              ) : (
+                <Lock aria-hidden className='size-4' />
+              )}
+              {recipe.public ? 'Public' : 'Private'}
+            </span>
+          )}
+          {recipe.public && (
+            <LoadingButton
+              hasEdit
+              type='button'
+              Icon={<Copy className='size-5' />}
+              loadedText='Link copied'
+              loadingIconClasses='size-5'
+              onClick={copyPageLink}
+              className={buttonStyles({ variant: 'ghost', size: 'lg' })}
             >
-              Delete
-            </Button>
-          </>
+              Copy link
+            </LoadingButton>
+          )}
+          {isAuthor && (
+            <>
+              <Button variant='ghost' size='lg' icon={Pencil} onClick={onEdit}>
+                Edit
+              </Button>
+              <Button
+                variant='danger-ghost'
+                size='lg'
+                icon={Trash2}
+                onClick={onDelete}
+              >
+                Delete
+              </Button>
+            </>
+          )}
+        </div>
+        {(isAuthor || recipe.public) && (
+          <div className='md:hidden'>
+            <Popover
+              asChild
+              placement='bottom-end'
+              content={
+                <MoreMenu
+                  recipe={recipe}
+                  isAuthor={isAuthor}
+                  onCopy={onCopy}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
+                />
+              }
+            >
+              <button
+                type='button'
+                aria-label='More for this recipe'
+                className='grid size-12 cursor-pointer place-items-center rounded-xl border border-border-dark transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=open]:bg-hover'
+              >
+                <Ellipsis aria-hidden className='size-5' />
+              </button>
+            </Popover>
+          </div>
         )}
       </div>
+      <p
+        aria-live='polite'
+        className='text-sm text-text-secondary empty:sr-only'
+      >
+        {copied === 'copied' && 'Link copied.'}
+        {copied === 'failed' &&
+          'Your browser didn’t let Feast Picker copy the link.'}
+      </p>
       {planned && (
         <Alert
           tone='success'

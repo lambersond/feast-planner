@@ -56,7 +56,7 @@ async function openList(from: string): Promise<ShoppingListState> {
   }
 }
 
-// One line for each thing to buy, with the recipes that need it to the side.
+// One row for each thing to buy, with the recipes that need it underneath.
 // In a group, the amount and note are the group's.
 function ItemRow({
   item,
@@ -73,39 +73,38 @@ function ItemRow({
 
   return (
     <li>
-      <label className='flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-hover/40'>
+      <label className='flex min-h-14 cursor-pointer items-center gap-3.5 py-1.5'>
         <input
           type='checkbox'
           checked={item.checked}
           onChange={() => onToggle(item)}
-          className='size-4.5 shrink-0 cursor-pointer accent-primary'
+          className='size-5.5 shrink-0 cursor-pointer accent-primary'
         />
-        <span
-          className={clsx(
-            'min-w-0 flex-1',
-            item.checked && 'text-text-secondary line-through',
-          )}
-        >
-          <span className='font-medium'>{item.name}</span>
-          {amount && (
-            <span className='text-text-secondary'>{` · ${amount}`}</span>
+        <span className='flex min-w-0 flex-1 flex-col leading-snug'>
+          <span
+            className={clsx(
+              'text-[1.0625rem]',
+              item.checked && 'text-text-secondary line-through',
+            )}
+          >
+            <span className='font-semibold'>{item.name}</span>
+            {amount && (
+              <span className='text-text-secondary'>{`, ${amount}`}</span>
+            )}
+          </span>
+          {recipes && (
+            <span className='text-[0.8125rem] text-text-tertiary'>
+              {recipes}
+            </span>
           )}
         </span>
-        {recipes && (
-          <span
-            title={recipes}
-            className='max-w-[40%] shrink-0 truncate text-xs text-text-tertiary'
-          >
-            {recipes}
-          </span>
-        )}
       </label>
     </li>
   )
 }
 
 const LIST_STYLES =
-  'divide-y divide-border-light overflow-hidden rounded-xl border border-border-light bg-card'
+  'divide-y divide-border-light rounded-2xl bg-card px-3.5 sm:px-4'
 
 // How the list is grouped, remembered in this browser. Kept here too, for
 // browsers that block storage.
@@ -149,12 +148,12 @@ function GroupingChoice({ grouping }: Readonly<{ grouping: Grouping }>) {
   const name = useId()
 
   return (
-    <fieldset className='flex items-center gap-2'>
+    <fieldset className='flex items-center gap-2.5'>
       <legend className='sr-only'>Group by</legend>
       <span aria-hidden className='text-sm text-text-secondary'>
         Group by
       </span>
-      <div className='inline-flex rounded-lg border border-border-light p-0.5'>
+      <div className='grid flex-1 grid-cols-3 gap-1 rounded-2xl bg-card p-1 sm:max-w-80'>
         {GROUPINGS.map(({ value, label }) => (
           <label key={value} className='cursor-pointer'>
             <input
@@ -165,7 +164,7 @@ function GroupingChoice({ grouping }: Readonly<{ grouping: Grouping }>) {
               onChange={() => chooseGrouping(value)}
               className='peer sr-only'
             />
-            <span className='block rounded-md px-3 py-1 text-sm text-text-secondary transition-colors peer-checked:bg-primary/15 peer-checked:font-medium peer-checked:text-primary peer-focus-visible:outline-2 peer-focus-visible:outline-primary hover:text-text-primary'>
+            <span className='flex min-h-10 items-center justify-center rounded-xl font-semibold text-text-secondary transition-colors peer-checked:bg-text-primary peer-checked:font-bold peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary hover:text-text-primary peer-checked:hover:text-page'>
               {label}
             </span>
           </label>
@@ -186,13 +185,13 @@ function GroupSection({
   const headingId = useId()
 
   return (
-    <section aria-labelledby={headingId} className='flex flex-col gap-2'>
-      <div className='flex items-baseline justify-between gap-3'>
-        <h2 id={headingId} className='text-sm font-semibold text-text-primary'>
+    <section aria-labelledby={headingId} className='flex flex-col gap-1.5'>
+      <div>
+        <h2 id={headingId} className='font-display text-xl leading-snug'>
           {group.title}
         </h2>
         {group.detail && (
-          <p className='truncate text-xs text-text-secondary'>{group.detail}</p>
+          <p className='text-sm text-text-secondary'>{group.detail}</p>
         )}
       </div>
       <ul className={LIST_STYLES}>
@@ -340,31 +339,44 @@ function ShoppingListContent() {
 
   return (
     <div className='flex w-full max-w-2xl flex-col gap-6 pt-8'>
-      <header className='flex flex-wrap items-end justify-between gap-4'>
-        <div>
+      <header className='flex flex-col gap-2'>
+        {/* Copy list stays beside the title, even on a phone */}
+        <div className='flex items-start justify-between gap-3'>
           <h1 className='font-display text-3xl'>Shopping list</h1>
-          {list && (
-            <p className='mt-1 text-sm text-text-secondary'>
-              {`For ${mealCount(list.meals)} ${throughDay(list.lastDay, now)}`}
-              {list.items.length > 0 && (
-                <>
-                  {' · '}
-                  <span aria-live='polite'>
-                    {`${done.length} of ${list.items.length} checked off`}
-                  </span>
-                </>
-              )}
-            </p>
+          {toBuy.length > 0 && (
+            <Button
+              variant='secondary'
+              icon={copied ? Check : Copy}
+              onClick={copy}
+              className='shrink-0'
+            >
+              {copied ? 'Copied' : 'Copy list'}
+            </Button>
           )}
         </div>
-        {toBuy.length > 0 && (
-          <Button
-            variant='secondary'
-            icon={copied ? Check : Copy}
-            onClick={copy}
-          >
-            {copied ? 'Copied' : 'Copy list'}
-          </Button>
+        {list && (
+          <p className='text-text-secondary'>
+            {`For ${mealCount(list.meals)} ${throughDay(list.lastDay, now)}`}
+          </p>
+        )}
+        {list && list.items.length > 0 && (
+          <div className='flex items-center gap-3'>
+            <div
+              aria-hidden
+              className='h-1.5 flex-1 overflow-hidden rounded-full bg-tertiary'
+            >
+              <div
+                className='h-full rounded-full bg-primary transition-[width]'
+                style={{ width: `${(done.length / list.items.length) * 100}%` }}
+              />
+            </div>
+            <p
+              aria-live='polite'
+              className='text-sm font-semibold whitespace-nowrap'
+            >
+              {`${done.length} of ${list.items.length} checked off`}
+            </p>
+          </div>
         )}
       </header>
 

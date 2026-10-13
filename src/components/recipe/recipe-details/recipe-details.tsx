@@ -1,6 +1,9 @@
-import { ExternalLink } from 'lucide-react'
+import clsx from 'clsx'
+import { ChevronLeft, ExternalLink } from 'lucide-react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { RecipeActions } from '../recipe-actions'
+import { RecipeTabs } from './recipe-tabs'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import { groupBySection } from '@/utils/group-by-section'
 import type { RecipeDetail } from '@/schemas/recipe-schema'
@@ -29,12 +32,19 @@ function Facts({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
 
   if (facts.length === 0) return
 
+  // Three to a row on phones; one row with dividers on larger screens
   return (
-    <dl className='flex flex-wrap gap-x-8 gap-y-3'>
+    <dl className='grid grid-cols-3 gap-x-2 gap-y-3 border-y border-border-light py-3 md:flex md:flex-wrap md:gap-0 md:py-0'>
       {facts.map(([label, value]) => (
-        <div key={label}>
-          <dt className='text-sm font-semibold text-text-secondary'>{label}</dt>
-          <dd className='mt-0.5 font-medium'>{value}</dd>
+        <div
+          key={label}
+          className={clsx(
+            'md:border-l md:border-border-light md:px-6 md:py-3.5 md:first:border-l-0 md:first:pl-0 md:last:pr-0',
+            label === 'Calories' && 'max-md:col-span-2',
+          )}
+        >
+          <dt className='text-sm text-text-secondary'>{label}</dt>
+          <dd className='font-semibold md:text-xl'>{value}</dd>
         </div>
       ))}
     </dl>
@@ -47,133 +57,177 @@ function GroupHeading({ children }: Readonly<{ children: string }>) {
   )
 }
 
-/** A recipe's photo, details, ingredients and steps. */
-export function RecipeDetails({
-  recipe,
-  isAuthor,
-}: Readonly<{ recipe: RecipeDetail; isAuthor: boolean }>) {
-  const ingredientGroups = groupBySection(recipe.ingredients)
-  const stepGroups = groupBySection(
+// On phones the tabs name each part, so the headings are for screen readers
+const PART_HEADING = 'font-display text-[1.75rem] max-md:sr-only'
+
+function Ingredients({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
+  const groups = groupBySection(recipe.ingredients)
+
+  return (
+    <section
+      aria-labelledby='ingredients-heading'
+      className='flex flex-col gap-3 md:rounded-3xl md:bg-card md:p-7'
+    >
+      <h2 id='ingredients-heading' className={PART_HEADING}>
+        Ingredients
+      </h2>
+      {recipe.ingredients.length === 0 && (
+        <p className='text-text-secondary italic'>No ingredients yet.</p>
+      )}
+      {groups.map(({ section, items }, index) => (
+        <div key={`${section}-${index}`} className='flex flex-col gap-1'>
+          {section && <GroupHeading>{section}</GroupHeading>}
+          <ul className='flex flex-col divide-y divide-border-light'>
+            {items.map((ingredient, item) => (
+              // The amounts line up in a column of their own
+              <li
+                key={item}
+                className='flex gap-3 py-3 text-[1.0625rem] md:py-2.75 md:text-base'
+              >
+                <span className='w-18 shrink-0 font-bold text-text-primary md:w-19'>
+                  {ingredient.quantity}
+                </span>
+                <span className='min-w-0 text-text-primary/90'>
+                  {ingredient.name}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+function Steps({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
+  const groups = groupBySection(
     recipe.steps.map((step, index) => ({ ...step, number: index + 1 })),
   )
 
   return (
-    <article className='mt-8 flex w-full max-w-5xl flex-col gap-10'>
-      <header className='flex flex-col gap-6 md:flex-row'>
-        {recipe.imageUrl && (
-          <div className='relative aspect-4/3 w-full shrink-0 overflow-hidden rounded-2xl bg-card shadow-card md:w-80'>
-            <Image
-              src={recipe.imageUrl}
-              alt={recipe.title}
-              fill
-              preload
-              sizes='(min-width: 768px) 320px, 100vw'
-              className='object-cover'
-            />
-          </div>
-        )}
-        <div className='flex min-w-0 flex-col gap-4'>
-          <h1 className='font-display text-3xl text-balance md:text-4xl'>
-            {recipe.title}
-          </h1>
-          {recipe.sourceUrl && (
-            <p className='text-sm text-text-secondary'>
-              From{' '}
-              <a
-                href={recipe.sourceUrl}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='inline-flex items-center gap-1 text-primary hover:underline'
+    <section
+      aria-labelledby='steps-heading'
+      className='flex flex-col gap-3 md:pt-7'
+    >
+      <h2 id='steps-heading' className={PART_HEADING}>
+        Steps
+      </h2>
+      {recipe.steps.length === 0 && (
+        <p className='text-text-secondary italic'>No steps yet.</p>
+      )}
+      {groups.map(({ section, items }, index) => (
+        <div key={`${section}-${index}`} className='flex flex-col gap-1'>
+          {section && <GroupHeading>{section}</GroupHeading>}
+          <ol className='flex flex-col'>
+            {items.map(step => (
+              <li
+                key={step.number}
+                className='flex max-w-[64ch] gap-4 border-b border-border-light py-3.5 last:border-b-0 md:gap-5 md:border-b-0'
               >
-                {recipe.sourceName || siteOf(recipe.sourceUrl)}
-                <ExternalLink className='size-3.5' />
-              </a>
-            </p>
-          )}
-          {recipe.description && (
-            <p className='text-text-primary/80'>{recipe.description}</p>
-          )}
-          <Facts recipe={recipe} />
-          {recipe.tags.length > 0 && (
-            <ul className='flex flex-wrap gap-2' aria-label='Tags'>
-              {recipe.tags.map(tag => (
-                <li
-                  key={tag}
-                  className='rounded-full bg-tertiary px-2.5 py-0.5 text-xs font-medium text-text-secondary'
+                <span
+                  aria-hidden
+                  className='w-7 shrink-0 font-display text-[1.625rem] leading-none text-primary md:w-9 md:text-3xl'
                 >
-                  {tag}
-                </li>
-              ))}
-            </ul>
-          )}
-          <RecipeActions recipe={recipe} isAuthor={isAuthor} />
+                  {step.number}
+                </span>
+                <p className='text-lg leading-relaxed text-text-primary/90'>
+                  {step.text}
+                </p>
+              </li>
+            ))}
+          </ol>
         </div>
-      </header>
+      ))}
+    </section>
+  )
+}
 
-      <div className='grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'>
-        <section
-          aria-labelledby='ingredients-heading'
-          className='flex flex-col gap-4'
-        >
-          <h2 id='ingredients-heading' className='text-xl font-bold'>
-            Ingredients
-          </h2>
-          {recipe.ingredients.length === 0 && (
-            <p className='text-text-secondary italic'>No ingredients yet.</p>
+type RecipeDetailsProps = {
+  recipe: RecipeDetail
+  isAuthor: boolean
+  /** Whether someone's signed in, so has recipes of their own to go back to. */
+  signedIn: boolean
+}
+
+/** A recipe's photo, details, ingredients and steps. */
+export function RecipeDetails({
+  recipe,
+  isAuthor,
+  signedIn,
+}: Readonly<RecipeDetailsProps>) {
+  return (
+    <article className='flex w-full max-w-6xl flex-col gap-8 pt-4 md:gap-14 md:pt-8'>
+      <div className='flex flex-col gap-4 md:gap-6'>
+        {signedIn && (
+          <Link
+            href='/my-recipes'
+            className='-ml-1 inline-flex min-h-11 items-center gap-1 self-start rounded-lg pr-2 font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
+          >
+            <ChevronLeft aria-hidden className='size-5' />
+            My recipes
+          </Link>
+        )}
+        <header className='flex flex-col gap-5 md:flex-row md:flex-wrap md:gap-10'>
+          {recipe.imageUrl && (
+            // Edge to edge on phones
+            <div className='relative -mx-4 h-46 overflow-hidden bg-card sm:-mx-6 md:mx-0 md:aspect-4/3 md:h-auto md:max-w-110 md:flex-[1_1_22rem] md:rounded-[1.75rem] md:shadow-card'>
+              <Image
+                src={recipe.imageUrl}
+                alt={recipe.title}
+                fill
+                preload
+                sizes='(min-width: 768px) 440px, 100vw'
+                className='object-cover'
+              />
+            </div>
           )}
-          {ingredientGroups.map(({ section, items }, index) => (
-            <div key={`${section}-${index}`} className='flex flex-col gap-2'>
-              {section && <GroupHeading>{section}</GroupHeading>}
-              <ul className='flex flex-col divide-y divide-border-light'>
-                {items.map((ingredient, item) => (
-                  <li key={item} className='py-2'>
-                    {ingredient.quantity && (
-                      <span className='font-semibold text-text-primary'>
-                        {ingredient.quantity}{' '}
-                      </span>
-                    )}
-                    <span className='text-text-primary/80'>
-                      {ingredient.name}
-                    </span>
+          <div className='flex min-w-0 flex-col gap-3 md:flex-[999_1_26rem] md:gap-4.5'>
+            <h1 className='font-display text-[2rem] leading-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.04]'>
+              {recipe.title}
+            </h1>
+            {recipe.sourceUrl && (
+              <p className='text-text-secondary'>
+                From{' '}
+                <a
+                  href={recipe.sourceUrl}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className='inline-flex items-center gap-1 font-semibold text-primary hover:underline'
+                >
+                  {recipe.sourceName || siteOf(recipe.sourceUrl)}
+                  <ExternalLink aria-hidden className='size-3.5' />
+                </a>
+              </p>
+            )}
+            {recipe.description && (
+              <p className='max-w-[60ch] leading-relaxed text-text-primary/90 md:text-lg'>
+                {recipe.description}
+              </p>
+            )}
+            <Facts recipe={recipe} />
+            {recipe.tags.length > 0 && (
+              <ul className='flex flex-wrap gap-2' aria-label='Tags'>
+                {recipe.tags.map(tag => (
+                  <li
+                    key={tag}
+                    className='rounded-full bg-tertiary px-3 py-1 text-sm text-text-primary/90'
+                  >
+                    {tag}
                   </li>
                 ))}
               </ul>
-            </div>
-          ))}
-        </section>
-
-        <section
-          aria-labelledby='steps-heading'
-          className='flex flex-col gap-4'
-        >
-          <h2 id='steps-heading' className='text-xl font-bold'>
-            Steps
-          </h2>
-          {recipe.steps.length === 0 && (
-            <p className='text-text-secondary italic'>No steps yet.</p>
-          )}
-          {stepGroups.map(({ section, items }, index) => (
-            <div key={`${section}-${index}`} className='flex flex-col gap-3'>
-              {section && <GroupHeading>{section}</GroupHeading>}
-              <ol className='flex flex-col gap-5'>
-                {items.map(step => (
-                  <li key={step.number} className='flex gap-4'>
-                    <span
-                      className='grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-bold text-primary'
-                      aria-hidden
-                    >
-                      {step.number}
-                    </span>
-                    <p className='pt-0.5 leading-relaxed text-text-primary/90'>
-                      {step.text}
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ))}
-        </section>
+            )}
+            <RecipeActions recipe={recipe} isAuthor={isAuthor} />
+          </div>
+        </header>
       </div>
+
+      <RecipeTabs
+        ingredients={<Ingredients recipe={recipe} />}
+        steps={<Steps recipe={recipe} />}
+        ingredientCount={recipe.ingredients.length}
+        stepCount={recipe.steps.length}
+      />
     </article>
   )
 }

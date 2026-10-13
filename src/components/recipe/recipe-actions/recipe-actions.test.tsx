@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRouter } from 'next/navigation'
 import { RecipeActions } from './recipe-actions'
@@ -29,12 +29,19 @@ const RECIPE: RecipeDetail = {
 
 const openModal = jest.fn()
 
-function Page({ isAuthor = true }: Readonly<{ isAuthor?: boolean }>) {
+function Page({
+  isAuthor = true,
+  recipe = RECIPE,
+}: Readonly<{ isAuthor?: boolean; recipe?: RecipeDetail }>) {
   useLoadRecipes(true)
-  return <RecipeActions recipe={RECIPE} isAuthor={isAuthor} />
+  return <RecipeActions recipe={recipe} isAuthor={isAuthor} />
 }
 
-function renderPage(saved: boolean, isAuthor?: boolean) {
+function renderPage(
+  saved: boolean,
+  isAuthor?: boolean,
+  recipe: RecipeDetail = RECIPE,
+) {
   globalThis.fetch = jest.fn(() =>
     Promise.resolve({
       ok: true,
@@ -47,7 +54,7 @@ function renderPage(saved: boolean, isAuthor?: boolean) {
   ) as never
   return render(
     <RecipesProvider>
-      <Page isAuthor={isAuthor} />
+      <Page isAuthor={isAuthor} recipe={recipe} />
     </RecipesProvider>,
   )
 }
@@ -81,6 +88,25 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers()
 })
+
+// What the More menu offers on phones, once open
+async function openMenu() {
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'More for this recipe' }),
+  )
+  return within(screen.getByRole('dialog'))
+}
+
+function clipboardWorks(works = true) {
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: {
+      writeText: jest.fn(() =>
+        works ? Promise.resolve() : Promise.reject(new Error('Blocked')),
+      ),
+    },
+  })
+}
 
 describe('components/recipe/recipe-actions', () => {
   it('plans a saved recipe, then says where it went', async () => {
@@ -118,5 +144,86 @@ describe('components/recipe/recipe-actions', () => {
     expect(
       screen.queryByRole('button', { name: 'Add to plan' }),
     ).not.toBeInTheDocument()
+  })
+
+  describe('on phones', () => {
+    it('keeps Add to plan out, and the rest in a More menu', async () => {
+      renderPage(true)
+
+      expect(
+        await screen.findByRole('button', { name: 'Add to plan' }),
+      ).toBeInTheDocument()
+      const menu = await openMenu()
+      expect(menu.getByText('Public')).toBeInTheDocument()
+      expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
+        ['Copy link', 'Edit', 'Delete'],
+      )
+
+      await userEvent.click(menu.getByRole('button', { name: 'Edit' }))
+      expect(openModal).toHaveBeenCalledWith(
+        'RecipeModal',
+        expect.objectContaining({ recipe: RECIPE }),
+      )
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    it('asks before deleting from the menu', async () => {
+      renderPage(true)
+
+      const menu = await openMenu()
+      await userEvent.click(menu.getByRole('button', { name: 'Delete' }))
+
+      expect(openModal).toHaveBeenCalledWith(
+        'ConfirmationModal',
+        expect.objectContaining({ title: 'Delete this recipe?' }),
+      )
+    })
+
+    it('copies the link from the menu, and says so', async () => {
+      clipboardWorks()
+      renderPage(true)
+
+      const menu = await openMenu()
+      await userEvent.click(menu.getByRole('button', { name: 'Copy link' }))
+
+      expect(await screen.findByText('Link copied.')).toBeInTheDocument()
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        globalThis.location.href,
+      )
+    })
+
+    it('says when the link couldn’t be copied', async () => {
+      clipboardWorks(false)
+      renderPage(true)
+
+      const menu = await openMenu()
+      await userEvent.click(menu.getByRole('button', { name: 'Copy link' }))
+
+      expect(
+        await screen.findByText(
+          'Your browser didn’t let Feast Picker copy the link.',
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('marks a private recipe, which has no link to copy', async () => {
+      renderPage(true, true, { ...RECIPE, public: false })
+
+      const menu = await openMenu()
+      expect(menu.getByText('Private')).toBeInTheDocument()
+      expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
+        ['Edit', 'Delete'],
+      )
+    })
+
+    it('offers only the link on someone else’s recipe', async () => {
+      renderPage(false, false)
+
+      const menu = await openMenu()
+      expect(menu.queryByText('Public')).not.toBeInTheDocument()
+      expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
+        ['Copy link'],
+      )
+    })
   })
 })
