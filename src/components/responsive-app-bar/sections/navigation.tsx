@@ -4,7 +4,7 @@ import { PAGE_MAP } from './constants'
 
 const pages = Object.values(PAGE_MAP)
 
-// Phones reach these pages through the account menu instead
+// Phones reach these pages through the tab bar along the bottom instead
 export default function Navigation() {
   const path = usePathname()
 
@@ -16,7 +16,7 @@ export default function Navigation() {
             <Link
               href={href}
               aria-current={href === path ? 'page' : undefined}
-              className='rounded-lg px-2 py-2 font-medium whitespace-nowrap text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:text-primary lg:px-3'
+              className='flex min-h-11 items-center rounded-lg px-2 font-medium whitespace-nowrap text-text-secondary decoration-primary decoration-2 underline-offset-[10px] transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:font-semibold aria-[current=page]:text-text-primary aria-[current=page]:underline lg:px-3'
             >
               {label}
             </Link>

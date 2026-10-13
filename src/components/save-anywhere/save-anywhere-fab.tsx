@@ -102,8 +102,9 @@ export function SaveAnywhereFab() {
 
   return (
     // Only with a mouse: phones and tablets can't add extensions or drag
-    // bookmarks
-    <div className='fixed right-6 bottom-6 z-30 hidden pointer-fine:block'>
+    // bookmarks. A narrow window has the tab bar along the bottom, so it
+    // sits above that.
+    <div className='fixed right-6 bottom-6 z-30 hidden pointer-fine:block max-md:bottom-[calc(5.4375rem+max(0.625rem,env(safe-area-inset-bottom)))]'>
       <Popover
         asChild
         placement='top-end'

@@ -1,17 +1,8 @@
-import {
-  BookOpen,
-  CalendarDays,
-  CalendarRange,
-  History,
-  LogOut,
-  ShoppingCart,
-  UserRound,
-} from 'lucide-react'
+import { History, LogOut, UserRound } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { type Session } from 'next-auth'
 import { signOut } from 'next-auth/react'
-import { PAGE_MAP } from './constants'
 import { Menu, type Option, Popover, usePopover } from '@/components/common'
 
 function Avatar({ user }: Readonly<{ user: Session['user'] }>) {
@@ -45,31 +36,6 @@ function AccountMenu({ user }: Readonly<{ user: Session['user'] }>) {
   }
 
   const options: Option[] = [
-    // Phones have no room for the main navigation, so it lives here
-    {
-      label: PAGE_MAP['meal-plan'].label,
-      icon: <CalendarDays className='size-4' />,
-      onClick: goTo(PAGE_MAP['meal-plan'].href),
-      className: 'md:hidden',
-    },
-    {
-      label: PAGE_MAP.week.label,
-      icon: <CalendarRange className='size-4' />,
-      onClick: goTo(PAGE_MAP.week.href),
-      className: 'md:hidden',
-    },
-    {
-      label: PAGE_MAP['my-recipes'].label,
-      icon: <BookOpen className='size-4' />,
-      onClick: goTo(PAGE_MAP['my-recipes'].href),
-      className: 'md:hidden',
-    },
-    {
-      label: PAGE_MAP['shopping-list'].label,
-      icon: <ShoppingCart className='size-4' />,
-      onClick: goTo(PAGE_MAP['shopping-list'].href),
-      className: 'md:hidden',
-    },
     {
       label: 'Cooked meals',
       icon: <History className='size-4' />,
