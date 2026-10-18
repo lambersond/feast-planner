@@ -116,8 +116,7 @@ describe('components/recipe/recipe-import/photo-import', () => {
     renderPhotos()
 
     expect(screen.getByRole('button', { name: 'Take a photo' })).toHaveClass(
-      'hidden',
-      'pointer-coarse:inline-flex',
+      'not-pointer-coarse:hidden',
     )
     expect(screen.getByLabelText('Take a photo of the recipe')).toHaveAttribute(
       'capture',

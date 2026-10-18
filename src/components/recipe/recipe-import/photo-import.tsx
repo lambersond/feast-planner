@@ -152,14 +152,15 @@ export function PhotoImport({
       )}
 
       <div className='flex flex-wrap gap-2'>
-        {/* Only phones and tablets have a camera to open straight away */}
+        {/* Only phones and tablets have a camera to open straight away. A
+            media query, so it wins over the button's own inline-flex. */}
         {room && (
           <Button
             variant='secondary'
             icon={Camera}
             disabled={busy}
             onClick={() => camera.current?.click()}
-            className='hidden pointer-coarse:inline-flex'
+            className='not-pointer-coarse:hidden'
           >
             {photos.length > 0 ? 'Take another' : 'Take a photo'}
           </Button>
@@ -176,15 +177,15 @@ export function PhotoImport({
           </Button>
         )}
       </div>
+      {/* Opened by the buttons above, so hidden from everyone */}
       <input
         ref={camera}
         type='file'
         accept='image/*'
         capture='environment'
         aria-label='Take a photo of the recipe'
-        tabIndex={-1}
         onChange={add}
-        className='sr-only'
+        className='hidden'
       />
       <input
         ref={library}
@@ -192,9 +193,8 @@ export function PhotoImport({
         accept='image/*'
         multiple
         aria-label='Choose photos of the recipe'
-        tabIndex={-1}
         onChange={add}
-        className='sr-only'
+        className='hidden'
       />
 
       {photos.length > 0 && (
