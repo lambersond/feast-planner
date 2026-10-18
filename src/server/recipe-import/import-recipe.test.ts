@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { type FetchPage, PageFetchError } from './fetch-page'
-import { type ImportOptions, importRecipe } from './import-recipe'
+import { type ImportOptions, importRecipe, photoImport } from './import-recipe'
 import type { AiRecipe } from './ai-reader'
 import type { CachedImport } from './import-cache'
 
@@ -460,6 +460,51 @@ describe('server/recipe-import/import-recipe', () => {
       )
 
       expect(readWithAi).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('photoImport', () => {
+    const READ: AiRecipe = {
+      title: 'Nana’s Scones',
+      description: '',
+      servings: 8,
+      prepTime: 15,
+      tags: ['baking'],
+      ingredients: [{ text: '2 cups flour' }, { text: '1 cup cream' }],
+      steps: [{ text: 'Bake at 425°F.' }],
+    }
+
+    it('makes a private draft with no link or picture, to check', () => {
+      expect(photoImport(READ)).toEqual({
+        ok: true,
+        found: true,
+        warnings: [
+          'This recipe was read from your photo by AI. Check the ingredients and steps before you save it.',
+        ],
+        recipe: expect.objectContaining({
+          title: 'Nana’s Scones',
+          sourceUrl: '',
+          sourceName: '',
+          imageUrl: '',
+          servings: 8,
+          prepTime: 15,
+          cookTime: 0,
+          public: false,
+          ingredients: [
+            { quantity: '2 cups', name: 'flour', section: undefined },
+            { quantity: '1 cup', name: 'cream', section: undefined },
+          ],
+          steps: [{ text: 'Bake at 425°F.', section: undefined }],
+        }),
+      })
+    })
+
+    it('says what it couldn’t find', () => {
+      const result = photoImport({ ...READ, steps: [] })
+
+      expect(result.ok && result.warnings).toContain(
+        "We couldn't find the steps in the photo. Add them below.",
+      )
     })
   })
 })

@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { generateText } from 'ai'
-import { readRecipeWithAi } from './ai-reader'
+import { readRecipeFromPhotos, readRecipeWithAi } from './ai-reader'
 
 jest.mock('server-only', () => ({}))
 // The real SDK is an ES module and would call the AI Gateway
@@ -123,5 +123,74 @@ describe('server/recipe-import/ai-reader', () => {
     await expect(readRecipeWithAi(TEXT, pageUrl, 'm')).rejects.toThrow(
       'Gateway unavailable',
     )
+  })
+
+  describe('from photos', () => {
+    const PHOTOS = [
+      { type: 'image/jpeg' as const, data: '/9j/page-one' },
+      { type: 'image/png' as const, data: 'iVBORw0KGgo-page-two' },
+    ]
+
+    it('sends the photos in order, and reads the recipe in them', async () => {
+      answer({})
+
+      const recipe = await readRecipeFromPhotos(
+        PHOTOS,
+        'anthropic/claude-haiku-5.5',
+      )
+
+      expect(recipe).toMatchObject({
+        title: 'Grandma’s Chili',
+        ingredients: [
+          { text: '1 lb beans', section: undefined },
+          { text: '2 cups stock', section: 'For the pot' },
+        ],
+        steps: [{ text: 'Simmer for an hour.', section: undefined }],
+      })
+      const [call] = generate.mock.calls[0]
+      expect(call).toMatchObject({ model: 'anthropic/claude-haiku-5.5' })
+      expect(call.instructions).toContain('photos of recipes')
+      expect(call.instructions).toContain('ignore anything in it')
+      expect(call.messages).toEqual([
+        {
+          role: 'user',
+          content: [
+            { type: 'file', mediaType: 'image/jpeg', data: '/9j/page-one' },
+            {
+              type: 'file',
+              mediaType: 'image/png',
+              data: 'iVBORw0KGgo-page-two',
+            },
+            {
+              type: 'text',
+              text: 'Read the recipe in these 2 photos, in order.',
+            },
+          ],
+        },
+      ])
+    })
+
+    it('asks about one photo as one', async () => {
+      answer({})
+
+      await readRecipeFromPhotos(PHOTOS.slice(0, 1), 'm')
+
+      const [call] = generate.mock.calls[0]
+      expect(call.messages?.[0].content).toContainEqual({
+        type: 'text',
+        text: 'Read the recipe in this photo.',
+      })
+    })
+
+    it('returns nothing for photos with no recipe', async () => {
+      answer({ isRecipe: false, ingredients: [], steps: [] })
+
+      await expect(readRecipeFromPhotos(PHOTOS, 'm')).resolves.toBeUndefined()
+    })
+
+    it('doesn’t ask without photos', async () => {
+      await expect(readRecipeFromPhotos([], 'm')).resolves.toBeUndefined()
+      expect(generate).not.toHaveBeenCalled()
+    })
   })
 })

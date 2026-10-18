@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { RECIPE_LIMITS as LIMITS, PAGE_LIMITS } from '@/constants'
+import { RECIPE_LIMITS as LIMITS, PAGE_LIMITS, PHOTO_LIMITS } from '@/constants'
 
 function isHttpUrl(value: string) {
   try {
@@ -107,6 +107,59 @@ export const pageImportSchema = z.object({
   html: z.string().max(PAGE_LIMITS.html, TOO_BIG),
   text: z.string().max(PAGE_LIMITS.text, TOO_BIG).optional(),
 })
+
+// How long base64 makes data of a size
+const inBase64 = (bytes: number) => Math.ceil(bytes / 3) * 4
+
+/** How long a photo's data can be in base64, one and all together. */
+export const PHOTO_DATA_LIMITS = {
+  photo: inBase64(PHOTO_LIMITS.bytes),
+  total: inBase64(PHOTO_LIMITS.total),
+} as const
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
+
+// How each kind of photo starts, in base64, so other files are turned away
+const PHOTO_STARTS = {
+  'image/jpeg': '/9j/',
+  'image/png': 'iVBORw0KGgo',
+  'image/webp': 'UklGR',
+} as const
+
+const NOT_A_PHOTO = 'Only JPEG, PNG and WebP photos can be read.'
+const PHOTOS_TOO_BIG = 'Those photos are too big to read. Try fewer at a time.'
+
+const photoSchema = z
+  .object({
+    type: z.enum(['image/jpeg', 'image/png', 'image/webp'], {
+      error: NOT_A_PHOTO,
+    }),
+    data: z
+      .string()
+      .max(PHOTO_DATA_LIMITS.photo, 'That photo is too big to read.')
+      .regex(BASE64, NOT_A_PHOTO),
+  })
+  .refine(photo => photo.data.startsWith(PHOTO_STARTS[photo.type]), NOT_A_PHOTO)
+
+/** A photo of a recipe to read, as JPEG, PNG or WebP in base64. */
+export type RecipePhoto = z.infer<typeof photoSchema>
+
+/** Photos of a recipe to read, such as a cookbook's pages, in order. */
+export const photoImportSchema = z.object(
+  {
+    photos: z
+      .array(photoSchema, { error: 'Add a photo of the recipe.' })
+      .min(1, 'Add a photo of the recipe.')
+      .max(PHOTO_LIMITS.count, `Use up to ${PHOTO_LIMITS.count} photos.`)
+      .refine(
+        photos =>
+          photos.reduce((total, photo) => total + photo.data.length, 0) <=
+          PHOTO_DATA_LIMITS.total,
+        PHOTOS_TOO_BIG,
+      ),
+  },
+  { error: 'Add a photo of the recipe.' },
+)
 
 /** A saved recipe, as the API returns it. */
 export type RecipeDetail = RecipeInput & { id: number; authorId: number }

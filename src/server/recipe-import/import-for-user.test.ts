@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { readRecipeWithAi } from './ai-reader'
+import { readRecipeFromPhotos, readRecipeWithAi } from './ai-reader'
 import {
   addImportUrls,
   countAiReads,
@@ -7,12 +7,19 @@ import {
   recordAiRead,
   saveImport,
 } from './import-cache'
-import { importPageFor, importRecipeFor } from './import-for-user'
-import { type ImportOptions, importRecipe } from './import-recipe'
+import {
+  importPageFor,
+  importPhotosFor,
+  importRecipeFor,
+} from './import-for-user'
+import { type ImportOptions, importRecipe, photoImport } from './import-recipe'
 import { AI_READS_PER_DAY } from '@/constants'
 
 jest.mock('server-only', () => ({}))
-jest.mock('./ai-reader', () => ({ readRecipeWithAi: jest.fn() }))
+jest.mock('./ai-reader', () => ({
+  readRecipeFromPhotos: jest.fn(),
+  readRecipeWithAi: jest.fn(),
+}))
 jest.mock('./import-cache', () => ({
   addImportUrls: jest.fn(),
   countAiReads: jest.fn(),
@@ -20,7 +27,10 @@ jest.mock('./import-cache', () => ({
   recordAiRead: jest.fn(),
   saveImport: jest.fn(),
 }))
-jest.mock('./import-recipe', () => ({ importRecipe: jest.fn() }))
+jest.mock('./import-recipe', () => ({
+  importRecipe: jest.fn(),
+  photoImport: jest.fn(),
+}))
 
 const pageUrl = new URL('https://chili.example.com/grandma')
 
@@ -197,6 +207,76 @@ describe('server/recipe-import/import-for-user', () => {
         method: 'markup',
       })
       expect(saveImport).toHaveBeenCalled()
+    })
+  })
+
+  describe('importPhotosFor', () => {
+    const PHOTOS = [{ type: 'image/jpeg' as const, data: '/9j/page' }]
+    const READ = {
+      title: 'Chili',
+      description: '',
+      tags: [],
+      ingredients: [{ text: '1 lb beans' }],
+      steps: [{ text: 'Simmer.' }],
+    }
+
+    it('reads the photos with the chosen model, counting the read', async () => {
+      jest.mocked(readRecipeFromPhotos).mockResolvedValue(READ)
+      jest.mocked(photoImport).mockReturnValue({
+        ok: true,
+        recipe: {} as never,
+        warnings: [],
+        found: true,
+      })
+
+      const result = await importPhotosFor(7, PHOTOS)
+
+      expect(readRecipeFromPhotos).toHaveBeenCalledWith(PHOTOS, MODEL)
+      expect(recordAiRead).toHaveBeenCalledWith(7)
+      expect(photoImport).toHaveBeenCalledWith(READ)
+      expect(result).toMatchObject({ ok: true })
+    })
+
+    it('isn’t offered until a model is chosen', async () => {
+      delete process.env.RECIPE_AI_MODEL
+
+      await expect(importPhotosFor(7, PHOTOS)).resolves.toMatchObject({
+        ok: false,
+        error: 'AI_UNAVAILABLE',
+      })
+      expect(readRecipeFromPhotos).not.toHaveBeenCalled()
+    })
+
+    it('stops at the daily limit, which pages share', async () => {
+      jest.mocked(countAiReads).mockResolvedValue(AI_READS_PER_DAY)
+
+      await expect(importPhotosFor(7, PHOTOS)).resolves.toMatchObject({
+        ok: false,
+        error: 'AI_LIMIT',
+      })
+      expect(recordAiRead).not.toHaveBeenCalled()
+      expect(readRecipeFromPhotos).not.toHaveBeenCalled()
+    })
+
+    it('says when the photos show no recipe', async () => {
+      jest.mocked(readRecipeFromPhotos).mockImplementation(async () => {})
+
+      await expect(importPhotosFor(7, PHOTOS)).resolves.toMatchObject({
+        ok: false,
+        error: 'NOT_A_RECIPE',
+        message: expect.stringContaining("couldn't find a recipe"),
+      })
+      // Photos without a recipe still count
+      expect(recordAiRead).toHaveBeenCalledWith(7)
+    })
+
+    it('says when AI couldn’t be reached', async () => {
+      jest.mocked(readRecipeFromPhotos).mockRejectedValue(new Error('Down'))
+
+      await expect(importPhotosFor(7, PHOTOS)).resolves.toMatchObject({
+        ok: false,
+        error: 'AI_FAILED',
+      })
     })
   })
 })

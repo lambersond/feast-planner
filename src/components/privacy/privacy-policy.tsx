@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 
 /** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 11, 2026'
+export const POLICY_DATE = 'October 18, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 
@@ -70,14 +70,14 @@ export function PrivacyPolicy() {
             list, with what you’ve checked off.
           </li>
           <li>
-            <b>How many pages AI read for you each day,</b> to keep to a daily
-            limit.
+            <b>How many pages and photos AI read for you each day,</b> to keep
+            to a daily limit.
           </li>
         </List>
         <p>
           It’s used only to run Feast Picker for you: to show your recipes, plan
           your meals, make your shopping list and read recipes from the pages
-          you give it.
+          and photos you give it.
         </p>
       </Section>
 
@@ -102,6 +102,21 @@ export function PrivacyPolicy() {
             Recipe photos and your Google profile photo are loaded through Feast
             Picker’s server, so the sites they come from don’t see you looking
             at them.
+          </li>
+        </List>
+      </Section>
+
+      <Section id='photos' title='Reading recipes from photos'>
+        <List>
+          <li>
+            When you add a recipe from a photo, such as of a cookbook page, your
+            browser makes the photo smaller and sends it to Feast Picker’s
+            server. The server sends it to an AI model, through Vercel AI
+            Gateway, to read the recipe. Nothing about you is sent with it.
+          </li>
+          <li>
+            Feast Picker doesn’t keep the photo. It only fills in the recipe for
+            you to check, and keeps the recipe once you save it.
           </li>
         </List>
       </Section>
@@ -187,7 +202,7 @@ export function PrivacyPolicy() {
           </li>
           <li>
             <b>AI models</b>, through Vercel AI Gateway, which get a page’s
-            address and text as above.
+            address and text, or the photos you add, as above.
           </li>
           <li>
             <b>The sites you import from</b>, which see Feast Picker’s server

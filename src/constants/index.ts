@@ -40,6 +40,17 @@ export const AI_READS_PER_DAY = 20
 export const PAGE_LIMITS = { html: 1_000_000, text: 100_000 } as const
 
 /**
+ * How many photos of a recipe can be read at once, and how big they can be
+ * in bytes. Browsers shrink them first, and all of them together stay under
+ * the 4.5 MB a request to Vercel can carry, once in base64.
+ */
+export const PHOTO_LIMITS = {
+  count: 4,
+  bytes: 1_500_000,
+  total: 3_000_000,
+} as const
+
+/**
  * Where Feast Picker lives, for the links it shares and the sites it reads.
  * On Vercel it's the project's production domain, so an official domain
  * takes over once it's added there. Until then, and off Vercel, it's the
