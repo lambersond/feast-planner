@@ -112,6 +112,10 @@ describe('scripts/build-extension', () => {
       'icons/icon-32.png',
       'icons/icon-48.png',
       'manifest.json',
+      'popup.css',
+      'popup.html',
+      'popup.js',
+      'quick-add.js',
     ])
     expect(files['manifest.json'].toString()).toBe(
       readFileSync(path.join(folder, 'manifest.json'), 'utf8'),

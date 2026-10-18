@@ -55,14 +55,14 @@ export function BookmarkletSetup({
           {installed ? (
             <p className='text-text-secondary'>
               The Feast Picker extension is installed. Click its button in your
-              toolbar on any recipe to save it.
+              toolbar on any recipe to add it, without leaving the page.
             </p>
           ) : (
             <>
               <p className='text-text-secondary'>
                 Add the Feast Picker extension, then click its button in your
-                toolbar on any recipe to save it. It works on sites that block
-                bookmarks like the one below, too.
+                toolbar on any recipe to add it, without leaving the page. It
+                works on sites that block bookmarks like the one below, too.
               </p>
               <div>
                 <a

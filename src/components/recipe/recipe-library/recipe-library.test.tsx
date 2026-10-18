@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { redirect } from 'next/navigation'
+import { redirect, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { RecipeLibrary } from './recipe-library'
 import { useModals } from '@/hooks/use-modals'
@@ -13,7 +13,10 @@ import type { PlannedMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
-jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
+jest.mock('next/navigation', () => ({
+  redirect: jest.fn(),
+  useRouter: jest.fn(),
+}))
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
 
 function recipe(id: number, title: string, tags: string[]): RecipeSummary {
@@ -56,22 +59,40 @@ type Api = {
   recipes?: RecipeSummary[]
   planned?: PlannedMeal[]
   fail?: boolean
+  drafts?: object[]
+  /** A draft to open straight away, as from the extension's link. */
+  draftId?: number
 }
 
-function Loaded() {
+function Loaded({ draftId }: Readonly<{ draftId?: number }>) {
   useLoadRecipes(true)
   useLoadPlannedMeals(true)
-  return <RecipeLibrary />
+  return <RecipeLibrary draftId={draftId} />
 }
+
+const DRAFT_RECIPE = { ...recipe(0, 'Fish Pie', ['dinner']), steps: [] }
 
 async function renderLibrary({
   recipes = RECIPES,
   planned = [],
   fail,
+  drafts = [],
+  draftId,
 }: Api = {}) {
-  globalThis.fetch = jest.fn((url: string) => {
+  globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
     if (url === '/api/user') {
       return fail ? json({ error: 'OOPS' }, 500) : json({ recipes })
+    }
+    if (url === '/api/recipe/drafts') return json({ drafts })
+    if (url.startsWith('/api/recipe/drafts/')) {
+      return init?.method === 'DELETE'
+        ? json({}, 204)
+        : json({
+            id: Number(url.split('/').at(-1)),
+            recipe: DRAFT_RECIPE,
+            warnings: ['We couldn’t find the steps on this page.'],
+            found: true,
+          })
     }
     if (url.startsWith('/api/meal-plan/history?')) return json({ recipes: [] })
     if (url.startsWith('/api/meal-plan?')) return json({ meals: planned })
@@ -80,7 +101,7 @@ async function renderLibrary({
   render(
     <RecipesProvider>
       <PlannedMealsProvider>
-        <Loaded />
+        <Loaded draftId={draftId} />
       </PlannedMealsProvider>
     </RecipesProvider>,
   )
@@ -112,8 +133,20 @@ function screenIsLarge(large: boolean) {
   )
 }
 
+const drafts = () =>
+  within(screen.getByRole('region', { name: 'Drafts to finish' }))
+const deletes = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([, init]) => init?.method === 'DELETE')
+    .map(([url]) => url)
+
+const replace = jest.fn()
+
 beforeEach(() => {
   openModal.mockReset()
+  replace.mockReset()
+  jest.mocked(useRouter).mockReturnValue({ replace } as never)
   jest.mocked(useModals).mockReturnValue({ openModal, closeModal: jest.fn() })
   jest.mocked(useSession).mockReturnValue({
     data: { user: { id: 1 }, expires: '' },
@@ -305,5 +338,114 @@ describe('components/recipe/recipe-library', () => {
       screen.getByText(/Your recipes couldn’t be loaded/),
     ).toBeInTheDocument()
     expect(screen.queryByText('No recipes yet')).not.toBeInTheDocument()
+  })
+
+  describe('drafts', () => {
+    const DRAFTS = [
+      {
+        id: 12,
+        title: 'Fish Pie',
+        sourceUrl: 'https://www.pies.example.com/fish',
+        sourceName: '',
+        warnings: ['We couldn’t find the steps on this page.'],
+        updatedAt: '2026-10-10T08:00:00.000Z',
+      },
+      {
+        id: 13,
+        title: '',
+        sourceUrl: '',
+        sourceName: 'Grandma',
+        warnings: [],
+        updatedAt: '2026-10-09T08:00:00.000Z',
+      },
+    ]
+
+    it('lists the drafts to finish, with what’s missing', async () => {
+      await renderLibrary({ drafts: DRAFTS })
+
+      const items = await drafts().findAllByRole('listitem')
+      expect(items.map(item => item.querySelector('p')?.textContent)).toEqual([
+        'Fish Pie',
+        'Untitled recipe',
+      ])
+      expect(
+        drafts().getByText(
+          'pies.example.com · We couldn’t find the steps on this page.',
+        ),
+      ).toBeInTheDocument()
+      expect(drafts().getByText('Grandma')).toBeInTheDocument()
+    })
+
+    it('has nothing to show without drafts', async () => {
+      await renderLibrary()
+
+      expect(
+        screen.queryByRole('region', { name: 'Drafts to finish' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('opens a draft in the recipe form, and drops it once saved', async () => {
+      await renderLibrary({ drafts: DRAFTS })
+
+      await userEvent.click(
+        await drafts().findByRole('button', { name: 'Finish Fish Pie' }),
+      )
+
+      expect(openModal).toHaveBeenCalledWith('RecipeModal', {
+        imported: {
+          id: 12,
+          recipe: DRAFT_RECIPE,
+          warnings: ['We couldn’t find the steps on this page.'],
+          found: true,
+        },
+        onSaved: expect.any(Function),
+      })
+      const [[, { onSaved }]] = openModal.mock.calls
+      await act(async () => onSaved())
+
+      expect(deletes()).toEqual(['/api/recipe/drafts/12'])
+      expect(
+        drafts().queryByRole('button', { name: 'Finish Fish Pie' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('asks before discarding a draft', async () => {
+      await renderLibrary({ drafts: DRAFTS })
+
+      await userEvent.click(
+        await drafts().findByRole('button', { name: 'Discard Fish Pie' }),
+      )
+
+      expect(openModal).toHaveBeenCalledWith(
+        'ConfirmationModal',
+        expect.objectContaining({
+          title: 'Discard this draft?',
+          message: '“Fish Pie” will be deleted for good.',
+        }),
+      )
+      expect(deletes()).toEqual([])
+      const [[, { onConfirm }]] = openModal.mock.calls
+      await act(async () => onConfirm())
+      expect(deletes()).toEqual(['/api/recipe/drafts/12'])
+      expect(drafts().getAllByRole('listitem')).toHaveLength(1)
+    })
+
+    it('opens the draft the extension linked to, once', async () => {
+      await renderLibrary({ drafts: DRAFTS, draftId: 13 })
+
+      await waitFor(() =>
+        expect(openModal).toHaveBeenCalledWith(
+          'RecipeModal',
+          expect.objectContaining({
+            imported: expect.objectContaining({ id: 13 }),
+          }),
+        ),
+      )
+      // Going back or refreshing doesn't open it again
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledWith('/my-recipes', { scroll: false }),
+      )
+      expect(openModal).toHaveBeenCalledTimes(1)
+    })
   })
 })

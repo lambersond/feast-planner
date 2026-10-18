@@ -23,6 +23,7 @@ model User {
   plannedMeals PlannedMeal[]
   aiPageReads  AiPageRead[]
   shoppingList ShoppingList?
+  recipeDrafts RecipeDraft[]
 }
 
 model Recipe {
@@ -122,6 +123,25 @@ model RecipeImport {
   createdAt DateTime     @default(now())
 
   @@index([urls], type: Gin)
+}
+
+// A recipe that couldn't be saved as it was imported, such as one the
+// extension found without its steps, kept for its owner to finish and save
+// when they choose
+model RecipeDraft {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The page it came from, so importing it again replaces the draft
+  sourceUrl String   @default("")
+  // What the import found, as the recipe form takes it
+  recipe    Json
+  // What's missing or to check, shown above the form
+  warnings  String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, sourceUrl])
 }
 
 // Each time AI read a page for someone, to keep them to a daily number

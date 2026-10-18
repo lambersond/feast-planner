@@ -66,8 +66,9 @@ export function PrivacyPolicy() {
           <li>
             <b>What you add.</b> Your recipes, with their ingredients, steps,
             tags, times, servings, calories, links and photos; the recipes you
-            save; your meal plan and the meals you’ve cooked; and your shopping
-            list, with what you’ve checked off.
+            save; drafts of recipes the extension added that are missing
+            something; your meal plan and the meals you’ve cooked; and your
+            shopping list, with what you’ve checked off.
           </li>
           <li>
             <b>How many pages and photos AI read for you each day,</b> to keep
@@ -137,10 +138,20 @@ export function PrivacyPolicy() {
             forms.
           </li>
           <li>
-            They open Feast Picker in a new tab with that page in the part of
-            the address after the #, which browsers don’t send to servers. Feast
-            Picker keeps it in that tab until the recipe’s been read, and sends
-            it to its server to read the recipe, for you to check and save.
+            The extension sends that page to Feast Picker’s server, which reads
+            the recipe and saves it to your recipes, privately. When the recipe
+            is missing something, such as its steps, it’s kept as a draft in My
+            recipes for you to finish or discard. When there’s no recipe on the
+            page, nothing is kept. Feast Picker keeps up to 50 drafts, dropping
+            the oldest first.
+          </li>
+          <li>
+            The bookmark, and the extension’s right-click item in Chrome before
+            version 127, open Feast Picker in a new tab with that page in the
+            part of the address after the #, which browsers don’t send to
+            servers. Feast Picker keeps it in that tab until the recipe’s been
+            read, and sends it to its server to read the recipe, for you to
+            check and save.
           </li>
           <li>
             What they send is used only to read that recipe for you, and isn’t
@@ -148,9 +159,9 @@ export function PrivacyPolicy() {
           </li>
           <li>
             The extension asks Chrome to read the page you’re on when you click
-            it, to add its item to the right-click menu, and to run on Feast
-            Picker’s own pages, only to tell Feast Picker it’s installed. It
-            keeps nothing itself.
+            it, to add its item to the right-click menu, and to reach Feast
+            Picker’s own site: to send it the page, signed in as you, and to
+            tell its pages it’s installed. It keeps nothing itself.
           </li>
         </List>
         <p>
@@ -217,8 +228,8 @@ export function PrivacyPolicy() {
 
       <Section id='deleting' title='Keeping and deleting'>
         <p>
-          What you add is kept until you delete it. You can delete your recipes
-          and planned meals at any time; deleting a recipe deletes its
+          What you add is kept until you delete it. You can delete your recipes,
+          drafts and planned meals at any time; deleting a recipe deletes its
           ingredients and steps, and takes it off your plan. To delete your
           account and everything in it, email <Email />.
         </p>

@@ -1,0 +1,146 @@
+/* Feast Picker's colors, as in the app */
+:root {
+  --page: #0e2235;
+  --card: #15304a;
+  --border: #2a4d6e;
+  --text: #f6eedf;
+  --text-secondary: #c9bfae;
+  --primary: #f4c553;
+  --on-primary: #0e2235;
+  --success: #9ed39a;
+  --danger: #ffa48c;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  width: 320px;
+  background: var(--page);
+  color: var(--text);
+  font:
+    15px/1.45 system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+
+.popup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+#status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--on-primary);
+}
+
+.icon.success {
+  background: var(--success);
+}
+
+.icon.warning {
+  background: var(--primary);
+}
+
+.icon.danger {
+  background: var(--danger);
+}
+
+.recipe {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 16px;
+}
+
+.detail {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.problems {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+}
+
+.action {
+  min-height: 44px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.action.secondary {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 999px;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}

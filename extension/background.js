@@ -2,7 +2,7 @@ import { capturePage, linkFor, MAX_LINK } from './capture.js'
 import { FEAST_PICKER } from './config.js'
 
 const MENU = 'save-recipe'
-const TITLE = 'Save this recipe to Feast Picker'
+const TITLE = 'Add this recipe to Feast Picker'
 
 // Shown on the toolbar button, for that tab, when its page couldn't be sent
 async function explain(tabId, reason) {
@@ -24,8 +24,9 @@ async function read(tabId) {
 }
 
 /**
- * Saves the recipe on a tab: reads its page and opens Feast Picker's /save
- * page with it, in a new tab beside it.
+ * Saves the recipe on a tab the old way, for Chrome before 127, which can't
+ * open the popup from the menu: reads its page and opens Feast Picker's
+ * /save page with it, in a new tab beside it.
  *
  * @param {chrome.tabs.Tab} tab
  */
@@ -55,17 +56,22 @@ export async function saveTab(tab) {
   })
 }
 
-chrome.action.onClicked.addListener(saveTab)
-
+// The toolbar button opens the popup, which adds the recipe. The menu item
+// opens it too, under the button.
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === MENU && tab) await saveTab(tab)
+  if (info.menuItemId !== MENU || !tab) return
+  try {
+    await chrome.action.openPopup({ windowId: tab.windowId })
+  } catch {
+    await saveTab(tab)
+  }
 })
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await chrome.contextMenus.removeAll()
   chrome.contextMenus.create({
     id: MENU,
-    title: 'Save recipe to Feast Picker',
+    title: 'Add recipe to Feast Picker',
     contexts: ['page'],
   })
   if (reason !== 'install') return
