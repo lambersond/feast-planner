@@ -16,6 +16,7 @@ describe('components/privacy', () => {
     ).toEqual([
       'what-it-keeps',
       'other-sites',
+      'photos',
       'extension',
       'public-recipes',
       'browser',

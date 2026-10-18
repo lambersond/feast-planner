@@ -1,5 +1,9 @@
 import 'server-only'
-import { readRecipeWithAi } from './ai-reader'
+import {
+  readRecipeFromPhotos,
+  readRecipeWithAi,
+  type RecipePhoto,
+} from './ai-reader'
 import {
   addImportUrls,
   countAiReads,
@@ -10,7 +14,9 @@ import {
 import {
   type AiRead,
   type ImportCache,
+  type ImportResult,
   importRecipe,
+  photoImport,
   type ReadWithAi,
 } from './import-recipe'
 import { fitText, pageText } from './page-text'
@@ -128,4 +134,52 @@ export function importPageFor(userId: number, page: BrowserPage) {
     cache: lookupOnly,
     readWithAi,
   })
+}
+
+/**
+ * Reads a recipe from photos of it, such as a cookbook page, with AI. The
+ * photos are only read, never kept. They count towards the same daily limit
+ * as pages AI reads.
+ */
+export async function importPhotosFor(
+  userId: number,
+  photos: RecipePhoto[],
+): Promise<ImportResult> {
+  const model = aiModel()
+  if (!model) {
+    return {
+      ok: false,
+      error: 'AI_UNAVAILABLE',
+      message: "Reading recipes from photos isn't turned on yet.",
+    }
+  }
+
+  const since = new Date(Date.now() - DAY_MS)
+  if ((await countAiReads(userId, since)) >= AI_READS_PER_DAY) {
+    return {
+      ok: false,
+      error: 'AI_LIMIT',
+      message: `AI reads up to ${AI_READS_PER_DAY} pages and photos a day for each person, and you've reached that today. Try again tomorrow, or fill the recipe in by hand.`,
+    }
+  }
+
+  // Counted before reading, so photos without a recipe count too
+  await recordAiRead(userId)
+  try {
+    const recipe = await readRecipeFromPhotos(photos, model)
+    if (recipe) return photoImport(recipe)
+    return {
+      ok: false,
+      error: 'NOT_A_RECIPE',
+      message:
+        "We couldn't find a recipe in that photo. Try a closer, sharper shot of the whole recipe.",
+    }
+  } catch (error) {
+    console.error('Reading a recipe from photos failed', error)
+    return {
+      ok: false,
+      error: 'AI_FAILED',
+      message: "Feast Picker couldn't read the photo just now. Try again.",
+    }
+  }
 }

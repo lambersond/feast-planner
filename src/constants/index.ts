@@ -33,11 +33,25 @@ export type MealSlot = (typeof MEAL_SLOTS)[number]
 /** How many pages AI may read for one person in a day, to keep its cost down. */
 export const AI_READS_PER_DAY = 20
 
+/** How many drafts each person keeps. Past this, the oldest go. */
+export const MAX_DRAFTS = 50
+
 /**
  * How much of a page a browser may send to be imported: the parts of its
  * markup the importer reads, and its text for AI.
  */
 export const PAGE_LIMITS = { html: 1_000_000, text: 100_000 } as const
+
+/**
+ * How many photos of a recipe can be read at once, and how big they can be
+ * in bytes. Browsers shrink them first, and all of them together stay under
+ * the 4.5 MB a request to Vercel can carry, once in base64.
+ */
+export const PHOTO_LIMITS = {
+  count: 4,
+  bytes: 1_500_000,
+  total: 3_000_000,
+} as const
 
 /**
  * Where Feast Picker lives, for the links it shares and the sites it reads.

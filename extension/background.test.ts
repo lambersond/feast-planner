@@ -16,7 +16,7 @@ const event = (name: string) => ({
 
 const chrome = {
   action: {
-    onClicked: event('click'),
+    openPopup: jest.fn(),
     setBadgeBackgroundColor: jest.fn(),
     setBadgeText: jest.fn(),
     setTitle: jest.fn(),
@@ -38,7 +38,9 @@ const PAGE = {
   text: 'Tomato Soup',
 }
 
-const tab = { id: 7, index: 2, url: PAGE.url }
+const tab = { id: 7, index: 2, windowId: 1, url: PAGE.url }
+
+const MENU = { menuItemId: 'save-recipe' }
 
 beforeAll(async () => {
   Object.assign(globalThis, { chrome })
@@ -47,6 +49,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   chrome.scripting.executeScript.mockResolvedValue([{ result: PAGE }])
+  // As in Chrome before 127, so the menu saves in a tab
+  chrome.action.openPopup.mockRejectedValue(new Error('Not supported'))
 })
 
 // The page in the tab Feast Picker opened
@@ -59,8 +63,20 @@ async function opened() {
 const explained = () => chrome.action.setTitle.mock.calls.at(-1)?.[0]
 
 describe('extension/background', () => {
-  it('saves the recipe on the page, in a tab beside it', async () => {
-    await on.click(tab)
+  it('opens the popup from the right-click menu, under its button', async () => {
+    chrome.action.openPopup.mockImplementation(async () => {})
+
+    await on.menu({ menuItemId: 'something-else' }, tab)
+    expect(chrome.action.openPopup).not.toHaveBeenCalled()
+
+    await on.menu(MENU, tab)
+    expect(chrome.action.openPopup).toHaveBeenCalledWith({ windowId: 1 })
+    expect(chrome.scripting.executeScript).not.toHaveBeenCalled()
+    expect(chrome.tabs.create).not.toHaveBeenCalled()
+  })
+
+  it('saves in a tab beside the page where it can’t open the popup', async () => {
+    await on.menu(MENU, tab)
 
     expect(chrome.scripting.executeScript).toHaveBeenCalledWith({
       target: { tabId: 7 },
@@ -82,20 +98,12 @@ describe('extension/background', () => {
     })
   })
 
-  it('saves from the right-click menu', async () => {
-    await on.menu({ menuItemId: 'something-else' }, tab)
-    expect(chrome.tabs.create).not.toHaveBeenCalled()
-
-    await on.menu({ menuItemId: 'save-recipe' }, tab)
-    expect(chrome.tabs.create).toHaveBeenCalled()
-  })
-
   it('says when Chrome won’t let it read the page', async () => {
     chrome.scripting.executeScript.mockRejectedValue(
       new Error('Cannot access a chrome:// URL'),
     )
 
-    await on.click({ ...tab, url: 'chrome://settings' })
+    await on.menu(MENU, { ...tab, url: 'chrome://settings' })
 
     expect(chrome.action.setBadgeText).toHaveBeenCalledWith({
       tabId: 7,
@@ -109,7 +117,7 @@ describe('extension/background', () => {
   })
 
   it('doesn’t save Feast Picker’s own pages', async () => {
-    await on.click({ ...tab, url: `${FEAST_PICKER}/my-recipes` })
+    await on.menu(MENU, { ...tab, url: `${FEAST_PICKER}/my-recipes` })
 
     expect(explained()).toEqual({
       tabId: 7,
@@ -125,7 +133,7 @@ describe('extension/background', () => {
       { result: { ...PAGE, html } },
     ])
 
-    await on.click(tab)
+    await on.menu(MENU, tab)
 
     expect(explained()).toEqual({
       tabId: 7,
@@ -142,7 +150,7 @@ describe('extension/background', () => {
     expect(chrome.contextMenus.removeAll).toHaveBeenCalled()
     expect(chrome.contextMenus.create).toHaveBeenCalledWith({
       id: 'save-recipe',
-      title: 'Save recipe to Feast Picker',
+      title: 'Add recipe to Feast Picker',
       contexts: ['page'],
     })
     expect(chrome.tabs.query).toHaveBeenCalledWith({

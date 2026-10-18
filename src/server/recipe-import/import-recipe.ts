@@ -16,6 +16,10 @@ import type { CachedImport, ReadMethod } from './import-cache'
 import type { ExtractedRecipe, RecipeSource } from './types'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 
+/** Why AI read no recipe, as from a photo. */
+export type ReadErrorCode =
+  'NOT_A_RECIPE' | 'AI_UNAVAILABLE' | 'AI_LIMIT' | 'AI_FAILED'
+
 export type ImportResult =
   | {
       ok: true
@@ -24,7 +28,7 @@ export type ImportResult =
       /** False when neither markup nor AI found the recipe, only a title and image. */
       found: boolean
     }
-  | { ok: false; error: PageFetchErrorCode; message: string }
+  | { ok: false; error: PageFetchErrorCode | ReadErrorCode; message: string }
 
 /** Recipes read from pages before, for anyone who imports them again. */
 export type ImportCache = {
@@ -99,6 +103,37 @@ function toDraft(recipe: ExtractedRecipe): RecipeInput {
       section: sectionOf(section),
     })),
     public: false,
+  }
+}
+
+const PHOTO_WARNING =
+  'This recipe was read from your photo by AI. Check the ingredients and steps before you save it.'
+
+/**
+ * The draft for a recipe AI read from photos, which have no link, site or
+ * picture to keep.
+ */
+export function photoImport(recipe: AiRecipe): ImportResult {
+  const warnings = [PHOTO_WARNING]
+  if (recipe.ingredients.length === 0) {
+    warnings.push(
+      "We couldn't find the ingredients in the photo. Add them below.",
+    )
+  }
+  if (recipe.steps.length === 0) {
+    warnings.push("We couldn't find the steps in the photo. Add them below.")
+  }
+
+  return {
+    ok: true,
+    recipe: toDraft({
+      ...recipe,
+      imageUrl: '',
+      sourceName: '',
+      canonicalUrl: '',
+    }),
+    warnings,
+    found: true,
   }
 }
 

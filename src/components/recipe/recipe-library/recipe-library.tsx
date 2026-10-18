@@ -3,10 +3,11 @@
 import { useRef, useState } from 'react'
 import clsx from 'clsx'
 import { BookOpen, Plus, Search } from 'lucide-react'
-import { redirect } from 'next/navigation'
+import { redirect, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { RecipeCard } from '../recipe-card'
 import { RecipeRow } from '../recipe-row'
+import { DraftList } from './draft-list'
 import { Alert, Button, LogoLoader } from '@/components/common'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useModals } from '@/hooks/use-modals'
@@ -56,7 +57,13 @@ function TagButton({ label, count, pressed, onClick }: TagButtonProps) {
   )
 }
 
-function Library() {
+type LibraryProps = {
+  /** A draft to open straight away, as from the extension's link. */
+  draftId?: number
+}
+
+function Library({ draftId }: Readonly<LibraryProps>) {
+  const router = useRouter()
   const recipes = useRecipes()
   const status = useRecipesStatus()
   const planned = useRecipeStatus()
@@ -120,6 +127,12 @@ function Library() {
           </div>
         )}
       </header>
+
+      <DraftList
+        openId={draftId}
+        // Opened once, so going back or refreshing doesn't open it again
+        onOpened={() => router.replace('/my-recipes', { scroll: false })}
+      />
 
       {status === 'error' && (
         <Alert tone='error'>
@@ -219,7 +232,7 @@ function Library() {
  * The user's recipes, to search, filter by tag and act on: cards on larger
  * screens, rows on phones.
  */
-export function RecipeLibrary() {
+export function RecipeLibrary({ draftId }: Readonly<LibraryProps>) {
   const session = useSession()
   const status = useRecipesStatus()
 
@@ -227,5 +240,5 @@ export function RecipeLibrary() {
   if (session.status === 'loading' || status === 'idle' || status === 'loading')
     return <LogoLoader />
 
-  return <Library />
+  return <Library draftId={draftId} />
 }

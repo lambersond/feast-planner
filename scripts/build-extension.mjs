@@ -15,7 +15,16 @@ import path from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 
 // What the extension needs to run, without its tests and notes
-const FILES = ['background.js', 'capture.js', 'feast-picker.js', 'icons']
+const FILES = [
+  'background.js',
+  'capture.js',
+  'feast-picker.js',
+  'icons',
+  'popup.css',
+  'popup.html',
+  'popup.js',
+  'quick-add.js',
+]
 
 /**
  * The origin of a Feast Picker the extension can save to. It has to be

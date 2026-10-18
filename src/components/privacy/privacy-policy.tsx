@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 
 /** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 11, 2026'
+export const POLICY_DATE = 'October 18, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 
@@ -66,18 +66,19 @@ export function PrivacyPolicy() {
           <li>
             <b>What you add.</b> Your recipes, with their ingredients, steps,
             tags, times, servings, calories, links and photos; the recipes you
-            save; your meal plan and the meals you’ve cooked; and your shopping
-            list, with what you’ve checked off.
+            save; drafts of recipes the extension added that are missing
+            something; your meal plan and the meals you’ve cooked; and your
+            shopping list, with what you’ve checked off.
           </li>
           <li>
-            <b>How many pages AI read for you each day,</b> to keep to a daily
-            limit.
+            <b>How many pages and photos AI read for you each day,</b> to keep
+            to a daily limit.
           </li>
         </List>
         <p>
           It’s used only to run Feast Picker for you: to show your recipes, plan
           your meals, make your shopping list and read recipes from the pages
-          you give it.
+          and photos you give it.
         </p>
       </Section>
 
@@ -106,6 +107,21 @@ export function PrivacyPolicy() {
         </List>
       </Section>
 
+      <Section id='photos' title='Reading recipes from photos'>
+        <List>
+          <li>
+            When you add a recipe from a photo, such as of a cookbook page, your
+            browser makes the photo smaller and sends it to Feast Picker’s
+            server. The server sends it to an AI model, through Vercel AI
+            Gateway, to read the recipe. Nothing about you is sent with it.
+          </li>
+          <li>
+            Feast Picker doesn’t keep the photo. It only fills in the recipe for
+            you to check, and keeps the recipe once you save it.
+          </li>
+        </List>
+      </Section>
+
       <Section id='extension' title='The extension and the bookmark'>
         <p>
           The Save to Feast Picker extension for Chrome, and the Save to Feast
@@ -122,10 +138,20 @@ export function PrivacyPolicy() {
             forms.
           </li>
           <li>
-            They open Feast Picker in a new tab with that page in the part of
-            the address after the #, which browsers don’t send to servers. Feast
-            Picker keeps it in that tab until the recipe’s been read, and sends
-            it to its server to read the recipe, for you to check and save.
+            The extension sends that page to Feast Picker’s server, which reads
+            the recipe and saves it to your recipes, privately. When the recipe
+            is missing something, such as its steps, it’s kept as a draft in My
+            recipes for you to finish or discard. When there’s no recipe on the
+            page, nothing is kept. Feast Picker keeps up to 50 drafts, dropping
+            the oldest first.
+          </li>
+          <li>
+            The bookmark, and the extension’s right-click item in Chrome before
+            version 127, open Feast Picker in a new tab with that page in the
+            part of the address after the #, which browsers don’t send to
+            servers. Feast Picker keeps it in that tab until the recipe’s been
+            read, and sends it to its server to read the recipe, for you to
+            check and save.
           </li>
           <li>
             What they send is used only to read that recipe for you, and isn’t
@@ -133,9 +159,9 @@ export function PrivacyPolicy() {
           </li>
           <li>
             The extension asks Chrome to read the page you’re on when you click
-            it, to add its item to the right-click menu, and to run on Feast
-            Picker’s own pages, only to tell Feast Picker it’s installed. It
-            keeps nothing itself.
+            it, to add its item to the right-click menu, and to reach Feast
+            Picker’s own site: to send it the page, signed in as you, and to
+            tell its pages it’s installed. It keeps nothing itself.
           </li>
         </List>
         <p>
@@ -187,7 +213,7 @@ export function PrivacyPolicy() {
           </li>
           <li>
             <b>AI models</b>, through Vercel AI Gateway, which get a page’s
-            address and text as above.
+            address and text, or the photos you add, as above.
           </li>
           <li>
             <b>The sites you import from</b>, which see Feast Picker’s server
@@ -202,8 +228,8 @@ export function PrivacyPolicy() {
 
       <Section id='deleting' title='Keeping and deleting'>
         <p>
-          What you add is kept until you delete it. You can delete your recipes
-          and planned meals at any time; deleting a recipe deletes its
+          What you add is kept until you delete it. You can delete your recipes,
+          drafts and planned meals at any time; deleting a recipe deletes its
           ingredients and steps, and takes it off your plan. To delete your
           account and everything in it, email <Email />.
         </p>
