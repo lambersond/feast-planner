@@ -58,6 +58,16 @@ function aiModel() {
   return process.env.RECIPE_AI_MODEL?.trim() || undefined
 }
 
+/**
+ * The AI Gateway model that reads recipe photos, which has to read images.
+ * Handwriting and cookbook pages are harder to read than a page's text, so
+ * it can be a stronger model than pages get, such as
+ * `anthropic/claude-sonnet-5.5`. Unset, photos use the page model.
+ */
+function photoModel() {
+  return process.env.RECIPE_PHOTO_MODEL?.trim() || aiModel()
+}
+
 type ReadText = (text: string, pageUrl: URL) => Promise<AiRead>
 
 function aiReaderFor(userId: number): ReadText | undefined {
@@ -145,7 +155,7 @@ export async function importPhotosFor(
   userId: number,
   photos: RecipePhoto[],
 ): Promise<ImportResult> {
-  const model = aiModel()
+  const model = photoModel()
   if (!model) {
     return {
       ok: false,

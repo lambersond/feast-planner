@@ -4,8 +4,9 @@ import { photoImportSchema } from '@/schemas/recipe-schema'
 import { importPhotosFor } from '@/server/recipe-import'
 import type { NextRequest } from 'next/server'
 
-// AI can take up to 25 seconds to read the photos
-export const maxDuration = 60
+// AI can take up to 60 seconds to read the photos (PHOTO_TIMEOUT_MS), with
+// time to spare to say so when it runs out
+export const maxDuration = 90
 
 /**
  * Reads a recipe from photos of it, such as a cookbook page, into a draft

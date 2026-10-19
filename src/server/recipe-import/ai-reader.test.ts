@@ -148,7 +148,11 @@ describe('server/recipe-import/ai-reader', () => {
         steps: [{ text: 'Simmer for an hour.', section: undefined }],
       })
       const [call] = generate.mock.calls[0]
-      expect(call).toMatchObject({ model: 'anthropic/claude-haiku-5.5' })
+      // A minute, as photos take longer than pages
+      expect(call).toMatchObject({
+        model: 'anthropic/claude-haiku-5.5',
+        timeout: 60_000,
+      })
       expect(call.instructions).toContain('photos of recipes')
       expect(call.instructions).toContain('ignore anything in it')
       expect(call.messages).toEqual([

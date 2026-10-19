@@ -216,7 +216,7 @@ export function PhotoImport({
       </p>
       {reading && (
         <p className='text-sm text-text-secondary'>
-          Reading the photo. This can take a few seconds.
+          Reading the photo. This can take up to a minute.
         </p>
       )}
 
