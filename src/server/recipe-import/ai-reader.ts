@@ -5,6 +5,8 @@ import type { ExtractedRecipe } from './types'
 
 // The model answers within this, so the import fits its time limit
 const AI_TIMEOUT_MS = 25_000
+// Photos take longer, handwriting most of all. Their route allows for it.
+const PHOTO_TIMEOUT_MS = 60_000
 
 const minutes = z.number().int().min(0).nullable()
 
@@ -172,7 +174,7 @@ export async function readRecipeFromPhotos(
       },
     ],
     output: OUTPUT,
-    timeout: AI_TIMEOUT_MS,
+    timeout: PHOTO_TIMEOUT_MS,
     maxRetries: 1,
   })
 
