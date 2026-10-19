@@ -47,6 +47,7 @@ async function optionsFor(userId = 7): Promise<ImportOptions> {
 }
 
 const MODEL = 'anthropic/claude-haiku-5.5'
+const PHOTO_MODEL = 'anthropic/claude-sonnet-5.5'
 
 beforeEach(() => {
   process.env.RECIPE_AI_MODEL = MODEL
@@ -56,6 +57,7 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.RECIPE_AI_MODEL
+  delete process.env.RECIPE_PHOTO_MODEL
 })
 
 describe('server/recipe-import/import-for-user', () => {
@@ -235,6 +237,34 @@ describe('server/recipe-import/import-for-user', () => {
       expect(recordAiRead).toHaveBeenCalledWith(7)
       expect(photoImport).toHaveBeenCalledWith(READ)
       expect(result).toMatchObject({ ok: true })
+    })
+
+    it('reads them with a model of their own when one is chosen', async () => {
+      process.env.RECIPE_PHOTO_MODEL = PHOTO_MODEL
+      jest.mocked(readRecipeFromPhotos).mockResolvedValue(READ)
+
+      await importPhotosFor(7, PHOTOS)
+      expect(readRecipeFromPhotos).toHaveBeenCalledWith(PHOTOS, PHOTO_MODEL)
+
+      // Pages keep theirs
+      jest
+        .mocked(readRecipeWithAi)
+        .mockResolvedValue({ title: 'Chili' } as never)
+      const { readWithAi } = await optionsFor(7)
+      await readWithAi?.('<p>Chili</p>', pageUrl)
+      expect(readRecipeWithAi).toHaveBeenCalledWith('Chili', pageUrl, MODEL)
+    })
+
+    it('can read photos without AI reading pages', async () => {
+      delete process.env.RECIPE_AI_MODEL
+      process.env.RECIPE_PHOTO_MODEL = PHOTO_MODEL
+      jest.mocked(readRecipeFromPhotos).mockResolvedValue(READ)
+
+      await importPhotosFor(7, PHOTOS)
+
+      expect(readRecipeFromPhotos).toHaveBeenCalledWith(PHOTOS, PHOTO_MODEL)
+      const { readWithAi } = await optionsFor()
+      expect(readWithAi).toBeUndefined()
     })
 
     it('isn’t offered until a model is chosen', async () => {
