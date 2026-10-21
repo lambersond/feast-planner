@@ -8,7 +8,10 @@ const AI_TIMEOUT_MS = 25_000
 // Photos take longer, handwriting most of all. Their route allows for it.
 const PHOTO_TIMEOUT_MS = 60_000
 
-const minutes = z.number().int().min(0).nullable()
+// Anthropic's structured outputs turn down a schema with a minimum or a
+// maximum, which zod's .int() and .min() add, so the model is only asked
+// for a number and count() keeps it when it's a whole one of 0 or more
+const number = z.number().nullable()
 
 const partSchema = z.object({
   section: z
@@ -24,16 +27,13 @@ const recipeSchema = z.object({
   description: z
     .string()
     .describe('One or two sentences from the page about the dish, or ""'),
-  servings: z.number().int().min(0).nullable(),
-  calories: z
-    .number()
-    .int()
-    .min(0)
-    .nullable()
-    .describe('Calories per serving, only when the page gives them'),
-  prepMinutes: minutes,
-  cookMinutes: minutes,
-  totalMinutes: minutes,
+  servings: number,
+  calories: number.describe(
+    'Calories per serving, only when the page gives them',
+  ),
+  prepMinutes: number,
+  cookMinutes: number,
+  totalMinutes: number,
   tags: z
     .array(z.string())
     .describe('Course, cuisine and diet labels the page gives the dish'),
@@ -74,7 +74,11 @@ export type AiRecipe = Pick<
   | 'steps'
 >
 
-const orUndefined = <T>(value: T | null) => value ?? undefined
+// A count the model gave, rounded, or undefined when it gave none
+const count = (value: number | null) =>
+  value === null || !Number.isFinite(value) || value < 0
+    ? undefined
+    : Math.round(value)
 
 const parts = (items: z.infer<typeof partSchema>[]) =>
   items
@@ -103,11 +107,11 @@ function toAiRecipe(
   return {
     title: output.title.trim(),
     description: output.description.trim(),
-    servings: orUndefined(output.servings),
-    calories: output.calories || undefined,
-    prepTime: orUndefined(output.prepMinutes),
-    cookTime: orUndefined(output.cookMinutes),
-    totalTime: orUndefined(output.totalMinutes),
+    servings: count(output.servings),
+    calories: count(output.calories) || undefined,
+    prepTime: count(output.prepMinutes),
+    cookTime: count(output.cookMinutes),
+    totalTime: count(output.totalMinutes),
     tags: [...new Set(output.tags.map(tag => tag.trim().toLowerCase()))].filter(
       Boolean,
     ),

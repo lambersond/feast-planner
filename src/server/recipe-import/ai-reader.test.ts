@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { generateText } from 'ai'
+import { z } from 'zod'
 import { readRecipeFromPhotos, readRecipeWithAi } from './ai-reader'
 
 jest.mock('server-only', () => ({}))
@@ -80,6 +81,32 @@ describe('server/recipe-import/ai-reader', () => {
       'Page address: https://chili.example.com/grandma',
     )
     expect(call.prompt).toContain(TEXT)
+  })
+
+  it('asks for the recipe without limits Anthropic turns down', async () => {
+    answer({})
+    await readRecipeWithAi(TEXT, pageUrl, 'anthropic/claude-haiku-5.5')
+
+    const [call] = generate.mock.calls[0]
+    const schema = JSON.stringify(
+      z.toJSONSchema((call.output as unknown as { schema: z.ZodType }).schema, {
+        target: 'draft-7',
+      }),
+    )
+    expect(schema).not.toMatch(/minimum|maximum|minLength|maxLength/)
+  })
+
+  it('keeps whole counts of 0 or more', async () => {
+    answer({ servings: 4.4, prepMinutes: -5, cookMinutes: 0, calories: 0 })
+
+    await expect(
+      readRecipeWithAi(TEXT, pageUrl, 'anthropic/claude-haiku-5.5'),
+    ).resolves.toMatchObject({
+      servings: 4,
+      prepTime: undefined,
+      cookTime: 0,
+      calories: undefined,
+    })
   })
 
   it('gives calories only when the page says', async () => {
