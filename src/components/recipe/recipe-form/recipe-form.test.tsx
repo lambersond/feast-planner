@@ -1,10 +1,22 @@
 import { type ReactNode, useEffect } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { RecipeForm } from './recipe-form'
 import { RecipesProvider, useDataApis } from '@/hooks/use-recipes'
-import { PhotoError, RECIPE_PHOTO, shrinkPhoto } from '@/utils/shrink-photo'
+import {
+  PhotoError,
+  RECIPE_PHOTO,
+  type ShrunkPhoto,
+  shrinkPhoto,
+} from '@/utils/shrink-photo'
 import type { RecipeDetail, RecipeInput } from '@/schemas/recipe-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
@@ -65,6 +77,11 @@ function sentBody(fetchMock: jest.Mock, call = 0) {
 const PHOTO_URL =
   'https://store.public.blob.vercel-storage.com/recipe-photos/photo-a1b2.jpg'
 const PREVIEW = 'data:image/jpeg;base64,/9j/4A=='
+const SHRUNK: ShrunkPhoto = {
+  type: 'image/jpeg',
+  data: '/9j/4A==',
+  preview: PREVIEW,
+}
 
 const pickPhoto = () =>
   userEvent.upload(
@@ -72,8 +89,35 @@ const pickPhoto = () =>
     new File(['photo'], 'soup.jpg', { type: 'image/jpeg' }),
   )
 
+// As a browser does once a photo's taken or chosen: the hidden input changes,
+// and focus stays where it was. userEvent.upload focuses the input instead.
+function changePhoto(label: string) {
+  const input = screen.getByLabelText(label)
+  Object.defineProperty(input, 'files', {
+    configurable: true,
+    value: [new File(['photo'], 'soup.jpg', { type: 'image/jpeg' })],
+  })
+  fireEvent.change(input)
+}
+
+// A big photo takes a moment to get ready. Resolves it when called.
+function shrinkSlowly() {
+  let finish: ((photo: ShrunkPhoto) => void) | undefined
+  jest.mocked(shrinkPhoto).mockImplementation(
+    () =>
+      new Promise(resolve => {
+        finish = resolve
+      }),
+  )
+  return () => act(async () => finish?.(SHRUNK))
+}
+
+// Lets whatever the form was still doing finish
+const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 0)))
+
 const photo = () => screen.queryByRole('img', { name: 'Recipe photo' })
 const button = (name: string) => screen.getByRole('button', { name })
+const photoGroup = () => screen.getByRole('group', { name: 'Photo' })
 
 // Seeds the recipe list so the form can count the user's public recipes
 function WithRecipes({
@@ -106,11 +150,9 @@ beforeEach(() => {
     status: 'authenticated',
     update: jest.fn(),
   })
-  jest.mocked(shrinkPhoto).mockResolvedValue({
-    type: 'image/jpeg',
-    data: '/9j/4A==',
-    preview: PREVIEW,
-  })
+  jest.mocked(shrinkPhoto).mockResolvedValue(SHRUNK)
+  // jsdom doesn't scroll
+  Element.prototype.scrollIntoView = jest.fn()
 })
 
 describe('components/recipe/recipe-form', () => {
@@ -342,6 +384,94 @@ describe('components/recipe/recipe-form', () => {
       expect(sentBody(fetchMock, 1)).toMatchObject({ imageUrl: PHOTO_URL })
     })
 
+    it('waits for a photo picked to be ready before saving', async () => {
+      const finishShrinking = shrinkSlowly()
+      const fetchMock = mockFetches([201, { url: PHOTO_URL }], [200, saved])
+      const onSaved = jest.fn()
+      render(
+        <RecipeForm
+          defaultValues={{
+            ...draft,
+            imageUrl: 'https://soup.example.com/old.jpg',
+          }}
+          recipeId={9}
+          onSaved={onSaved}
+        />,
+      )
+
+      await pickPhoto()
+      expect(button('Save recipe')).toBeDisabled()
+      await userEvent.click(button('Save recipe'))
+      // However the form's sent
+      fireEvent.submit(button('Save recipe').closest('form') as HTMLElement)
+      await settle()
+      expect(fetchMock).not.toHaveBeenCalled()
+
+      await finishShrinking()
+      await userEvent.click(button('Save recipe'))
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        '/api/recipe/photo',
+        '/api/recipe/9',
+      ])
+      expect(sentBody(fetchMock, 1)).toMatchObject({ imageUrl: PHOTO_URL })
+    })
+
+    it('saves nothing once the form’s closed while the photo is sent', async () => {
+      let finishUpload: ((response: unknown) => void) | undefined
+      const fetchMock = jest
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise(resolve => {
+              finishUpload = resolve
+            }),
+        )
+        .mockResolvedValue(reply(201, saved))
+      globalThis.fetch = fetchMock
+      const onSaved = jest.fn()
+      const { unmount } = render(
+        <RecipeForm defaultValues={draft} onSaved={onSaved} />,
+      )
+
+      await pickPhoto()
+      await userEvent.click(button('Save recipe'))
+      // As Cancel, Start over and closing the modal do
+      unmount()
+      finishUpload?.(reply(201, { url: PHOTO_URL }))
+      await settle()
+
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        '/api/recipe/photo',
+      ])
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+      expect(onSaved).not.toHaveBeenCalled()
+    })
+
+    it('saves nothing once the form’s closed while the recipe is sent', async () => {
+      let finishSave: ((response: unknown) => void) | undefined
+      const fetchMock = jest.fn().mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            finishSave = resolve
+          }),
+      )
+      globalThis.fetch = fetchMock
+      const onSaved = jest.fn()
+      const { unmount } = render(
+        <RecipeForm defaultValues={draft} onSaved={onSaved} />,
+      )
+
+      await userEvent.click(button('Save recipe'))
+      unmount()
+      finishSave?.(reply(201, saved))
+      await settle()
+
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+      expect(onSaved).not.toHaveBeenCalled()
+    })
+
     it('shows it’s saving while the photo is sent', async () => {
       let finishUpload: ((response: unknown) => void) | undefined
       globalThis.fetch = jest.fn(
@@ -382,9 +512,14 @@ describe('components/recipe/recipe-form', () => {
       await pickPhoto()
       await userEvent.click(button('Save recipe'))
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(
+      // Next to the photo, at the top of the form, and scrolled to
+      const alert = await within(photoGroup()).findByRole('alert')
+      expect(alert).toHaveTextContent(
         'You can add up to 20 photos a day. Try again tomorrow.',
       )
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
+        block: 'nearest',
+      })
       expect(fetchMock).toHaveBeenCalledTimes(1)
       expect(onSaved).not.toHaveBeenCalled()
       expect(photo()).toHaveAttribute('src', PREVIEW)
@@ -465,6 +600,99 @@ describe('components/recipe/recipe-form', () => {
       await waitFor(() => expect(fetchMock).toHaveBeenCalled())
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/recipe'])
       expect(sentBody(fetchMock)).toMatchObject({ imageUrl: '' })
+    })
+
+    it('goes back to the saved photo when a new one is removed', async () => {
+      const fetchMock = mockFetch(200, saved)
+      render(
+        <RecipeForm
+          defaultValues={{ ...draft, imageUrl: PHOTO_URL }}
+          recipeId={9}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await pickPhoto()
+      await userEvent.click(button('Remove photo'))
+
+      expect(photo()).toHaveAttribute(
+        'src',
+        expect.stringContaining(encodeURIComponent(PHOTO_URL)),
+      )
+      expect(button('Change photo')).toHaveFocus()
+
+      // Then the saved photo itself
+      await userEvent.click(button('Remove photo'))
+      expect(photo()).not.toBeInTheDocument()
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        '/api/recipe/9',
+      ])
+      expect(sentBody(fetchMock)).toMatchObject({ imageUrl: '' })
+    })
+
+    it('drops why a photo wasn’t added once it’s changed or removed', async () => {
+      mockFetch(400, {
+        error: 'INVALID_PHOTO',
+        message: 'That photo couldn’t be read. Try another.',
+      })
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await pickPhoto()
+      await userEvent.click(button('Save recipe'))
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That photo couldn’t be read. Try another.',
+      )
+      await pickPhoto()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      await userEvent.click(button('Save recipe'))
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+      await userEvent.click(button('Remove photo'))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('keeps focus on the photo once one is taken', async () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      // Take a photo goes once there's a photo
+      button('Take a photo').focus()
+      changePhoto('Take a photo for the recipe')
+
+      await waitFor(() => expect(button('Change photo')).toHaveFocus())
+    })
+
+    it('keeps focus on the photo while one is got ready', async () => {
+      const finishShrinking = shrinkSlowly()
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      // It's turned off meanwhile, so browsers drop its focus, which jsdom
+      // doesn't do for a button that's turned off
+      button('Choose a photo').focus()
+      button('Choose a photo').blur()
+      changePhoto('Choose a photo for the recipe')
+      expect(button('Choose a photo')).toBeDisabled()
+      await finishShrinking()
+
+      expect(button('Change photo')).toHaveFocus()
+    })
+
+    it('says when each photo picked is ready', async () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await pickPhoto()
+      const status = screen.getByText(
+        'Photo ready. It’s added when you save the recipe.',
+      )
+      const finishShrinking = shrinkSlowly()
+      await pickPhoto()
+      expect(status).toHaveTextContent('Getting the photo ready…')
+      await finishShrinking()
+
+      expect(status).toHaveTextContent(
+        'Photo ready. It’s added when you save the recipe.',
+      )
     })
 
     it('says when a photo can’t be opened', async () => {

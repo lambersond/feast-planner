@@ -13,7 +13,7 @@ export const PHOTO_SIDE = 1568
  * keep.
  */
 export const RECIPE_PHOTO = {
-  longest: 1600,
+  longest: RECIPE_PHOTO_LIMITS.side,
   bytes: RECIPE_PHOTO_LIMITS.bytes,
 } as const
 

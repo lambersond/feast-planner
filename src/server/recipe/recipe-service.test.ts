@@ -2,6 +2,7 @@
 import { del } from '@vercel/blob'
 import { dangerouslyDeleteBySrcImage } from '@vercel/functions'
 import { mockDeep, mockReset } from 'jest-mock-extended'
+import { after } from 'next/server'
 import * as recipeService from './recipe-service'
 import prismaClient from '@/lib/prisma'
 import type { RecipeData } from '@/schemas/recipe-schema'
@@ -15,6 +16,7 @@ jest.mock('@vercel/blob', () => ({ del: jest.fn(), put: jest.fn() }))
 jest.mock('@vercel/functions', () => ({
   dangerouslyDeleteBySrcImage: jest.fn(),
 }))
+jest.mock('next/server', () => ({ after: jest.fn() }))
 
 const prisma = prismaClient as unknown as ReturnType<
   typeof mockDeep<PrismaClient>
@@ -98,8 +100,44 @@ function keep(...photos: KeptPhoto[]) {
 const created = () => prisma.recipe.create.mock.calls[0][0].data
 const updated = () => prisma.recipe.update.mock.calls[0][0].data
 
+// The SQL run to change photos, with ? for each value
+const photoSql = () =>
+  prisma.$executeRaw.mock.calls.map(([strings, ...values]) => ({
+    sql: (strings as TemplateStringsArray).join('?').replaceAll(/\s+/g, ' '),
+    values,
+  }))
+const ran = (part: string) => photoSql().filter(({ sql }) => sql.includes(part))
+const attaching = () => ran('SET "recipeId" = ?')
+const detaching = () => ran('SET "recipeId" = NULL')
+const claiming = () => ran('"deletedAt" = (now()')
+
+// What the photo SQL changes: one row, unless `count` says otherwise
+function changes(count: (sql: string) => number = () => 1) {
+  prisma.$executeRaw.mockImplementation(((strings: TemplateStringsArray) =>
+    Promise.resolve(count(strings.join('?')))) as never)
+}
+
+// Runs what was left for after the answer, as Next does once it's sent
+const afterAnswer = () =>
+  Promise.all(
+    jest
+      .mocked(after)
+      .mock.calls.map(([task]) => (typeof task === 'function' ? task() : task)),
+  )
+
+// When the recipe's photo was looked up, by the recipe
+const photoLookedUp = () => {
+  const { calls, invocationCallOrder } = prisma.recipeImage.findUnique.mock
+  return invocationCallOrder[
+    calls.findIndex(([{ where }]) => where.recipeId !== undefined)
+  ]
+}
+
 beforeEach(() => {
   mockReset(prisma)
+  prisma.$transaction.mockImplementation((async (
+    write: (tx: typeof prisma) => unknown,
+  ) => write(prisma)) as never)
   jest.mocked(del).mockResolvedValue()
   jest.mocked(dangerouslyDeleteBySrcImage).mockResolvedValue()
 })
@@ -271,6 +309,7 @@ describe('server/recipe/recipe-service', () => {
       prisma.recipe.create.mockResolvedValue(storedRecipe())
       prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
       prisma.recipe.update.mockResolvedValue(storedRecipe())
+      changes()
     })
 
     it('puts the person’s own waiting photo on the new recipe', async () => {
@@ -278,33 +317,71 @@ describe('server/recipe/recipe-service', () => {
 
       await recipeService.createRecipe(AUTHOR, { ...data, imageUrl: PHOTO })
 
-      expect(created()).toMatchObject({
-        imageUrl: PHOTO,
-        image: { connect: { id: 5 } },
+      expect(created()).toMatchObject({ imageUrl: PHOTO })
+      expect(attaching()).toEqual([
+        { sql: expect.any(String), values: [1, 5, AUTHOR, 1] },
+      ])
+      expect(prisma.recipe.update).not.toHaveBeenCalled()
+    })
+
+    it('puts a photo on only while it’s still the author’s, kept and on no other recipe', async () => {
+      keep({ id: 5, url: PHOTO, userId: AUTHOR })
+
+      await recipeService.createRecipe(AUTHOR, { ...data, imageUrl: PHOTO })
+
+      const [{ sql }] = attaching()
+      expect(sql).toContain('"id" = ? AND "userId" = ?')
+      expect(sql).toContain('"deletedAt" IS NULL')
+      expect(sql).toContain('("recipeId" IS NULL OR "recipeId" = ?)')
+    })
+
+    it('saves the new recipe without the photo when another save took it first', async () => {
+      keep({ id: 5, url: PHOTO, userId: AUTHOR })
+      changes(() => 0)
+
+      await recipeService.createRecipe(AUTHOR, { ...data, imageUrl: PHOTO })
+
+      expect(prisma.recipe.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { imageUrl: '' },
+        include: expect.any(Object),
       })
     })
 
     it.each([
-      ['someone else’s photo', { id: 5, url: PHOTO, userId: OTHER }],
+      ['someone else’s photo', { id: 5, url: PHOTO, userId: OTHER }, PHOTO],
       [
         'a photo that was deleted',
         { id: 5, url: PHOTO, userId: AUTHOR, deletedAt: new Date() },
+        PHOTO,
       ],
       [
         'a photo already on another recipe',
         { id: 5, url: PHOTO, userId: AUTHOR, recipeId: 2 },
+        PHOTO,
       ],
       [
         'a Blob file Feast Picker doesn’t keep',
         { id: 5, url: OLD_PHOTO, userId: AUTHOR },
+        PHOTO,
       ],
-    ])('drops %s', async (_, photo) => {
+      [
+        'someone else’s photo with a dot after its host',
+        { id: 5, url: PHOTO, userId: OTHER },
+        PHOTO.replace('.com/', '.com./'),
+      ],
+      [
+        'someone else’s photo with that dot written as %2E',
+        { id: 5, url: PHOTO, userId: OTHER },
+        PHOTO.replace('.com/', '.com%2E/'),
+      ],
+    ])('drops %s', async (_, photo, imageUrl) => {
       keep(photo)
 
-      await recipeService.createRecipe(AUTHOR, { ...data, imageUrl: PHOTO })
+      await recipeService.createRecipe(AUTHOR, { ...data, imageUrl })
 
       expect(created()).toMatchObject({ imageUrl: '' })
-      expect(created()).not.toHaveProperty('image')
+      expect(attaching()).toHaveLength(0)
     })
 
     it('keeps a link to another site’s photo as it is', async () => {
@@ -313,7 +390,7 @@ describe('server/recipe/recipe-service', () => {
       await recipeService.createRecipe(AUTHOR, { ...data, imageUrl })
 
       expect(created()).toMatchObject({ imageUrl })
-      expect(created()).not.toHaveProperty('image')
+      expect(attaching()).toHaveLength(0)
       expect(prisma.recipeImage.findUnique).not.toHaveBeenCalled()
     })
 
@@ -322,23 +399,91 @@ describe('server/recipe/recipe-service', () => {
 
       await recipeService.updateRecipe(AUTHOR, 1, { ...data, imageUrl: PHOTO })
 
-      expect(updated()).toMatchObject({
-        imageUrl: PHOTO,
-        image: { connect: { id: 5 } },
-      })
-      expect(del).not.toHaveBeenCalled()
+      expect(updated()).toMatchObject({ imageUrl: PHOTO })
+      expect(detaching()).toEqual([
+        { sql: expect.stringContaining('"id" <> ?'), values: [1, 5] },
+      ])
+      expect(attaching()).toEqual([
+        { sql: expect.any(String), values: [1, 5, AUTHOR, 1] },
+      ])
+      expect(after).not.toHaveBeenCalled()
     })
 
-    it('drops a photo on another recipe when one is edited', async () => {
+    it('saves the recipe, so saves of it at once take turns, then swaps its photo', async () => {
+      keep(
+        { id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 },
+        { id: 5, url: PHOTO, userId: AUTHOR },
+      )
+
+      await recipeService.updateRecipe(AUTHOR, 1, { ...data, imageUrl: PHOTO })
+
+      // Off before the new one goes on, as a recipe has one photo
+      expect(photoSql().map(({ values }) => values)).toEqual([
+        [1, 5],
+        [1, 5, AUTHOR, 1],
+      ])
+      expect(prisma.recipe.update.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.$executeRaw.mock.invocationCallOrder[0],
+      )
+    })
+
+    it('saves the edit without the new photo when another save took it first', async () => {
+      keep({ id: 5, url: PHOTO, userId: AUTHOR })
+      changes(sql => (sql.includes('SET "recipeId" = ?') ? 0 : 1))
+
+      await recipeService.updateRecipe(AUTHOR, 1, { ...data, imageUrl: PHOTO })
+
+      expect(updated()).toMatchObject({ imageUrl: PHOTO })
+      expect(prisma.recipe.update).toHaveBeenLastCalledWith({
+        where: { id: 1 },
+        data: { imageUrl: '' },
+        include: expect.any(Object),
+      })
+    })
+
+    it('drops a photo on another recipe when one without a photo is edited', async () => {
       keep({ id: 5, url: PHOTO, userId: AUTHOR, recipeId: 2 })
 
       await recipeService.updateRecipe(AUTHOR, 1, { ...data, imageUrl: PHOTO })
 
-      expect(updated()).toMatchObject({
-        imageUrl: '',
-        image: { disconnect: true },
-      })
+      expect(updated()).toMatchObject({ imageUrl: '' })
+      expect(detaching()).toEqual([{ sql: expect.any(String), values: [1] }])
+      expect(attaching()).toHaveLength(0)
     })
+
+    it.each([
+      [
+        'the photo it replaced',
+        { id: 4, url: OLD_PHOTO, userId: AUTHOR, deletedAt: new Date() },
+      ],
+      [
+        'a photo now on another recipe',
+        { id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 2 },
+      ],
+      ['someone else’s photo', { id: 4, url: OLD_PHOTO, userId: OTHER }],
+    ])(
+      'keeps the recipe’s photo when a form still showing %s is saved',
+      async (_, stale) => {
+        keep(stale, { id: 5, url: PHOTO, userId: AUTHOR, recipeId: 1 })
+
+        await recipeService.updateRecipe(AUTHOR, 1, {
+          ...data,
+          title: 'Roast Tomato Soup',
+          imageUrl: OLD_PHOTO,
+        })
+
+        expect(updated()).toMatchObject({
+          title: 'Roast Tomato Soup',
+          imageUrl: PHOTO,
+        })
+        expect(attaching()).toEqual([
+          { sql: expect.any(String), values: [1, 5, AUTHOR, 1] },
+        ])
+        expect(after).not.toHaveBeenCalled()
+        await afterAnswer()
+        expect(del).not.toHaveBeenCalled()
+      },
+    )
 
     it('deletes a replaced photo once the new one is saved', async () => {
       keep(
@@ -347,14 +492,16 @@ describe('server/recipe/recipe-service', () => {
       )
 
       await recipeService.updateRecipe(AUTHOR, 1, { ...data, imageUrl: PHOTO })
+      await afterAnswer()
 
-      expect(updated()).toMatchObject({ image: { connect: { id: 5 } } })
-      expect(del).toHaveBeenCalledWith(OLD_PHOTO)
+      expect(updated()).toMatchObject({ imageUrl: PHOTO })
+      expect(claiming()).toEqual([{ sql: expect.any(String), values: [4] }])
+      expect(del).toHaveBeenCalledWith(OLD_PHOTO, expect.anything())
       expect(dangerouslyDeleteBySrcImage).toHaveBeenCalledWith(OLD_PHOTO)
-      expect(prisma.recipeImage.update).toHaveBeenCalledWith({
-        where: { id: 4 },
-        data: { deletedAt: expect.any(Date) },
-      })
+      // Looked up while it's still on the recipe, and deleted once it's off
+      expect(photoLookedUp()).toBeLessThan(
+        prisma.recipe.update.mock.invocationCallOrder[0],
+      )
       expect(jest.mocked(del).mock.invocationCallOrder[0]).toBeGreaterThan(
         prisma.recipe.update.mock.invocationCallOrder[0],
       )
@@ -364,15 +511,29 @@ describe('server/recipe/recipe-service', () => {
       keep({ id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 })
 
       await recipeService.updateRecipe(AUTHOR, 1, { ...data, imageUrl: '' })
+      await afterAnswer()
 
-      expect(updated()).toMatchObject({
-        imageUrl: '',
-        image: { disconnect: true },
-      })
-      expect(del).toHaveBeenCalledWith(OLD_PHOTO)
+      expect(updated()).toMatchObject({ imageUrl: '' })
+      expect(detaching()).toEqual([{ sql: expect.any(String), values: [1] }])
+      expect(del).toHaveBeenCalledWith(OLD_PHOTO, expect.anything())
+      expect(photoLookedUp()).toBeLessThan(
+        prisma.recipe.update.mock.invocationCallOrder[0],
+      )
       expect(jest.mocked(del).mock.invocationCallOrder[0]).toBeGreaterThan(
         prisma.recipe.update.mock.invocationCallOrder[0],
       )
+    })
+
+    it('answers before the replaced photo is deleted, as Blob can take minutes to give up', async () => {
+      keep({ id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 })
+
+      await expect(
+        recipeService.updateRecipe(AUTHOR, 1, { ...data, imageUrl: '' }),
+      ).resolves.toMatchObject({ id: 1 })
+
+      expect(del).not.toHaveBeenCalled()
+      await afterAnswer()
+      expect(del).toHaveBeenCalledWith(OLD_PHOTO, expect.anything())
     })
 
     it('keeps the photo when the save fails', async () => {
@@ -382,6 +543,7 @@ describe('server/recipe/recipe-service', () => {
       await expect(
         recipeService.updateRecipe(AUTHOR, 1, { ...data, imageUrl: '' }),
       ).rejects.toThrow('Database is down')
+      expect(after).not.toHaveBeenCalled()
       expect(del).not.toHaveBeenCalled()
     })
 
@@ -389,9 +551,14 @@ describe('server/recipe/recipe-service', () => {
       keep({ id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 })
 
       await expect(recipeService.deleteRecipe(AUTHOR, 1)).resolves.toBe(true)
+      expect(del).not.toHaveBeenCalled()
+      await afterAnswer()
 
-      expect(del).toHaveBeenCalledWith(OLD_PHOTO)
+      expect(del).toHaveBeenCalledWith(OLD_PHOTO, expect.anything())
       expect(dangerouslyDeleteBySrcImage).toHaveBeenCalledWith(OLD_PHOTO)
+      expect(photoLookedUp()).toBeLessThan(
+        prisma.recipe.delete.mock.invocationCallOrder[0],
+      )
       expect(jest.mocked(del).mock.invocationCallOrder[0]).toBeGreaterThan(
         prisma.recipe.delete.mock.invocationCallOrder[0],
       )
@@ -403,9 +570,12 @@ describe('server/recipe/recipe-service', () => {
       jest.mocked(del).mockRejectedValue(new Error('Blob is down'))
 
       await expect(recipeService.deleteRecipe(AUTHOR, 1)).resolves.toBe(true)
+      await afterAnswer()
 
-      // Left on no recipe, for the daily cleanup to try again
-      expect(prisma.recipeImage.update).not.toHaveBeenCalled()
+      // Put back on no recipe, for the daily cleanup to try again
+      expect(ran('SET "deletedAt" = NULL')).toEqual([
+        { sql: expect.any(String), values: [4] },
+      ])
       expect(console.error).toHaveBeenCalled()
     })
   })

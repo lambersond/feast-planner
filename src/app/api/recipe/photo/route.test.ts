@@ -13,7 +13,9 @@ jest.mock('@vercel/functions', () => ({
   dangerouslyDeleteBySrcImage: jest.fn(),
 }))
 jest.mock('@/server/recipe-image/image-repository', () => ({
-  createImage: jest.fn(),
+  reserveImage: jest.fn(),
+  recordStored: jest.fn(),
+  markDeleted: jest.fn(),
   countUploads: jest.fn(),
   countAllUploads: jest.fn(),
   countKept: jest.fn(),
@@ -65,6 +67,12 @@ beforeAll(async () => {
 beforeEach(() => {
   signIn(7)
   process.env.BLOB_STORE_ID = 'store_abc123'
+  // As a .env might have it
+  delete process.env.BLOB_READ_WRITE_TOKEN
+  repo.reserveImage.mockImplementation(async (_userId, _bytes, refuse) => {
+    const refused = await refuse({} as never)
+    return refused ? { refused } : { id: 9 }
+  })
   repo.countUploads.mockResolvedValue(0)
   repo.countAllUploads.mockResolvedValue(0)
   repo.countKept.mockResolvedValue(0)
@@ -74,6 +82,7 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.BLOB_STORE_ID
+  delete process.env.BLOB_READ_WRITE_TOKEN
 })
 
 describe('POST /api/recipe/photo', () => {
@@ -82,7 +91,16 @@ describe('POST /api/recipe/photo', () => {
 
     expect(response.status).toBe(201)
     await expect(response.json()).resolves.toEqual({ url: STORED })
-    expect(repo.createImage).toHaveBeenCalledWith(7, STORED, expect.any(Number))
+    expect(repo.reserveImage).toHaveBeenCalledWith(
+      7,
+      jpeg.length,
+      expect.any(Function),
+    )
+    expect(repo.recordStored).toHaveBeenCalledWith(
+      9,
+      STORED,
+      expect.any(Number),
+    )
   })
 
   it('takes a photo from a browser too old to say where it was sent from', async () => {

@@ -3,7 +3,12 @@ import { del, put } from '@vercel/blob'
 import { dangerouslyDeleteBySrcImage } from '@vercel/functions'
 import sharp from 'sharp'
 import * as repository from './image-repository'
-import { addPhoto, deletePhotos, deleteUnusedPhotos } from './image-service'
+import {
+  addPhoto,
+  deletePhotos,
+  deleteUnusedPhotos,
+  pictureFor,
+} from './image-service'
 import { RECIPE_PHOTO_LIMITS as LIMITS } from '@/constants'
 
 jest.mock('server-only', () => ({}))
@@ -12,7 +17,8 @@ jest.mock('@vercel/functions', () => ({
   dangerouslyDeleteBySrcImage: jest.fn(),
 }))
 jest.mock('./image-repository', () => ({
-  createImage: jest.fn(),
+  reserveImage: jest.fn(),
+  recordStored: jest.fn(),
   countUploads: jest.fn(),
   countAllUploads: jest.fn(),
   countKept: jest.fn(),
@@ -20,10 +26,17 @@ jest.mock('./image-repository', () => ({
   findByUrl: jest.fn(),
   findOnRecipe: jest.fn(),
   findUnused: jest.fn(),
+  claimForDeleting: jest.fn(),
+  unclaim: jest.fn(),
   markDeleted: jest.fn(),
 }))
 
 const repo = jest.mocked(repository)
+
+// The transaction an upload is let through in, one at a time
+const TX = { transaction: 'upload' } as never
+// The row an upload is counted with
+const RESERVED = 9
 
 const STORED =
   'https://abc123.public.blob.vercel-storage.com/recipe-photos/photo-Xy7Qe2.jpg'
@@ -55,8 +68,29 @@ function storedPhoto() {
   return body as Buffer
 }
 
+// A Blob that doesn't answer until the request is given up on, and when it
+// was asked
+function blobNotAnswering(command: typeof put | typeof del) {
+  return new Promise<void>(asked => {
+    jest.mocked(command).mockImplementation(((...args: unknown[]) => {
+      const { abortSignal } = args.at(-1) as { abortSignal: AbortSignal }
+      asked()
+      return new Promise((_, reject) =>
+        abortSignal.addEventListener('abort', () => reject(abortSignal.reason)),
+      )
+    }) as never)
+  })
+}
+
 beforeEach(() => {
   process.env.BLOB_STORE_ID = 'store_abc123'
+  // As a .env might have it
+  delete process.env.BLOB_READ_WRITE_TOKEN
+  repo.reserveImage.mockImplementation(async (_userId, _bytes, refuse) => {
+    const refused = await refuse(TX)
+    return refused ? { refused } : { id: RESERVED }
+  })
+  repo.claimForDeleting.mockResolvedValue(true)
   repo.countUploads.mockResolvedValue(0)
   repo.countAllUploads.mockResolvedValue(0)
   repo.countKept.mockResolvedValue(0)
@@ -76,20 +110,110 @@ afterEach(() => {
 describe('server/recipe-image/image-service', () => {
   describe('addPhoto', () => {
     it('keeps the photo in Blob under a name that says nothing about it, waiting for its recipe', async () => {
-      await expect(addPhoto(7, await phonePhoto())).resolves.toEqual({
-        url: STORED,
-      })
+      const photo = await phonePhoto()
+
+      await expect(addPhoto(7, photo)).resolves.toEqual({ url: STORED })
 
       expect(put).toHaveBeenCalledWith(
         'recipe-photos/photo.jpg',
         expect.any(Buffer),
-        { access: 'public', addRandomSuffix: true, contentType: 'image/jpeg' },
+        {
+          access: 'public',
+          addRandomSuffix: true,
+          contentType: 'image/jpeg',
+          abortSignal: expect.any(AbortSignal),
+        },
       )
-      expect(repo.createImage).toHaveBeenCalledWith(
+      expect(repo.reserveImage).toHaveBeenCalledWith(
         7,
+        photo.length,
+        expect.any(Function),
+      )
+      expect(repo.recordStored).toHaveBeenCalledWith(
+        RESERVED,
         STORED,
         storedPhoto().length,
       )
+      expect(repo.reserveImage.mock.invocationCallOrder[0]).toBeLessThan(
+        jest.mocked(put).mock.invocationCallOrder[0],
+      )
+    })
+
+    it('counts the upload against every limit as it’s let through, one at a time', async () => {
+      await addPhoto(7, await phonePhoto())
+
+      expect(repo.countUploads).toHaveBeenLastCalledWith(
+        7,
+        expect.any(Date),
+        TX,
+      )
+      expect(repo.countKept).toHaveBeenLastCalledWith(7, TX)
+      expect(repo.countAllUploads).toHaveBeenLastCalledWith(
+        expect.any(Date),
+        TX,
+      )
+      expect(repo.sumKeptBytes).toHaveBeenLastCalledWith(TX)
+    })
+
+    it('turns the photo away when uploads let through meanwhile reached the limit', async () => {
+      // Under the limit until the uploads before it are counted
+      repo.countUploads.mockImplementation((async (
+        _userId: number,
+        _since: Date,
+        db?: unknown,
+      ) => (db ? LIMITS.perDay : 0)) as never)
+
+      await expect(addPhoto(7, await phonePhoto())).resolves.toMatchObject({
+        error: 'PHOTO_LIMIT',
+      })
+      expect(put).not.toHaveBeenCalled()
+    })
+
+    it('lets through only the photos left for the day when many are sent at once', async () => {
+      const rows: { userId: number; bytes: number }[] = []
+      const mine = (userId: number) =>
+        rows.filter(row => row.userId === userId).length
+      repo.countUploads.mockImplementation((async (userId: number) =>
+        mine(userId)) as never)
+      repo.countKept.mockImplementation(async userId => mine(userId))
+      repo.countAllUploads.mockImplementation(
+        (async () => rows.length) as never,
+      )
+      repo.sumKeptBytes.mockImplementation(async () =>
+        rows.reduce((sum, row) => sum + row.bytes, 0),
+      )
+      // One at a time, as the database's lock lets them through
+      let turn = Promise.resolve()
+      repo.reserveImage.mockImplementation((userId, bytes, refuse) => {
+        const reserving = turn.then(async () => {
+          const refused = await refuse(TX)
+          if (refused) return { refused }
+          rows.push({ userId, bytes })
+          return { id: rows.length }
+        })
+        turn = reserving.then(() => {})
+        return reserving
+      })
+      // Blob takes a while to store each one
+      jest.mocked(put).mockImplementation((async () => {
+        await new Promise(resolve => setTimeout(resolve, 20))
+        return { url: STORED }
+      }) as never)
+      const photo = await phonePhoto()
+
+      const results = await Promise.all(
+        Array.from({ length: 30 }, () => addPhoto(7, photo)),
+      )
+
+      expect(results.filter(result => 'url' in result)).toHaveLength(
+        LIMITS.perDay,
+      )
+      expect(results.filter(result => 'error' in result)).toEqual(
+        Array.from({ length: 30 - LIMITS.perDay }, () =>
+          expect.objectContaining({ error: 'PHOTO_LIMIT' }),
+        ),
+      )
+      expect(put).toHaveBeenCalledTimes(LIMITS.perDay)
     })
 
     it('keeps a fresh copy without the phone or where and when it was taken', async () => {
@@ -114,12 +238,15 @@ describe('server/recipe-image/image-service', () => {
       })
     })
 
-    it('makes a photo bigger than 1600 px smaller', async () => {
-      await addPhoto(7, await phonePhoto({ width: 2000, height: 1000 }))
+    it('makes a photo bigger than browsers shrink it to smaller', async () => {
+      await addPhoto(
+        7,
+        await phonePhoto({ width: LIMITS.side * 1.25, height: LIMITS.side }),
+      )
 
       await expect(sharp(storedPhoto()).metadata()).resolves.toMatchObject({
-        width: 1600,
-        height: 800,
+        width: LIMITS.side,
+        height: LIMITS.side * 0.8,
       })
     })
 
@@ -166,7 +293,20 @@ describe('server/recipe-image/image-service', () => {
         message: 'That photo couldn’t be read. Try another.',
       })
       expect(put).not.toHaveBeenCalled()
-      expect(repo.createImage).not.toHaveBeenCalled()
+      expect(repo.recordStored).not.toHaveBeenCalled()
+    })
+
+    it('counts a file that only looks like a JPEG, so they can’t be sent without end', async () => {
+      const page = new Uint8Array([
+        ...Buffer.from('ffd8ffe00010', 'hex'),
+        ...new TextEncoder().encode('JFIF\0<html></html>'),
+      ])
+
+      await expect(addPhoto(7, page)).resolves.toMatchObject({
+        error: 'INVALID_PHOTO',
+      })
+      expect(repo.reserveImage).toHaveBeenCalled()
+      expect(repo.markDeleted).toHaveBeenCalledWith(RESERVED)
     })
 
     it('turns away a small file that opens into a huge image', async () => {
@@ -216,7 +356,7 @@ describe('server/recipe-image/image-service', () => {
         error: 'PHOTO_LIMIT',
         message: `You can keep up to ${LIMITS.kept} photos. Remove some from your recipes to add more.`,
       })
-      expect(repo.countKept).toHaveBeenCalledWith(7)
+      expect(repo.countKept.mock.calls[0][0]).toBe(7)
       expect(put).not.toHaveBeenCalled()
     })
 
@@ -264,11 +404,38 @@ describe('server/recipe-image/image-service', () => {
         error: 'PHOTOS_UNAVAILABLE',
       })
       expect(console.error).toHaveBeenCalledWith(expect.any(String), failure)
-      expect(repo.createImage).not.toHaveBeenCalled()
+      expect(repo.recordStored).not.toHaveBeenCalled()
+      // Still counted, as Blob may have kept it
+      expect(repo.markDeleted).toHaveBeenCalledWith(RESERVED)
+    })
+
+    it('gives up on a Blob that doesn’t answer, rather than letting its SDK retry for minutes', async () => {
+      const photo = await phonePhoto()
+      jest.useFakeTimers({
+        doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+      })
+      try {
+        const asked = blobNotAnswering(put)
+
+        const adding = addPhoto(7, photo)
+        await asked
+        await jest.advanceTimersByTimeAsync(15_000)
+
+        await expect(adding).resolves.toMatchObject({
+          error: 'PHOTOS_UNAVAILABLE',
+        })
+        // The SDK stops retrying at an AbortError, and not at a TimeoutError
+        const options = jest.mocked(put).mock.calls[0][2]
+        expect(options.abortSignal?.reason).toMatchObject({
+          name: 'AbortError',
+        })
+      } finally {
+        jest.useRealTimers()
+      }
     })
 
     it('deletes the file again when it can’t be recorded, so none is left behind', async () => {
-      repo.createImage.mockRejectedValueOnce(new Error('Database is down'))
+      repo.recordStored.mockRejectedValueOnce(new Error('Database is down'))
 
       await expect(addPhoto(7, await phonePhoto())).rejects.toThrow(
         'Database is down',
@@ -283,13 +450,61 @@ describe('server/recipe-image/image-service', () => {
       { id: 4, url: `${STORED}?2` },
     ]
 
-    it('deletes each file and the image optimizer’s copies, then notes it', async () => {
+    it('notes each as deleted, then deletes its file and the image optimizer’s copies', async () => {
       await expect(deletePhotos(photos)).resolves.toBe(2)
 
-      expect(del).toHaveBeenCalledWith(STORED)
+      expect(repo.claimForDeleting).toHaveBeenCalledWith(3)
+      expect(repo.claimForDeleting).toHaveBeenCalledWith(4)
+      expect(del).toHaveBeenCalledWith(STORED, {
+        abortSignal: expect.any(AbortSignal),
+      })
       expect(dangerouslyDeleteBySrcImage).toHaveBeenCalledWith(STORED)
-      expect(repo.markDeleted).toHaveBeenCalledWith(3)
-      expect(repo.markDeleted).toHaveBeenCalledWith(4)
+      expect(repo.claimForDeleting.mock.invocationCallOrder[0]).toBeLessThan(
+        jest.mocked(del).mock.invocationCallOrder[0],
+      )
+      expect(repo.unclaim).not.toHaveBeenCalled()
+    })
+
+    it('leaves a photo a recipe was saved with since it was chosen', async () => {
+      repo.claimForDeleting.mockResolvedValueOnce(false)
+
+      await expect(deletePhotos(photos)).resolves.toBe(1)
+
+      expect(del).not.toHaveBeenCalledWith(STORED, expect.anything())
+      expect(dangerouslyDeleteBySrcImage).not.toHaveBeenCalledWith(STORED)
+      expect(del).toHaveBeenCalledWith(`${STORED}?2`, expect.anything())
+    })
+
+    it('notes an upload that never finished as deleted, with no file to delete', async () => {
+      await expect(
+        deletePhotos([{ id: 5, url: 'pending:2f1c' }]),
+      ).resolves.toBe(1)
+
+      expect(repo.claimForDeleting).toHaveBeenCalledWith(5)
+      expect(del).not.toHaveBeenCalled()
+      expect(dangerouslyDeleteBySrcImage).not.toHaveBeenCalled()
+    })
+
+    it('gives up on a Blob that doesn’t answer, leaving the photo for the next cleanup', async () => {
+      jest.useFakeTimers({
+        doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+      })
+      try {
+        const asked = blobNotAnswering(del)
+
+        const deleting = deletePhotos([photos[0]])
+        await asked
+        await jest.advanceTimersByTimeAsync(10_000)
+
+        await expect(deleting).resolves.toBe(0)
+        expect(repo.unclaim).toHaveBeenCalledWith(3)
+        const [, options] = jest.mocked(del).mock.calls[0]
+        expect(options?.abortSignal?.reason).toMatchObject({
+          name: 'AbortError',
+        })
+      } finally {
+        jest.useRealTimers()
+      }
     })
 
     it.each([
@@ -299,7 +514,7 @@ describe('server/recipe-image/image-service', () => {
         () => jest.mocked(dangerouslyDeleteBySrcImage),
       ],
     ])(
-      'leaves a photo for the next cleanup when %s can’t be deleted',
+      'puts a photo back for the next cleanup when %s can’t be deleted',
       async (_, deleting) => {
         const failure = new Error('Not now')
         deleting().mockRejectedValueOnce(failure)
@@ -307,24 +522,71 @@ describe('server/recipe-image/image-service', () => {
         await expect(deletePhotos(photos)).resolves.toBe(1)
 
         expect(console.error).toHaveBeenCalledWith(expect.any(String), failure)
-        expect(repo.markDeleted).not.toHaveBeenCalledWith(3)
-        expect(repo.markDeleted).toHaveBeenCalledWith(4)
+        expect(repo.unclaim).toHaveBeenCalledWith(3)
+        expect(repo.unclaim).not.toHaveBeenCalledWith(4)
       },
     )
   })
 
   describe('deleteUnusedPhotos', () => {
-    it('deletes the photos on no recipe that were uploaded over a day ago', async () => {
+    it('deletes the photos on no recipe that were uploaded 23 hours ago or more', async () => {
       const now = new Date('2026-10-22T09:00:00Z')
       repo.findUnused.mockResolvedValue([{ id: 3, url: STORED }])
 
       await expect(deleteUnusedPhotos(now)).resolves.toEqual({ deleted: 1 })
 
+      // Hobby runs crons up to 59 minutes late, so a photo a run just misses
+      // still goes within two days
       expect(repo.findUnused).toHaveBeenCalledWith(
-        new Date('2026-10-21T09:00:00Z'),
+        new Date('2026-10-21T10:00:00Z'),
       )
-      expect(del).toHaveBeenCalledWith(STORED)
-      expect(repo.markDeleted).toHaveBeenCalledWith(3)
+      expect(repo.claimForDeleting).toHaveBeenCalledWith(3)
+      expect(del).toHaveBeenCalledWith(STORED, expect.anything())
+    })
+  })
+
+  describe('pictureFor', () => {
+    beforeEach(() => {
+      repo.findByUrl.mockReset()
+    })
+
+    it('keeps the person’s own waiting photo', async () => {
+      repo.findByUrl.mockResolvedValueOnce({ id: 5, userId: 7 } as never)
+
+      await expect(pictureFor(7, STORED)).resolves.toEqual({
+        imageUrl: STORED,
+        imageId: 5,
+      })
+    })
+
+    it.each([
+      [
+        'with a dot after its host',
+        'https://abc123.public.blob.vercel-storage.com./recipe-photos/photo-Xy7Qe2.jpg',
+      ],
+      [
+        'with that dot written as %2E',
+        'https://abc123.public.blob.vercel-storage.com%2E/recipe-photos/photo-Xy7Qe2.jpg',
+      ],
+      [
+        'in a private store',
+        'https://abc123.private.blob.vercel-storage.com/recipe-photos/photo-Xy7Qe2.jpg',
+      ],
+    ])(
+      'drops a Blob address Feast Picker doesn’t keep, %s',
+      async (_, imageUrl) => {
+        await expect(pictureFor(7, imageUrl)).resolves.toEqual({
+          imageUrl: '',
+        })
+        expect(repo.findByUrl).toHaveBeenCalledWith(imageUrl)
+      },
+    )
+
+    it('keeps a link to another site’s photo as it is', async () => {
+      const imageUrl = 'https://soup.example.com/tomato.jpg'
+
+      await expect(pictureFor(7, imageUrl)).resolves.toEqual({ imageUrl })
+      expect(repo.findByUrl).not.toHaveBeenCalled()
     })
   })
 })

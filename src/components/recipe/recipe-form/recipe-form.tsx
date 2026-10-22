@@ -43,12 +43,16 @@ class PhotoUploadError extends Error {}
 type PickedPhoto = ShrunkPhoto & { url?: string }
 
 // Feast Picker keeps the photo, as JPEG bytes, and says where it is
-async function uploadPhoto(photo: ShrunkPhoto): Promise<string> {
+async function uploadPhoto(
+  photo: ShrunkPhoto,
+  signal: AbortSignal,
+): Promise<string> {
   const response = await fetch('/api/recipe/photo', {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'image/jpeg' },
     body: photoBytes(photo),
+    signal,
   })
   const body = await response.json().catch(() => ({}))
   if (!response.ok || typeof body.url !== 'string') {
@@ -75,6 +79,10 @@ export function RecipeForm({
   const otherPublicRecipes = usePublicRecipeCount(session?.user?.id, recipeId)
   const [saveError, setSaveError] = useState<string>()
   const [picked, setPicked] = useState<PickedPhoto>()
+  // Why the photo picked wasn't added, shown with it
+  const [photoError, setPhotoError] = useState<string>()
+  const [preparing, setPreparing] = useState(false)
+  const saving = useRef<AbortController>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const publicHintId = useId()
 
@@ -99,16 +107,27 @@ export function RecipeForm({
     contentRef.current?.focus({ preventScroll: true })
   }, [])
 
+  // Closed while it saves, with Cancel, Start over or the modal's Close, the
+  // form stops: a photo still being sent doesn't save the recipe after all
+  useEffect(() => () => saving.current?.abort(), [])
+
   const publicSlotsLeft = Math.max(MAX_PUBLIC_RECIPES - otherPublicRecipes, 0)
   const publicLocked = !isPublic && publicSlotsLeft === 0
 
   const save = async (recipe: RecipeData) => {
+    // Not without the photo just picked, which isn't ready yet
+    if (preparing) return
     setSaveError(undefined)
+    setPhotoError(undefined)
+    const controller = new AbortController()
+    saving.current = controller
+    const { signal } = controller
     try {
       // A photo picked goes first, so the recipe saves with its address
       let { imageUrl } = recipe
       if (picked) {
-        imageUrl = picked.url ?? (await uploadPhoto(picked))
+        imageUrl = picked.url ?? (await uploadPhoto(picked, signal))
+        if (signal.aborted) return
         // Sent once: trying again after the recipe fails to save reuses it.
         // Its preview stays, as showing the kept copy would cost an image
         // optimization nobody sees
@@ -122,21 +141,21 @@ export function RecipeForm({
           credentials: 'include',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ ...recipe, imageUrl }),
+          signal,
         },
       )
       const body = await response.json().catch(() => ({}))
+      if (signal.aborted) return
       if (!response.ok) {
         setSaveError(body.message ?? "The recipe couldn't be saved. Try again.")
         return
       }
       onSaved(body as RecipeDetail)
     } catch (error) {
+      if (signal.aborted) return
       // Nothing's saved, and a photo that wasn't added is still there to try
-      setSaveError(
-        error instanceof PhotoUploadError
-          ? error.message
-          : "The recipe couldn't be saved. Check your connection.",
-      )
+      if (error instanceof PhotoUploadError) setPhotoError(error.message)
+      else setSaveError("The recipe couldn't be saved. Check your connection.")
     }
   }
 
@@ -160,8 +179,16 @@ export function RecipeForm({
 
           <PhotoField
             picked={picked}
-            onPick={setPicked}
-            onRemove={() => setPicked(undefined)}
+            onPick={photo => {
+              setPhotoError(undefined)
+              setPicked(photo)
+            }}
+            onRemove={() => {
+              setPhotoError(undefined)
+              setPicked(undefined)
+            }}
+            onPreparing={setPreparing}
+            uploadError={photoError}
             disabled={isSubmitting}
           />
 
@@ -234,7 +261,12 @@ export function RecipeForm({
               {cancelLabel}
             </Button>
           )}
-          <Button type='submit' icon={Save} loading={isSubmitting}>
+          <Button
+            type='submit'
+            icon={Save}
+            loading={isSubmitting}
+            disabled={preparing}
+          >
             Save recipe
           </Button>
         </ModalFooter>

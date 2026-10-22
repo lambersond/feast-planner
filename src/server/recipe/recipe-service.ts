@@ -1,4 +1,5 @@
 import 'server-only'
+import { after } from 'next/server'
 import * as repository from './recipe-repository'
 import { MAX_PUBLIC_RECIPES } from '@/constants'
 import { recipeImageService } from '@/server/recipe-image'
@@ -99,22 +100,28 @@ export async function updateRecipe(
     return PUBLIC_LIMIT_REACHED
   }
 
-  const { imageUrl, imageId } = await recipeImageService.pictureFor(
-    userId,
-    data.imageUrl,
-    id,
-  )
+  // Read before the save takes it off, to delete once the save is done
   const previous = await recipeImageService.photoOn(id)
+  const picture = await recipeImageService.pictureFor(userId, data.imageUrl, id)
+  // A photo that can't be used any more, from a form opened before the photo
+  // was changed, leaves the recipe's photo as it is. Only Remove, or a link
+  // to another site, takes it off
+  const { imageUrl, imageId } =
+    data.imageUrl && !picture.imageUrl && previous
+      ? { imageUrl: previous.url, imageId: previous.id }
+      : picture
   const recipe = await repository.updateRecipe(
+    userId,
     id,
     { ...data, imageUrl },
     imageId,
   )
 
   // A photo replaced or removed is deleted only once the save has taken it
-  // off the recipe, so a save that fails leaves the recipe as it was
+  // off the recipe, so a save that fails leaves the recipe as it was. The
+  // answer doesn't wait for it: Blob can take minutes to give up
   if (previous && previous.id !== imageId) {
-    await recipeImageService.deletePhotos([previous])
+    after(() => recipeImageService.deletePhotos([previous]))
   }
   return toDetail(recipe)
 }
@@ -126,6 +133,6 @@ export async function deleteRecipe(userId: number, id: number) {
   // Deleting the recipe takes its photo off it, and then the photo goes too
   const photo = await recipeImageService.photoOn(id)
   await repository.deleteRecipe(id)
-  if (photo) await recipeImageService.deletePhotos([photo])
+  if (photo) after(() => recipeImageService.deletePhotos([photo]))
   return true
 }

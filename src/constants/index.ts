@@ -41,6 +41,8 @@ export const AI_READS_PER_DAY = 20
 export const RECIPE_PHOTO_LIMITS = {
   /** The biggest photo the server takes, in bytes. Browsers shrink them first. */
   bytes: 1_000_000,
+  /** The longest side photos are kept to, in pixels, by browsers and the server. */
+  side: 1600,
   /** Uploads for one person in a day. */
   perDay: 20,
   /** Photos one person keeps, on recipes or waiting for one to be saved. */

@@ -67,7 +67,68 @@ export async function findRecipeBySourceUrl(
   return recipe ?? undefined
 }
 
-/** Saves a new recipe, with the photo it shows when it's one of ours. */
+/**
+ * Puts a photo on a recipe, as long as it's still the author's, not deleted,
+ * and on no other recipe. That's checked as it's put on, so two saves at
+ * once can't both take it, and one the cleanup is deleting stays off. Gives
+ * whether it's on.
+ */
+async function attachPhoto(
+  tx: Prisma.TransactionClient,
+  authorId: number,
+  recipeId: number,
+  imageId: number,
+) {
+  const attached = await tx.$executeRaw`
+    UPDATE "RecipeImage" SET "recipeId" = ${recipeId}
+    WHERE "id" = ${imageId} AND "userId" = ${authorId} AND "deletedAt" IS NULL
+      AND ("recipeId" IS NULL OR "recipeId" = ${recipeId})`
+  return attached > 0
+}
+
+/**
+ * Takes the photo a recipe shows off it, unless it's `keepId`. In SQL, as
+ * Prisma empties a column only when given null, which this project doesn't
+ * write.
+ */
+function detachPhoto(
+  tx: Prisma.TransactionClient,
+  recipeId: number,
+  keepId?: number,
+) {
+  return keepId === undefined
+    ? tx.$executeRaw`
+        UPDATE "RecipeImage" SET "recipeId" = NULL
+        WHERE "recipeId" = ${recipeId}`
+    : tx.$executeRaw`
+        UPDATE "RecipeImage" SET "recipeId" = NULL
+        WHERE "recipeId" = ${recipeId} AND "id" <> ${keepId}`
+}
+
+/** The recipe as saved, showing no photo when `imageId` can't be put on it. */
+async function showingPhoto(
+  tx: Prisma.TransactionClient,
+  authorId: number,
+  recipe: RecipeWithDetails,
+  imageId?: number,
+) {
+  if (
+    imageId === undefined ||
+    (await attachPhoto(tx, authorId, recipe.id, imageId))
+  ) {
+    return recipe
+  }
+  return tx.recipe.update({
+    where: { id: recipe.id },
+    data: { imageUrl: '' },
+    include: withDetails,
+  })
+}
+
+/**
+ * Saves a new recipe, with the photo it shows when it's one of ours. It
+ * shows none when that photo can't be put on it.
+ */
 export function createRecipe(
   authorId: number,
   data: RecipeData,
@@ -75,38 +136,47 @@ export function createRecipe(
 ) {
   const { columns, ingredients, steps } = toRows(data)
 
-  return prisma.recipe.create({
-    data: {
-      ...columns,
-      author: { connect: { id: authorId } },
-      savedBy: { connect: { id: authorId } },
-      ingredients: { create: ingredients },
-      steps: { create: steps },
-      ...(imageId === undefined ? {} : { image: { connect: { id: imageId } } }),
-    },
-    include: withDetails,
+  return prisma.$transaction(async tx => {
+    const recipe = await tx.recipe.create({
+      data: {
+        ...columns,
+        author: { connect: { id: authorId } },
+        savedBy: { connect: { id: authorId } },
+        ingredients: { create: ingredients },
+        steps: { create: steps },
+      },
+      include: withDetails,
+    })
+    return showingPhoto(tx, authorId, recipe, imageId)
   })
 }
 
 /**
  * Replaces a recipe's fields, ingredients and steps in one transaction. The
- * photo it showed comes off it, unless it's still `imageId`.
+ * photo it showed comes off it, unless it's still `imageId`, and it shows
+ * none when `imageId` can't be put on it.
  */
-export function updateRecipe(id: number, data: RecipeData, imageId?: number) {
+export function updateRecipe(
+  authorId: number,
+  id: number,
+  data: RecipeData,
+  imageId?: number,
+) {
   const { columns, ingredients, steps } = toRows(data)
 
-  return prisma.recipe.update({
-    where: { id },
-    data: {
-      ...columns,
-      ingredients: { deleteMany: {}, create: ingredients },
-      steps: { deleteMany: {}, create: steps },
-      image:
-        imageId === undefined
-          ? { disconnect: true }
-          : { connect: { id: imageId } },
-    },
-    include: withDetails,
+  return prisma.$transaction(async tx => {
+    // Saved first, so saves of one recipe at once take turns from here
+    const recipe = await tx.recipe.update({
+      where: { id },
+      data: {
+        ...columns,
+        ingredients: { deleteMany: {}, create: ingredients },
+        steps: { deleteMany: {}, create: steps },
+      },
+      include: withDetails,
+    })
+    await detachPhoto(tx, id, imageId)
+    return showingPhoto(tx, authorId, recipe, imageId)
   })
 }
 
