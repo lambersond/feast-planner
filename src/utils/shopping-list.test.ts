@@ -26,6 +26,21 @@ const planned = (lines: string[][]) => {
 const listed = (lines: string[][]) =>
   shoppingItems(planned(lines)).map(({ name, amount }) => [name, amount])
 
+// Expects a line of one recipe and a line of another to be one thing to buy
+const addsUp = (
+  quantityA: string,
+  nameA: string,
+  quantityB: string,
+  nameB: string,
+) => {
+  expect(
+    shoppingItems([
+      ...from('Soup', [quantityA, nameA]),
+      ...from('Stew', [quantityB, nameB]),
+    ]),
+  ).toEqual([expect.objectContaining({ recipes: ['Soup', 'Stew'] })])
+}
+
 // A week of seven dinners, written the way the big US recipe sites write them
 const WEEK: Record<string, string[][]> = {
   'Weeknight Bolognese': [
@@ -204,6 +219,35 @@ describe('utils/shopping-list', () => {
     ['metric given after a slash', ['100g/3½oz', '50 grams'], '150 g'],
     ['a note on the measure', ['1 cup (240ml)'], '1 cup'],
     ['a or an', ['a pinch', 'a pinch'], '2 pinches'],
+    ['fluid ounces with periods', ['8 fl. oz.', '1 cup'], '2 cups'],
+    [
+      'package sizes in fluid ounces with periods',
+      ['1 (13.5 fl. oz.) can', '1 (13.5 oz) can'],
+      '2 cans (13.5 oz)',
+    ],
+    ['a whole end of a range', ['1/2 tbsp', '1/2-1 tsp'], '2-2 1/2 tsp'],
+    [
+      'a whole cup at the end of a range',
+      ['3/4 cup', '1/4-1/3 cup'],
+      '1-1 1/8 cups',
+    ],
+    [
+      'a range that writes as one amount',
+      ['1/2 cup', '1/4-1/2 tsp'],
+      '1/2 cup',
+    ],
+    ['a cup and a little more as a cup', ['1 cup', '1/2 tsp'], '1 cup'],
+    [
+      'a third of a cup written as a decimal, with a tablespoon',
+      ['0.333 cup', '1 tablespoon'],
+      '1/3 cup + 1 tbsp',
+    ],
+    [
+      'a third of a cup written as a decimal, with a quarter cup',
+      ['0.333 cup', '1/4 cup'],
+      '5/8 cup',
+    ],
+    ['a few milligrams, rounding up rather than to 0', ['1/2 mg'], '0.01 g'],
   ])('reads %s', (_, quantities, amount) => {
     expect(
       amounts(
@@ -712,6 +756,15 @@ describe('utils/shopping-list', () => {
       { 'Bay leaves': '3', 'Brussels sprouts': '1 1/2 lb' },
     ],
     [
+      'reads whole cloves as the spice, not cloves of something',
+      [
+        ['6', 'whole cloves', 'Ham'],
+        ['4', 'whole cloves', 'Mulled wine'],
+        ['2', 'garlic cloves', 'Pasta'],
+      ],
+      { Garlic: '2 cloves', 'Whole cloves': '10' },
+    ],
+    [
       'matches names with hyphens, apostrophes, accents or another spelling',
       [
         ['1 cup', "confectioners' sugar", 'Cake'],
@@ -762,6 +815,14 @@ describe('utils/shopping-list', () => {
         'Flaky sea salt': '',
         'Olive oil': '2 tbsp',
       },
+    ],
+    [
+      'leaves out notes in brackets, and brackets inside them',
+      [
+        ['1 cup', 'frozen peas and carrots (thawed (12 ounces))', 'Soup'],
+        ['1 cup', 'frozen peas and carrots', 'Pie'],
+      ],
+      { 'Frozen peas and carrots': '2 cups' },
     ],
     [
       'reads past a comma after a describing word',
@@ -1101,6 +1162,7 @@ describe('utils/shopping-list', () => {
     ['1/2 tsp', 'ground black pepper', '1/4 tsp', 'black pepper'],
     ['1 tsp', 'cracked black pepper', '1/2 tsp', 'black pepper'],
     ['1/2 tsp', 'ground pepper', '1/4 tsp', 'black pepper'],
+    ['1/2 tsp', 'freshly cracked pepper', '1/2 tsp', 'black pepper'],
     ['1/4 tsp', 'cayenne pepper', 'a pinch', 'cayenne'],
     ['1/4 tsp', 'ground cayenne', '1/8 tsp', 'cayenne'],
     ['1/4 tsp', 'ground cayenne pepper', '1/8 tsp', 'cayenne'],
@@ -1147,14 +1209,7 @@ describe('utils/shopping-list', () => {
     ['1 cup', 'whole milk', '1/2 cup', 'milk'],
     ['2 tbsp', 'extra-virgin olive oil', '1 tbsp', 'olive oil'],
     ['1 tbsp', 'EVOO', '2 tbsp', 'olive oil'],
-  ])('adds up %s %s with %s %s', (...[quantityA, nameA, quantityB, nameB]) => {
-    expect(
-      shoppingItems([
-        ...from('Soup', [quantityA, nameA]),
-        ...from('Stew', [quantityB, nameB]),
-      ]),
-    ).toHaveLength(1)
-  })
+  ])('adds up %s %s with %s %s', addsUp)
 
   // The same thing written another way, one for each rule for names
   it.each([
@@ -1179,6 +1234,11 @@ describe('utils/shopping-list', () => {
     ['2 tbsp', 'olive oil plus more for drizzling', '1 tbsp', 'olive oil'],
     ['1 cup', 'chopped walnuts', '1/2 cup', 'walnuts'],
     ['1 lb', 'peeled and deveined shrimp', '1 lb', 'shrimp'],
+    ['2 cups', 'cooked and shredded chicken', '1 cup', 'cooked chicken'],
+    ['1/2 cup', 'toasted and chopped pecans', '1/4 cup', 'toasted pecans'],
+    ['1 cup', 'ripe and/or frozen bananas', '1 cup', 'frozen bananas'],
+    ['8 oz', 'pre-sliced mushrooms', '8 oz', 'mushrooms, sliced'],
+    ['500 g', 'minced beef', '1 lb', 'ground beef'],
     ['2', 'very ripe bananas', '1', 'banana'],
     ['1/4 cup', 'chopped fresh cilantro', '2 tbsp', 'cilantro'],
     ['2 tbsp', 'fresh-squeezed lime juice', '1 tbsp', 'lime juice'],
@@ -1189,14 +1249,7 @@ describe('utils/shopping-list', () => {
     ['2', 'garlic cloves', '3 cloves', 'garlic'],
     ['1/4 tsp', 'pepper', '1/2 tsp', 'black pepper'],
     ['to taste', 'pepper', '1/2 tsp', 'black pepper'],
-  ])('adds up %s %s with %s %s', (...[quantityA, nameA, quantityB, nameB]) => {
-    expect(
-      shoppingItems([
-        ...from('Soup', [quantityA, nameA]),
-        ...from('Stew', [quantityB, nameB]),
-      ]),
-    ).toHaveLength(1)
-  })
+  ])('adds up %s %s with %s %s', addsUp)
 
   // Things that only sound alike
   it.each([
@@ -1216,6 +1269,8 @@ describe('utils/shopping-list', () => {
     ['1 lb', 'chicken thighs', '1', 'whole chicken'],
     ['1 lb', 'ground beef', '1 lb', 'lean ground beef'],
     ['1 lb', 'ground turkey', '1 lb', 'turkey'],
+    // Minced meat is ground meat, as UK recipes call it
+    ['500 g', 'minced lamb', '800 g', 'lamb, diced'],
     // Kosher salt is about half as salty by volume
     ['1 tsp', 'salt', '1 tsp', 'kosher salt'],
     ['1 tsp', 'sea salt', '1/2 tsp', 'fine sea salt'],
@@ -1263,17 +1318,14 @@ describe('utils/shopping-list', () => {
     ['4', 'lime leaves', '1', 'lime'],
     // In the US, coriander is the ground seed
     ['1 tsp', 'coriander', '1/4 cup', 'cilantro'],
-  ])(
-    'keeps %s %s apart from %s %s',
-    (...[quantityA, nameA, quantityB, nameB]) => {
-      expect(
-        shoppingItems([
-          ...from('Soup', [quantityA, nameA]),
-          ...from('Stew', [quantityB, nameB]),
-        ]),
-      ).toHaveLength(2)
-    },
-  )
+  ])('keeps %s %s apart from %s %s', (quantityA, nameA, quantityB, nameB) => {
+    expect(
+      shoppingItems([
+        ...from('Soup', [quantityA, nameA]),
+        ...from('Stew', [quantityB, nameB]),
+      ]),
+    ).toHaveLength(2)
+  })
 
   // Amounts with no reliable factor between them, or packages of other sizes
   it.each([

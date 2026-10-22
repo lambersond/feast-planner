@@ -142,27 +142,29 @@ export async function makeShoppingList(userId: number, from: string) {
   const last = meals.at(-1)
   if (!last) return
 
-  // The meals each thing checked off was bought for, by the key its name has
-  // now, so checks carry over when keys are made another way. Things the list
-  // now adds up were bought for the meals of each of them checked off.
+  // The meals each thing checked off was bought for, and each thing not
+  // checked off is still needed for, by the key its name has now, so checks
+  // carry over when keys are made another way. Things the list now adds up
+  // were bought for the meals of each of them checked off, but not for a meal
+  // one of them was still needed for.
   const boughtFor = new Map<string, Set<number>>()
+  const neededFor = new Map<string, Set<number>>()
   for (const item of previous?.items ?? []) {
-    if (!item.checked) continue
+    const mealsOf = item.checked ? boughtFor : neededFor
     const key = listKey(item.name)
-    boughtFor.set(
-      key,
-      new Set([...(boughtFor.get(key) ?? []), ...item.mealIds]),
-    )
+    mealsOf.set(key, new Set([...(mealsOf.get(key) ?? []), ...item.mealIds]))
   }
   const uses = usesOf(meals)
   const items = shoppingItems(linesOf(meals)).map(
     ({ meals: mealIds, ...item }) => {
       const bought = boughtFor.get(item.key)
+      const needed = neededFor.get(item.key)
       return {
         ...item,
         mealIds,
         uses: uses.get(item.key) ?? { meals: [], dishes: [] },
-        checked: !!bought && mealIds.every(id => bought.has(id)),
+        checked:
+          !!bought && mealIds.every(id => bought.has(id) && !needed?.has(id)),
       }
     },
   )

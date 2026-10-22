@@ -114,7 +114,8 @@ const AMOUNT_SIZES = new RegExp(
 const SOME = new RegExp(String.raw`^\(?(?:${SOME_WORDS.join('|')})\)?\.?$`, 'i')
 
 function unitOf(text: string) {
-  const word = text.replace(/\.$/, '').replaceAll(/\s+/g, ' ')
+  // Units are written with periods anywhere, as "fl. oz." is
+  const word = text.replaceAll('.', '').replaceAll(/\s+/g, ' ').trim()
   // Recipes write a tablespoon as T, and a teaspoon as t
   if (word === 'T') return 'tbsp'
   return UNIT_OF.get(word.toLowerCase()) ?? word.toLowerCase()
@@ -201,10 +202,23 @@ function measuresOf(quantity: string): { measures: Measure[]; words?: string } {
 const wordsMatching = (words: string[], flags = 'gi') =>
   new RegExp(String.raw`\b(?:${words.join('|')})\b`, flags)
 
+// Words about readying it, some done before it's sold, as "pre-sliced" is,
+// and a joining word before one after a word such as "cooked"
+function preparationMatching(words: string[]) {
+  const word = String.raw`\b(?:pre-)?(?:${words.join('|')})\b`
+  return {
+    words: new RegExp(word, 'gi'),
+    joined: new RegExp(
+      String.raw`(\b\w+ed)\s+(?:and|or|&)\s+(?=${word})`,
+      'gi',
+    ),
+  }
+}
+
 // Words about readying it, but for a packaged name not how it's cut, as it's
 // bought cut
-const PREPARATION = wordsMatching([...CUT_WORDS, ...PREPARATION_WORDS])
-const PACKAGED_PREPARATION = wordsMatching(PREPARATION_WORDS)
+const PREPARATION = preparationMatching([...CUT_WORDS, ...PREPARATION_WORDS])
+const PACKAGED_PREPARATION = preparationMatching(PREPARATION_WORDS)
 
 // Names in which "fresh" means another thing to buy, as in fresh mozzarella
 const FRESH_KEPT = wordsMatching(FRESH_KEPT_WORDS, 'i')
@@ -221,13 +235,20 @@ const describesOnly = (text: string) =>
     .filter(Boolean)
     .every(word => DESCRIPTORS.has(word))
 
+// A name without notes in brackets, or brackets inside them, as in "peas
+// (thawed (12 ounces))", or a bracket left open
+function withoutNotes(name: string) {
+  let text = name
+  while (/\([^()]*\)/.test(text)) text = text.replaceAll(/\([^()]*\)/g, ' ')
+  return text.replace(/\(.*$/, ' ').replaceAll(')', ' ')
+}
+
 /**
  * The name to shop for, without notes on readying it: "flour" for "flour,
  * sifted". A packaged one keeps how it's cut: "diced tomatoes" in a can.
  */
 function shoppingName(name: string, packaged: boolean) {
-  const [first, ...rest] = name
-    .replaceAll(/\([^)]*\)/g, ' ')
+  const [first, ...rest] = withoutNotes(name)
     .replaceAll(/[*†‡]/g, ' ')
     .split(',')
   let head = first
@@ -235,11 +256,17 @@ function shoppingName(name: string, packaged: boolean) {
     if (!describesOnly(head)) break
     head += ` ${next}`
   }
+  const preparation = packaged ? PACKAGED_PREPARATION : PREPARATION
   let text = head
     .replaceAll(/\s+/g, ' ')
     .trim()
     .replace(NOTE, '')
-    .replaceAll(packaged ? PACKAGED_PREPARATION : PREPARATION, ' ')
+    // Minced meat is ground meat, as UK recipes call it
+    .replace(/\bminced (?=(?:beef|lamb|pork|veal|chicken|turkey)$)/i, 'ground ')
+    // "Cooked and shredded chicken" is cooked chicken, but "salt and freshly
+    // ground pepper" keeps its "and"
+    .replaceAll(preparation.joined, '$1 ')
+    .replaceAll(preparation.words, ' ')
   if (!FRESH_KEPT.test(text)) text = text.replaceAll(/\bfresh\b/gi, ' ')
   return (
     text
@@ -248,8 +275,8 @@ function shoppingName(name: string, packaged: boolean) {
       .replaceAll(/\s+/g, ' ')
       .trim()
       // Joining words left over, as of "peeled and deveined shrimp"
-      .replace(/^(?:(?:and|or|&)\s+)+/i, '')
-      .replace(/(?:\s+(?:and|or|&))+$/i, '')
+      .replace(/^(?:(?:and\/or|and|or|&)\s+)+/i, '')
+      .replace(/(?:\s+(?:and\/or|and|or|&))+$/i, '')
       .replaceAll(/\b(and|or)\s+(?:(?:and|or)\s+)+/gi, '$1 ')
       .trim()
   )
@@ -328,12 +355,15 @@ const isClean = (value: number) => !formatNumber(value).includes('.')
 // A number as metric amounts and package sizes are written: 1.5, not 1 1/2
 const formatDecimal = (value: number) => String(Math.round(value * 100) / 100)
 
-// One amount, or a range such as 2-3
+// One amount, or a range such as 2-3 when its ends are written differently
 const rangeText = (
   low: number,
   high: number,
   format: (value: number) => string,
-) => (low === high ? format(low) : `${format(low)}-${format(high)}`)
+) => {
+  const [from, to] = [format(low), format(high)]
+  return from === to ? from : `${from}-${to}`
+}
 
 const sum = (values: number[]) =>
   values.reduce((total, value) => total + value, 0)
@@ -365,8 +395,9 @@ const familyOf = (unit: string) =>
 const CUP_GRID = [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4]
 const TBSP_GRID = [0, 1 / 2]
 const LB_GRID = [0, 1 / 4, 1 / 2, 3 / 4]
-// What to round cups and teaspoons up to when nothing exact will do
-const ROUNDING_GRID = COMMON_FRACTIONS.map(([of]) => of)
+// What to round cups and teaspoons up to when nothing exact will do, so a
+// whole number stays as it is
+const ROUNDING_GRID = [0, ...COMMON_FRACTIONS.map(([of]) => of)]
 
 // Whether a value is a whole number and one of the parts, as near as
 // formatNumber writes it
@@ -389,7 +420,9 @@ function roundUp(value: number, grid: number[]) {
 
 // An amount of a unit, such as "2 cups", "1-2 tbsp" or a count, "3"
 function writeAmount(unit: string, low: number, high = low) {
-  const label = atMost(high, 1) ? unit : (PLURALS[unit] ?? unit)
+  // By the number written, so a little over a cup is "1 cup"
+  const one = atMost(high, 1) || formatNumber(high) === '1'
+  const label = one ? unit : (PLURALS[unit] ?? unit)
   return [rangeText(low, high, formatNumber), label].filter(Boolean).join(' ')
 }
 
@@ -398,7 +431,9 @@ function writeMetric(low: number, high: number, [small, big]: string[]) {
   const inBig = atLeast(high, 1000)
   const format = (value: number) => {
     if (inBig) return formatDecimal(value / 1000)
-    return value >= 10 ? String(Math.round(value)) : formatDecimal(value)
+    if (value >= 10) return String(Math.round(value))
+    // Rounded up, so a few milligrams aren't written as 0 g
+    return String(Math.ceil(value * 100 - 1e-9) / 100)
   }
   return `${rangeText(low, high, format)} ${inBig ? big : small}`
 }
@@ -416,12 +451,15 @@ function writeVolume(tsp: number) {
     const quarters = Math.floor((cups + 1e-9) * 4) / 4
     const thirds = Math.floor((cups + 1e-9) * 3) / 3
     for (const whole of [quarters, thirds]) {
+      // The spoons left over, judged as formatNumber writes them: 2.98 tsp
+      // is written as 3, so it's a tablespoon
       const left = tsp - whole * 48
-      if (whole <= 0 || atMost(left, 0) || atLeast(left, 12)) continue
-      if (atLeast(left, 3) && onGrid(left / 3, TBSP_GRID)) {
-        return `${writeAmount('cup', whole)} + ${writeAmount('tbsp', left / 3)}`
+      const tbsp = left / 3
+      if (whole <= 0 || atMost(left, 0) || atLeast(tbsp, 4 - 0.02)) continue
+      if (atLeast(tbsp, 1 - 0.02) && onGrid(tbsp, TBSP_GRID)) {
+        return `${writeAmount('cup', whole)} + ${writeAmount('tbsp', tbsp)}`
       }
-      if (!atLeast(left, 3) && isClean(left)) {
+      if (!atLeast(tbsp, 1 - 0.02) && isClean(left)) {
         return `${writeAmount('cup', whole)} + ${writeAmount('tsp', left)}`
       }
     }
@@ -659,10 +697,17 @@ function partsOf(ingredient: MealIngredient): Part[] {
     return [partOf('celery', inUnit(measures, 'stalk'), words)]
   }
 
-  // "2 garlic cloves" are 2 cloves of garlic
+  // "2 garlic cloves" are 2 cloves of garlic, but "whole cloves" are the
+  // spice, not cloves of something
   const last = singular(name.split(' ').at(-1)?.toLowerCase() ?? '')
-  if (unitless && name.includes(' ') && TRAILING_UNITS.has(last)) {
-    const rest = name.split(' ').slice(0, -1).join(' ')
+  const rest = name.split(' ').slice(0, -1).join(' ')
+  const describes = /^whole$/i.test(rest) || describesOnly(rest)
+  if (
+    unitless &&
+    name.includes(' ') &&
+    TRAILING_UNITS.has(last) &&
+    !describes
+  ) {
     return [partOf(rest, inUnit(measures, last), words)]
   }
   return [partOf(name, measures, words)]

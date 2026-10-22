@@ -7,9 +7,15 @@ const failure = (fields: Record<string, unknown>, message = 'Failed') =>
 
 describe('server/recipe-import/ai-errors', () => {
   it.each([
+    // As generateText passes it on, without the gateway's 401
+    ['a missing or wrong key', { name: 'GatewayAuthenticationError' }],
     [
-      'a missing or wrong key',
-      { name: 'GatewayAuthenticationError', statusCode: 401 },
+      'a missing or wrong key, in production',
+      {
+        name: 'GatewayError',
+        message:
+          'Unauthenticated. Configure AI_GATEWAY_API_KEY or use a provider module.',
+      },
     ],
     ['no credits left', { name: 'GatewayResponseError', statusCode: 402 }],
     [

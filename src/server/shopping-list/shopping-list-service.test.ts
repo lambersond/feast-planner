@@ -457,6 +457,42 @@ describe('server/shopping-list/shopping-list-service', () => {
       },
     )
 
+    it('leaves unchecked what a meal still needs, though some was checked', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([
+        meal(1, '2026-10-12', 'Pancakes', [
+          ['3 cups', 'all-purpose flour'],
+          ['', 'flour, for dusting'],
+        ]),
+      ])
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList(
+          [1],
+          [
+            // As keys were made before, when these were apart
+            {
+              key: 'all-purpose flour',
+              name: 'All-purpose flour',
+              amount: '3 cups',
+              mealIds: [1],
+              checked: false,
+            },
+            {
+              key: 'flour',
+              name: 'Flour',
+              amount: '',
+              mealIds: [1],
+              checked: true,
+            },
+          ],
+        ),
+      )
+
+      // Only the flour for dusting was there, not the 3 cups
+      await expect(checksAfter('2026-10-12')).resolves.toEqual({
+        flour: false,
+      })
+    })
+
     it('keeps checks on canned things named for how they’re cut', async () => {
       prisma.plannedMeal.findMany.mockResolvedValue([
         meal(1, '2026-10-12', 'Chili', [['1 (14.5 oz) can', 'diced tomatoes']]),
