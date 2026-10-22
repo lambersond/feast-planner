@@ -440,7 +440,9 @@ describe('server/recipe-image/image-service', () => {
       await expect(addPhoto(7, await phonePhoto())).rejects.toThrow(
         'Database is down',
       )
-      expect(del).toHaveBeenCalledWith(STORED)
+      expect(del).toHaveBeenCalledWith(STORED, {
+        abortSignal: expect.any(AbortSignal),
+      })
     })
   })
 
@@ -542,6 +544,28 @@ describe('server/recipe-image/image-service', () => {
       )
       expect(repo.claimForDeleting).toHaveBeenCalledWith(3)
       expect(del).toHaveBeenCalledWith(STORED, expect.anything())
+    })
+
+    it('starts no delete it might be stopped in the middle of', async () => {
+      let clock = Date.parse('2026-10-22T09:00:00Z')
+      const now = jest.spyOn(Date, 'now').mockImplementation(() => clock)
+      repo.findUnused.mockResolvedValue([
+        { id: 3, url: STORED },
+        { id: 4, url: `${STORED}?2` },
+        { id: 5, url: `${STORED}?3` },
+      ])
+      // A Blob so slow that each delete takes 150 s
+      jest.mocked(del).mockImplementation(async () => {
+        clock += 150_000
+      })
+      try {
+        await expect(deleteUnusedPhotos()).resolves.toEqual({ deleted: 2 })
+
+        // The last waits, still on no recipe, for the next cleanup
+        expect(repo.claimForDeleting).not.toHaveBeenCalledWith(5)
+      } finally {
+        now.mockRestore()
+      }
     })
   })
 

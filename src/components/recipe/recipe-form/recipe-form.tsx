@@ -141,15 +141,16 @@ export function RecipeForm({
           credentials: 'include',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ ...recipe, imageUrl }),
-          signal,
+          // Not stopped once it's sent, as the server saves it even so
         },
       )
       const body = await response.json().catch(() => ({}))
-      if (signal.aborted) return
       if (!response.ok) {
+        if (signal.aborted) return
         setSaveError(body.message ?? "The recipe couldn't be saved. Try again.")
         return
       }
+      // Even once the form's closed, so the lists and drafts show it's saved
       onSaved(body as RecipeDetail)
     } catch (error) {
       if (signal.aborted) return

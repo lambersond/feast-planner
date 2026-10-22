@@ -449,7 +449,7 @@ describe('components/recipe/recipe-form', () => {
       expect(onSaved).not.toHaveBeenCalled()
     })
 
-    it('saves nothing once the form’s closed while the recipe is sent', async () => {
+    it('still passes on the recipe saved once the form’s closed while it’s sent', async () => {
       let finishSave: ((response: unknown) => void) | undefined
       const fetchMock = jest.fn().mockImplementationOnce(
         () =>
@@ -468,8 +468,9 @@ describe('components/recipe/recipe-form', () => {
       finishSave?.(reply(201, saved))
       await settle()
 
-      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
-      expect(onSaved).not.toHaveBeenCalled()
+      // The server saves it even so, so the lists and drafts still need it
+      expect(fetchMock.mock.calls[0][1].signal).toBeUndefined()
+      expect(onSaved).toHaveBeenCalledWith(saved)
     })
 
     it('shows it’s saving while the photo is sent', async () => {
@@ -529,6 +530,31 @@ describe('components/recipe/recipe-form', () => {
       await userEvent.click(button('Save recipe'))
       await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
       expect(fetchMock.mock.calls[1][0]).toBe('/api/recipe/photo')
+    })
+
+    it('drops why the photo wasn’t added once it’s sent, when the recipe then fails', async () => {
+      mockFetches(
+        [
+          429,
+          {
+            error: 'PHOTO_LIMIT',
+            message: 'You can add up to 20 photos a day. Try again tomorrow.',
+          },
+        ],
+        [201, { url: PHOTO_URL }],
+        [500, { message: 'The recipe couldn’t be saved. Try again.' }],
+      )
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await pickPhoto()
+      await userEvent.click(button('Save recipe'))
+      expect(await within(photoGroup()).findByRole('alert')).toBeInTheDocument()
+      await userEvent.click(button('Save recipe'))
+
+      expect(
+        await screen.findByText('The recipe couldn’t be saved. Try again.'),
+      ).toBeInTheDocument()
+      expect(within(photoGroup()).queryByRole('alert')).not.toBeInTheDocument()
     })
 
     it('says when the photo couldn’t be sent at all', async () => {
@@ -663,6 +689,29 @@ describe('components/recipe/recipe-form', () => {
       await waitFor(() => expect(button('Change photo')).toHaveFocus())
     })
 
+    it('keeps focus on the photo once one is taken where a tap focuses no button', async () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      // As Safari leaves it: on the form, where it starts
+      expect(
+        screen.getByRole('group', { name: 'Recipe details' }),
+      ).toHaveFocus()
+      changePhoto('Take a photo for the recipe')
+
+      await waitFor(() => expect(button('Change photo')).toHaveFocus())
+    })
+
+    it('leaves focus where it was moved while a photo was got ready', async () => {
+      const finishShrinking = shrinkSlowly()
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      changePhoto('Choose a photo for the recipe')
+      screen.getByRole('textbox', { name: /Title/ }).focus()
+      await finishShrinking()
+
+      expect(screen.getByRole('textbox', { name: /Title/ })).toHaveFocus()
+    })
+
     it('keeps focus on the photo while one is got ready', async () => {
       const finishShrinking = shrinkSlowly()
       render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
@@ -693,6 +742,30 @@ describe('components/recipe/recipe-form', () => {
       expect(status).toHaveTextContent(
         'Photo ready. It’s added when you save the recipe.',
       )
+    })
+
+    it('doesn’t say a photo’s ready when the next one can’t be opened', async () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await pickPhoto()
+      const status = screen.getByText(
+        'Photo ready. It’s added when you save the recipe.',
+      )
+      jest
+        .mocked(shrinkPhoto)
+        .mockRejectedValueOnce(
+          new PhotoError(
+            'That photo couldn’t be opened. Try a JPEG or PNG photo.',
+          ),
+        )
+      await pickPhoto()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That photo couldn’t be opened. Try a JPEG or PNG photo.',
+      )
+      expect(status).toBeEmptyDOMElement()
+      // The photo picked before stays
+      expect(photo()).toHaveAttribute('src', PREVIEW)
     })
 
     it('says when a photo can’t be opened', async () => {

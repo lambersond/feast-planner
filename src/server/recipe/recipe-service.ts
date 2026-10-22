@@ -110,7 +110,7 @@ export async function updateRecipe(
     data.imageUrl && !picture.imageUrl && previous
       ? { imageUrl: previous.url, imageId: previous.id }
       : picture
-  const recipe = await repository.updateRecipe(
+  const { recipe, replaced } = await repository.updateRecipe(
     userId,
     id,
     { ...data, imageUrl },
@@ -120,9 +120,7 @@ export async function updateRecipe(
   // A photo replaced or removed is deleted only once the save has taken it
   // off the recipe, so a save that fails leaves the recipe as it was. The
   // answer doesn't wait for it: Blob can take minutes to give up
-  if (previous && previous.id !== imageId) {
-    after(() => recipeImageService.deletePhotos([previous]))
-  }
+  if (replaced) after(() => recipeImageService.deletePhotos([replaced]))
   return toDetail(recipe)
 }
 

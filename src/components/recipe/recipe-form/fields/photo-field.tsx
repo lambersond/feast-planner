@@ -49,7 +49,12 @@ export function PhotoField({
   const uploadAlert = useRef<HTMLDivElement>(null)
   const removed = useRef(false)
   const picking = useRef(false)
+  // Where focus was as the photo came back. Safari focuses no button that's
+  // clicked or tapped, so it can still be on the form
+  const focusedAtPick = useRef<Element | null>(null)
   const [preparing, setPreparing] = useState(false)
+  // Whether the last photo picked opened
+  const [ready, setReady] = useState(false)
   const [error, setError] = useState<string>()
   const photo = picked?.preview ?? imageUrl
   const busy = disabled || preparing
@@ -58,8 +63,13 @@ export function PhotoField({
   // photo is turned off while one's got ready, which browsers take its focus
   // from. So focus moves to Choose or Change photo, unless it went elsewhere.
   useEffect(() => {
+    const active = document.activeElement
     const lost =
-      !document.activeElement || document.activeElement === document.body
+      !active ||
+      active === document.body ||
+      active === focusedAtPick.current ||
+      !active.isConnected ||
+      (active as HTMLButtonElement).disabled === true
     if (removed.current || (picking.current && lost)) {
       chooseButton.current?.focus()
     }
@@ -78,12 +88,15 @@ export function PhotoField({
     event.target.value = ''
     if (!file) return
 
+    focusedAtPick.current = document.activeElement
     setError(undefined)
     setPreparing(true)
     onPreparing(true)
     try {
       onPick(await shrinkPhoto(file, RECIPE_PHOTO))
+      setReady(true)
     } catch (error_) {
+      setReady(false)
       setError(
         error_ instanceof PhotoError
           ? error_.message
@@ -180,7 +193,9 @@ export function PhotoField({
       <p aria-live='polite' className='sr-only'>
         {preparing
           ? 'Getting the photo ready…'
-          : picked && 'Photo ready. It’s added when you save the recipe.'}
+          : picked &&
+            ready &&
+            'Photo ready. It’s added when you save the recipe.'}
       </p>
 
       {error && <Alert tone='warning'>{error}</Alert>}

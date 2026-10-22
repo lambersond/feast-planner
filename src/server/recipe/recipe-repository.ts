@@ -151,17 +151,24 @@ export function createRecipe(
   })
 }
 
+/** A recipe as saved, and the photo the save took off it, to delete. */
+export type SavedRecipe = {
+  recipe: RecipeWithDetails
+  replaced?: { id: number; url: string }
+}
+
 /**
  * Replaces a recipe's fields, ingredients and steps in one transaction. The
- * photo it showed comes off it, unless it's still `imageId`, and it shows
- * none when `imageId` can't be put on it.
+ * photo it showed comes off it, unless it's still `imageId`. When `imageId`
+ * can't be put on it, as another save or the cleanup took it meanwhile, the
+ * photo it showed stays.
  */
 export function updateRecipe(
   authorId: number,
   id: number,
   data: RecipeData,
   imageId?: number,
-) {
+): Promise<SavedRecipe> {
   const { columns, ingredients, steps } = toRows(data)
 
   return prisma.$transaction(async tx => {
@@ -175,8 +182,36 @@ export function updateRecipe(
       },
       include: withDetails,
     })
+    // The photo it shows, read once it's this save's turn
+    const shown =
+      (await tx.recipeImage.findUnique({
+        where: { recipeId: id },
+        select: { id: true, url: true },
+      })) ?? undefined
     await detachPhoto(tx, id, imageId)
-    return showingPhoto(tx, authorId, recipe, imageId)
+    if (
+      imageId === undefined ||
+      (await attachPhoto(tx, authorId, id, imageId))
+    ) {
+      return { recipe, replaced: shown?.id === imageId ? undefined : shown }
+    }
+    if (shown && (await attachPhoto(tx, authorId, id, shown.id))) {
+      return {
+        recipe: await tx.recipe.update({
+          where: { id },
+          data: { imageUrl: shown.url },
+          include: withDetails,
+        }),
+      }
+    }
+    return {
+      recipe: await tx.recipe.update({
+        where: { id },
+        data: { imageUrl: '' },
+        include: withDetails,
+      }),
+      replaced: shown,
+    }
   })
 }
 

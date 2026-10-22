@@ -10,6 +10,11 @@ const DAY_MS = 86_400_000
 // a day, as Hobby runs crons up to 59 minutes late: two days at the most
 const UNUSED_MS = 23 * 3_600_000
 
+// The cleanup starts no delete after this, well before Vercel stops it at
+// 300 s. Stopped between noting a photo deleted and deleting its file, it
+// would leave the file for good
+const CLEANUP_MS = 200_000
+
 export type PhotoFailure = {
   error:
     'INVALID_PHOTO' | 'PHOTO_TOO_BIG' | 'PHOTO_LIMIT' | 'PHOTOS_UNAVAILABLE'
@@ -185,7 +190,7 @@ export async function addPhoto(
   } catch (error) {
     // Without its address on the row, nothing would ever delete the file.
     // The row is left for the daily cleanup
-    await del(url).catch(deleteError =>
+    await del(url, { abortSignal: giveUpAfter(10_000) }).catch(deleteError =>
       console.error('Deleting a recipe photo failed', deleteError),
     )
     throw error
@@ -247,9 +252,14 @@ async function deletePhoto(photo: repository.StoredPhoto) {
  * only logged: it's already off its recipe, so the daily cleanup tries
  * again. Gives how many were deleted.
  */
-export async function deletePhotos(photos: repository.StoredPhoto[]) {
+export async function deletePhotos(
+  photos: repository.StoredPhoto[],
+  stopAt = Infinity,
+) {
   let deleted = 0
   for (const photo of photos) {
+    // The rest wait, still on no recipe, for the next cleanup
+    if (Date.now() >= stopAt) break
     try {
       if (await deletePhoto(photo)) deleted += 1
     } catch (error) {
@@ -265,6 +275,8 @@ export async function deletePhotos(photos: repository.StoredPhoto[]) {
  * and accounts that were deleted. Vercel runs it once a day.
  */
 export async function deleteUnusedPhotos(now = new Date()) {
+  const stopAt = Date.now() + CLEANUP_MS
   const before = new Date(now.getTime() - UNUSED_MS)
-  return { deleted: await deletePhotos(await repository.findUnused(before)) }
+  const unused = await repository.findUnused(before)
+  return { deleted: await deletePhotos(unused, stopAt) }
 }

@@ -441,6 +441,38 @@ describe('server/recipe/recipe-service', () => {
       })
     })
 
+    it('keeps the recipe’s photo when the new one is taken before it’s put on', async () => {
+      keep(
+        { id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 },
+        { id: 5, url: PHOTO, userId: AUTHOR },
+      )
+      // The cleanup or another save takes photo 5 once it's been checked
+      prisma.$executeRaw.mockImplementation(((
+        strings: TemplateStringsArray,
+        ...values: unknown[]
+      ) =>
+        Promise.resolve(
+          strings.join('?').includes('SET "recipeId" = ?') && values[1] === 5
+            ? 0
+            : 1,
+        )) as never)
+
+      await recipeService.updateRecipe(AUTHOR, 1, { ...data, imageUrl: PHOTO })
+      await afterAnswer()
+
+      expect(attaching().map(({ values }) => values)).toEqual([
+        [1, 5, AUTHOR, 1],
+        [1, 4, AUTHOR, 1],
+      ])
+      expect(prisma.recipe.update).toHaveBeenLastCalledWith({
+        where: { id: 1 },
+        data: { imageUrl: OLD_PHOTO },
+        include: expect.any(Object),
+      })
+      expect(after).not.toHaveBeenCalled()
+      expect(del).not.toHaveBeenCalled()
+    })
+
     it('drops a photo on another recipe when one without a photo is edited', async () => {
       keep({ id: 5, url: PHOTO, userId: AUTHOR, recipeId: 2 })
 

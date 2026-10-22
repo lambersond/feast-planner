@@ -2,6 +2,9 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { errorResponse } from '@/lib/auth-handlers'
 import { recipeImageService } from '@/server/recipe-image'
 
+// The cleanup stops starting deletes well before this
+export const maxDuration = 300
+
 // Vercel sends the project's CRON_SECRET with each run. With none set,
 // nothing can run it
 function isFromVercelCron(req: NextRequest) {
