@@ -4,9 +4,15 @@ import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { RecipeForm } from './recipe-form'
 import { RecipesProvider, useDataApis } from '@/hooks/use-recipes'
+import { PhotoError, RECIPE_PHOTO, shrinkPhoto } from '@/utils/shrink-photo'
 import type { RecipeDetail, RecipeInput } from '@/schemas/recipe-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
+// Browsers shrink photos with a canvas, which jsdom doesn't have
+jest.mock('@/utils/shrink-photo', () => ({
+  ...jest.requireActual('@/utils/shrink-photo'),
+  shrinkPhoto: jest.fn(),
+}))
 
 const draft: RecipeInput = {
   title: 'Tomato Soup',
@@ -30,19 +36,44 @@ const draft: RecipeInput = {
 
 const saved = { ...draft, id: 9, authorId: 1 } as RecipeDetail
 
+const reply = (status: number, body: unknown) => ({
+  ok: status < 400,
+  status,
+  json: () => Promise.resolve(body),
+})
+
 function mockFetch(status: number, body: unknown) {
-  const fetchMock = jest.fn().mockResolvedValue({
-    ok: status < 400,
-    status,
-    json: () => Promise.resolve(body),
-  })
+  const fetchMock = jest.fn().mockResolvedValue(reply(status, body))
   globalThis.fetch = fetchMock
   return fetchMock
 }
 
-function sentBody(fetchMock: jest.Mock) {
-  return JSON.parse(fetchMock.mock.calls[0][1].body)
+// One reply for each request in turn, such as the photo's, then the recipe's
+function mockFetches(...replies: [number, unknown][]) {
+  const fetchMock = jest.fn()
+  for (const [status, body] of replies) {
+    fetchMock.mockResolvedValueOnce(reply(status, body))
+  }
+  globalThis.fetch = fetchMock
+  return fetchMock
 }
+
+function sentBody(fetchMock: jest.Mock, call = 0) {
+  return JSON.parse(fetchMock.mock.calls[call][1].body)
+}
+
+const PHOTO_URL =
+  'https://store.public.blob.vercel-storage.com/recipe-photos/photo-a1b2.jpg'
+const PREVIEW = 'data:image/jpeg;base64,/9j/4A=='
+
+const pickPhoto = () =>
+  userEvent.upload(
+    screen.getByLabelText('Choose a photo for the recipe'),
+    new File(['photo'], 'soup.jpg', { type: 'image/jpeg' }),
+  )
+
+const photo = () => screen.queryByRole('img', { name: 'Recipe photo' })
+const button = (name: string) => screen.getByRole('button', { name })
 
 // Seeds the recipe list so the form can count the user's public recipes
 function WithRecipes({
@@ -74,6 +105,11 @@ beforeEach(() => {
     data: { user: { id: 1 }, expires: '' },
     status: 'authenticated',
     update: jest.fn(),
+  })
+  jest.mocked(shrinkPhoto).mockResolvedValue({
+    type: 'image/jpeg',
+    data: '/9j/4A==',
+    preview: PREVIEW,
   })
 })
 
@@ -203,5 +239,250 @@ describe('components/recipe/recipe-form', () => {
     expect(toggle).toBeEnabled()
     expect(toggle).toBeChecked()
     expect(within(document.body).getByText(/up to 3/)).toBeInTheDocument()
+  })
+
+  describe('its photo', () => {
+    it('offers to take a photo on phones, or choose one', () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      expect(photo()).not.toBeInTheDocument()
+      expect(button('Take a photo')).toHaveClass('not-pointer-coarse:hidden')
+      expect(
+        screen.getByLabelText('Take a photo for the recipe'),
+      ).toHaveAttribute('capture', 'environment')
+      expect(button('Choose a photo')).toBeInTheDocument()
+      expect(
+        screen.getByRole('group', { name: 'Photo' }),
+      ).toHaveAccessibleDescription(
+        'Hold your phone sideways for the best fit.',
+      )
+    })
+
+    it('shows the recipe’s photo, to change or remove', () => {
+      render(
+        <RecipeForm
+          defaultValues={{ ...draft, imageUrl: PHOTO_URL }}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      expect(photo()).toBeInTheDocument()
+      expect(button('Change photo')).toBeInTheDocument()
+      expect(button('Remove photo')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Take a photo' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('shows a photo as soon as it’s picked, without sending it', async () => {
+      const fetchMock = mockFetch(201, saved)
+      const onCancel = jest.fn()
+      render(
+        <RecipeForm
+          defaultValues={draft}
+          onSaved={jest.fn()}
+          onCancel={onCancel}
+        />,
+      )
+
+      await pickPhoto()
+
+      expect(shrinkPhoto).toHaveBeenCalledWith(expect.any(File), RECIPE_PHOTO)
+      expect(photo()).toHaveAttribute('src', PREVIEW)
+      expect(
+        screen.getByText('Photo ready. It’s added when you save the recipe.'),
+      ).toBeInTheDocument()
+
+      await userEvent.click(button('Cancel'))
+      expect(onCancel).toHaveBeenCalled()
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('sends the photo on Save, then saves the recipe with it', async () => {
+      const fetchMock = mockFetches([201, { url: PHOTO_URL }], [201, saved])
+      const onSaved = jest.fn()
+      render(<RecipeForm defaultValues={draft} onSaved={onSaved} />)
+
+      await pickPhoto()
+      await userEvent.click(button('Save recipe'))
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
+      const [url, upload] = fetchMock.mock.calls[0]
+      expect(url).toBe('/api/recipe/photo')
+      expect(upload).toMatchObject({
+        method: 'POST',
+        headers: { 'content-type': 'image/jpeg' },
+      })
+      // The JPEG's own bytes, not its base64
+      expect(upload.body).toBeInstanceOf(Blob)
+      expect(upload.body).toMatchObject({ type: 'image/jpeg', size: 4 })
+      expect(fetchMock.mock.calls[1][0]).toBe('/api/recipe')
+      expect(sentBody(fetchMock, 1)).toMatchObject({ imageUrl: PHOTO_URL })
+    })
+
+    it('replaces a saved recipe’s photo', async () => {
+      const fetchMock = mockFetches([201, { url: PHOTO_URL }], [200, saved])
+      render(
+        <RecipeForm
+          defaultValues={{
+            ...draft,
+            imageUrl: 'https://soup.example.com/old.jpg',
+          }}
+          recipeId={9}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await pickPhoto()
+      expect(photo()).toHaveAttribute('src', PREVIEW)
+      await userEvent.click(button('Save recipe'))
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+      expect(fetchMock.mock.calls[1][0]).toBe('/api/recipe/9')
+      expect(sentBody(fetchMock, 1)).toMatchObject({ imageUrl: PHOTO_URL })
+    })
+
+    it('shows it’s saving while the photo is sent', async () => {
+      let finishUpload: ((response: unknown) => void) | undefined
+      globalThis.fetch = jest.fn(
+        () =>
+          new Promise(resolve => {
+            finishUpload = resolve
+          }),
+      ) as never
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await pickPhoto()
+      await userEvent.click(button('Save recipe'))
+
+      expect(button('Save recipe')).toHaveAttribute('aria-busy', 'true')
+      expect(button('Change photo')).toBeDisabled()
+      expect(button('Remove photo')).toBeDisabled()
+      finishUpload?.(
+        reply(503, { message: 'Photos can’t be added right now.' }),
+      )
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+    })
+
+    it('keeps the form and the photo when the photo isn’t added', async () => {
+      const fetchMock = mockFetches(
+        [
+          429,
+          {
+            error: 'PHOTO_LIMIT',
+            message: 'You can add up to 20 photos a day. Try again tomorrow.',
+          },
+        ],
+        [201, { url: PHOTO_URL }],
+        [201, saved],
+      )
+      const onSaved = jest.fn()
+      render(<RecipeForm defaultValues={draft} onSaved={onSaved} />)
+
+      await pickPhoto()
+      await userEvent.click(button('Save recipe'))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'You can add up to 20 photos a day. Try again tomorrow.',
+      )
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(onSaved).not.toHaveBeenCalled()
+      expect(photo()).toHaveAttribute('src', PREVIEW)
+      expect(button('Save recipe')).toBeEnabled()
+
+      // The same photo goes again, without picking it again
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
+      expect(fetchMock.mock.calls[1][0]).toBe('/api/recipe/photo')
+    })
+
+    it('says when the photo couldn’t be sent at all', async () => {
+      globalThis.fetch = jest.fn().mockRejectedValue(new Error('Offline'))
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await pickPhoto()
+      await userEvent.click(button('Save recipe'))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        "The recipe couldn't be saved. Check your connection.",
+      )
+      expect(photo()).toHaveAttribute('src', PREVIEW)
+    })
+
+    it('sends the photo once, even if the recipe then fails to save', async () => {
+      const fetchMock = mockFetches(
+        [201, { url: PHOTO_URL }],
+        [409, { error: 'PUBLIC_LIMIT_REACHED', message: 'Too many public' }],
+        [201, saved],
+      )
+      const onSaved = jest.fn()
+      render(<RecipeForm defaultValues={draft} onSaved={onSaved} />)
+
+      await pickPhoto()
+      await userEvent.click(button('Save recipe'))
+      expect(await screen.findByText('Too many public')).toBeInTheDocument()
+      // Still the photo as picked, not the kept copy, which would be resized
+      // just to show it here
+      expect(photo()).toHaveAttribute('src', PREVIEW)
+      await userEvent.click(button('Save recipe'))
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        '/api/recipe/photo',
+        '/api/recipe',
+        '/api/recipe',
+      ])
+      expect(sentBody(fetchMock, 2)).toMatchObject({ imageUrl: PHOTO_URL })
+    })
+
+    it('removes the photo, then focuses choosing another', async () => {
+      const fetchMock = mockFetch(200, saved)
+      render(
+        <RecipeForm
+          defaultValues={{ ...draft, imageUrl: PHOTO_URL }}
+          recipeId={9}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await userEvent.click(button('Remove photo'))
+
+      expect(photo()).not.toBeInTheDocument()
+      expect(button('Choose a photo')).toHaveFocus()
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock)).toMatchObject({ imageUrl: '' })
+    })
+
+    it('sends nothing for a photo picked, then removed', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await pickPhoto()
+      await userEvent.click(button('Remove photo'))
+      await userEvent.click(button('Save recipe'))
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/recipe'])
+      expect(sentBody(fetchMock)).toMatchObject({ imageUrl: '' })
+    })
+
+    it('says when a photo can’t be opened', async () => {
+      jest
+        .mocked(shrinkPhoto)
+        .mockRejectedValue(
+          new PhotoError(
+            'That photo couldn’t be opened. Try a JPEG or PNG photo.',
+          ),
+        )
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await pickPhoto()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That photo couldn’t be opened. Try a JPEG or PNG photo.',
+      )
+      expect(photo()).not.toBeInTheDocument()
+    })
   })
 })

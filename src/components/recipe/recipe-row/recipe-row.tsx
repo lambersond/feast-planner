@@ -1,8 +1,7 @@
 import { memo } from 'react'
-import { CookingPot } from 'lucide-react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { RecipeActionsMenu } from '../recipe-actions-menu'
+import { RecipePicture } from '../recipe-picture'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
@@ -28,18 +27,12 @@ function _RecipeRow({
   return (
     <article className='relative flex min-h-22 items-center gap-3.5 py-3'>
       <div className='relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-tertiary text-text-tertiary'>
-        {recipe.imageUrl ? (
-          <Image
-            src={recipe.imageUrl}
-            alt=''
-            fill
-            loading={eager ? 'eager' : 'lazy'}
-            sizes='64px'
-            className='object-cover'
-          />
-        ) : (
-          <CookingPot className='size-6' />
-        )}
+        <RecipePicture
+          src={recipe.imageUrl}
+          loading={eager ? 'eager' : 'lazy'}
+          sizes='64px'
+          iconClassName='size-6'
+        />
       </div>
       <div className='min-w-0 flex-1'>
         <h2 className='line-clamp-2 font-display text-lg leading-snug text-text-primary'>

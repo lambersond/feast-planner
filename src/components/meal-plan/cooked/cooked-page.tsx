@@ -1,8 +1,7 @@
 'use client'
 
 import { useEffect, useId, useState } from 'react'
-import { CalendarPlus, CookingPot, History } from 'lucide-react'
-import Image from 'next/image'
+import { CalendarPlus, History } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
@@ -13,6 +12,7 @@ import {
   IconButton,
   LogoLoader,
 } from '@/components/common'
+import { RecipePicture } from '@/components/recipe/recipe-picture'
 import { MEAL_SLOTS } from '@/constants'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
@@ -89,17 +89,11 @@ function DishRow({
   return (
     <li className='flex items-center gap-3 px-3 py-2'>
       <div className='relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-tertiary text-text-tertiary'>
-        {recipe.imageUrl ? (
-          <Image
-            src={recipe.imageUrl}
-            alt=''
-            fill
-            sizes='36px'
-            className='object-cover'
-          />
-        ) : (
-          <CookingPot className='size-4' />
-        )}
+        <RecipePicture
+          src={recipe.imageUrl}
+          sizes='36px'
+          iconClassName='size-4'
+        />
       </div>
       <Link
         href={`/recipes/${recipe.id}`}

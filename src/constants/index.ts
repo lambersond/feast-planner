@@ -33,6 +33,24 @@ export type MealSlot = (typeof MEAL_SLOTS)[number]
 /** How many pages AI may read for one person in a day, to keep its cost down. */
 export const AI_READS_PER_DAY = 20
 
+/**
+ * How many photos people can add to recipes, and how big they can be.
+ * Vercel Blob's free plan turns off for 30 days once its monthly allowances
+ * run out, so uploads pause for everyone well before they would.
+ */
+export const RECIPE_PHOTO_LIMITS = {
+  /** The biggest photo the server takes, in bytes. Browsers shrink them first. */
+  bytes: 1_000_000,
+  /** Uploads for one person in a day. */
+  perDay: 20,
+  /** Photos one person keeps, on recipes or waiting for one to be saved. */
+  kept: 300,
+  /** Uploads for everyone in 30 days, under Blob's 2,000 operations a month. */
+  perMonth: 1500,
+  /** Bytes kept for everyone, under Blob's 1 GB. */
+  keptBytes: 800_000_000,
+} as const
+
 /** How many drafts each person keeps. Past this, the oldest go. */
 export const MAX_DRAFTS = 50
 

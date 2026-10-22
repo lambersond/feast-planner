@@ -1,6 +1,7 @@
 import 'server-only'
 import * as repository from './recipe-repository'
 import { MAX_PUBLIC_RECIPES } from '@/constants'
+import { recipeImageService } from '@/server/recipe-image'
 import type { RecipeData, RecipeDetail } from '@/schemas/recipe-schema'
 
 export type RecipeFailure = {
@@ -71,7 +72,13 @@ export async function createRecipe(
     return PUBLIC_LIMIT_REACHED
   }
 
-  return toDetail(await repository.createRecipe(userId, data))
+  const { imageUrl, imageId } = await recipeImageService.pictureFor(
+    userId,
+    data.imageUrl,
+  )
+  return toDetail(
+    await repository.createRecipe(userId, { ...data, imageUrl }, imageId),
+  )
 }
 
 export async function updateRecipe(
@@ -92,13 +99,33 @@ export async function updateRecipe(
     return PUBLIC_LIMIT_REACHED
   }
 
-  return toDetail(await repository.updateRecipe(id, data))
+  const { imageUrl, imageId } = await recipeImageService.pictureFor(
+    userId,
+    data.imageUrl,
+    id,
+  )
+  const previous = await recipeImageService.photoOn(id)
+  const recipe = await repository.updateRecipe(
+    id,
+    { ...data, imageUrl },
+    imageId,
+  )
+
+  // A photo replaced or removed is deleted only once the save has taken it
+  // off the recipe, so a save that fails leaves the recipe as it was
+  if (previous && previous.id !== imageId) {
+    await recipeImageService.deletePhotos([previous])
+  }
+  return toDetail(recipe)
 }
 
 export async function deleteRecipe(userId: number, id: number) {
   const existing = await repository.findRecipeAccess(id)
   if (!existing || existing.authorId !== userId) return false
 
+  // Deleting the recipe takes its photo off it, and then the photo goes too
+  const photo = await recipeImageService.photoOn(id)
   await repository.deleteRecipe(id)
+  if (photo) await recipeImageService.deletePhotos([photo])
   return true
 }

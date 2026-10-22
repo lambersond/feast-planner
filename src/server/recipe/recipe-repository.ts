@@ -67,7 +67,12 @@ export async function findRecipeBySourceUrl(
   return recipe ?? undefined
 }
 
-export function createRecipe(authorId: number, data: RecipeData) {
+/** Saves a new recipe, with the photo it shows when it's one of ours. */
+export function createRecipe(
+  authorId: number,
+  data: RecipeData,
+  imageId?: number,
+) {
   const { columns, ingredients, steps } = toRows(data)
 
   return prisma.recipe.create({
@@ -77,13 +82,17 @@ export function createRecipe(authorId: number, data: RecipeData) {
       savedBy: { connect: { id: authorId } },
       ingredients: { create: ingredients },
       steps: { create: steps },
+      ...(imageId === undefined ? {} : { image: { connect: { id: imageId } } }),
     },
     include: withDetails,
   })
 }
 
-/** Replaces a recipe's fields, ingredients and steps in one transaction. */
-export function updateRecipe(id: number, data: RecipeData) {
+/**
+ * Replaces a recipe's fields, ingredients and steps in one transaction. The
+ * photo it showed comes off it, unless it's still `imageId`.
+ */
+export function updateRecipe(id: number, data: RecipeData, imageId?: number) {
   const { columns, ingredients, steps } = toRows(data)
 
   return prisma.recipe.update({
@@ -92,6 +101,10 @@ export function updateRecipe(id: number, data: RecipeData) {
       ...columns,
       ingredients: { deleteMany: {}, create: ingredients },
       steps: { deleteMany: {}, create: steps },
+      image:
+        imageId === undefined
+          ? { disconnect: true }
+          : { connect: { id: imageId } },
     },
     include: withDetails,
   })

@@ -1,10 +1,10 @@
 import { useId } from 'react'
-import { BookOpen, Check, Clock, CookingPot, Plus } from 'lucide-react'
-import Image from 'next/image'
+import { BookOpen, Check, Clock, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { Sides } from './sides'
 import { type AddDish, type CookMeal, mealKey } from './types'
 import { Button, buttonStyles } from '@/components/common'
+import { RecipePicture } from '@/components/recipe/recipe-picture'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import { type MealGroup, mealWhen } from '@/utils/meal-schedule'
 import type { UpcomingMeal } from '@/hooks/use-planned-meals'
@@ -38,18 +38,12 @@ export function NextMeal({
       className='grid overflow-hidden rounded-3xl border border-border-light bg-card shadow-card sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'
     >
       <div className='relative grid h-37 place-items-center bg-tertiary text-text-tertiary sm:h-auto sm:min-h-80'>
-        {recipe.imageUrl ? (
-          <Image
-            src={recipe.imageUrl}
-            alt=''
-            fill
-            preload
-            sizes='(min-width: 1152px) 460px, (min-width: 640px) 40vw, 100vw'
-            className='object-cover'
-          />
-        ) : (
-          <CookingPot className='size-14 sm:size-20' />
-        )}
+        <RecipePicture
+          src={recipe.imageUrl}
+          preload
+          sizes='(min-width: 1152px) 460px, (min-width: 640px) 40vw, 100vw'
+          iconClassName='size-14 sm:size-20'
+        />
       </div>
       <div className='flex flex-col gap-2 p-5 sm:gap-3 sm:px-10 sm:py-9'>
         <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>

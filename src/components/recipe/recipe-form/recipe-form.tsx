@@ -1,18 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ExternalLink, Save, X } from 'lucide-react'
-import Image from 'next/image'
+import { ExternalLink, Save } from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { IngredientsField } from './fields/ingredients-field'
 import { NumberField } from './fields/number-field'
+import { PhotoField } from './fields/photo-field'
 import { StepsField } from './fields/steps-field'
 import { TagsField } from './fields/tags-field'
 import {
   Alert,
   Button,
   Form,
-  IconButton,
   Input,
   ModalFooter,
   Switch,
@@ -26,6 +25,7 @@ import {
   type RecipeInput,
   recipeSchema,
 } from '@/schemas/recipe-schema'
+import { photoBytes, type ShrunkPhoto } from '@/utils/shrink-photo'
 import type { RecipeFormProps } from './types'
 
 function siteOf(url: string) {
@@ -34,6 +34,29 @@ function siteOf(url: string) {
   } catch {
     return url
   }
+}
+
+/** Why a photo wasn't added, to show as it is. */
+class PhotoUploadError extends Error {}
+
+/** A photo picked in the form, with its address once it's been sent. */
+type PickedPhoto = ShrunkPhoto & { url?: string }
+
+// Feast Picker keeps the photo, as JPEG bytes, and says where it is
+async function uploadPhoto(photo: ShrunkPhoto): Promise<string> {
+  const response = await fetch('/api/recipe/photo', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'image/jpeg' },
+    body: photoBytes(photo),
+  })
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok || typeof body.url !== 'string') {
+    throw new PhotoUploadError(
+      body.message ?? 'The photo couldn’t be added. Try again.',
+    )
+  }
+  return body.url
 }
 
 /**
@@ -51,6 +74,7 @@ export function RecipeForm({
   const { data: session } = useSession()
   const otherPublicRecipes = usePublicRecipeCount(session?.user?.id, recipeId)
   const [saveError, setSaveError] = useState<string>()
+  const [picked, setPicked] = useState<PickedPhoto>()
   const contentRef = useRef<HTMLDivElement>(null)
   const publicHintId = useId()
 
@@ -62,12 +86,11 @@ export function RecipeForm({
     control,
     handleSubmit,
     register,
-    setValue,
     formState: { errors, isSubmitting },
   } = form
-  const [imageUrl, sourceUrl, sourceName, title, isPublic] = useWatch({
+  const [sourceUrl, sourceName, isPublic] = useWatch({
     control,
-    name: ['imageUrl', 'sourceUrl', 'sourceName', 'title', 'public'],
+    name: ['sourceUrl', 'sourceName', 'public'],
   })
 
   // Start keyboard and screen reader users at the top of the form, without
@@ -82,13 +105,23 @@ export function RecipeForm({
   const save = async (recipe: RecipeData) => {
     setSaveError(undefined)
     try {
+      // A photo picked goes first, so the recipe saves with its address
+      let { imageUrl } = recipe
+      if (picked) {
+        imageUrl = picked.url ?? (await uploadPhoto(picked))
+        // Sent once: trying again after the recipe fails to save reuses it.
+        // Its preview stays, as showing the kept copy would cost an image
+        // optimization nobody sees
+        if (!picked.url) setPicked({ ...picked, url: imageUrl })
+      }
+
       const response = await fetch(
         recipeId ? `/api/recipe/${recipeId}` : '/api/recipe',
         {
           method: recipeId ? 'PUT' : 'POST',
           credentials: 'include',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(recipe),
+          body: JSON.stringify({ ...recipe, imageUrl }),
         },
       )
       const body = await response.json().catch(() => ({}))
@@ -97,8 +130,13 @@ export function RecipeForm({
         return
       }
       onSaved(body as RecipeDetail)
-    } catch {
-      setSaveError("The recipe couldn't be saved. Check your connection.")
+    } catch (error) {
+      // Nothing's saved, and a photo that wasn't added is still there to try
+      setSaveError(
+        error instanceof PhotoUploadError
+          ? error.message
+          : "The recipe couldn't be saved. Check your connection.",
+      )
     }
   }
 
@@ -120,24 +158,12 @@ export function RecipeForm({
             </Alert>
           )}
 
-          {imageUrl && (
-            <div className='relative aspect-video max-h-56 w-full overflow-hidden rounded-xl bg-card'>
-              <Image
-                src={imageUrl}
-                alt={title || 'Recipe photo'}
-                fill
-                sizes='(min-width: 768px) 640px, 100vw'
-                className='object-cover'
-              />
-              <IconButton
-                icon={X}
-                tooltip='Remove photo'
-                intent='custom'
-                className='absolute top-2 right-2 bg-scrim/55 text-on-scrim backdrop-blur-sm hover:bg-scrim/75'
-                onClick={() => setValue('imageUrl', '', { shouldDirty: true })}
-              />
-            </div>
-          )}
+          <PhotoField
+            picked={picked}
+            onPick={setPicked}
+            onRemove={() => setPicked(undefined)}
+            disabled={isSubmitting}
+          />
 
           <div className='flex flex-col gap-1'>
             <Input
