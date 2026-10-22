@@ -7,7 +7,11 @@ import {
   type ShoppingList,
   type ShoppingListState,
 } from '@/schemas/shopping-list-schema'
-import { type MealIngredient, shoppingItems } from '@/utils/shopping-list'
+import {
+  listKey,
+  type MealIngredient,
+  shoppingItems,
+} from '@/utils/shopping-list'
 import type { MealSlot } from '@/constants'
 import type { MealSlot as StoredMealSlot } from '@prisma/client'
 
@@ -127,7 +131,8 @@ export async function getShoppingList(
 /**
  * Makes the user's shopping list from the meals they have planned from the
  * day `from` on, in place of their last one. What they'd checked off stays
- * checked, unless a meal that wasn't on the last list needs it too.
+ * checked, unless a meal that wasn't on the last list needs it too, or it's
+ * now added up with something they hadn't checked off.
  * Undefined when nothing's planned.
  */
 export async function makeShoppingList(userId: number, from: string) {
@@ -138,21 +143,29 @@ export async function makeShoppingList(userId: number, from: string) {
   const last = meals.at(-1)
   if (!last) return
 
-  // The meals each thing checked off was bought for
-  const boughtFor = new Map(
-    previous?.items
-      .filter(item => item.checked)
-      .map(item => [item.key, new Set(item.mealIds)]),
-  )
+  // The meals each thing checked off was bought for, and each thing not
+  // checked off is still needed for, by the key its name has now, so checks
+  // carry over when keys are made another way. Things the list now adds up
+  // were bought for the meals of each of them checked off, but not for a meal
+  // one of them was still needed for.
+  const boughtFor = new Map<string, Set<number>>()
+  const neededFor = new Map<string, Set<number>>()
+  for (const item of previous?.items ?? []) {
+    const mealsOf = item.checked ? boughtFor : neededFor
+    const key = listKey(item.name)
+    mealsOf.set(key, new Set([...(mealsOf.get(key) ?? []), ...item.mealIds]))
+  }
   const uses = usesOf(meals)
   const items = shoppingItems(linesOf(meals)).map(
     ({ meals: mealIds, ...item }) => {
       const bought = boughtFor.get(item.key)
+      const needed = neededFor.get(item.key)
       return {
         ...item,
         mealIds,
         uses: uses.get(item.key) ?? { meals: [], dishes: [] },
-        checked: !!bought && mealIds.every(id => bought.has(id)),
+        checked:
+          !!bought && mealIds.every(id => bought.has(id) && !needed?.has(id)),
       }
     },
   )

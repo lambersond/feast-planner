@@ -47,6 +47,11 @@ async function optionsFor(userId = 7): Promise<ImportOptions> {
 }
 
 const MODEL = 'anthropic/claude-haiku-5.5'
+// As AI Gateway answers for a model the account's plan doesn't include
+const TURNED_AWAY = Object.assign(
+  new Error('Free tier users do not have access to this model.'),
+  { name: 'GatewayInternalServerError', statusCode: 403 },
+)
 const PHOTO_MODEL = 'anthropic/claude-sonnet-5.5'
 
 beforeEach(() => {
@@ -103,6 +108,19 @@ describe('server/recipe-import/import-for-user', () => {
     await expect(readWithAi?.('<p>Chili</p>', pageUrl)).resolves.toEqual({
       warning: "AI couldn't read this page just now.",
     })
+  })
+
+  it('says AI reading isn’t available when AI Gateway turns the model away', async () => {
+    jest.mocked(readRecipeWithAi).mockRejectedValue(TURNED_AWAY as never)
+    const { readWithAi } = await optionsFor()
+
+    await expect(readWithAi?.('<p>Chili</p>', pageUrl)).resolves.toEqual({
+      warning: "AI reading isn't available right now.",
+    })
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('RECIPE_AI_MODEL'),
+      TURNED_AWAY,
+    )
   })
 
   it('has nothing to say when the page has no recipe', async () => {
@@ -307,6 +325,21 @@ describe('server/recipe-import/import-for-user', () => {
         ok: false,
         error: 'AI_FAILED',
       })
+    })
+
+    it('doesn’t ask to try again when AI Gateway turns the model away', async () => {
+      jest.mocked(readRecipeFromPhotos).mockRejectedValue(TURNED_AWAY as never)
+
+      await expect(importPhotosFor(7, PHOTOS)).resolves.toEqual({
+        ok: false,
+        error: 'AI_UNAVAILABLE',
+        message: "Reading recipes from photos isn't available right now.",
+      })
+      // With what to check, for whoever runs Feast Picker
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining('RECIPE_PHOTO_MODEL'),
+        TURNED_AWAY,
+      )
     })
   })
 })
