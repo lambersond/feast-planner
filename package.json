@@ -21,6 +21,8 @@
     "@floating-ui/react": "^0.27.20",
     "@hookform/resolvers": "^5.9.1",
     "@prisma/client": "6.19.3",
+    "@vercel/blob": "^2.8.2",
+    "@vercel/functions": "^3.10.3",
     "ai": "^7.0.137",
     "cheerio": "^1.2.0",
     "clsx": "^2.1.1",
@@ -30,6 +32,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-hook-form": "^7.89.0",
+    "sharp": "^0.35.5",
     "undici": "^7.30.0",
     "zod": "^4.6.5"
   },
