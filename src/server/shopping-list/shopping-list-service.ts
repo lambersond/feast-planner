@@ -131,7 +131,8 @@ export async function getShoppingList(
 /**
  * Makes the user's shopping list from the meals they have planned from the
  * day `from` on, in place of their last one. What they'd checked off stays
- * checked, unless a meal that wasn't on the last list needs it too.
+ * checked, unless a meal that wasn't on the last list needs it too, or it's
+ * now added up with something they hadn't checked off.
  * Undefined when nothing's planned.
  */
 export async function makeShoppingList(userId: number, from: string) {

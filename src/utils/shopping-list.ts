@@ -208,8 +208,9 @@ function preparationMatching(words: string[]) {
   const word = String.raw`\b(?:pre-)?(?:${words.join('|')})\b`
   return {
     words: new RegExp(word, 'gi'),
+    // Not after a noun or colour ending in "ed", as "flaxseed" and "red" do
     joined: new RegExp(
-      String.raw`(\b\w+ed)\s+(?:and|or|&)\s+(?=${word})`,
+      String.raw`(\b\w+ed)(?<!seed|weed|\bred)\s+(?:and\/or|and|or|&)\s+(?=${word})`,
       'gi',
     ),
   }
@@ -240,7 +241,10 @@ const describesOnly = (text: string) =>
 function withoutNotes(name: string) {
   let text = name
   while (/\([^()]*\)/.test(text)) text = text.replaceAll(/\([^()]*\)/g, ' ')
-  return text.replace(/\(.*$/, ' ').replaceAll(')', ' ')
+  // A bracket left open is cut from, unless nothing's named before it
+  const cut = text.replace(/\(.*$/, ' ')
+  const named = describesOnly(cut) ? text.replaceAll('(', ' ') : cut
+  return named.replaceAll(')', ' ')
 }
 
 /**

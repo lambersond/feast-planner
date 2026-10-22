@@ -765,6 +765,32 @@ describe('utils/shopping-list', () => {
       { Garlic: '2 cloves', 'Whole cloves': '10' },
     ],
     [
+      'lists a unit with only describing words before it, not leaving it out',
+      [['4', 'large cloves', 'Roast']],
+      { 'Large cloves': '4' },
+    ],
+    [
+      'reads a bracket left open',
+      [
+        ['1 cup', 'chicken broth (low sodium', 'Soup'],
+        ['1', '(15 oz can black beans, drained', 'Chili'],
+        ['2', 'garlic cloves)', 'Pasta'],
+      ],
+      {
+        '15 oz can black beans': '1',
+        'Chicken broth': '1 cup',
+        Garlic: '2 cloves',
+      },
+    ],
+    [
+      'keeps the "and" between two things',
+      [
+        ['1 tbsp', 'flaxseed and chopped walnuts', 'Granola'],
+        ['1 cup', 'red and shredded green cabbage', 'Slaw'],
+      ],
+      { 'Flaxseed and walnuts': '1 tbsp', 'Red and green cabbage': '1 cup' },
+    ],
+    [
       'matches names with hyphens, apostrophes, accents or another spelling',
       [
         ['1 cup', "confectioners' sugar", 'Cake'],
@@ -1235,6 +1261,7 @@ describe('utils/shopping-list', () => {
     ['1 cup', 'chopped walnuts', '1/2 cup', 'walnuts'],
     ['1 lb', 'peeled and deveined shrimp', '1 lb', 'shrimp'],
     ['2 cups', 'cooked and shredded chicken', '1 cup', 'cooked chicken'],
+    ['2 cups', 'cooked and/or shredded chicken', '1 cup', 'cooked chicken'],
     ['1/2 cup', 'toasted and chopped pecans', '1/4 cup', 'toasted pecans'],
     ['1 cup', 'ripe and/or frozen bananas', '1 cup', 'frozen bananas'],
     ['8 oz', 'pre-sliced mushrooms', '8 oz', 'mushrooms, sliced'],
