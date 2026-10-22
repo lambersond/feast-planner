@@ -7,7 +7,11 @@ import {
   type ShoppingList,
   type ShoppingListState,
 } from '@/schemas/shopping-list-schema'
-import { type MealIngredient, shoppingItems } from '@/utils/shopping-list'
+import {
+  listKey,
+  type MealIngredient,
+  shoppingItems,
+} from '@/utils/shopping-list'
 import type { MealSlot } from '@/constants'
 import type { MealSlot as StoredMealSlot } from '@prisma/client'
 
@@ -138,12 +142,18 @@ export async function makeShoppingList(userId: number, from: string) {
   const last = meals.at(-1)
   if (!last) return
 
-  // The meals each thing checked off was bought for
-  const boughtFor = new Map(
-    previous?.items
-      .filter(item => item.checked)
-      .map(item => [item.key, new Set(item.mealIds)]),
-  )
+  // The meals each thing checked off was bought for, by the key its name has
+  // now, so checks carry over when keys are made another way. Things the list
+  // now adds up were bought for the meals of each of them checked off.
+  const boughtFor = new Map<string, Set<number>>()
+  for (const item of previous?.items ?? []) {
+    if (!item.checked) continue
+    const key = listKey(item.name)
+    boughtFor.set(
+      key,
+      new Set([...(boughtFor.get(key) ?? []), ...item.mealIds]),
+    )
+  }
   const uses = usesOf(meals)
   const items = shoppingItems(linesOf(meals)).map(
     ({ meals: mealIds, ...item }) => {

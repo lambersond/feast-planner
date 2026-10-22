@@ -1,4 +1,21 @@
 import { AMOUNT, NUMBER, PAREN, UNIT } from './parse-ingredient'
+import {
+  CHEESES,
+  CUT_WORDS,
+  DESCRIPTORS,
+  FRESH_KEPT_WORDS,
+  IRREGULAR,
+  NOTE_WORDS,
+  PLURALS,
+  PREFERRED,
+  PREPARATION_WORDS,
+  SAME_AS,
+  SOME_WORDS,
+  SPELLINGS,
+  UNIT_WORDS,
+} from './shopping-list-words'
+
+export { SAME_AS } from './shopping-list-words'
 
 /** An ingredient of a planned recipe, listed once for each meal it's planned for. */
 export type MealIngredient = {
@@ -56,92 +73,11 @@ const FRACTIONS: Record<string, number> = {
   '⅒': 1 / 10,
 }
 
-// The words recipes use for a unit, by the one the list shows
-const UNIT_WORDS: Record<string, string[]> = {
-  cup: ['c', 'cup', 'cups'],
-  tbsp: [
-    'tablespoon',
-    'tablespoons',
-    'tbsp',
-    'tbsps',
-    'tbl',
-    'tbls',
-    'tbs',
-    'tb',
-  ],
-  tsp: ['teaspoon', 'teaspoons', 'tsp', 'tsps', 't'],
-  'fl oz': ['fl oz', 'floz', 'fluid ounce', 'fluid ounces'],
-  oz: ['ounce', 'ounces', 'oz'],
-  lb: ['pound', 'pounds', 'lb', 'lbs'],
-  kg: ['kilogram', 'kilograms', 'kilo', 'kilos', 'kg'],
-  g: ['gram', 'grams', 'gr', 'g'],
-  mg: ['milligram', 'milligrams', 'mg'],
-  ml: ['milliliter', 'milliliters', 'millilitre', 'millilitres', 'ml'],
-  cl: ['centiliter', 'centiliters', 'centilitre', 'centilitres', 'cl'],
-  dl: ['deciliter', 'deciliters', 'decilitre', 'decilitres', 'dl'],
-  l: ['liter', 'liters', 'litre', 'litres', 'l'],
-  qt: ['quart', 'quarts', 'qt', 'qts'],
-  pt: ['pint', 'pints', 'pt', 'pts'],
-  gal: ['gallon', 'gallons', 'gal'],
-  clove: ['clove', 'cloves'],
-  can: ['can', 'cans', 'tin', 'tins'],
-  jar: ['jar', 'jars'],
-  bottle: ['bottle', 'bottles'],
-  package: ['package', 'packages', 'packet', 'packets', 'pkg', 'pkgs'],
-  box: ['box', 'boxes'],
-  bag: ['bag', 'bags'],
-  stick: ['stick', 'sticks'],
-  slice: ['slice', 'slices'],
-  piece: ['piece', 'pieces', 'pc', 'pcs'],
-  pinch: ['pinch', 'pinches'],
-  dash: ['dash', 'dashes'],
-  drop: ['drop', 'drops'],
-  handful: ['handful', 'handfuls'],
-  bunch: ['bunch', 'bunches'],
-  sprig: ['sprig', 'sprigs'],
-  stalk: ['stalk', 'stalks'],
-  head: ['head', 'heads'],
-  fillet: ['fillet', 'fillets'],
-  sheet: ['sheet', 'sheets'],
-  scoop: ['scoop', 'scoops'],
-  cube: ['cube', 'cubes'],
-  inch: ['inch', 'inches'],
-  cm: ['cm'],
-}
-
 const UNIT_OF = new Map(
   Object.entries(UNIT_WORDS).flatMap(([unit, words]) =>
     words.map(word => [word, unit]),
   ),
 )
-
-// Units that read better as plurals, such as "2 cups" but "2 tbsp"
-const PLURALS: Record<string, string> = {
-  cup: 'cups',
-  clove: 'cloves',
-  can: 'cans',
-  jar: 'jars',
-  bottle: 'bottles',
-  package: 'packages',
-  box: 'boxes',
-  bag: 'bags',
-  stick: 'sticks',
-  slice: 'slices',
-  piece: 'pieces',
-  pinch: 'pinches',
-  dash: 'dashes',
-  drop: 'drops',
-  handful: 'handfuls',
-  bunch: 'bunches',
-  sprig: 'sprigs',
-  stalk: 'stalks',
-  head: 'heads',
-  fillet: 'fillets',
-  sheet: 'sheets',
-  scoop: 'scoops',
-  cube: 'cubes',
-  inch: 'inches',
-}
 
 // Units some recipes put after the name, as in "2 garlic cloves"
 const TRAILING_UNITS = new Set(['clove', 'head', 'stalk', 'sprig', 'bunch'])
@@ -174,25 +110,7 @@ const AMOUNT_SIZES = new RegExp(
   'gi',
 )
 
-// Amounts that only say some is needed
-const SOME_WORDS = [
-  'to taste',
-  'as needed',
-  'as desired',
-  'if desired',
-  'optional',
-  'to serve',
-  'to garnish',
-  'for serving',
-  'for garnish',
-  'for garnishing',
-  'for topping',
-  'for drizzling',
-  'for greasing',
-  'for dusting',
-  'for frying',
-]
-
+// A quantity that only says some is needed, as "to taste" or "(optional)"
 const SOME = new RegExp(String.raw`^\(?(?:${SOME_WORDS.join('|')})\)?\.?$`, 'i')
 
 function unitOf(text: string) {
@@ -279,133 +197,20 @@ function measuresOf(quantity: string): { measures: Measure[]; words?: string } {
   return { measures }
 }
 
+// Any of the words, as whole words
 const wordsMatching = (words: string[], flags = 'gi') =>
   new RegExp(String.raw`\b(?:${words.join('|')})\b`, flags)
 
-// Words about how to cut it, which don't change what to buy, unless it's
-// bought cut, as diced tomatoes are in a can
-const CUT_WORDS = [
-  'chopped',
-  'diced',
-  'minced',
-  'sliced',
-  'grated',
-  'shredded',
-  'cubed',
-  'halved',
-  'quartered',
-]
-
-// Other words about readying it, or how good it is, which never do. Toasted,
-// crushed, ground, dried and the like make it another thing to buy.
-const PREPARATION_WORDS = [
-  'finely',
-  'roughly',
-  'coarsely',
-  'thinly',
-  'freshly',
-  'peeled',
-  'softened',
-  'melted',
-  'beaten',
-  'divided',
-  'packed',
-  'firmly',
-  'lightly',
-  'loosely',
-  'squeezed',
-  'crumbled',
-  'drained',
-  'rinsed',
-  'trimmed',
-  'pitted',
-  'cored',
-  'deveined',
-  'julienned',
-  'smashed',
-  'sifted',
-  'uncooked',
-  'zested',
-  'juiced',
-  'pure',
-  'ripe',
-  'very',
-]
-
+// Words about readying it, but for a packaged name not how it's cut, as it's
+// bought cut
 const PREPARATION = wordsMatching([...CUT_WORDS, ...PREPARATION_WORDS])
 const PACKAGED_PREPARATION = wordsMatching(PREPARATION_WORDS)
 
-// Words that describe it, which a comma can follow, as in "boneless, skinless
-// chicken breasts"
-const DESCRIPTORS = new Set([
-  'large',
-  'medium',
-  'small',
-  'extra-large',
-  'extra',
-  'jumbo',
-  ...CUT_WORDS,
-  ...PREPARATION_WORDS,
-  'fresh',
-  'boneless',
-  'skinless',
-  'bone-in',
-  'skin-on',
-  'and',
-])
+// Names in which "fresh" means another thing to buy, as in fresh mozzarella
+const FRESH_KEPT = wordsMatching(FRESH_KEPT_WORDS, 'i')
 
-// Things that are another thing to buy fresh, as fresh mozzarella and fresh
-// pasta are, so "fresh" stays in their names
-const FRESH_KEPT = wordsMatching(
-  [
-    'mozzarella',
-    'burrata',
-    'pasta',
-    'noodles?',
-    'fettuccine',
-    'linguine',
-    'lasagna',
-    'ravioli',
-    'tortellini',
-    'gnocchi',
-    'yeast',
-    'breadcrumbs?',
-    'crumbs?',
-    'chorizo',
-    'corn',
-    'peas?',
-    'oregano',
-    'turmeric',
-    'horseradish',
-    'salsa',
-    'ham',
-    'coconut',
-    'bay',
-  ],
-  'i',
-)
-
-// Notes recipes put after a name, as in "olive oil plus more for drizzling"
-const NOTES = [
-  'plus more',
-  'plus extra',
-  'to taste',
-  'as needed',
-  'if needed',
-  'if desired',
-  'optional',
-  'for serving',
-  'for garnish',
-  'for garnishing',
-  'for topping',
-  'for drizzling',
-  'for greasing',
-  'for dusting',
-  'for frying',
-  'for brushing',
-]
-
-const NOTE = new RegExp(String.raw`\s+(?:${NOTES.join('|')})\b.*$`, 'i')
+// A note after the name, as in "olive oil plus more for drizzling"
+const NOTE = new RegExp(String.raw`\s+(?:${NOTE_WORDS.join('|')})\b.*$`, 'i')
 
 // Whether a name so far only describes it, as "boneless" does
 const describesOnly = (text: string) =>
@@ -450,26 +255,6 @@ function shoppingName(name: string, packaged: boolean) {
   )
 }
 
-// Plurals the rules below get wrong
-const IRREGULAR = new Map(
-  Object.entries({
-    leaves: 'leaf',
-    loaves: 'loaf',
-    halves: 'half',
-    calves: 'calf',
-    knives: 'knife',
-    cookies: 'cookie',
-    brownies: 'brownie',
-    veggies: 'veggie',
-    smoothies: 'smoothie',
-    chilies: 'chili',
-    chillies: 'chilli',
-    quiches: 'quiche',
-    brioches: 'brioche',
-    pierogies: 'pierogi',
-  }),
-)
-
 function singular(word: string) {
   const irregular = IRREGULAR.get(word)
   if (irregular) return irregular
@@ -478,120 +263,6 @@ function singular(word: string) {
   if (/[^s]s$/.test(word)) return word.slice(0, -1)
   return word
 }
-
-// Other spellings of a word
-const SPELLINGS = new Map(
-  Object.entries({ yoghurt: 'yogurt', yoghourt: 'yogurt' }),
-)
-
-// Cheeses named the same with the word "cheese" or without. Cream, cottage,
-// goat and blue cheese aren't, as they'd be another thing without it.
-const CHEESES = new Set([
-  'asiago',
-  'brie',
-  'burrata',
-  'camembert',
-  'cheddar',
-  'colby',
-  'cotija',
-  'emmental',
-  'feta',
-  'fontina',
-  'gorgonzola',
-  'gouda',
-  'gruyere',
-  'halloumi',
-  'havarti',
-  'jack',
-  'manchego',
-  'mascarpone',
-  'mozzarella',
-  'muenster',
-  'paneer',
-  'parmesan',
-  'pecorino',
-  'provolone',
-  'reggiano',
-  'ricotta',
-  'romano',
-  'swiss',
-])
-
-/**
- * Other names for the same thing to buy, by key. Only a whole key matches,
- * so coconut milk is never milk.
- */
-export const SAME_AS: ReadonlyMap<string, string> = new Map(
-  Object.entries({
-    'granulated sugar': 'sugar',
-    'white sugar': 'sugar',
-    'granulated white sugar': 'sugar',
-    'white granulated sugar': 'sugar',
-    'confectioner sugar': 'powdered sugar',
-    'icing sugar': 'powdered sugar',
-    'ground black pepper': 'black pepper',
-    'cracked black pepper': 'black pepper',
-    'ground pepper': 'black pepper',
-    'cayenne pepper': 'cayenne',
-    'ground cayenne': 'cayenne',
-    'ground cayenne pepper': 'cayenne',
-    'crushed red pepper': 'red pepper flake',
-    'crushed red pepper flake': 'red pepper flake',
-    'jalapeno pepper': 'jalapeno',
-    'yellow onion': 'onion',
-    'brown onion': 'onion',
-    scallion: 'green onion',
-    'spring onion': 'green onion',
-    'heavy whipping cream': 'heavy cream',
-    'parmigiano reggiano': 'parmesan',
-    parmigiano: 'parmesan',
-    'ground allspice': 'allspice',
-    'ground cardamom': 'cardamom',
-    'ground cinnamon': 'cinnamon',
-    'ground cumin': 'cumin',
-    'ground nutmeg': 'nutmeg',
-    'ground turmeric': 'turmeric',
-    vanilla: 'vanilla extract',
-    'bicarbonate of soda': 'baking soda',
-    'garbanzo bean': 'chickpea',
-    garbanzo: 'chickpea',
-    'corn starch': 'cornstarch',
-    'romaine lettuce': 'romaine',
-    courgette: 'zucchini',
-    aubergine: 'eggplant',
-    rocket: 'arugula',
-    // Oregano on its own is dried, as fresh oregano is named
-    oregano: 'dried oregano',
-    'basil leaf': 'basil',
-    'cilantro leaf': 'cilantro',
-    'mint leaf': 'mint',
-    'parsley leaf': 'parsley',
-    'rosemary leaf': 'rosemary',
-    'sage leaf': 'sage',
-    'tarragon leaf': 'tarragon',
-    'thyme leaf': 'thyme',
-    // Variants that do for every recipe, so they're bought by that name
-    'all purpose flour': 'flour',
-    'ap flour': 'flour',
-    'plain flour': 'flour',
-    'unbleached all purpose flour': 'flour',
-    'unbleached flour': 'flour',
-    'unsalted butter': 'butter',
-    'whole milk': 'milk',
-    'extra virgin olive oil': 'olive oil',
-    evoo: 'olive oil',
-  }),
-)
-
-// What to buy when a recipe names the variant: it does for every recipe
-const PREFERRED = new Map(
-  Object.entries({
-    flour: 'All-purpose flour',
-    butter: 'Unsalted butter',
-    milk: 'Whole milk',
-    'olive oil': 'Extra-virgin olive oil',
-  }),
-)
 
 /** The same for every way recipes write a name: "Large Eggs" and "egg" match. */
 function writtenKey(name: string) {
@@ -911,12 +582,15 @@ function writeCounts(measures: Measure[]) {
 }
 
 // A line naming salt and pepper both, as "salt and freshly ground black pepper"
-const SALT_AND_PEPPER =
-  /^((?:kosher |sea |fine |table |coarse )?salt) (?:and|&) ((?:ground |cracked )?(?:black )?pepper)$/i
+const SALT = '(?:kosher |sea |fine |table |coarse )?salt'
+const PEPPER = '(?:ground |cracked )?(?:black )?pepper'
+const SALT_AND_PEPPER = new RegExp(`^(${SALT}) (?:and|&) (${PEPPER})$`, 'i')
 
 // A unit before the name, as in "sprigs of thyme" or "pinch of salt"
-const LEADING_UNIT =
-  /^(cloves?|heads?|stalks?|sprigs?|bunch(?:es)?|pinch(?:es)?|dash(?:es)?|handfuls?|ribs?) of (.+)$/i
+const LEADING_UNIT = new RegExp(
+  '^(cloves?|heads?|stalks?|sprigs?|bunch(?:es)?|pinch(?:es)?|dash(?:es)?|handfuls?|ribs?) of (.+)$',
+  'i',
+)
 
 const CELERY_RIBS = /^celery ribs?$/i
 
@@ -1013,7 +687,7 @@ type Line = {
 
 // A sized package counts packages, so it doesn't add up with its unit
 const groupOf = (measure: Measure) =>
-  (measure.size ? undefined : familyOf(measure.unit)) ?? measure.unit
+  (measure.size === '' ? familyOf(measure.unit) : undefined) ?? measure.unit
 
 // The name a line shows, without sizes the recipes don't agree on: "large
 // onion" and "small onions" are onions
@@ -1028,8 +702,10 @@ function nameOf({ name, sizes, preferred }: Line) {
 
 /**
  * The shopping list for meals' ingredients: one line for each thing to buy,
- * with how much of it they need altogether, A to Z. A recipe planned for two
- * meals counts twice.
+ * with how much of it they need altogether, A to Z. Like items add up, in
+ * units that convert, such as cups and tablespoons, and by any of their
+ * names, such as scallions and green onions. A recipe planned for two meals
+ * counts twice.
  */
 export function shoppingItems(ingredients: MealIngredient[]): ShoppingItem[] {
   const lines = new Map<string, Line>()

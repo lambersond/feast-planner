@@ -82,22 +82,6 @@ export const PLURALS: Record<string, string> = {
   inch: 'inches',
 }
 
-// Units some recipes put after the name, as in "2 garlic cloves"
-export const TRAILING_UNITS = new Set([
-  'clove',
-  'head',
-  'stalk',
-  'sprig',
-  'bunch',
-])
-
-// Units bought as they come, whatever is in them
-export const PACKAGES = new Set(['can', 'jar', 'bottle', 'package', 'box', 'bag'])
-
-// The units bare pepper is measured in when it's black pepper: counted, it's
-// a bell pepper, as recipes from the UK call them
-export const SPOONS = new Set(['tsp', 'tbsp', 'pinch', 'dash'])
-
 // Amounts that only say some is needed
 export const SOME_WORDS = [
   'to taste',
@@ -208,7 +192,7 @@ export const DESCRIPTORS = new Set([
 
 // Things that are another thing to buy fresh, as fresh mozzarella and fresh
 // pasta are, so "fresh" stays in their names
-export const FRESH_KEPT = [
+export const FRESH_KEPT_WORDS = [
   'mozzarella',
   'burrata',
   'pasta',
@@ -221,6 +205,7 @@ export const FRESH_KEPT = [
   'gnocchi',
   'yeast',
   'breadcrumbs?',
+  // Bread crumbs too
   'crumbs?',
   'chorizo',
   'corn',
