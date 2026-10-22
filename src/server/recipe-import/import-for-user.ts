@@ -1,4 +1,5 @@
 import 'server-only'
+import { isAiAccessError } from './ai-errors'
 import {
   readRecipeFromPhotos,
   readRecipeWithAi,
@@ -88,6 +89,13 @@ function aiReaderFor(userId: number): ReadText | undefined {
       const recipe = await readRecipeWithAi(text, pageUrl, model)
       return recipe ? { recipe } : {}
     } catch (error) {
+      if (isAiAccessError(error)) {
+        console.error(
+          'AI Gateway turned away reading a page: check RECIPE_AI_MODEL and the AI Gateway account',
+          error,
+        )
+        return { warning: "AI reading isn't available right now." }
+      }
       console.error('Reading a recipe with AI failed', error)
       return { warning: "AI couldn't read this page just now." }
     }
@@ -185,6 +193,18 @@ export async function importPhotosFor(
         "We couldn't find a recipe in that photo. Try a closer, sharper shot of the whole recipe.",
     }
   } catch (error) {
+    // Trying again won't help until the model or the account changes
+    if (isAiAccessError(error)) {
+      console.error(
+        'AI Gateway turned away reading photos: check RECIPE_PHOTO_MODEL (or RECIPE_AI_MODEL) and the AI Gateway account',
+        error,
+      )
+      return {
+        ok: false,
+        error: 'AI_UNAVAILABLE',
+        message: "Reading recipes from photos isn't available right now.",
+      }
+    }
     console.error('Reading a recipe from photos failed', error)
     return {
       ok: false,
