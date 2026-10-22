@@ -1,7 +1,6 @@
 import { useId, useState } from 'react'
 import clsx from 'clsx'
 import { CookingPot, Plus, Shuffle } from 'lucide-react'
-import Image from 'next/image'
 import {
   Alert,
   Button,
@@ -9,6 +8,7 @@ import {
   Input,
   Modal,
 } from '@/components/common'
+import { RecipePicture } from '@/components/recipe/recipe-picture'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import { useMealPlanApis, useUpcomingMeals } from '@/hooks/use-planned-meals'
@@ -67,17 +67,11 @@ function DishRow({
       )}
     >
       <div className='relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-tertiary text-text-tertiary'>
-        {recipe.imageUrl ? (
-          <Image
-            src={recipe.imageUrl}
-            alt=''
-            fill
-            sizes='48px'
-            className='object-cover'
-          />
-        ) : (
-          <CookingPot className='size-5' />
-        )}
+        <RecipePicture
+          src={recipe.imageUrl}
+          sizes='48px'
+          iconClassName='size-5'
+        />
       </div>
       <div className='min-w-0 flex-1'>
         <p className='line-clamp-2 font-medium text-text-primary'>

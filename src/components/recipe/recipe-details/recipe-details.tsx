@@ -1,9 +1,11 @@
 import clsx from 'clsx'
-import { ChevronLeft, ExternalLink } from 'lucide-react'
-import Image from 'next/image'
+import { ChevronLeft, ExternalLink, Flag } from 'lucide-react'
 import Link from 'next/link'
 import { RecipeActions } from '../recipe-actions'
+import { RecipePicture } from '../recipe-picture'
 import { RecipeTabs } from './recipe-tabs'
+import { PRIVACY_CONTACT } from '@/components/privacy'
+import { SITE_URL } from '@/constants'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import { groupBySection } from '@/utils/group-by-section'
 import type { RecipeDetail } from '@/schemas/recipe-schema'
@@ -142,6 +144,14 @@ function Steps({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
   )
 }
 
+// An email saying which recipe, for anyone who thinks a public one shouldn't
+// be up, such as for a photo that isn't its author's to share
+function reportLink(recipe: RecipeDetail) {
+  const subject = `Report a recipe: ${recipe.title}`
+  const body = `${SITE_URL}/recipes/${recipe.id}\n\nWhat’s wrong with it:\n`
+  return `mailto:${PRIVACY_CONTACT}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
 type RecipeDetailsProps = {
   recipe: RecipeDetail
   isAuthor: boolean
@@ -169,15 +179,14 @@ export function RecipeDetails({
         )}
         <header className='flex flex-col gap-5 md:flex-row md:flex-wrap md:gap-10'>
           {recipe.imageUrl && (
-            // Edge to edge on phones
-            <div className='relative -mx-4 h-46 overflow-hidden bg-card sm:-mx-6 md:mx-0 md:aspect-4/3 md:h-auto md:max-w-110 md:flex-[1_1_22rem] md:rounded-[1.75rem] md:shadow-card'>
-              <Image
+            // Edge to edge on phones. The title follows, so screen readers
+            // skip the photo rather than hear it twice.
+            <div className='relative -mx-4 grid h-46 place-items-center overflow-hidden bg-card text-text-tertiary sm:-mx-6 md:mx-0 md:aspect-4/3 md:h-auto md:max-w-110 md:flex-[1_1_22rem] md:rounded-[1.75rem] md:shadow-card'>
+              <RecipePicture
                 src={recipe.imageUrl}
-                alt={recipe.title}
-                fill
                 preload
                 sizes='(min-width: 768px) 440px, 100vw'
-                className='object-cover'
+                iconClassName='size-14 md:size-20'
               />
             </div>
           )}
@@ -228,6 +237,16 @@ export function RecipeDetails({
         ingredientCount={recipe.ingredients.length}
         stepCount={recipe.steps.length}
       />
+
+      {recipe.public && !isAuthor && (
+        <a
+          href={reportLink(recipe)}
+          className='-ml-1 inline-flex min-h-11 items-center gap-1.5 self-start rounded-lg pr-2 text-sm font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
+        >
+          <Flag aria-hidden className='size-4' />
+          Report this recipe
+        </a>
+      )}
     </article>
   )
 }

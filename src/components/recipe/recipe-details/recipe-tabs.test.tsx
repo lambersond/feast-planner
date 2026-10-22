@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RecipeDetails } from './recipe-details'
 import { RecipeTabs } from './recipe-tabs'
+import { PRIVACY_CONTACT } from '@/components/privacy'
 import type { RecipeDetail } from '@/schemas/recipe-schema'
 
 // The actions have their own tests
@@ -176,5 +177,40 @@ describe('components/recipe/recipe-details', () => {
     expect(
       steps.getAllByRole('listitem').map(item => item.textContent),
     ).toEqual(['1Heat the oven.', '2Bake for 20 minutes.'])
+  })
+
+  it('shows its photo without reading the title out twice', () => {
+    render(
+      <RecipeDetails
+        recipe={{ ...RECIPE, imageUrl: 'https://example.com/cornbread.jpg' }}
+        isAuthor
+        signedIn
+      />,
+    )
+
+    expect(screen.getByRole('presentation')).toHaveAttribute('alt', '')
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('lets anyone report a public recipe, signed in or not', () => {
+    render(<RecipeDetails recipe={RECIPE} isAuthor={false} signedIn={false} />)
+
+    const report = screen.getByRole('link', { name: 'Report this recipe' })
+    const email = new URL(report.getAttribute('href') ?? '')
+    expect(email.protocol).toBe('mailto:')
+    expect(email.pathname).toBe(PRIVACY_CONTACT)
+    expect(email.searchParams.get('subject')).toBe('Report a recipe: Cornbread')
+    // Which recipe it is, wherever the email's read
+    expect(email.searchParams.get('body')).toMatch(
+      /^https:\/\/\S+\/recipes\/7\n/,
+    )
+  })
+
+  it('leaves out the report link for the recipe’s author', () => {
+    render(<RecipeDetails recipe={RECIPE} isAuthor signedIn />)
+
+    expect(
+      screen.queryByRole('link', { name: 'Report this recipe' }),
+    ).not.toBeInTheDocument()
   })
 })

@@ -24,6 +24,7 @@ model User {
   aiPageReads  AiPageRead[]
   shoppingList ShoppingList?
   recipeDrafts RecipeDraft[]
+  recipeImages RecipeImage[]
 }
 
 model Recipe {
@@ -47,6 +48,8 @@ model Recipe {
   author       User          @relation(fields: [authorId], references: [id])
   savedBy      User[]        @relation("SavedRecipes")
   plannedMeals PlannedMeal[]
+  // The photo its author added, if any. imageUrl is then its address
+  image        RecipeImage?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 }
@@ -142,6 +145,26 @@ model RecipeDraft {
   updatedAt DateTime @updatedAt
 
   @@index([userId, sourceUrl])
+}
+
+// A photo someone added to a recipe, kept in Vercel Blob. It waits without a
+// recipe from when it's uploaded until the recipe is saved, and one nothing
+// uses is deleted after a day.
+model RecipeImage {
+  id        Int       @id @default(autoincrement())
+  // Emptied when the account is deleted, leaving the photo to the daily cleanup
+  userId    Int?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // One photo per recipe; empty while waiting or once removed
+  recipeId  Int?      @unique
+  recipe    Recipe?   @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  url       String    @unique
+  bytes     Int
+  createdAt DateTime  @default(now())
+  // When the file was deleted. The row is kept so upload counts stay right
+  deletedAt DateTime?
+
+  @@index([userId, createdAt])
 }
 
 // Each time AI read a page for someone, to keep them to a daily number

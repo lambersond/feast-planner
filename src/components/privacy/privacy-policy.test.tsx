@@ -17,6 +17,7 @@ describe('components/privacy', () => {
       'what-it-keeps',
       'other-sites',
       'photos',
+      'your-photos',
       'extension',
       'public-recipes',
       'browser',
@@ -48,12 +49,50 @@ describe('components/privacy', () => {
     ).toBeInTheDocument()
   })
 
-  it('says who to write to, to delete an account', () => {
+  it('says where the photos people add are kept, and who can open them', () => {
     render(<PrivacyPolicy />)
 
-    for (const name of ['Keeping and deleting', 'Questions']) {
+    expect(
+      section('What Feast Picker keeps').getByText(
+        /the photos you add to them/,
+      ),
+    ).toBeInTheDocument()
+    const photos = section('Photos you add to a recipe')
+    expect(
+      photos.getByText(/without the details phones store/),
+    ).toBeInTheDocument()
+    expect(photos.getByText(/kept with Vercel Blob/)).toBeInTheDocument()
+    expect(
+      photos.getByText(/anyone who has the address can open it/),
+    ).toBeInTheDocument()
+    expect(
+      photos.getByText(/the recipe isn’t saved, the photo is deleted/),
+    ).toBeInTheDocument()
+    expect(
+      section('Public recipes').getByText(/Their photos are public too/),
+    ).toBeInTheDocument()
+    expect(
+      section('Who else handles it').getByText(/keeps the photos you add/),
+    ).toBeInTheDocument()
+    expect(
+      section('Keeping and deleting').getByText(
+        /deleting the recipe, deletes the photo/,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says who to write to, to delete an account or report a recipe', () => {
+    render(<PrivacyPolicy />)
+
+    const deleting = section('Keeping and deleting')
+    const asks = [
+      deleting.getByText(/To delete your account/),
+      deleting.getByText(/To report a public recipe/),
+      screen.getByRole('region', { name: 'Questions' }),
+    ]
+    for (const ask of asks) {
       expect(
-        section(name).getByRole('link', { name: PRIVACY_CONTACT }),
+        within(ask).getByRole('link', { name: PRIVACY_CONTACT }),
       ).toHaveAttribute('href', `mailto:${PRIVACY_CONTACT}`)
     }
   })

@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 
 /** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 18, 2026'
+export const POLICY_DATE = 'October 22, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 
@@ -65,14 +65,18 @@ export function PrivacyPolicy() {
           </li>
           <li>
             <b>What you add.</b> Your recipes, with their ingredients, steps,
-            tags, times, servings, calories, links and photos; the recipes you
-            save; drafts of recipes the extension added that are missing
-            something; your meal plan and the meals you’ve cooked; and your
-            shopping list, with what you’ve checked off.
+            tags, times, servings, calories and links, and the photos you add to
+            them; the recipes you save; drafts of recipes the extension added
+            that are missing something; your meal plan and the meals you’ve
+            cooked; and your shopping list, with what you’ve checked off.
           </li>
           <li>
             <b>How many pages and photos AI read for you each day,</b> to keep
             to a daily limit.
+          </li>
+          <li>
+            <b>When you added each photo, and its size,</b> to keep to the
+            limits on photos. This is kept after the photo is deleted.
           </li>
         </List>
         <p>
@@ -118,6 +122,31 @@ export function PrivacyPolicy() {
           <li>
             Feast Picker doesn’t keep the photo. It only fills in the recipe for
             you to check, and keeps the recipe once you save it.
+          </li>
+        </List>
+      </Section>
+
+      <Section id='your-photos' title='Photos you add to a recipe'>
+        <List>
+          <li>
+            When you add a photo to a recipe, your browser makes a smaller copy
+            of it, and sends that to Feast Picker’s server only when you save
+            the recipe. The server checks it’s a photo and makes a fresh copy
+            without the details phones store with photos: where and when it was
+            taken, and the phone that took it.
+          </li>
+          <li>
+            The fresh copy is kept with Vercel Blob, Vercel’s file storage,
+            until you remove or replace it, or delete the recipe.
+          </li>
+          <li>
+            Each photo has a long, hard-to-guess address. Feast Picker shows it
+            only with your recipe, but anyone who has the address can open it,
+            even on a private recipe.
+          </li>
+          <li>
+            If the photo is sent but the recipe isn’t saved, the photo is
+            deleted within two days.
           </li>
         </List>
       </Section>
@@ -181,7 +210,9 @@ export function PrivacyPolicy() {
           Your recipes are private unless you make them public. You can make up
           to three public: anyone with the link can see them, including people
           who aren’t signed in, and search engines may list them. Your name and
-          email address aren’t shown with them.
+          email address aren’t shown with them. Their photos are public too:
+          they can appear in image search, and apps that show a preview when the
+          link is shared keep a copy.
         </p>
       </Section>
 
@@ -208,8 +239,8 @@ export function PrivacyPolicy() {
             , including its Limited Use requirements.
           </li>
           <li>
-            <b>Vercel</b>, which hosts Feast Picker, and the service that stores
-            its database.
+            <b>Vercel</b>, which hosts Feast Picker and keeps the photos you
+            add, and the service that stores its database.
           </li>
           <li>
             <b>AI models</b>, through Vercel AI Gateway, which get a page’s
@@ -230,8 +261,13 @@ export function PrivacyPolicy() {
         <p>
           What you add is kept until you delete it. You can delete your recipes,
           drafts and planned meals at any time; deleting a recipe deletes its
-          ingredients and steps, and takes it off your plan. To delete your
-          account and everything in it, email <Email />.
+          ingredients and steps, and takes it off your plan. Removing or
+          replacing a recipe’s photo, or deleting the recipe, deletes the photo
+          within two days, and usually straight away. To delete your account and
+          everything in it, including your photos, email <Email />.
+        </p>
+        <p>
+          To report a public recipe, email <Email />.
         </p>
       </Section>
 

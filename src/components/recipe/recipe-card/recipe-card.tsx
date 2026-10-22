@@ -1,8 +1,8 @@
 import { memo } from 'react'
-import { Calendar, Clock, CookingPot, Globe } from 'lucide-react'
-import Image from 'next/image'
+import { Calendar, Clock, Globe } from 'lucide-react'
 import Link from 'next/link'
 import { RecipeActionsMenu } from '../recipe-actions-menu'
+import { RecipePicture } from '../recipe-picture'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import type { RecipeCardProps } from './types'
 
@@ -21,18 +21,13 @@ function _RecipeCard({
   return (
     <article className='group relative flex w-full flex-col overflow-hidden rounded-2xl border border-border-light bg-card shadow-card transition-shadow hover:shadow-card-hover'>
       <div className='relative grid aspect-3/2 place-items-center overflow-hidden bg-tertiary text-text-tertiary'>
-        {recipe.imageUrl ? (
-          <Image
-            src={recipe.imageUrl}
-            alt=''
-            fill
-            loading={eager ? 'eager' : 'lazy'}
-            sizes='(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw'
-            className='object-cover transition-transform duration-300 group-hover:scale-105'
-          />
-        ) : (
-          <CookingPot className='size-12' />
-        )}
+        <RecipePicture
+          src={recipe.imageUrl}
+          loading={eager ? 'eager' : 'lazy'}
+          sizes='(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw'
+          className='transition-transform duration-300 group-hover:scale-105'
+          iconClassName='size-12'
+        />
         {recipe.public && (
           <span className='absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-scrim/60 px-2 py-0.5 text-xs font-medium text-on-scrim backdrop-blur-sm'>
             <Globe className='size-3' />

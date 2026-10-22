@@ -1,8 +1,8 @@
 import { useId } from 'react'
-import { CookingPot, RefreshCw, X } from 'lucide-react'
-import Image from 'next/image'
+import { RefreshCw, X } from 'lucide-react'
 import Link from 'next/link'
 import { Button, Select } from '@/components/common'
+import { RecipePicture } from '@/components/recipe/recipe-picture'
 import { MEAL_SLOTS, type MealSlot } from '@/constants'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import { dayLabel, type MealTime, SLOT_LABELS } from '@/utils/meal-schedule'
@@ -100,17 +100,11 @@ export function MealRow({
       </button>
       <div className='col-span-2 col-start-1 row-start-2 flex items-start gap-3 sm:col-span-5 sm:gap-4'>
         <div className='relative grid size-13 shrink-0 place-items-center overflow-hidden rounded-xl bg-tertiary text-text-tertiary sm:size-16'>
-          {recipe.imageUrl ? (
-            <Image
-              src={recipe.imageUrl}
-              alt=''
-              fill
-              sizes='64px'
-              className='object-cover'
-            />
-          ) : (
-            <CookingPot className='size-6' />
-          )}
+          <RecipePicture
+            src={recipe.imageUrl}
+            sizes='64px'
+            iconClassName='size-6'
+          />
         </div>
         <div className='min-w-0 flex-1'>
           <Link
