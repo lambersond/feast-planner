@@ -18,7 +18,64 @@ function mockFetch(status: number, body: unknown) {
   return fetchMock
 }
 
+// Phones and tablets match "(pointer: coarse)"; computers don't
+function screenIsTouch(touch: boolean) {
+  jest.mocked(globalThis.matchMedia).mockImplementation(
+    (query: string) =>
+      ({
+        matches: touch && query === '(pointer: coarse)',
+        media: query,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      }) as never,
+  )
+}
+
+// Whether the first element comes before the second in the page
+const isBefore = (first: Element, second: Element) =>
+  Boolean(
+    first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+  )
+
 describe('components/recipe/recipe-import', () => {
+  afterEach(() => screenIsTouch(false))
+
+  it('puts the link first on a computer, ready to paste into', () => {
+    screenIsTouch(false)
+    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+    const link = screen.getByLabelText('Recipe link')
+    const photos = screen.getByRole('heading', { name: 'From a photo' })
+    expect(isBefore(link, photos)).toBe(true)
+    expect(link).toHaveFocus()
+  })
+
+  it('puts photos first on a phone, without opening the keyboard', () => {
+    screenIsTouch(true)
+    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+    const link = screen.getByLabelText('Recipe link')
+    const photos = screen.getByRole('heading', { name: 'From a photo' })
+    expect(isBefore(photos, link)).toBe(true)
+    expect(screen.getByRole('button', { name: 'Take a photo' })).toBeVisible()
+    expect(link).not.toHaveFocus()
+  })
+
+  it('keeps what’s on screen when it changes from computer to touch', () => {
+    const { rerender } = render(
+      <RecipeImport onImported={jest.fn()} onManual={jest.fn()} />,
+    )
+    const link = screen.getByLabelText('Recipe link')
+    const photos = screen.getByRole('heading', { name: 'From a photo' })
+
+    screenIsTouch(true)
+    rerender(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+    expect(screen.getByLabelText('Recipe link')).toBe(link)
+    expect(screen.getByRole('heading', { name: 'From a photo' })).toBe(photos)
+    expect(isBefore(photos, link)).toBe(true)
+  })
+
   it('imports the link that is submitted', async () => {
     const fetchMock = mockFetch(200, imported)
     const onImported = jest.fn()
