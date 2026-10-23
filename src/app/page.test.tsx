@@ -18,7 +18,7 @@ describe('app/page', () => {
   describe('signed out', () => {
     beforeEach(() => signedIn('unauthenticated'))
 
-    it('says what Feast Picker does: save, plan, shop', () => {
+    it('says what Feast Planner does: save, plan, shop', () => {
       render(<Home />)
 
       expect(
@@ -39,6 +39,11 @@ describe('app/page', () => {
       ])
       // The old page was about picking restaurants at random
       expect(screen.queryByText(/restaurants/)).not.toBeInTheDocument()
+      expect(
+        screen.getByText(
+          `Copyright © Feast Planner ${new Date().getFullYear()}.`,
+        ),
+      ).toBeInTheDocument()
     })
 
     it('signs in with Google, from the top or the bottom', async () => {

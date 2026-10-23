@@ -1,4 +1,4 @@
-// Builds the Chrome extension, for the Feast Picker in extension/ or another
+// Builds the Chrome extension, for the Feast Planner in extension/ or another
 // one such as a preview or localhost, and zips it for the Chrome Web Store:
 //
 //   npm run extension
@@ -18,7 +18,7 @@ import { deflateRawSync } from 'node:zlib'
 const FILES = [
   'background.js',
   'capture.js',
-  'feast-picker.js',
+  'feast-planner.js',
   'icons',
   'popup.css',
   'popup.html',
@@ -27,28 +27,28 @@ const FILES = [
 ]
 
 /**
- * The origin of a Feast Picker the extension can save to. It has to be
+ * The origin of a Feast Planner the extension can save to. It has to be
  * https, except on this computer.
  *
  * @param {string} address
  */
-export function feastPickerOrigin(address) {
+export function feastPlannerOrigin(address) {
   const url = new URL(address)
   const local = ['localhost', '127.0.0.1'].includes(url.hostname)
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) {
-    throw new Error("Feast Picker's address has to start with https://")
+    throw new Error("Feast Planner's address has to start with https://")
   }
   return url.origin
 }
 
-/** The Feast Picker an extension's manifest saves to. */
+/** The Feast Planner an extension's manifest saves to. */
 export function addressOf(manifest) {
   return manifest.host_permissions[0].replace(/\/\*$/, '')
 }
 
 /**
  * Copies the extension in `source` to `out`, saving recipes to the
- * Feast Picker at `address`.
+ * Feast Planner at `address`.
  *
  * @param {{ source: string, out: string, address?: string }} options
  */
@@ -56,7 +56,7 @@ export function buildExtension({ source, out, address }) {
   const manifest = JSON.parse(
     readFileSync(path.join(source, 'manifest.json'), 'utf8'),
   )
-  const origin = feastPickerOrigin(address ?? addressOf(manifest))
+  const origin = feastPlannerOrigin(address ?? addressOf(manifest))
   const pages = [`${origin}/*`]
 
   rmSync(out, { recursive: true, force: true })
@@ -81,7 +81,7 @@ export function buildExtension({ source, out, address }) {
   )
   writeFileSync(
     path.join(out, 'config.js'),
-    `/** The Feast Picker the extension saves recipes to. */\nexport const FEAST_PICKER = ${JSON.stringify(origin)}\n`,
+    `/** The Feast Planner the extension saves recipes to. */\nexport const FEAST_PLANNER = ${JSON.stringify(origin)}\n`,
   )
   return { origin, version: built.version }
 }
@@ -207,7 +207,7 @@ function main() {
   const dist = path.join(source, 'dist')
   const out = path.join(dist, 'unpacked')
   const { origin, version } = buildExtension({ source, out, address })
-  const zip = path.join(dist, `feast-picker-${version}.zip`)
+  const zip = path.join(dist, `feast-planner-${version}.zip`)
   zipFolder(out, zip)
 
   console.warn(

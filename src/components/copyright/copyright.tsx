@@ -5,7 +5,7 @@ export function Copyright() {
     <p className='text-center text-sm text-text-secondary'>
       {'Copyright © '}
       <Link href='/' className='underline-offset-2 hover:underline'>
-        Feast Picker
+        Feast Planner
       </Link>{' '}
       {new Date().getFullYear()}.
     </p>

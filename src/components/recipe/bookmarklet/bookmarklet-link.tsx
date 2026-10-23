@@ -5,7 +5,7 @@ import { bookmarkletFor } from '@/utils/bookmarklet'
 import type { BookmarkletLinkProps } from './types'
 
 /**
- * The Save to Feast Picker bookmarklet, to drag to the bookmarks bar. Its
+ * The Save to Feast Planner bookmarklet, to drag to the bookmarks bar. Its
  * text is the bookmark's name.
  */
 export function BookmarkletLink({ onClick }: Readonly<BookmarkletLinkProps>) {
@@ -33,7 +33,7 @@ export function BookmarkletLink({ onClick }: Readonly<BookmarkletLinkProps>) {
       className={buttonStyles({ size: 'lg', className: 'cursor-grab' })}
     >
       <BookmarkPlus className='size-5' />
-      Save to Feast Picker
+      Save to Feast Planner
     </a>
   )
 }

@@ -3,7 +3,7 @@ import { parseId } from '@/utils/parse-id'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'My recipes | Feast Picker',
+  title: 'My recipes | Feast Planner',
   robots: { index: false, follow: false },
 }
 

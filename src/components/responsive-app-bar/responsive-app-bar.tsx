@@ -22,7 +22,7 @@ export function ResponsiveAppBar() {
           <Image src='/logo.png' alt='' width={40} height={40} />
           {/* Phones and tablets need the room for the menu and navigation */}
           <span className='text-xl font-extrabold tracking-tight max-sm:sr-only md:max-lg:sr-only'>
-            Feast Picker
+            Feast Planner
           </span>
         </Link>
         {isAuthenticated && <Navigation />}

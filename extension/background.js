@@ -1,8 +1,8 @@
 import { capturePage, linkFor, MAX_LINK } from './capture.js'
-import { FEAST_PICKER } from './config.js'
+import { FEAST_PLANNER } from './config.js'
 
 const MENU = 'save-recipe'
-const TITLE = 'Add this recipe to Feast Picker'
+const TITLE = 'Add this recipe to Feast Planner'
 
 // Shown on the toolbar button, for that tab, when its page couldn't be sent
 async function explain(tabId, reason) {
@@ -25,14 +25,14 @@ async function read(tabId) {
 
 /**
  * Saves the recipe on a tab the old way, for Chrome before 127, which can't
- * open the popup from the menu: reads its page and opens Feast Picker's
+ * open the popup from the menu: reads its page and opens Feast Planner's
  * /save page with it, in a new tab beside it.
  *
  * @param {chrome.tabs.Tab} tab
  */
 export async function saveTab(tab) {
   if (tab.id === undefined) return
-  if (tab.url?.startsWith(`${FEAST_PICKER}/`)) {
+  if (tab.url?.startsWith(`${FEAST_PLANNER}/`)) {
     return explain(
       tab.id,
       'Open a recipe on another site, then click here to save it.',
@@ -40,11 +40,11 @@ export async function saveTab(tab) {
   }
 
   const page = await read(tab.id)
-  if (!page) return explain(tab.id, "Feast Picker can't read this page.")
+  if (!page) return explain(tab.id, "Feast Planner can't read this page.")
 
-  const link = await linkFor(FEAST_PICKER, page)
+  const link = await linkFor(FEAST_PLANNER, page)
   if (link.length > MAX_LINK) {
-    return explain(tab.id, 'This page is too big to send to Feast Picker.')
+    return explain(tab.id, 'This page is too big to send to Feast Planner.')
   }
 
   await chrome.action.setBadgeText({ tabId: tab.id, text: '' })
@@ -71,18 +71,18 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await chrome.contextMenus.removeAll()
   chrome.contextMenus.create({
     id: MENU,
-    title: 'Add recipe to Feast Picker',
+    title: 'Add recipe to Feast Planner',
     contexts: ['page'],
   })
   if (reason !== 'install') return
 
-  // Feast Picker tabs already open stop offering the extension straight away
-  const tabs = await chrome.tabs.query({ url: `${FEAST_PICKER}/*` })
+  // Feast Planner tabs already open stop offering the extension straight away
+  const tabs = await chrome.tabs.query({ url: `${FEAST_PLANNER}/*` })
   await Promise.allSettled(
     tabs.map(({ id }) =>
       chrome.scripting.executeScript({
         target: { tabId: id },
-        files: ['feast-picker.js'],
+        files: ['feast-planner.js'],
       }),
     ),
   )

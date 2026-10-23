@@ -4,7 +4,7 @@ import { PRIVACY_CONTACT, PrivacyPolicy } from './privacy-policy'
 const section = (name: string) => within(screen.getByRole('region', { name }))
 
 describe('components/privacy', () => {
-  it('says what Feast Picker keeps, with the date it changed', () => {
+  it('says what Feast Planner keeps, with the date it changed', () => {
     render(<PrivacyPolicy />)
 
     expect(
@@ -53,13 +53,18 @@ describe('components/privacy', () => {
     render(<PrivacyPolicy />)
 
     expect(
-      section('What Feast Picker keeps').getByText(
+      section('What Feast Planner keeps').getByText(
         /the photos you add to them/,
       ),
     ).toBeInTheDocument()
     const photos = section('Photos you add to a recipe')
     expect(
       photos.getByText(/without the details phones store/),
+    ).toBeInTheDocument()
+    expect(
+      photos.getByText(
+        /straight away when you add it on the recipe’s own page/,
+      ),
     ).toBeInTheDocument()
     expect(photos.getByText(/kept with Vercel Blob/)).toBeInTheDocument()
     expect(
@@ -78,6 +83,37 @@ describe('components/privacy', () => {
       section('Keeping and deleting').getByText(
         /deleting the recipe, deletes the photo/,
       ),
+    ).toBeInTheDocument()
+  })
+
+  it('says a photo read is kept only when it’s chosen as the recipe’s photo', () => {
+    render(<PrivacyPolicy />)
+
+    const reading = section('Reading recipes from photos')
+    expect(
+      reading.getByText(
+        /doesn’t keep the photo, unless you choose it as the recipe’s photo/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      section('Photos you add to a recipe').getByText(
+        /or choose one of the photos it was read from/,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says Feast Picker became Feast Planner, keeping and sharing nothing new', () => {
+    render(<PrivacyPolicy />)
+
+    const changes = section('Changes')
+    expect(
+      changes.getByText(/Feast Picker was renamed Feast Planner/),
+    ).toBeInTheDocument()
+    expect(
+      changes.getByRole('link', { name: 'www.feastplanner.app' }),
+    ).toHaveAttribute('href', 'https://www.feastplanner.app')
+    expect(
+      changes.getByText(/change nothing about what it keeps or shares/),
     ).toBeInTheDocument()
   })
 

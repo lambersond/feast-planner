@@ -201,7 +201,7 @@ describe('components/recipe/recipe-actions', () => {
 
       expect(
         await screen.findByText(
-          'Your browser didn’t let Feast Picker copy the link.',
+          'Your browser didn’t let Feast Planner copy the link.',
         ),
       ).toBeInTheDocument()
     })

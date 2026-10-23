@@ -74,19 +74,17 @@ export const PHOTO_LIMITS = {
 } as const
 
 /**
- * Where Feast Picker lives, for the links it shares and the sites it reads.
- * On Vercel it's the project's production domain, so an official domain
- * takes over once it's added there. Until then, and off Vercel, it's the
- * preview address.
+ * Where Feast Planner lives, for the links it shares and the sites it reads.
+ * It's written out, not taken from VERCEL_PROJECT_PRODUCTION_URL: Vercel sets
+ * that to the project's shortest production domain, the bare
+ * feastplanner.app, which only redirects here.
  */
-export const SITE_URL = process.env.VERCEL_PROJECT_PRODUCTION_URL
-  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-  : 'https://food-picker-preview.vercel.app'
+export const SITE_URL = 'https://www.feastplanner.app'
 
 /** The logo, for links shared without a photo of their own. */
 export const SHARE_LOGO = {
   url: '/logo.png',
   width: 1024,
   height: 1024,
-  alt: 'Feast Picker',
+  alt: 'Feast Planner',
 }

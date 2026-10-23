@@ -4,7 +4,7 @@ import { BookmarkletSetup } from './bookmarklet-setup'
 import { bookmarkletFor } from '@/utils/bookmarklet'
 
 const BOOKMARKLET = bookmarkletFor('http://localhost')
-const STORE = 'https://chromewebstore.google.com/detail/feast-picker/abc'
+const STORE = 'https://chromewebstore.google.com/detail/feast-planner/abc'
 
 afterEach(() => {
   delete (navigator as { userAgentData?: unknown }).userAgentData
@@ -12,11 +12,11 @@ afterEach(() => {
 })
 
 describe('components/recipe/bookmarklet', () => {
-  it('gives the bookmarks bar the bookmarklet for this Feast Picker', () => {
+  it('gives the bookmarks bar the bookmarklet for this Feast Planner', () => {
     render(<BookmarkletSetup />)
 
     expect(
-      screen.getByRole('link', { name: 'Save to Feast Picker' }),
+      screen.getByRole('link', { name: 'Save to Feast Planner' }),
     ).toHaveAttribute('href', BOOKMARKLET)
   })
 
@@ -32,7 +32,7 @@ describe('components/recipe/bookmarklet', () => {
     render(<BookmarkletSetup />)
 
     await userEvent.click(
-      screen.getByRole('link', { name: 'Save to Feast Picker' }),
+      screen.getByRole('link', { name: 'Save to Feast Planner' }),
     )
 
     expect(screen.getByRole('status')).toHaveTextContent(
@@ -63,7 +63,7 @@ describe('components/recipe/bookmarklet', () => {
     await user.click(screen.getByRole('button', { name: 'Copy bookmark' }))
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Your browser didn’t let Feast Picker copy it. Try again.',
+      'Your browser didn’t let Feast Planner copy it. Try again.',
     )
   })
 
@@ -112,14 +112,14 @@ describe('components/recipe/bookmarklet', () => {
     act(() => {
       globalThis.dispatchEvent(
         new MessageEvent('message', {
-          data: { type: 'feast-picker:extension', version: '1.0.0' },
+          data: { type: 'feast-planner:extension', version: '1.0.0' },
           source: globalThis.window,
         }),
       )
     })
 
     expect(
-      screen.getByText(/The Feast Picker extension is installed/),
+      screen.getByText(/The Feast Planner extension is installed/),
     ).toBeInTheDocument()
     expect(
       screen.queryByRole('link', { name: 'Add to Chrome' }),

@@ -335,7 +335,7 @@ describe('server/recipe-import/import-for-user', () => {
         error: 'AI_UNAVAILABLE',
         message: "Reading recipes from photos isn't available right now.",
       })
-      // With what to check, for whoever runs Feast Picker
+      // With what to check, for whoever runs Feast Planner
       expect(console.error).toHaveBeenCalledWith(
         expect.stringContaining('RECIPE_PHOTO_MODEL'),
         TURNED_AWAY,

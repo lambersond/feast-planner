@@ -597,7 +597,7 @@ describe('server/recipe-image/image-service', () => {
         'https://abc123.private.blob.vercel-storage.com/recipe-photos/photo-Xy7Qe2.jpg',
       ],
     ])(
-      'drops a Blob address Feast Picker doesn’t keep, %s',
+      'drops a Blob address Feast Planner doesn’t keep, %s',
       async (_, imageUrl) => {
         await expect(pictureFor(7, imageUrl)).resolves.toEqual({
           imageUrl: '',

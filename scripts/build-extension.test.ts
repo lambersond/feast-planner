@@ -3,12 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { inflateRawSync } from 'node:zlib'
-import { FEAST_PICKER } from '../extension/config.js'
+import { FEAST_PLANNER } from '../extension/config.js'
 import manifest from '../extension/manifest.json'
 import {
   addressOf,
   buildExtension,
-  feastPickerOrigin,
+  feastPlannerOrigin,
   zipFolder,
 } from './build-extension.mjs'
 
@@ -16,7 +16,7 @@ const source = path.resolve('extension')
 let out: string
 
 beforeEach(() => {
-  out = mkdtempSync(path.join(tmpdir(), 'feast-picker-extension-'))
+  out = mkdtempSync(path.join(tmpdir(), 'feast-planner-extension-'))
 })
 
 afterEach(() => {
@@ -42,14 +42,14 @@ function unzip(file: string) {
 }
 
 describe('scripts/build-extension', () => {
-  it('saves to the same Feast Picker everywhere in the extension', () => {
-    expect(addressOf(manifest)).toBe(FEAST_PICKER)
+  it('saves to the same Feast Planner everywhere in the extension', () => {
+    expect(addressOf(manifest)).toBe(FEAST_PLANNER)
     expect(manifest.content_scripts[0].matches).toEqual(
       manifest.host_permissions,
     )
   })
 
-  it('builds the extension for another Feast Picker', () => {
+  it('builds the extension for another Feast Planner', () => {
     const { origin } = buildExtension({
       source,
       out,
@@ -64,7 +64,7 @@ describe('scripts/build-extension', () => {
     ])
     expect(built.version).toBe(manifest.version)
     expect(read('config.js')).toContain(
-      'export const FEAST_PICKER = "https://preview.example.com"',
+      'export const FEAST_PLANNER = "https://preview.example.com"',
     )
     expect(read('background.js')).toBe(
       readFileSync(path.join(source, 'background.js'), 'utf8'),
@@ -74,23 +74,23 @@ describe('scripts/build-extension', () => {
     expect(existsSync(path.join(out, 'capture.test.ts'))).toBe(false)
   })
 
-  it('builds for the Feast Picker in its manifest by default', () => {
+  it('builds for the Feast Planner in its manifest by default', () => {
     const { origin } = buildExtension({ source, out })
 
-    expect(origin).toBe(FEAST_PICKER)
+    expect(origin).toBe('https://www.feastplanner.app')
   })
 
   it.each([
     ['http://localhost:3000/', 'http://localhost:3000'],
     ['https://feast.example.com', 'https://feast.example.com'],
   ])('saves to %s', (address, origin) => {
-    expect(feastPickerOrigin(address)).toBe(origin)
+    expect(feastPlannerOrigin(address)).toBe(origin)
   })
 
   it('won’t save to an address without https', () => {
     // eslint-disable-next-line unicorn/prefer-https -- the address it turns away
-    expect(() => feastPickerOrigin('http://feast.example.com')).toThrow(
-      "Feast Picker's address has to start with https://",
+    expect(() => feastPlannerOrigin('http://feast.example.com')).toThrow(
+      "Feast Planner's address has to start with https://",
     )
   })
 
@@ -106,7 +106,7 @@ describe('scripts/build-extension', () => {
       'background.js',
       'capture.js',
       'config.js',
-      'feast-picker.js',
+      'feast-planner.js',
       'icons/icon-128.png',
       'icons/icon-16.png',
       'icons/icon-32.png',

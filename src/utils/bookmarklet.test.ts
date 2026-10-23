@@ -38,7 +38,7 @@ function pageWith(html: string, { compression = true } = {}) {
 }
 
 // Clicks the bookmarklet in the bookmarks bar, running it on the page, and
-// waits for it to open Feast Picker or say why it can't
+// waits for it to open Feast Planner or say why it can't
 async function click({ window, open, alert }: ReturnType<typeof pageWith>) {
   const code = decodeURIComponent(
     bookmarkletFor(APP).slice('javascript:'.length),
@@ -50,7 +50,7 @@ async function click({ window, open, alert }: ReturnType<typeof pageWith>) {
   }
 }
 
-// What the bookmarklet opened Feast Picker's /save page with
+// What the bookmarklet opened Feast Planner's /save page with
 async function sent(open: jest.Mock) {
   const [link, target] = open.mock.calls[0] as [string, string]
   expect(target).toBe('_blank')
@@ -69,7 +69,7 @@ describe('utils/bookmarklet', () => {
     expect(window.eval(decodeURIComponent(link.slice(11)))).toBeUndefined()
   })
 
-  it('opens Feast Picker with the page it’s on', async () => {
+  it('opens Feast Planner with the page it’s on', async () => {
     const page = pageWith(`<html><head>
       <title>Tomato Soup | Soup Blog</title>
       <script type="application/ld+json">${JSON.stringify(RECIPE)}</script>
@@ -91,7 +91,7 @@ describe('utils/bookmarklet', () => {
     await click(page)
 
     expect(page.alert).toHaveBeenCalledWith(
-      'Save to Feast Picker: this browser is too old. Update it and try again.',
+      'Save to Feast Planner: this browser is too old. Update it and try again.',
     )
     expect(page.open).not.toHaveBeenCalled()
   })

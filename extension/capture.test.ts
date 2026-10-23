@@ -123,7 +123,7 @@ describe('extension/capture', () => {
     expect(page.text.endsWith('Ingredients: 4 tomatoes')).toBe(true)
   })
 
-  it('links to Feast Picker’s /save page with the page zipped in it', async () => {
+  it('links to Feast Planner’s /save page with the page zipped in it', async () => {
     const page = {
       v: 1 as const,
       url: PAGE_URL,

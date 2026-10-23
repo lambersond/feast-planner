@@ -1,4 +1,4 @@
-import { FEAST_PICKER } from './config.js'
+import { FEAST_PLANNER } from './config.js'
 import { addRecipe } from './quick-add.js'
 
 /**
@@ -7,18 +7,18 @@ import { addRecipe } from './quick-add.js'
  */
 const VIEWS = {
   adding: {
-    heading: 'Adding to Feast Picker…',
+    heading: 'Adding to Feast Planner…',
     detail: 'Reading the recipe on this page.',
   },
   added: {
     tone: 'success',
-    heading: 'Added to Feast Picker',
+    heading: 'Added to Feast Planner',
     detail: 'Saved as a private recipe.',
     action: 'View recipe',
   },
   saved: {
     tone: 'success',
-    heading: 'Already in Feast Picker',
+    heading: 'Already in Feast Planner',
     detail: 'You saved this recipe before.',
     action: 'View recipe',
   },
@@ -29,7 +29,7 @@ const VIEWS = {
     action: 'Review recipe',
   },
   none: { tone: 'danger' },
-  'signed-out': { tone: 'warning', action: 'Sign in to Feast Picker' },
+  'signed-out': { tone: 'warning', action: 'Sign in to Feast Planner' },
   elsewhere: {},
   unreadable: { tone: 'danger' },
   offline: { tone: 'danger', retry: true },
@@ -45,7 +45,7 @@ function element(tag, className, text) {
   return made
 }
 
-// Opens Feast Picker beside the page, and closes the popup
+// Opens Feast Planner beside the page, and closes the popup
 function open(url) {
   chrome.tabs.create({ url })
   window.close()
@@ -111,7 +111,7 @@ export async function run(status) {
   render(status, { kind: 'adding' })
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   const outcome = await addRecipe(tab, {
-    app: FEAST_PICKER,
+    app: FEAST_PLANNER,
     executeScript: options => chrome.scripting.executeScript(options),
     fetch: (...args) => fetch(...args),
   })

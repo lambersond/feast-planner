@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { type CapturedPage, readCapturedPage } from '@/utils/captured-page'
 
-const STORAGE_KEY = 'feast-picker:page-to-save'
+const STORAGE_KEY = 'feast-planner:page-to-save'
 
 export type Capture =
   | { status: 'reading' }

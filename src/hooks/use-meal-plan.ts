@@ -50,7 +50,7 @@ export type PickedMeal = MealTime & { recipe: RecipeSummary }
 
 const NEW_PLAN = storedPlanSchema.parse({})
 
-const KEY_PREFIX = 'feast-picker:meal-plan:'
+const KEY_PREFIX = 'feast-planner:meal-plan:'
 
 function storageKey(userId?: number) {
   return `${KEY_PREFIX}${userId ?? 'guest'}`

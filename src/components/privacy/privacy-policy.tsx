@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 
 /** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 22, 2026'
+export const POLICY_DATE = 'October 23, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 
@@ -35,7 +35,7 @@ const Email = () => (
 )
 
 /**
- * What Feast Picker and its extension keep about people, why, and who else
+ * What Feast Planner and its extension keep about people, why, and who else
  * sees it. Keep it true to the code: a change to what's collected, kept or
  * shared needs a change here, and a new date.
  */
@@ -50,17 +50,17 @@ export function PrivacyPolicy() {
       </header>
 
       <p>
-        Feast Picker keeps your recipes, plans your meals and makes your
+        Feast Planner keeps your recipes, plans your meals and makes your
         shopping list. This page says what it keeps about you, why, and who else
         sees it. In short: it keeps what you put in, uses it only to run Feast
-        Picker for you, and never sells it or shows you ads.
+        Planner for you, and never sells it or shows you ads.
       </p>
 
-      <Section id='what-it-keeps' title='What Feast Picker keeps'>
+      <Section id='what-it-keeps' title='What Feast Planner keeps'>
         <List>
           <li>
             <b>Your Google account basics.</b> When you sign in with Google,
-            Feast Picker gets your name, email address, Google account ID and
+            Feast Planner gets your name, email address, Google account ID and
             profile photo, and keeps them with when you last signed in.
           </li>
           <li>
@@ -80,32 +80,32 @@ export function PrivacyPolicy() {
           </li>
         </List>
         <p>
-          It’s used only to run Feast Picker for you: to show your recipes, plan
-          your meals, make your shopping list and read recipes from the pages
-          and photos you give it.
+          It’s used only to run Feast Planner for you: to show your recipes,
+          plan your meals, make your shopping list and read recipes from the
+          pages and photos you give it.
         </p>
       </Section>
 
       <Section id='other-sites' title='Reading recipes from other sites'>
         <List>
           <li>
-            When you import a link, Feast Picker’s server opens the page, and
+            When you import a link, Feast Planner’s server opens the page, and
             for a Pinterest pin, the recipe page the pin links to. The site sees
-            Feast Picker asking for the page, not you.
+            Feast Planner asking for the page, not you.
           </li>
           <li>
-            Feast Picker keeps the recipe it found there, without who asked, for
-            up to 90 days, so anyone who imports the same link gets it straight
-            away.
+            Feast Planner keeps the recipe it found there, without who asked,
+            for up to 90 days, so anyone who imports the same link gets it
+            straight away.
           </li>
           <li>
-            When a page doesn’t set out its recipe clearly, Feast Picker may
+            When a page doesn’t set out its recipe clearly, Feast Planner may
             send the page’s address and text to an AI model, through Vercel AI
             Gateway, to read the recipe. Nothing about you is sent with it.
           </li>
           <li>
             Recipe photos and your Google profile photo are loaded through Feast
-            Picker’s server, so the sites they come from don’t see you looking
+            Planner’s server, so the sites they come from don’t see you looking
             at them.
           </li>
         </List>
@@ -115,13 +115,14 @@ export function PrivacyPolicy() {
         <List>
           <li>
             When you add a recipe from a photo, such as of a cookbook page, your
-            browser makes the photo smaller and sends it to Feast Picker’s
+            browser makes the photo smaller and sends it to Feast Planner’s
             server. The server sends it to an AI model, through Vercel AI
             Gateway, to read the recipe. Nothing about you is sent with it.
           </li>
           <li>
-            Feast Picker doesn’t keep the photo. It only fills in the recipe for
-            you to check, and keeps the recipe once you save it.
+            Feast Planner doesn’t keep the photo, unless you choose it as the
+            recipe’s photo. Reading it only fills in the recipe for you to
+            check, and Feast Planner keeps the recipe once you save it.
           </li>
         </List>
       </Section>
@@ -129,32 +130,34 @@ export function PrivacyPolicy() {
       <Section id='your-photos' title='Photos you add to a recipe'>
         <List>
           <li>
-            When you add a photo to a recipe, your browser makes a smaller copy
-            of it, and sends that to Feast Picker’s server only when you save
-            the recipe. The server checks it’s a photo and makes a fresh copy
-            without the details phones store with photos: where and when it was
-            taken, and the phone that took it.
+            When you add a photo to a recipe, or choose one of the photos it was
+            read from, your browser makes a smaller copy of it. It sends that to
+            Feast Planner’s server to keep when you save the recipe, or straight
+            away when you add it on the recipe’s own page. The server checks
+            it’s a photo and makes a fresh copy without the details phones store
+            with photos: where and when it was taken, and the phone that took
+            it.
           </li>
           <li>
             The fresh copy is kept with Vercel Blob, Vercel’s file storage,
             until you remove or replace it, or delete the recipe.
           </li>
           <li>
-            Each photo has a long, hard-to-guess address. Feast Picker shows it
+            Each photo has a long, hard-to-guess address. Feast Planner shows it
             only with your recipe, but anyone who has the address can open it,
             even on a private recipe.
           </li>
           <li>
-            If the photo is sent but the recipe isn’t saved, the photo is
-            deleted within two days.
+            If the photo is sent but isn’t added to the recipe, such as when the
+            recipe isn’t saved, the photo is deleted within two days.
           </li>
         </List>
       </Section>
 
       <Section id='extension' title='The extension and the bookmark'>
         <p>
-          The Save to Feast Picker extension for Chrome, and the Save to Feast
-          Picker bookmark, save the recipe on the page you’re looking at. They
+          The Save to Feast Planner extension for Chrome, and the Save to Feast
+          Planner bookmark, save the recipe on the page you’re looking at. They
           do nothing until you click them.
         </p>
         <List>
@@ -167,18 +170,18 @@ export function PrivacyPolicy() {
             forms.
           </li>
           <li>
-            The extension sends that page to Feast Picker’s server, which reads
+            The extension sends that page to Feast Planner’s server, which reads
             the recipe and saves it to your recipes, privately. When the recipe
             is missing something, such as its steps, it’s kept as a draft in My
             recipes for you to finish or discard. When there’s no recipe on the
-            page, nothing is kept. Feast Picker keeps up to 50 drafts, dropping
+            page, nothing is kept. Feast Planner keeps up to 50 drafts, dropping
             the oldest first.
           </li>
           <li>
             The bookmark, and the extension’s right-click item in Chrome before
-            version 127, open Feast Picker in a new tab with that page in the
+            version 127, open Feast Planner in a new tab with that page in the
             part of the address after the #, which browsers don’t send to
-            servers. Feast Picker keeps it in that tab until the recipe’s been
+            servers. Feast Planner keeps it in that tab until the recipe’s been
             read, and sends it to its server to read the recipe, for you to
             check and save.
           </li>
@@ -189,7 +192,7 @@ export function PrivacyPolicy() {
           <li>
             The extension asks Chrome to read the page you’re on when you click
             it, to add its item to the right-click menu, and to reach Feast
-            Picker’s own site: to send it the page, signed in as you, and to
+            Planner’s own site: to send it the page, signed in as you, and to
             tell its pages it’s installed. It keeps nothing itself.
           </li>
         </List>
@@ -218,7 +221,7 @@ export function PrivacyPolicy() {
 
       <Section id='browser' title='Cookies and your browser'>
         <p>
-          A cookie keeps you signed in. Feast Picker has no advertising or
+          A cookie keeps you signed in. Feast Planner has no advertising or
           tracking cookies, and no analytics. Your browser also remembers a few
           choices for you, such as your meal planner settings and how your
           shopping list is grouped; these stay in your browser.
@@ -228,7 +231,7 @@ export function PrivacyPolicy() {
       <Section id='who-else' title='Who else handles it'>
         <List>
           <li>
-            <b>Google</b>, to sign you in. Feast Picker’s use of information
+            <b>Google</b>, to sign you in. Feast Planner’s use of information
             received from Google follows the{' '}
             <a
               href='https://developers.google.com/terms/api-services-user-data-policy'
@@ -239,7 +242,7 @@ export function PrivacyPolicy() {
             , including its Limited Use requirements.
           </li>
           <li>
-            <b>Vercel</b>, which hosts Feast Picker and keeps the photos you
+            <b>Vercel</b>, which hosts Feast Planner and keeps the photos you
             add, and the service that stores its database.
           </li>
           <li>
@@ -247,12 +250,12 @@ export function PrivacyPolicy() {
             address and text, or the photos you add, as above.
           </li>
           <li>
-            <b>The sites you import from</b>, which see Feast Picker’s server
+            <b>The sites you import from</b>, which see Feast Planner’s server
             asking for their pages.
           </li>
         </List>
         <p>
-          No one else. Feast Picker doesn’t sell your data or share it for
+          No one else. Feast Planner doesn’t sell your data or share it for
           advertising.
         </p>
       </Section>
@@ -272,13 +275,22 @@ export function PrivacyPolicy() {
       </Section>
 
       <Section id='children' title='Children'>
-        <p>Feast Picker isn’t meant for children under 13.</p>
+        <p>Feast Planner isn’t meant for children under 13.</p>
       </Section>
 
       <Section id='changes' title='Changes'>
         <p>
-          If what Feast Picker keeps or shares changes, this page will say so,
+          If what Feast Planner keeps or shares changes, this page will say so,
           with a new date at the top.
+        </p>
+        <p>
+          On October 23, 2026, Feast Picker was renamed Feast Planner and moved
+          to{' '}
+          <a href='https://www.feastplanner.app' className={LINK}>
+            www.feastplanner.app
+          </a>
+          . The new name and address change nothing about what it keeps or
+          shares.
         </p>
       </Section>
 
@@ -286,7 +298,7 @@ export function PrivacyPolicy() {
         <p>
           Email <Email /> about anything on this page. You can also{' '}
           <Link href='/' className={LINK}>
-            go back to Feast Picker
+            go back to Feast Planner
           </Link>
           .
         </p>

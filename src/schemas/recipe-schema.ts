@@ -92,6 +92,15 @@ export const importRequestSchema = z.object({
     .max(LIMITS.url, 'That link is too long'),
 })
 
+/** The address POST /api/recipe/photo gave a photo, to put on a recipe. */
+export const recipePhotoRequestSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .min(1, 'Add a photo first')
+    .max(LIMITS.url, 'That photo’s address is too long'),
+})
+
 const TOO_BIG = 'That page is too big to import.'
 
 /**

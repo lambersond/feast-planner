@@ -242,7 +242,7 @@ export async function importRecipe(
           // A browser can still read it, from the recipe page itself
           if (error.code === 'REFUSED') {
             warnings.push(
-              `To get its ingredients and steps, open the recipe on ${site} and use Save to Feast Picker in your bookmarks.`,
+              `To get its ingredients and steps, open the recipe on ${site} and use Save to Feast Planner in your bookmarks.`,
             )
           }
         }

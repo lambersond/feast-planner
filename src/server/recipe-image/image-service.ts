@@ -200,7 +200,7 @@ export async function addPhoto(
 
 /**
  * What a recipe being saved can show as its picture. Links to other sites
- * stay as they are. A photo in Feast Picker's Blob store stays only when
+ * stay as they are. A photo in Feast Planner's Blob store stays only when
  * it's the person's own, not deleted, and waiting or already on this
  * recipe, so each photo has one owner and one recipe, and deleting it never
  * takes away someone else's. Any other Blob address is dropped, however

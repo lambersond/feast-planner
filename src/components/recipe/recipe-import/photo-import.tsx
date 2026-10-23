@@ -3,14 +3,15 @@ import { Camera, ImagePlus, PencilLine, X } from 'lucide-react'
 import Image from 'next/image'
 import { Alert, Button } from '@/components/common'
 import { PHOTO_LIMITS } from '@/constants'
-import { PHOTO_DATA_LIMITS, type RecipePhoto } from '@/schemas/recipe-schema'
-import { PhotoError, shrinkPhoto } from '@/utils/shrink-photo'
+import { PHOTO_DATA_LIMITS } from '@/schemas/recipe-schema'
+import { PhotoError, type ShrunkPhoto, shrinkPhoto } from '@/utils/shrink-photo'
 import type { ImportedRecipe } from './types'
 
-type Photo = RecipePhoto & { id: number; preview: string }
+type Photo = ShrunkPhoto & { id: number }
 
 type PhotoImportProps = {
-  onImported: (result: ImportedRecipe) => void
+  /** With the photos it was read from, to offer as the recipe's photo. */
+  onImported: (result: ImportedRecipe, photosRead: ShrunkPhoto[]) => void
   onManual: () => void
   /** Whether a link is being read, so photos wait. */
   disabled?: boolean
@@ -27,7 +28,9 @@ let nextId = 1
  * Reads a recipe from photos of it, such as a cookbook page or a recipe
  * card: taken with the camera on a phone or tablet, or chosen from the
  * device. A recipe over more than one page takes a photo of each. The photos
- * are made smaller first, and only read, never kept.
+ * are made smaller first, and only read: the server doesn't keep them. Once
+ * read, the browser passes them on, so one can be chosen as the recipe's
+ * photo.
  */
 export function PhotoImport({
   onImported,
@@ -101,12 +104,15 @@ export function PhotoImport({
       })
       const body = await response.json().catch(() => ({}))
       if (response.ok) {
-        onImported(body as ImportedRecipe)
+        onImported(
+          body as ImportedRecipe,
+          photos.map(({ type, data, preview }) => ({ type, data, preview })),
+        )
         return
       }
       setError(body.message ?? 'That photo couldn’t be read. Try again.')
     } catch {
-      setError('Feast Picker couldn’t be reached. Check your connection.')
+      setError('Feast Planner couldn’t be reached. Check your connection.')
     } finally {
       setReading(false)
       onReading?.(false)

@@ -17,7 +17,7 @@ export function RecipeImport({
 }: RecipeImportProps) {
   const [url, setUrl] = useState('')
   const [error, setError] = useState<string>()
-  // The site turned Feast Picker away, but would show the page to a browser
+  // The site turned Feast Planner away, but would show the page to a browser
   const [refused, setRefused] = useState(false)
   const [importing, setImporting] = useState(false)
   // Photos being read, so the link waits
@@ -63,7 +63,7 @@ export function RecipeImport({
       }
     } catch {
       setImporting(false)
-      fail("Feast Picker couldn't be reached. Check your connection.")
+      fail("Feast Planner couldn't be reached. Check your connection.")
     }
   }
 
@@ -86,8 +86,8 @@ export function RecipeImport({
         <div className='flex flex-col gap-4'>
           <p className='text-sm text-text-secondary'>
             Paste a link to a recipe from a blog, Pinterest or any recipe site.
-            Feast Picker reads the ingredients, steps and photo so you can check
-            them before saving.
+            Feast Planner reads the ingredients, steps and photo so you can
+            check them before saving.
           </p>
           <Input
             ref={inputRef}
@@ -141,8 +141,8 @@ export function RecipeImport({
               <p>{error}</p>
               {refused && (
                 <p>
-                  Your browser can still send the recipe to Feast Picker, with
-                  Save to Feast Picker in your bookmarks.
+                  Your browser can still send the recipe to Feast Planner, with
+                  Save to Feast Planner in your bookmarks.
                 </p>
               )}
             </Alert>

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { usePhotoBusy } from '../recipe-details/photo-busy'
 import {
   Alert,
   Button,
@@ -43,6 +44,8 @@ function mealPhrase(time: MealTime, now: Date) {
 type MoreMenuProps = {
   recipe: RecipeDetail
   isAuthor: boolean
+  /** While a photo added on the page is saved, for the form to have it. */
+  editDisabled: boolean
   onCopy: VoidFunction
   onEdit: VoidFunction
   onDelete: VoidFunction
@@ -52,6 +55,7 @@ type MoreMenuProps = {
 function MoreMenu({
   recipe,
   isAuthor,
+  editDisabled,
   onCopy,
   onEdit,
   onDelete,
@@ -79,6 +83,7 @@ function MoreMenu({
           {
             label: 'Edit',
             icon: <Pencil className='size-4' />,
+            disabled: editDisabled,
             onClick: then(onEdit),
           },
           {
@@ -130,6 +135,8 @@ export function RecipeActions({
   const confirmDelete = useDeleteRecipe()
   const recipes = useRecipes()
   const now = useNow()
+  // Edit opens the recipe as the page has it, so waits for a photo being added
+  const photoBusy = usePhotoBusy()
   const [planned, setPlanned] = useState<MealTime>()
   const [copied, setCopied] = useState<'copied' | 'failed'>()
   // Only recipes someone has saved can go on their plan
@@ -205,7 +212,13 @@ export function RecipeActions({
           )}
           {isAuthor && (
             <>
-              <Button variant='ghost' size='lg' icon={Pencil} onClick={onEdit}>
+              <Button
+                variant='ghost'
+                size='lg'
+                icon={Pencil}
+                disabled={photoBusy}
+                onClick={onEdit}
+              >
                 Edit
               </Button>
               <Button
@@ -228,6 +241,7 @@ export function RecipeActions({
                 <MoreMenu
                   recipe={recipe}
                   isAuthor={isAuthor}
+                  editDisabled={photoBusy}
                   onCopy={onCopy}
                   onEdit={onEdit}
                   onDelete={onDelete}
@@ -251,7 +265,7 @@ export function RecipeActions({
       >
         {copied === 'copied' && 'Link copied.'}
         {copied === 'failed' &&
-          'Your browser didn’t let Feast Picker copy the link.'}
+          'Your browser didn’t let Feast Planner copy the link.'}
       </p>
       {planned && (
         <Alert

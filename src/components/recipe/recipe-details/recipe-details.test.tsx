@@ -1,0 +1,150 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { RecipeDetails } from './recipe-details'
+import { ModalProvider } from '@/hooks/use-modals'
+import { RecipesProvider } from '@/hooks/use-recipes'
+import { shrinkPhoto } from '@/utils/shrink-photo'
+import type { RecipeDetail } from '@/schemas/recipe-schema'
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: jest.fn(), push: jest.fn() }),
+}))
+jest.mock('next-auth/react', () => ({
+  useSession: () => ({ data: { user: { id: 1 } } }),
+}))
+// Browsers shrink photos with a canvas, which jsdom doesn't have
+jest.mock('@/utils/shrink-photo', () => ({
+  ...jest.requireActual('@/utils/shrink-photo'),
+  shrinkPhoto: jest.fn(),
+}))
+
+const PHOTO_URL =
+  'https://store.public.blob.vercel-storage.com/recipe-photos/photo-a1b2.jpg'
+
+const RECIPE: RecipeDetail = {
+  id: 9,
+  authorId: 1,
+  title: 'Tomato Soup',
+  description: '',
+  sourceUrl: '',
+  sourceName: '',
+  imageUrl: '',
+  prepTime: 10,
+  cookTime: 30,
+  totalTime: 40,
+  servings: 4,
+  calories: 0,
+  tags: ['soup'],
+  ingredients: [{ quantity: '1', name: 'tomato' }],
+  steps: [{ text: 'Cook.' }],
+  public: false,
+}
+const WITH_PHOTO = { ...RECIPE, imageUrl: PHOTO_URL }
+
+type Reply = [status: number, body: unknown]
+
+// Each request waits to be answered, to see what's offered meanwhile
+function holdRequests() {
+  const waiting: ((answer: Reply) => void)[] = []
+  globalThis.fetch = jest.fn(
+    () =>
+      new Promise(resolve => {
+        waiting.push(([status, body]) =>
+          resolve({
+            ok: status < 400,
+            status,
+            json: () => Promise.resolve(body),
+          }),
+        )
+      }),
+  ) as never
+  return (...next: Reply) =>
+    act(async () => {
+      waiting.shift()?.(next)
+    })
+}
+
+function renderPage(recipe = RECIPE) {
+  const page = (shown: RecipeDetail) => (
+    <ModalProvider>
+      <RecipesProvider>
+        <RecipeDetails recipe={shown} isAuthor signedIn />
+      </RecipesProvider>
+    </ModalProvider>
+  )
+  const result = render(page(recipe))
+  // As router.refresh() does once the server has the photo
+  const pageShows = (shown: RecipeDetail) => result.rerender(page(shown))
+  return { ...result, pageShows }
+}
+
+function choosePhoto() {
+  const input = screen.getByLabelText('Choose a photo for the recipe')
+  Object.defineProperty(input, 'files', {
+    configurable: true,
+    value: [new File(['photo'], 'soup.jpg', { type: 'image/jpeg' })],
+  })
+  fireEvent.change(input)
+}
+
+const button = (name: string) => screen.getByRole('button', { name })
+
+// The Edit in the More menu on phones, with the menu open
+async function menuEdit() {
+  await userEvent.click(button('More for this recipe'))
+  return within(screen.getByRole('dialog')).getByRole('button', {
+    name: 'Edit',
+  })
+}
+
+beforeEach(() => {
+  jest.mocked(shrinkPhoto).mockResolvedValue({
+    type: 'image/jpeg',
+    data: '/9j/4A==',
+    preview: 'data:image/jpeg;base64,/9j/4A==',
+  })
+})
+
+describe('components/recipe/recipe-details', () => {
+  // The form would open without the photo, and saving it would take it off
+  it('offers Edit only once the page shows the photo being added', async () => {
+    const answer = holdRequests()
+    const { pageShows } = renderPage()
+
+    choosePhoto()
+    await screen.findByText('Saving photo…', { selector: 'span' })
+
+    expect(button('Edit')).toBeDisabled()
+    expect(await menuEdit()).toBeDisabled()
+    await userEvent.keyboard('{Escape}')
+
+    await answer(201, { url: PHOTO_URL })
+    expect(button('Edit')).toBeDisabled()
+    await answer(200, WITH_PHOTO)
+    // Saved, but the page hasn't the photo yet, nor would the form
+    expect(button('Edit')).toBeDisabled()
+
+    pageShows(WITH_PHOTO)
+
+    expect(await menuEdit()).toBeEnabled()
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(button('Edit'))
+    expect(
+      await screen.findByRole('button', { name: 'Remove photo' }),
+    ).toBeInTheDocument()
+  })
+
+  it('offers Edit again when a photo isn’t added', async () => {
+    const answer = holdRequests()
+    renderPage()
+
+    choosePhoto()
+    await screen.findByText('Saving photo…', { selector: 'span' })
+    await answer(503, { message: 'Photos can’t be added right now.' })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Photos can’t be added right now.',
+    )
+    expect(button('Edit')).toBeEnabled()
+  })
+})

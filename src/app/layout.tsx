@@ -20,13 +20,13 @@ const youngSerif = Young_Serif({
 export const metadata: Metadata = {
   // Links shared from any page are made whole from this
   metadataBase: new URL(SITE_URL),
-  title: 'Feast Picker',
+  title: 'Feast Planner',
   description: 'The ultimate solution to your culinary conundrums!',
   openGraph: {
     type: 'website',
     url: '/',
-    siteName: 'Feast Picker',
-    title: 'Feast Picker',
+    siteName: 'Feast Planner',
+    title: 'Feast Planner',
     description: 'The ultimate solution to your culinary conundrums!',
     images: [SHARE_LOGO],
   },

@@ -1,19 +1,26 @@
-import { type ChangeEvent, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Camera, ImagePlus, X } from 'lucide-react'
 import { useWatch } from 'react-hook-form'
+import { PhotosRead } from './photos-read'
 import { useRecipeForm } from './use-recipe-form'
 import { Alert, Button } from '@/components/common'
 import { RecipePicture } from '@/components/recipe/recipe-picture'
+import { usePhotoInputs } from '@/hooks/use-photo-inputs'
+import { shrinkRecipePhoto } from '@/utils/recipe-photo'
 import {
-  PhotoError,
-  RECIPE_PHOTO,
+  type PhotoError,
+  photoBytes,
   type ShrunkPhoto,
-  shrinkPhoto,
 } from '@/utils/shrink-photo'
 
 type PhotoFieldProps = {
   /** A photo picked here, shown as it is. It's sent when the recipe's saved. */
   picked?: ShrunkPhoto
+  /**
+   * The photos the recipe was read from, offered while it has no photo. They
+   * stay in the browser unless one is picked and the recipe's saved.
+   */
+  photosRead?: readonly ShrunkPhoto[]
   onPick: (photo: ShrunkPhoto) => void
   /** Called as the photo's removed, so one picked isn't sent after all. */
   onRemove: VoidFunction
@@ -27,12 +34,13 @@ type PhotoFieldProps = {
 
 /**
  * The recipe's photo, in the card's shape: taken with the camera on a phone
- * or tablet, or chosen from the device, then changed or removed. A photo
- * picked is only made smaller here, and sent when the recipe's saved, so a
- * form that's cancelled sends nothing.
+ * or tablet, chosen from the device or from the photos the recipe was read
+ * from, then changed or removed. A photo picked is only made smaller here,
+ * and sent when the recipe's saved, so a form that's cancelled sends nothing.
  */
 export function PhotoField({
   picked,
+  photosRead = [],
   onPick,
   onRemove,
   onPreparing,
@@ -43,8 +51,6 @@ export function PhotoField({
   const imageUrl = useWatch({ control, name: 'imageUrl' })
   const labelId = useId()
   const hintId = useId()
-  const camera = useRef<HTMLInputElement>(null)
-  const library = useRef<HTMLInputElement>(null)
   const chooseButton = useRef<HTMLButtonElement>(null)
   const uploadAlert = useRef<HTMLDivElement>(null)
   const removed = useRef(false)
@@ -82,31 +88,30 @@ export function PhotoField({
     if (uploadError) uploadAlert.current?.scrollIntoView({ block: 'nearest' })
   }, [uploadError])
 
-  const pick = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    // So the same photo can be chosen again
-    event.target.value = ''
-    if (!file) return
-
+  // Made the size a recipe's photo may be, wherever it came from
+  const prepare = async (file: Blob) => {
     focusedAtPick.current = document.activeElement
     setError(undefined)
     setPreparing(true)
     onPreparing(true)
     try {
-      onPick(await shrinkPhoto(file, RECIPE_PHOTO))
+      onPick(await shrinkRecipePhoto(file))
       setReady(true)
     } catch (error_) {
       setReady(false)
-      setError(
-        error_ instanceof PhotoError
-          ? error_.message
-          : 'That photo couldn’t be opened. Try another.',
-      )
+      // shrinkRecipePhoto only throws a PhotoError, saying why
+      setError((error_ as PhotoError).message)
     }
     picking.current = true
     setPreparing(false)
     onPreparing(false)
   }
+
+  const { takePhoto, choosePhoto, inputs } = usePhotoInputs(prepare)
+
+  // Shrunk again from its own bytes, as a photo read may be bigger than a
+  // recipe's photo may be
+  const chooseRead = (read: ShrunkPhoto) => prepare(photoBytes(read))
 
   const remove = () => {
     setError(undefined)
@@ -136,6 +141,10 @@ export function PhotoField({
           />
         </div>
       )}
+      {/* Gone once there's a photo, and back once it's removed */}
+      {!photo && photosRead.length > 0 && (
+        <PhotosRead photos={photosRead} onChoose={chooseRead} disabled={busy} />
+      )}
 
       <div className='flex flex-wrap gap-2'>
         {/* Only phones and tablets have a camera to open straight away. A
@@ -145,7 +154,7 @@ export function PhotoField({
             variant='secondary'
             icon={Camera}
             disabled={busy}
-            onClick={() => camera.current?.click()}
+            onClick={takePhoto}
             className='not-pointer-coarse:hidden'
           >
             Take a photo
@@ -157,7 +166,7 @@ export function PhotoField({
           icon={ImagePlus}
           disabled={busy}
           loading={preparing}
-          onClick={() => library.current?.click()}
+          onClick={choosePhoto}
         >
           {photo ? 'Change photo' : 'Choose a photo'}
         </Button>
@@ -168,23 +177,7 @@ export function PhotoField({
         )}
       </div>
       {/* Opened by the buttons above, so hidden from everyone */}
-      <input
-        ref={camera}
-        type='file'
-        accept='image/*'
-        capture='environment'
-        aria-label='Take a photo for the recipe'
-        onChange={pick}
-        className='hidden'
-      />
-      <input
-        ref={library}
-        type='file'
-        accept='image/*'
-        aria-label='Choose a photo for the recipe'
-        onChange={pick}
-        className='hidden'
-      />
+      {inputs}
       {/* An upright photo loses half its height on the card */}
       <p id={hintId} className='text-xs text-text-secondary'>
         Hold your phone sideways for the best fit.

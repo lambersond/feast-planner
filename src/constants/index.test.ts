@@ -8,18 +8,18 @@ afterEach(() => {
 })
 
 describe('constants', () => {
-  it('has the preview address until there’s another', async () => {
+  it('lives at www.feastplanner.app', async () => {
     const { SITE_URL } = await import('.')
 
-    expect(SITE_URL).toBe('https://food-picker-preview.vercel.app')
+    expect(SITE_URL).toBe('https://www.feastplanner.app')
   })
 
-  it('has Vercel’s production domain on Vercel, such as an official one', async () => {
-    process.env.VERCEL_PROJECT_PRODUCTION_URL = 'feastpicker.example.com'
+  it('keeps the www address when Vercel’s shortest domain is the bare one', async () => {
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = 'feastplanner.app'
 
     const { SITE_URL } = await import('.')
 
-    expect(SITE_URL).toBe('https://feastpicker.example.com')
+    expect(SITE_URL).toBe('https://www.feastplanner.app')
   })
 
   it('shares a logo that’s there', async () => {

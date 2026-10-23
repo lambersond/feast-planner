@@ -130,7 +130,9 @@ describe('server/recipe-import/fetch-page', () => {
     it('fetches the page with an identifying user agent', async () => {
       const page = await fetchPage(url('/recipe'))
 
-      expect(page.html).toContain('FeastPicker')
+      expect(page.html).toContain(
+        '(compatible; FeastPlanner/1.0; +https://www.feastplanner.app)',
+      )
       expect(page.url.href).toBe(url('/recipe'))
     })
 

@@ -2,7 +2,8 @@ import clsx from 'clsx'
 import { ChevronLeft, ExternalLink, Flag } from 'lucide-react'
 import Link from 'next/link'
 import { RecipeActions } from '../recipe-actions'
-import { RecipePicture } from '../recipe-picture'
+import { PhotoBusyProvider } from './photo-busy'
+import { RecipePhoto } from './recipe-photo'
 import { RecipeTabs } from './recipe-tabs'
 import { PRIVACY_CONTACT } from '@/components/privacy'
 import { SITE_URL } from '@/constants'
@@ -177,58 +178,53 @@ export function RecipeDetails({
             My recipes
           </Link>
         )}
-        <header className='flex flex-col gap-5 md:flex-row md:flex-wrap md:gap-10'>
-          {recipe.imageUrl && (
-            // Edge to edge on phones. The title follows, so screen readers
-            // skip the photo rather than hear it twice.
-            <div className='relative -mx-4 grid h-46 place-items-center overflow-hidden bg-card text-text-tertiary sm:-mx-6 md:mx-0 md:aspect-4/3 md:h-auto md:max-w-110 md:flex-[1_1_22rem] md:rounded-[1.75rem] md:shadow-card'>
-              <RecipePicture
-                src={recipe.imageUrl}
-                preload
-                sizes='(min-width: 768px) 440px, 100vw'
-                iconClassName='size-14 md:size-20'
-              />
-            </div>
-          )}
-          <div className='flex min-w-0 flex-col gap-3 md:flex-[999_1_26rem] md:gap-4.5'>
-            <h1 className='font-display text-[2rem] leading-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.04]'>
-              {recipe.title}
-            </h1>
-            {recipe.sourceUrl && (
-              <p className='text-text-secondary'>
-                From{' '}
-                <a
-                  href={recipe.sourceUrl}
-                  target='_blank'
-                  rel='noopener noreferrer'
-                  className='inline-flex items-center gap-1 font-semibold text-primary hover:underline'
-                >
-                  {recipe.sourceName || siteOf(recipe.sourceUrl)}
-                  <ExternalLink aria-hidden className='size-3.5' />
-                </a>
-              </p>
-            )}
-            {recipe.description && (
-              <p className='max-w-[60ch] leading-relaxed text-text-primary/90 md:text-lg'>
-                {recipe.description}
-              </p>
-            )}
-            <Facts recipe={recipe} />
-            {recipe.tags.length > 0 && (
-              <ul className='flex flex-wrap gap-2' aria-label='Tags'>
-                {recipe.tags.map(tag => (
-                  <li
-                    key={tag}
-                    className='rounded-full bg-tertiary px-3 py-1 text-sm text-text-primary/90'
+        <PhotoBusyProvider>
+          <header className='flex flex-col gap-5 md:flex-row md:flex-wrap md:gap-10'>
+            <RecipePhoto
+              recipeId={recipe.id}
+              imageUrl={recipe.imageUrl}
+              isAuthor={isAuthor}
+            />
+            <div className='flex min-w-0 flex-col gap-3 md:flex-[999_1_26rem] md:gap-4.5'>
+              <h1 className='font-display text-[2rem] leading-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.04]'>
+                {recipe.title}
+              </h1>
+              {recipe.sourceUrl && (
+                <p className='text-text-secondary'>
+                  From{' '}
+                  <a
+                    href={recipe.sourceUrl}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    className='inline-flex items-center gap-1 font-semibold text-primary hover:underline'
                   >
-                    {tag}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <RecipeActions recipe={recipe} isAuthor={isAuthor} />
-          </div>
-        </header>
+                    {recipe.sourceName || siteOf(recipe.sourceUrl)}
+                    <ExternalLink aria-hidden className='size-3.5' />
+                  </a>
+                </p>
+              )}
+              {recipe.description && (
+                <p className='max-w-[60ch] leading-relaxed text-text-primary/90 md:text-lg'>
+                  {recipe.description}
+                </p>
+              )}
+              <Facts recipe={recipe} />
+              {recipe.tags.length > 0 && (
+                <ul className='flex flex-wrap gap-2' aria-label='Tags'>
+                  {recipe.tags.map(tag => (
+                    <li
+                      key={tag}
+                      className='rounded-full bg-tertiary px-3 py-1 text-sm text-text-primary/90'
+                    >
+                      {tag}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <RecipeActions recipe={recipe} isAuthor={isAuthor} />
+            </div>
+          </header>
+        </PhotoBusyProvider>
       </div>
 
       <RecipeTabs

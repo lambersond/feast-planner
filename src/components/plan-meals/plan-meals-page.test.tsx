@@ -693,7 +693,7 @@ describe('components/plan-meals', () => {
       // The picks are on the plan now, so the planner starts afresh
       expect(plannedMeals()).toEqual([])
       expect(
-        JSON.parse(localStorage.getItem('feast-picker:meal-plan:1') ?? '{}')
+        JSON.parse(localStorage.getItem('feast-planner:meal-plan:1') ?? '{}')
           .picks,
       ).toEqual([])
     })
@@ -745,7 +745,7 @@ describe('components/plan-meals', () => {
       // The meals were added, so the picks go even though the page has
       await waitFor(() =>
         expect(
-          JSON.parse(localStorage.getItem('feast-picker:meal-plan:1') ?? '{}')
+          JSON.parse(localStorage.getItem('feast-planner:meal-plan:1') ?? '{}')
             .picks,
         ).toEqual([]),
       )
@@ -828,7 +828,7 @@ describe('components/plan-meals', () => {
     it('moves picks for meals already over to the next of the same kind', async () => {
       jest.setSystemTime(new Date(2026, 9, 10, 12))
       localStorage.setItem(
-        'feast-picker:meal-plan:1',
+        'feast-planner:meal-plan:1',
         JSON.stringify({
           count: 3,
           slots: ['dinner'],
@@ -879,7 +879,7 @@ describe('components/plan-meals', () => {
 
     it('moves picks left from an earlier day to the days ahead', async () => {
       localStorage.setItem(
-        'feast-picker:meal-plan:1',
+        'feast-planner:meal-plan:1',
         JSON.stringify({
           count: 2,
           slots: ['dinner'],
@@ -899,7 +899,7 @@ describe('components/plan-meals', () => {
 
     it('keeps what it can from a plan saved by an older version', async () => {
       localStorage.setItem(
-        'feast-picker:meal-plan:1',
+        'feast-planner:meal-plan:1',
         JSON.stringify({
           count: 3,
           tags: ['soup'],
@@ -937,7 +937,7 @@ describe('components/plan-meals', () => {
       await pickButton()
       expect(plannedMeals()).toEqual([])
       expect(
-        JSON.parse(localStorage.getItem('feast-picker:meal-plan:1') ?? '{}')
+        JSON.parse(localStorage.getItem('feast-planner:meal-plan:1') ?? '{}')
           .picks,
       ).toHaveLength(4)
     })

@@ -2,7 +2,7 @@ import { SaveFromBrowser } from '@/components/recipe/save-from-browser'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Save a recipe | Feast Picker',
+  title: 'Save a recipe | Feast Planner',
   robots: { index: false, follow: false },
 }
 

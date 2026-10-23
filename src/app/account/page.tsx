@@ -87,8 +87,8 @@ const PageContent = () => {
         <BookmarkletSetup headingLevel={3} />
       </section>
       <p className='text-sm text-text-secondary'>
-        To see what Feast Picker keeps about you, or to delete your account, see
-        the{' '}
+        To see what Feast Planner keeps about you, or to delete your account,
+        see the{' '}
         <Link
           href='/privacy'
           className='text-primary underline-offset-2 hover:underline'

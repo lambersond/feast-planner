@@ -9,7 +9,7 @@ export const PHOTO_SIDE = 1568
 
 /**
  * How a recipe's own photo is shrunk: big enough for the largest place it's
- * shown, a phone's full width at 3x, and small enough for Feast Picker to
+ * shown, a phone's full width at 3x, and small enough for Feast Planner to
  * keep.
  */
 export const RECIPE_PHOTO = {
@@ -102,7 +102,10 @@ export async function shrinkPhoto(
   throw new PhotoError('That photo is too big. Try another.')
 }
 
-/** A shrunk photo's bytes, to send as they are rather than in base64. */
+/**
+ * A shrunk photo's bytes, to send as they are rather than in base64, or to
+ * shrink again to a smaller size.
+ */
 export function photoBytes({ type, data }: RecipePhoto) {
   const bytes = Uint8Array.from(atob(data), char => char.codePointAt(0) ?? 0)
   return new Blob([bytes], { type })

@@ -7,6 +7,9 @@ import type { RecipeDetail } from '@/schemas/recipe-schema'
 
 // The actions have their own tests
 jest.mock('../recipe-actions', () => ({ RecipeActions: () => {} }))
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: jest.fn() }),
+}))
 
 const RECIPE: RecipeDetail = {
   id: 7,
@@ -190,6 +193,48 @@ describe('components/recipe/recipe-details', () => {
 
     expect(screen.getByRole('presentation')).toHaveAttribute('alt', '')
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('offers the author a photo of the dish where a recipe without one has it', () => {
+    render(<RecipeDetails recipe={RECIPE} isAuthor signedIn />)
+
+    const photo = screen.getByRole('group', { name: 'Photo' })
+    expect(photo).toHaveTextContent('Add a photo of your dish')
+    expect(
+      within(photo).getByRole('button', { name: 'Choose a photo' }),
+    ).toBeInTheDocument()
+    // Above the title, as a photo would be
+    const title = screen.getByRole('heading', { level: 1 })
+    expect(photo.compareDocumentPosition(title)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it.each([
+    ['someone else signed in', true],
+    ['someone signed out', false],
+  ])('offers %s no photo to add', (_, signedIn) => {
+    render(
+      <RecipeDetails recipe={RECIPE} isAuthor={false} signedIn={signedIn} />,
+    )
+
+    expect(screen.queryByText('Add a photo of your dish')).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Choose a photo' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('offers the author no photo to add once the recipe has one', () => {
+    render(
+      <RecipeDetails
+        recipe={{ ...RECIPE, imageUrl: 'https://example.com/cornbread.jpg' }}
+        isAuthor
+        signedIn
+      />,
+    )
+
+    expect(screen.queryByText('Add a photo of your dish')).toBeNull()
+    expect(screen.getByRole('presentation')).toBeInTheDocument()
   })
 
   it('lets anyone report a public recipe, signed in or not', () => {

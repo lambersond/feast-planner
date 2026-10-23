@@ -209,7 +209,7 @@ export async function importPhotosFor(
     return {
       ok: false,
       error: 'AI_FAILED',
-      message: "Feast Picker couldn't read the photo just now. Try again.",
+      message: "Feast Planner couldn't read the photo just now. Try again.",
     }
   }
 }

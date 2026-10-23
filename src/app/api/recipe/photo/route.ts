@@ -31,7 +31,7 @@ export const POST = withUser(async (req: NextRequest, _context, user) => {
   if (isCrossSite(req)) {
     return errorResponse(
       'CROSS_SITE',
-      'Photos can only be added from Feast Picker.',
+      'Photos can only be added from Feast Planner.',
       403,
     )
   }

@@ -9,7 +9,7 @@ jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({ usePathname: jest.fn() }))
 jest.mock('@/hooks/use-dismissed', () => ({ useDismissed: jest.fn() }))
 
-const STORE = 'https://chromewebstore.google.com/detail/feast-picker/abc'
+const STORE = 'https://chromewebstore.google.com/detail/feast-planner/abc'
 const dismiss = jest.fn()
 
 function signedIn(status = 'authenticated', pathname = '/my-recipes') {
@@ -25,12 +25,12 @@ function inChrome({ mobile = false } = {}) {
   })
 }
 
-// As the extension's script on Feast Picker says it's installed
+// As the extension's script on Feast Planner says it's installed
 function extensionSaysHello() {
   act(() => {
     globalThis.dispatchEvent(
       new MessageEvent('message', {
-        data: { type: 'feast-picker:extension', version: '1.0.0' },
+        data: { type: 'feast-planner:extension', version: '1.0.0' },
         source: globalThis.window,
       }),
     )
@@ -69,7 +69,7 @@ describe('components/save-anywhere', () => {
       screen.getByRole('link', { name: 'Use a bookmark instead' }),
     ).toHaveAttribute('href', '/save')
     expect(panel).not.toContainElement(
-      screen.queryByRole('link', { name: 'Save to Feast Picker' }),
+      screen.queryByRole('link', { name: 'Save to Feast Planner' }),
     )
   })
 
@@ -89,7 +89,7 @@ describe('components/save-anywhere', () => {
     await open()
 
     expect(
-      screen.getByRole('link', { name: 'Save to Feast Picker' }),
+      screen.getByRole('link', { name: 'Save to Feast Planner' }),
     ).toHaveAttribute('href', expect.stringMatching(/^javascript:/))
     expect(
       screen.queryByRole('link', { name: 'Add to Chrome' }),
@@ -104,7 +104,7 @@ describe('components/save-anywhere', () => {
     await open()
 
     await userEvent.click(
-      screen.getByRole('link', { name: 'Save to Feast Picker' }),
+      screen.getByRole('link', { name: 'Save to Feast Planner' }),
     )
 
     expect(screen.getByRole('status')).toHaveTextContent(
@@ -116,7 +116,7 @@ describe('components/save-anywhere', () => {
     const post = jest.spyOn(globalThis, 'postMessage')
     render(<SaveAnywhereFab />)
     expect(post).toHaveBeenCalledWith(
-      { type: 'feast-picker:extension?' },
+      { type: 'feast-planner:extension?' },
       globalThis.location.origin,
     )
     expect(fab()).toBeInTheDocument()

@@ -25,7 +25,11 @@ import {
   type RecipeInput,
   recipeSchema,
 } from '@/schemas/recipe-schema'
-import { photoBytes, type ShrunkPhoto } from '@/utils/shrink-photo'
+import {
+  PhotoUploadError,
+  type PickedPhoto,
+  uploadRecipePhoto,
+} from '@/utils/recipe-photo'
 import type { RecipeFormProps } from './types'
 
 function siteOf(url: string) {
@@ -36,33 +40,6 @@ function siteOf(url: string) {
   }
 }
 
-/** Why a photo wasn't added, to show as it is. */
-class PhotoUploadError extends Error {}
-
-/** A photo picked in the form, with its address once it's been sent. */
-type PickedPhoto = ShrunkPhoto & { url?: string }
-
-// Feast Picker keeps the photo, as JPEG bytes, and says where it is
-async function uploadPhoto(
-  photo: ShrunkPhoto,
-  signal: AbortSignal,
-): Promise<string> {
-  const response = await fetch('/api/recipe/photo', {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'content-type': 'image/jpeg' },
-    body: photoBytes(photo),
-    signal,
-  })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok || typeof body.url !== 'string') {
-    throw new PhotoUploadError(
-      body.message ?? 'The photo couldn’t be added. Try again.',
-    )
-  }
-  return body.url
-}
-
 /**
  * Reviews and edits a recipe before saving it, whether imported or saved.
  * Meant for a modal: the save buttons stay in view at its bottom.
@@ -71,6 +48,7 @@ export function RecipeForm({
   defaultValues,
   recipeId,
   warnings = [],
+  photosRead,
   onSaved,
   onCancel,
   cancelLabel = 'Cancel',
@@ -126,7 +104,7 @@ export function RecipeForm({
       // A photo picked goes first, so the recipe saves with its address
       let { imageUrl } = recipe
       if (picked) {
-        imageUrl = picked.url ?? (await uploadPhoto(picked, signal))
+        imageUrl = picked.url ?? (await uploadRecipePhoto(picked, signal))
         if (signal.aborted) return
         // Sent once: trying again after the recipe fails to save reuses it.
         // Its preview stays, as showing the kept copy would cost an image
@@ -180,6 +158,7 @@ export function RecipeForm({
 
           <PhotoField
             picked={picked}
+            photosRead={photosRead}
             onPick={photo => {
               setPhotoError(undefined)
               setPicked(photo)
