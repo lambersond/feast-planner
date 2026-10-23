@@ -42,15 +42,16 @@ Loading `extension/` itself also works, saving to the Feast Planner in `config.j
    - Data: website content, sent to Feast Planner when you click, only to read and add the recipe. Certify the Limited Use policy.
    - Privacy policy: Feast Planner's `/privacy` page, https://www.feastplanner.app/privacy.
 5. To try it before everyone can, set visibility to **Private** on the **Distribution** tab and add testers in the dashboard's account settings. Or load `dist/unpacked` in `chrome://extensions` yourself.
-6. Once it's public, set `NEXT_PUBLIC_CHROME_EXTENSION_URL` in Vercel to the listing's address and redeploy. Chrome users then get **Add to Chrome** from Feast Planner's save-from-anywhere button. Until then, the button offers the bookmarklet.
+6. Click **Submit for review**.
+7. Once it's public, set `NEXT_PUBLIC_CHROME_EXTENSION_URL` in Vercel to the listing's address and redeploy. Chrome users then get **Add to Chrome** from Feast Planner's save-from-anywhere button. Until then, the button offers the bookmarklet.
 
-To update it, raise `version` in `manifest.json`, build again and upload the new zip.
+To update it, raise `version` in `manifest.json`, build again, upload the new zip and submit it for review.
 
 If the extension starts reading or sending anything new, update the privacy policy (`src/components/privacy/privacy-policy.tsx`) and the **Privacy** tab with it.
 
 ## Moving to Feast Planner
 
-Version 1.2.0 renames the extension from Save to Feast Picker to Save to Feast Planner, and saves to https://www.feastplanner.app instead of https://food-picker-preview.vercel.app. 1.2.0 can reach only https://www.feastplanner.app, and 1.1.0 only the old address, and neither can follow a redirect to another. So the steps go in this order: signing in has to work on the new address before 1.2.0 goes out, and the old address has to keep working until people have 1.2.0.
+Version 1.1.0 renames the extension from Save to Feast Picker to Save to Feast Planner, and saves to https://www.feastplanner.app instead of https://food-picker-preview.vercel.app. It's also the first version in the store with the popup: 1.0.0, the version there now, opens the old address's `/save` page in a new tab instead. 1.1.0 sends pages only to https://www.feastplanner.app and can't follow a redirect to another address, so signing in has to work there before 1.1.0 goes out. 1.0.0's tab follows a redirect, as the bookmarklet does, so 1.0.0 keeps saving recipes once the old address redirects to the new one. Once the renamed site is deployed (step 4 below), though, it can't tell 1.0.0 is installed: 1.0.0 says so under the old name, and only on the old address. So until people have 1.1.0, the site offers them the extension, or the bookmarklet, as if they didn't have it.
 
 Before publishing it:
 
@@ -61,17 +62,17 @@ Before publishing it:
 
    On **Branding**, set the app name to Feast Planner, the home page to https://www.feastplanner.app and the privacy policy to https://www.feastplanner.app/privacy, and add `feastplanner.app` to the authorized domains. If the app's branding was verified, submit it for verification again. Google can take a few hours to apply these.
 
-3. In Vercel, on **Settings > Environment Variables**, delete `NEXTAUTH_URL` if it's set. Unset, each address signs people in on itself. If it named the new address, signing in on the old one would fail, and 1.1.0 still signs people in there.
+3. In Vercel, on **Settings > Environment Variables**, delete `NEXTAUTH_URL` if it's set. Unset, each address signs people in on itself. If it named the new address, signing in on the old one would fail while it still serves the site.
 4. Merge and deploy. Check that **Sign in with Google** works on https://www.feastplanner.app, and still works on the old address.
+5. On **Settings > Domains**, set `food-picker-preview.vercel.app` to redirect (308) to `www.feastplanner.app`, keeping the path, so old links, bookmarklets and 1.0.0 open the same page there. Check that 1.0.0 still saves a recipe: its tab should end up on https://www.feastplanner.app/save. The old entries in the Google OAuth client can go after that.
 
 Then publish it:
 
-1. Run `npm run extension` and upload `extension/dist/feast-planner-1.2.0.zip` to the same Chrome Web Store item, as an update rather than a new item, so it keeps its ID and the people who already have it.
-2. Rename the listing. Its name and summary come from the new manifest; on the **Store listing** tab, change the description to say Feast Planner, and upload the new screenshots and promo tile from `store/`.
-3. On the **Privacy** tab, change the answers to say Feast Planner, as above, and set the privacy policy to https://www.feastplanner.app/privacy.
+1. Run `npm run extension` and upload `extension/dist/feast-planner-1.1.0.zip` to the same Chrome Web Store item, as an update rather than a new item, so it keeps its ID and the people who already have it.
+2. Rename the listing. Its name and summary come from the new manifest; on the **Store listing** tab, change the description to say Feast Planner and that it adds the recipe without leaving the page, and replace the screenshots and promo tile with the ones in `store/`.
+3. On the **Privacy** tab, change the answers to the ones above. Besides the new name, and "adds" where 1.0.0's said "saves", the host permission answer is new: 1.0.0 used it only to tell the site it was installed, and 1.1.0 also sends the page to Feast Planner with your sign-in, to add its recipe. Set the privacy policy to https://www.feastplanner.app/privacy.
+4. Click **Submit for review**. 1.1.0 goes out once it's approved, or when you publish it, if you chose to publish it yourself.
 
 Because its host permission changes to the new site, Chrome disables the extension for people who already have it when it updates, until they accept its new site access.
-
-Keep https://food-picker-preview.vercel.app serving the site until 1.2.0 is approved and most people have accepted it. Then, on **Settings > Domains**, set it to redirect (308) to `www.feastplanner.app`, keeping the path, so old links and bookmarklets open the same page there. The old entries in the Google OAuth client can go after that.
 
 Everyone signs in again on the new address, because sign-in cookies are kept per address. Their recipes, plans and lists are all there; only what the browser keeps starts afresh, such as a plan not yet saved.
