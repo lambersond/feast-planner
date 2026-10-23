@@ -53,6 +53,16 @@ export const RECIPE_PHOTO_LIMITS = {
   keptBytes: 800_000_000,
 } as const
 
+/** How many things people can add to their shopping list themselves. */
+export const SHOPPING_ITEM_LIMITS = {
+  /** Things added at once, as when several are typed or said together. */
+  perAdd: 20,
+  /** Things added and kept on one list. */
+  kept: 100,
+  /** The longest one can be, in characters. */
+  length: 80,
+} as const
+
 /** How many drafts each person keeps. Past this, the oldest go. */
 export const MAX_DRAFTS = 50
 

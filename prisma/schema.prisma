@@ -214,6 +214,9 @@ model ShoppingListItem {
   uses     Json         @default("{}")
   checked  Boolean      @default(false)
   position Int
+  // Added by the person rather than made from a recipe. It stays when the
+  // list is made again, until it's removed, or checked off and the shop over
+  custom   Boolean      @default(false)
 
   @@index([listId])
 }
