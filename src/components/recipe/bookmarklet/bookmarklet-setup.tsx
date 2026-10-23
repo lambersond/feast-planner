@@ -61,8 +61,8 @@ export function BookmarkletSetup({
             <>
               <p className='text-text-secondary'>
                 Add the Feast Planner extension, then click its button in your
-                toolbar on any recipe to add it, without leaving the page. It
-                works on sites that block bookmarks like the one below, too.
+                toolbar on any recipe to add it. It works on sites that block
+                bookmarks like the one below, too.
               </p>
               <div>
                 <a
