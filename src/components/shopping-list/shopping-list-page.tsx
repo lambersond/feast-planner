@@ -108,7 +108,7 @@ const LIST_STYLES =
 
 // How the list is grouped, remembered in this browser. Kept here too, for
 // browsers that block storage.
-const GROUPING_KEY = 'feast-picker:shopping-list-grouping'
+const GROUPING_KEY = 'feast-planner:shopping-list-grouping'
 const groupingListeners = new Set<VoidFunction>()
 let chosenGrouping: Grouping | undefined
 
@@ -333,7 +333,7 @@ function ShoppingListContent() {
       await navigator.clipboard.writeText(text)
       setCopied(true)
     } catch {
-      setError('Your browser didn’t let Feast Picker copy the list.')
+      setError('Your browser didn’t let Feast Planner copy the list.')
     }
   }
 

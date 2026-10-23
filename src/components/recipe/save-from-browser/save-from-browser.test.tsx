@@ -15,7 +15,7 @@ jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
 jest.mock('@/utils/captured-page', () => ({ readCapturedPage: jest.fn() }))
 
-const STORAGE_KEY = 'feast-picker:page-to-save'
+const STORAGE_KEY = 'feast-planner:page-to-save'
 
 const PAGE = {
   url: 'https://www.allrecipes.com/recipe/223042/chicken-parmesan/',
@@ -66,7 +66,7 @@ describe('components/recipe/save-from-browser', () => {
       }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('link', { name: 'Save to Feast Picker' }),
+      screen.getByRole('link', { name: 'Save to Feast Planner' }),
     ).toHaveAttribute('href', expect.stringMatching(/^javascript:/))
     expect(readCapturedPage).not.toHaveBeenCalled()
     expect(globalThis.fetch).not.toHaveBeenCalled()
@@ -191,7 +191,7 @@ describe('components/recipe/save-from-browser', () => {
     expect(openModal).not.toHaveBeenCalled()
   })
 
-  it('says when Feast Picker can’t be reached', async () => {
+  it('says when Feast Planner can’t be reached', async () => {
     jest
       .mocked(globalThis.fetch)
       .mockRejectedValueOnce(new Error('offline') as never)
@@ -199,7 +199,7 @@ describe('components/recipe/save-from-browser', () => {
     render(<SaveFromBrowser />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      "Feast Picker couldn't be reached. Check your connection.",
+      "Feast Planner couldn't be reached. Check your connection.",
     )
   })
 })

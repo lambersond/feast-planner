@@ -2,7 +2,7 @@ import { WeekPage } from '@/components/meal-plan/week'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Week | Feast Picker',
+  title: 'Week | Feast Planner',
   robots: { index: false, follow: false },
 }
 

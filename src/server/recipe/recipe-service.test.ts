@@ -84,7 +84,7 @@ type KeptPhoto = {
   deletedAt?: Date
 }
 
-// The photos Feast Picker keeps, found by their address or their recipe
+// The photos Feast Planner keeps, found by their address or their recipe
 function keep(...photos: KeptPhoto[]) {
   prisma.recipeImage.findUnique.mockImplementation((async ({
     where,
@@ -361,7 +361,7 @@ describe('server/recipe/recipe-service', () => {
         PHOTO,
       ],
       [
-        'a Blob file Feast Picker doesn’t keep',
+        'a Blob file Feast Planner doesn’t keep',
         { id: 5, url: OLD_PHOTO, userId: AUTHOR },
         PHOTO,
       ],
@@ -688,7 +688,7 @@ describe('server/recipe/recipe-service', () => {
         PHOTO,
       ],
       [
-        'a Blob file Feast Picker doesn’t keep',
+        'a Blob file Feast Planner doesn’t keep',
         { id: 5, url: OLD_PHOTO, userId: AUTHOR },
         PHOTO,
       ],

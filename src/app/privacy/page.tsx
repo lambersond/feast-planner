@@ -2,9 +2,9 @@ import { PrivacyPolicy } from '@/components/privacy'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Privacy policy | Feast Picker',
+  title: 'Privacy policy | Feast Planner',
   description:
-    'What Feast Picker and its Chrome extension keep about you, why, and who else sees it.',
+    'What Feast Planner and its Chrome extension keep about you, why, and who else sees it.',
 }
 
 export default function Privacy() {

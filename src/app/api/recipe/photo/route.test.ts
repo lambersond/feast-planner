@@ -33,7 +33,7 @@ const STORED =
 
 let jpeg: Uint8Array<ArrayBuffer>
 
-// As the form sends it: the JPEG's bytes, from Feast Picker itself
+// As the form sends it: the JPEG's bytes, from Feast Planner itself
 function request(
   body: Uint8Array<ArrayBuffer>,
   headers: Record<string, string> = {},

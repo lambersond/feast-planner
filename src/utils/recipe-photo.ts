@@ -8,7 +8,7 @@ import {
 import type { RecipeDetail } from '@/schemas/recipe-schema'
 
 /**
- * A photo picked for a recipe, with its address once Feast Picker keeps it,
+ * A photo picked for a recipe, with its address once Feast Planner keeps it,
  * so trying again doesn't send it twice.
  */
 export type PickedPhoto = ShrunkPhoto & { url?: string }
@@ -25,7 +25,7 @@ export class PhotoUploadError extends Error {
 }
 
 /**
- * A photo picked for a recipe, made the size Feast Picker keeps. Throws a
+ * A photo picked for a recipe, made the size Feast Planner keeps. Throws a
  * PhotoError saying why when it can't be got ready, whatever went wrong.
  */
 export async function shrinkRecipePhoto(file: Blob): Promise<ShrunkPhoto> {
@@ -37,7 +37,7 @@ export async function shrinkRecipePhoto(file: Blob): Promise<ShrunkPhoto> {
   }
 }
 
-/** Feast Picker keeps the photo, as JPEG bytes, and says where it is. */
+/** Feast Planner keeps the photo, as JPEG bytes, and says where it is. */
 export async function uploadRecipePhoto(
   photo: ShrunkPhoto,
   signal?: AbortSignal,
@@ -60,7 +60,7 @@ export async function uploadRecipePhoto(
 }
 
 /**
- * Puts a photo Feast Picker keeps on the person's recipe, and gives the
+ * Puts a photo Feast Planner keeps on the person's recipe, and gives the
  * recipe. A 422 means that photo can't go on it, so trying again needs it
  * sent afresh.
  */

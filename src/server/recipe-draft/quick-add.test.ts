@@ -142,13 +142,13 @@ describe('server/recipe-draft/quick-add', () => {
     jest.mocked(importPageFor).mockResolvedValue({
       ok: false,
       error: 'REFUSED',
-      message: 'That site turned Feast Picker away.',
+      message: 'That site turned Feast Planner away.',
     })
 
     await expect(quickAdd(7, PAGE)).resolves.toEqual({
       status: 'failed',
       error: 'REFUSED',
-      message: 'That site turned Feast Picker away.',
+      message: 'That site turned Feast Planner away.',
     })
   })
 })

@@ -9,7 +9,7 @@ const stop = () => {}
 const subscribe = () => stop
 
 /**
- * Whether the Save to Feast Picker extension is installed. Its script on
+ * Whether the Save to Feast Planner extension is installed. Its script on
  * this site answers when asked, and says so on its own once it's added.
  */
 export function useExtensionInstalled() {
@@ -19,14 +19,14 @@ export function useExtensionInstalled() {
     const onMessage = (event: MessageEvent) => {
       if (
         event.source === globalThis.window &&
-        event.data?.type === 'feast-picker:extension'
+        event.data?.type === 'feast-planner:extension'
       ) {
         setInstalled(true)
       }
     }
     globalThis.addEventListener('message', onMessage)
     globalThis.postMessage(
-      { type: 'feast-picker:extension?' },
+      { type: 'feast-planner:extension?' },
       globalThis.location.origin,
     )
     return () => globalThis.removeEventListener('message', onMessage)

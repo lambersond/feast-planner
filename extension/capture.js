@@ -6,7 +6,7 @@
 export const MAX_LINK = 2_000_000
 
 /**
- * What Feast Picker's importer reads from the page it runs on: the title,
+ * What Feast Planner's importer reads from the page it runs on: the title,
  * metadata and recipe markup, and the page's text for AI. Its limits keep
  * within the server's PAGE_LIMITS.
  *
@@ -60,10 +60,10 @@ export function capturePage() {
 }
 
 /**
- * The link to Feast Picker's /save page with the page in it, zipped, after
+ * The link to Feast Planner's /save page with the page in it, zipped, after
  * the #, which browsers never send to a server.
  *
- * @param {string} app Feast Picker's address, such as https://feast.example.com
+ * @param {string} app Feast Planner's address, such as https://feast.example.com
  * @param {ReturnType<typeof capturePage>} page
  * @returns {Promise<string>}
  */

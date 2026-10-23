@@ -182,7 +182,7 @@ describe('components/recipe/recipe-import/photo-import', () => {
     expect(onManual).toHaveBeenCalled()
   })
 
-  it('says when Feast Picker can’t be reached', async () => {
+  it('says when Feast Planner can’t be reached', async () => {
     globalThis.fetch = jest.fn(() =>
       Promise.reject(new Error('Offline')),
     ) as never
@@ -194,7 +194,7 @@ describe('components/recipe/recipe-import/photo-import', () => {
     )
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Feast Picker couldn’t be reached.',
+      'Feast Planner couldn’t be reached.',
     )
   })
 

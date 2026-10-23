@@ -27,10 +27,10 @@ const loadRecipe = cache(async (rawId: string) => {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params
   const found = await loadRecipe(id)
-  if (!found) return { title: 'Recipe not found | Feast Picker' }
+  if (!found) return { title: 'Recipe not found | Feast Planner' }
 
   const { recipe } = found
-  const title = `${recipe.title} | Feast Picker`
+  const title = `${recipe.title} | Feast Planner`
   const description = recipe.description || undefined
 
   // Only public recipes get share previews and can be indexed
@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       type: 'article',
       url: `/recipes/${recipe.id}`,
-      siteName: 'Feast Picker',
+      siteName: 'Feast Planner',
       title: recipe.title,
       description,
       images: recipe.imageUrl ? [recipe.imageUrl] : [SHARE_LOGO],

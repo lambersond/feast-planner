@@ -1,5 +1,5 @@
-# Food Picker
+# Feast Planner
 
-TODOs
-1. Fix ESLINT locally (missing pkgs)
-2. Add tests
+Save recipes from any site, plan the week's meals from them, and shop from one list: https://www.feastplanner.app
+
+The Chrome extension and how to publish it are described in [extension/README.md](extension/README.md).

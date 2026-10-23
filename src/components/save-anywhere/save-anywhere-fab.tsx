@@ -13,7 +13,7 @@ import {
   useExtensionInstalled,
 } from '@/hooks/use-extension'
 
-const DISMISSED = 'feast-picker:save-anywhere'
+const DISMISSED = 'feast-planner:save-anywhere'
 
 type PanelProps = {
   /** The extension's Chrome Web Store page, when this browser can add it. */
@@ -38,7 +38,7 @@ function SaveAnywherePanel({ extensionUrl, onDismiss }: Readonly<PanelProps>) {
       {extensionUrl ? (
         <>
           <p className='text-text-secondary'>
-            Add Feast Picker to Chrome, then click its button on any recipe to
+            Add Feast Planner to Chrome, then click its button on any recipe to
             save it here.
           </p>
           <a

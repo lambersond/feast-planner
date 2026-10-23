@@ -47,7 +47,7 @@ async function importPage(page: CapturedPage): Promise<Outcome> {
   } catch {
     return {
       status: 'failed',
-      message: "Feast Picker couldn't be reached. Check your connection.",
+      message: "Feast Planner couldn't be reached. Check your connection.",
       signedOut: false,
     }
   }
@@ -114,7 +114,7 @@ export function SaveFromBrowser() {
         {capture.status === 'invalid' && (
           <Alert tone='error'>
             That recipe page couldn’t be read. Open the recipe and use Save to
-            Feast Picker again.
+            Feast Planner again.
           </Alert>
         )}
         <BookmarkletSetup />

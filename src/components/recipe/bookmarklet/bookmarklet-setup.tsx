@@ -13,8 +13,8 @@ import type { BookmarkletSetupProps } from './types'
 const STEPS = 'flex list-decimal flex-col gap-2 pl-5 text-text-secondary'
 
 /**
- * How to add Save to Feast Picker to the browser's bookmarks, which saves
- * recipes from sites that turn Feast Picker away.
+ * How to add Save to Feast Planner to the browser's bookmarks, which saves
+ * recipes from sites that turn Feast Planner away.
  */
 export function BookmarkletSetup({
   headingLevel = 2,
@@ -42,9 +42,9 @@ export function BookmarkletSetup({
   return (
     <div className='flex flex-col gap-8'>
       <p className='text-text-secondary'>
-        Some recipe sites turn Feast Picker away, so their links can’t be
-        imported. With Save to Feast Picker in your browser, it sends Feast
-        Picker the recipe you’re looking at instead.
+        Some recipe sites turn Feast Planner away, so their links can’t be
+        imported. With Save to Feast Planner in your browser, it sends Feast
+        Planner the recipe you’re looking at instead.
       </p>
 
       {(installed || extensionUrl) && (
@@ -54,13 +54,13 @@ export function BookmarkletSetup({
           </Heading>
           {installed ? (
             <p className='text-text-secondary'>
-              The Feast Picker extension is installed. Click its button in your
+              The Feast Planner extension is installed. Click its button in your
               toolbar on any recipe to add it, without leaving the page.
             </p>
           ) : (
             <>
               <p className='text-text-secondary'>
-                Add the Feast Picker extension, then click its button in your
+                Add the Feast Planner extension, then click its button in your
                 toolbar on any recipe to add it, without leaving the page. It
                 works on sites that block bookmarks like the one below, too.
               </p>
@@ -90,7 +90,7 @@ export function BookmarkletSetup({
             press Ctrl+Shift+B, or ⌘+Shift+B on a Mac.
           </li>
           <li>
-            Open a recipe on any site, then click Save to Feast Picker in your
+            Open a recipe on any site, then click Save to Feast Planner in your
             bookmarks bar.
           </li>
           <li>Check the recipe in the tab that opens, and save it.</li>
@@ -114,11 +114,11 @@ export function BookmarkletSetup({
           <li>Copy the bookmark with the button below.</li>
           <li>
             Bookmark this page, then edit the bookmark: name it Save to Feast
-            Picker and replace its address with what you copied.
+            Planner and replace its address with what you copied.
           </li>
           <li>
-            On a recipe, open your bookmarks and tap Save to Feast Picker. In
-            Chrome on Android, type Save to Feast Picker in the address bar and
+            On a recipe, open your bookmarks and tap Save to Feast Planner. In
+            Chrome on Android, type Save to Feast Planner in the address bar and
             tap the bookmark instead.
           </li>
         </ol>
@@ -139,7 +139,7 @@ export function BookmarkletSetup({
         )}
         {copied === false && (
           <Alert tone='error'>
-            Your browser didn’t let Feast Picker copy it. Try again.
+            Your browser didn’t let Feast Planner copy it. Try again.
           </Alert>
         )}
       </section>

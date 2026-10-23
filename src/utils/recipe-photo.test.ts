@@ -42,7 +42,7 @@ function mockFetch(status: number, body?: unknown) {
 
 describe('utils/recipe-photo', () => {
   describe('shrinkRecipePhoto', () => {
-    it('makes a photo the size Feast Picker keeps', async () => {
+    it('makes a photo the size Feast Planner keeps', async () => {
       jest.mocked(shrinkPhoto).mockResolvedValue(SHRUNK)
 
       await expect(shrinkRecipePhoto(file)).resolves.toBe(SHRUNK)

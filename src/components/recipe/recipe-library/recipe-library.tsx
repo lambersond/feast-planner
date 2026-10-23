@@ -171,7 +171,7 @@ function Library({ draftId }: Readonly<LibraryProps>) {
           <div>
             <h2 className='text-xl font-semibold'>No recipes yet</h2>
             <p className='mt-1 max-w-sm text-text-secondary'>
-              Paste a link from any recipe site or Pinterest and Feast Picker
+              Paste a link from any recipe site or Pinterest and Feast Planner
               saves the ingredients and steps for you.
             </p>
           </div>

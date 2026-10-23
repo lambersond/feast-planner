@@ -112,7 +112,7 @@ export function PhotoImport({
       }
       setError(body.message ?? 'That photo couldn’t be read. Try again.')
     } catch {
-      setError('Feast Picker couldn’t be reached. Check your connection.')
+      setError('Feast Planner couldn’t be reached. Check your connection.')
     } finally {
       setReading(false)
       onReading?.(false)

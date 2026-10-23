@@ -189,7 +189,7 @@ describe('server/recipe-import/import-recipe', () => {
 
     expect(result.ok && result.warnings).toEqual([
       "This pin links to soup.example.com, but that page couldn't be read. soup.example.com blocked the import (HTTP 402).",
-      'To get its ingredients and steps, open the recipe on soup.example.com and use Save to Feast Picker in your bookmarks.',
+      'To get its ingredients and steps, open the recipe on soup.example.com and use Save to Feast Planner in your bookmarks.',
       "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
     ])
   })

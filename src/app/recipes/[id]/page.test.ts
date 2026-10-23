@@ -39,12 +39,12 @@ describe('app/recipes/[id] metadata', () => {
     found()
 
     await expect(metadataFor()).resolves.toEqual({
-      title: 'Tomato Soup | Feast Picker',
+      title: 'Tomato Soup | Feast Planner',
       description: 'A winter soup.',
       openGraph: {
         type: 'article',
         url: '/recipes/5',
-        siteName: 'Feast Picker',
+        siteName: 'Feast Planner',
         title: 'Tomato Soup',
         description: 'A winter soup.',
         images: ['https://soup.example.com/soup.jpg'],
@@ -75,7 +75,7 @@ describe('app/recipes/[id] metadata', () => {
     jest.mocked(recipeService.getRecipe).mockResolvedValue(undefined as never)
 
     await expect(metadataFor('99')).resolves.toEqual({
-      title: 'Recipe not found | Feast Picker',
+      title: 'Recipe not found | Feast Planner',
     })
   })
 })

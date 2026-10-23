@@ -31,7 +31,7 @@ beforeEach(() => {
 })
 
 describe('extension/quick-add', () => {
-  it('sends the page to Feast Picker, which adds the recipe', async () => {
+  it('sends the page to Feast Planner, which adds the recipe', async () => {
     reply(201, { status: 'added', recipe: { id: 12, title: 'Tomato Soup' } })
 
     await expect(add()).resolves.toEqual({
@@ -108,12 +108,12 @@ describe('extension/quick-add', () => {
 
     await expect(add()).resolves.toEqual({
       kind: 'signed-out',
-      message: 'Sign in to Feast Picker to add recipes.',
+      message: 'Sign in to Feast Planner to add recipes.',
       link: `${APP}/`,
     })
   })
 
-  it('says when Feast Picker can’t be reached', async () => {
+  it('says when Feast Planner can’t be reached', async () => {
     fetch.mockRejectedValue(new TypeError('Failed to fetch'))
 
     await expect(add()).resolves.toMatchObject({ kind: 'offline' })
@@ -124,13 +124,13 @@ describe('extension/quick-add', () => {
 
     await expect(add({ ...tab, url: 'chrome://settings' })).resolves.toEqual({
       kind: 'unreadable',
-      message: "Feast Picker can't read this page.",
+      message: "Feast Planner can't read this page.",
     })
     await expect(add(undefined)).resolves.toMatchObject({ kind: 'unreadable' })
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('doesn’t add Feast Picker’s own pages', async () => {
+  it('doesn’t add Feast Planner’s own pages', async () => {
     await expect(add({ ...tab, url: `${APP}/my-recipes` })).resolves.toEqual({
       kind: 'elsewhere',
       message: 'Open a recipe on another site to add it.',

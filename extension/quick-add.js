@@ -37,8 +37,8 @@ const sent = page =>
   JSON.stringify({ url: page.url, html: page.html, text: page.text })
 
 /**
- * Adds the recipe on a tab to Feast Picker without leaving it: reads the
- * page, sends it to Feast Picker, and says what happened there. A whole
+ * Adds the recipe on a tab to Feast Planner without leaving it: reads the
+ * page, sends it to Feast Planner, and says what happened there. A whole
  * recipe is saved, privately; one missing something is kept as a draft to
  * finish; a page with no recipe isn't kept.
  *
@@ -48,7 +48,10 @@ const sent = page =>
  */
 export async function addRecipe(tab, { app, executeScript, fetch }) {
   if (tab?.id === undefined) {
-    return { kind: 'unreadable', message: "Feast Picker can't read this page." }
+    return {
+      kind: 'unreadable',
+      message: "Feast Planner can't read this page.",
+    }
   }
   if (tab.url?.startsWith(`${app}/`)) {
     return {
@@ -59,7 +62,10 @@ export async function addRecipe(tab, { app, executeScript, fetch }) {
 
   const page = await read(tab.id, executeScript)
   if (!page) {
-    return { kind: 'unreadable', message: "Feast Picker can't read this page." }
+    return {
+      kind: 'unreadable',
+      message: "Feast Planner can't read this page.",
+    }
   }
 
   let response
@@ -73,14 +79,14 @@ export async function addRecipe(tab, { app, executeScript, fetch }) {
   } catch {
     return {
       kind: 'offline',
-      message: "Feast Picker couldn't be reached. Check your connection.",
+      message: "Feast Planner couldn't be reached. Check your connection.",
     }
   }
 
   if (response.status === 401) {
     return {
       kind: 'signed-out',
-      message: 'Sign in to Feast Picker to add recipes.',
+      message: 'Sign in to Feast Planner to add recipes.',
       link: `${app}/`,
     }
   }

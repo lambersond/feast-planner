@@ -144,7 +144,7 @@ export async function setRecipePhoto(
   const existing = await repository.findRecipeAccess(id)
   if (!existing || existing.authorId !== userId) return NOT_FOUND
 
-  // Only a photo kept in Feast Picker. A link to another site's photo is
+  // Only a photo kept in Feast Planner. A link to another site's photo is
   // for the edit form
   const { imageId } = await recipeImageService.pictureFor(userId, url, id)
   if (imageId === undefined) return PHOTO_REFUSED

@@ -9,7 +9,7 @@ export const PHOTO_SIDE = 1568
 
 /**
  * How a recipe's own photo is shrunk: big enough for the largest place it's
- * shown, a phone's full width at 3x, and small enough for Feast Picker to
+ * shown, a phone's full width at 3x, and small enough for Feast Planner to
  * keep.
  */
 export const RECIPE_PHOTO = {

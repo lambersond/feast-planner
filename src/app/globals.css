@@ -5,7 +5,7 @@
 /*
  * Design tokens. The names are shared with gr8-retros, so the common
  * components copied from it fit here; the dark values below are Feast
- * Picker's own. Every color in a component comes from one of these, so a
+ * Planner's own. Every color in a component comes from one of these, so a
  * light theme only needs its own values.
  */
 @theme {

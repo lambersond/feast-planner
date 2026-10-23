@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { randomBytes } from 'node:crypto'
 import { capturePage } from './capture.js'
-import { FEAST_PICKER } from './config.js'
+import { FEAST_PLANNER } from './config.js'
 import { readCapturedPage } from '@/utils/captured-page'
 
 type Listener = (...args: any[]) => Promise<unknown>
@@ -53,10 +53,10 @@ beforeEach(() => {
   chrome.action.openPopup.mockRejectedValue(new Error('Not supported'))
 })
 
-// The page in the tab Feast Picker opened
+// The page in the tab Feast Planner opened
 async function opened() {
   const [{ url }] = chrome.tabs.create.mock.calls[0]
-  expect(url.startsWith(`${FEAST_PICKER}/save#`)).toBe(true)
+  expect(url.startsWith(`${FEAST_PLANNER}/save#`)).toBe(true)
   return readCapturedPage(url.split('#', 2)[1])
 }
 
@@ -111,13 +111,13 @@ describe('extension/background', () => {
     })
     expect(explained()).toEqual({
       tabId: 7,
-      title: "Feast Picker can't read this page.",
+      title: "Feast Planner can't read this page.",
     })
     expect(chrome.tabs.create).not.toHaveBeenCalled()
   })
 
-  it('doesn’t save Feast Picker’s own pages', async () => {
-    await on.menu(MENU, { ...tab, url: `${FEAST_PICKER}/my-recipes` })
+  it('doesn’t save Feast Planner’s own pages', async () => {
+    await on.menu(MENU, { ...tab, url: `${FEAST_PLANNER}/my-recipes` })
 
     expect(explained()).toEqual({
       tabId: 7,
@@ -137,12 +137,12 @@ describe('extension/background', () => {
 
     expect(explained()).toEqual({
       tabId: 7,
-      title: 'This page is too big to send to Feast Picker.',
+      title: 'This page is too big to send to Feast Planner.',
     })
     expect(chrome.tabs.create).not.toHaveBeenCalled()
   })
 
-  it('adds its menu once installed, and tells Feast Picker tabs open then', async () => {
+  it('adds its menu once installed, and tells Feast Planner tabs open then', async () => {
     chrome.tabs.query.mockResolvedValue([{ id: 3 }, { id: 4 }])
 
     await on.installed({ reason: 'install' })
@@ -150,15 +150,15 @@ describe('extension/background', () => {
     expect(chrome.contextMenus.removeAll).toHaveBeenCalled()
     expect(chrome.contextMenus.create).toHaveBeenCalledWith({
       id: 'save-recipe',
-      title: 'Add recipe to Feast Picker',
+      title: 'Add recipe to Feast Planner',
       contexts: ['page'],
     })
     expect(chrome.tabs.query).toHaveBeenCalledWith({
-      url: `${FEAST_PICKER}/*`,
+      url: `${FEAST_PLANNER}/*`,
     })
     expect(chrome.scripting.executeScript).toHaveBeenCalledWith({
       target: { tabId: 4 },
-      files: ['feast-picker.js'],
+      files: ['feast-planner.js'],
     })
   })
 

@@ -251,7 +251,7 @@ export function RecipeActions({
       >
         {copied === 'copied' && 'Link copied.'}
         {copied === 'failed' &&
-          'Your browser didn’t let Feast Picker copy the link.'}
+          'Your browser didn’t let Feast Planner copy the link.'}
       </p>
       {planned && (
         <Alert

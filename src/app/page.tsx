@@ -9,7 +9,7 @@ import Loading from './loading'
 import { GoogleIcon } from '@/components/common/icons/google-logo'
 import { UpcomingMeals } from '@/components/meal-plan/upcoming-meals'
 
-// Signed in, home is the meal plan; signed out, it says what Feast Picker is
+// Signed in, home is the meal plan; signed out, it says what Feast Planner is
 export default function Home() {
   const { status } = useSession()
 
@@ -158,13 +158,13 @@ function ShopMockup() {
 const STEPS = [
   {
     title: 'Save any recipe in one click',
-    text: 'On a recipe site, click the Feast Picker button. It reads the recipe for you, so there’s nothing to copy out by hand. Check what it found, fix anything that’s off, and save.',
+    text: 'On a recipe site, click the Feast Planner button. It reads the recipe for you, so there’s nothing to copy out by hand. Check what it found, fix anything that’s off, and save.',
     more: 'Works with the Chrome extension, a bookmark in any other browser, or a link you paste in, Pinterest pins included.',
     mockup: <SaveMockup />,
   },
   {
     title: 'Plan the week from your recipes',
-    text: 'Say how many meals you want and which tags to pick from, like soup or chicken, or which to skip. Feast Picker picks them for you. Swap any you don’t fancy and choose which day each one goes on.',
+    text: 'Say how many meals you want and which tags to draw from, like soup or chicken, or which to skip. Feast Planner picks them for you. Swap any you don’t fancy and choose which day each one goes on.',
     more: 'Your next meal is always first on the page. Mark it cooked when you’re done.',
     mockup: <PlanMockup />,
   },
@@ -190,7 +190,7 @@ function Welcome() {
           <div className='flex flex-col items-start gap-3 pt-2'>
             <SignInButton />
             <p className='text-text-secondary'>
-              See what Feast Picker keeps about you in its{' '}
+              See what Feast Planner keeps about you in its{' '}
               <Link
                 href='/privacy'
                 className='text-primary underline-offset-2 hover:underline'
@@ -205,7 +205,7 @@ function Welcome() {
           <div className='grid size-64 place-items-center rounded-full border border-border-light bg-card sm:size-75'>
             <Image
               src='/logo.png'
-              alt='The Feast Picker chef, a wooden spoon in a chef’s hat holding a fork and spatula'
+              alt='The Feast Planner chef, a wooden spoon in a chef’s hat holding a fork and spatula'
               width={236}
               height={236}
               preload
@@ -274,7 +274,7 @@ function Welcome() {
       </section>
 
       <footer className='mt-12 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-border-light pt-6 text-text-secondary'>
-        <p>{`Copyright © Feast Picker ${new Date().getFullYear()}.`}</p>
+        <p>{`Copyright © Feast Planner ${new Date().getFullYear()}.`}</p>
         <nav aria-label='Footer' className='-mx-2 flex gap-2'>
           <Link
             href='/about'

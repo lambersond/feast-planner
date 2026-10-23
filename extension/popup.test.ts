@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { FEAST_PICKER } from './config.js'
+import { FEAST_PLANNER } from './config.js'
 
 const chrome = {
   scripting: { executeScript: jest.fn() },
@@ -44,7 +44,7 @@ const reply = (code: number, body: unknown) =>
 async function run() {
   const done = popup.run(status())
   // It says it's adding straight away
-  expect(status()).toHaveTextContent('Adding to Feast Picker…')
+  expect(status()).toHaveTextContent('Adding to Feast Planner…')
   await done
 }
 
@@ -59,10 +59,10 @@ describe('extension/popup', () => {
       currentWindow: true,
     })
     expect(fetchMock).toHaveBeenCalledWith(
-      `${FEAST_PICKER}/api/recipe/import/quick`,
+      `${FEAST_PLANNER}/api/recipe/import/quick`,
       expect.objectContaining({ method: 'POST', credentials: 'include' }),
     )
-    expect(status()).toHaveTextContent('Added to Feast Picker')
+    expect(status()).toHaveTextContent('Added to Feast Planner')
     expect(status()).toHaveTextContent('Tomato Soup')
     expect(status()).toHaveTextContent('Saved as a private recipe.')
 
@@ -70,7 +70,7 @@ describe('extension/popup', () => {
     expect(view).toHaveFocus()
     await userEvent.click(view)
     expect(chrome.tabs.create).toHaveBeenCalledWith({
-      url: `${FEAST_PICKER}/recipes/12`,
+      url: `${FEAST_PLANNER}/recipes/12`,
     })
     expect(globalThis.close).toHaveBeenCalled()
   })
@@ -95,7 +95,7 @@ describe('extension/popup', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Review recipe' }))
     expect(chrome.tabs.create).toHaveBeenCalledWith({
-      url: `${FEAST_PICKER}/my-recipes?draft=5`,
+      url: `${FEAST_PLANNER}/my-recipes?draft=5`,
     })
   })
 
@@ -114,13 +114,13 @@ describe('extension/popup', () => {
     await run()
 
     expect(status()).toHaveTextContent(
-      'Sign in to Feast Picker to add recipes.',
+      'Sign in to Feast Planner to add recipes.',
     )
     await userEvent.click(
-      screen.getByRole('button', { name: 'Sign in to Feast Picker' }),
+      screen.getByRole('button', { name: 'Sign in to Feast Planner' }),
     )
     expect(chrome.tabs.create).toHaveBeenCalledWith({
-      url: `${FEAST_PICKER}/`,
+      url: `${FEAST_PLANNER}/`,
     })
   })
 
@@ -134,7 +134,7 @@ describe('extension/popup', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
     await waitFor(() =>
-      expect(status()).toHaveTextContent('Already in Feast Picker'),
+      expect(status()).toHaveTextContent('Already in Feast Planner'),
     )
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
@@ -143,7 +143,7 @@ describe('extension/popup', () => {
     popup.render(status(), {
       kind: 'added',
       title: '<img src=x onerror=alert(1)>',
-      link: `${FEAST_PICKER}/recipes/1`,
+      link: `${FEAST_PLANNER}/recipes/1`,
     })
 
     expect(status().querySelector('img')).toBeNull()
