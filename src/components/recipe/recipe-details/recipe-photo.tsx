@@ -4,6 +4,7 @@ import { type Ref, useEffect, useRef, useState } from 'react'
 import { Camera, CookingPot, ImagePlus, RotateCcw } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { RecipePicture } from '../recipe-picture'
+import { useSetPhotoBusy } from './photo-busy'
 import { Alert, Button } from '@/components/common'
 import { usePhotoInputs } from '@/hooks/use-photo-inputs'
 import { useDataApis } from '@/hooks/use-recipes'
@@ -90,7 +91,8 @@ type NotAddedProps = {
   onChooseAnother: VoidFunction
 }
 
-// Over the foot of the photo picked, so it's clear which wasn't added
+// Over the foot of the photo picked, so it's clear which wasn't added.
+// Positioned, as the photo is, or the photo would cover it
 function NotAdded({
   message,
   retryRef,
@@ -98,7 +100,7 @@ function NotAdded({
   onChooseAnother,
 }: Readonly<NotAddedProps>) {
   return (
-    <div className='w-full self-end p-3 md:p-4'>
+    <div className='relative w-full self-end p-3 md:p-4'>
       <div className='rounded-lg bg-paper'>
         <Alert
           tone='error'
@@ -203,6 +205,7 @@ type AuthorsPhotoProps = {
 function AuthorsPhoto({ recipeId, imageUrl }: Readonly<AuthorsPhotoProps>) {
   const router = useRouter()
   const { replaceRecipe } = useDataApis()
+  const setBusy = useSetPhotoBusy()
   const frame = useRef<HTMLDivElement>(null)
   const chooseButton = useRef<HTMLButtonElement>(null)
   const retryButton = useRef<HTMLButtonElement>(null)
@@ -219,9 +222,21 @@ function AuthorsPhoto({ recipeId, imageUrl }: Readonly<AuthorsPhotoProps>) {
     }
   }
 
+  const step = adding?.step
+
+  // Edit waits until the page has the photo, or its form would open without
+  // it, and saving that would take the photo off again
+  const busy =
+    step === 'preparing' ||
+    step === 'saving' ||
+    (adding?.step === 'saved' && imageUrl !== adding.photo.url)
+  useEffect(() => {
+    setBusy(busy)
+    return () => setBusy(false)
+  }, [busy, setBusy])
+
   // The buttons go as the photo's sent, so focus moves to the photo. If
   // it's not added, it moves to what can be done next
-  const step = adding?.step
   useEffect(() => {
     if (!focusIsIn(frame.current)) return
     if (step === 'saving') frame.current?.focus()

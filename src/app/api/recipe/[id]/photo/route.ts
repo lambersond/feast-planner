@@ -1,16 +1,11 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { RECIPE_LIMITS } from '@/constants'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
+import { recipePhotoRequestSchema } from '@/schemas/recipe-schema'
 import { recipeService } from '@/server/recipe'
 import { parseId } from '@/utils/parse-id'
 
 type Context = { params: Promise<{ id: string }> }
-
-// The address POST /api/recipe/photo gave the photo
-const photoSchema = z.object({
-  url: z.string().trim().min(1).max(RECIPE_LIMITS.url),
-})
 
 const notFound = () =>
   errorResponse('NOT_FOUND', "That recipe doesn't exist.", 404)
@@ -24,7 +19,7 @@ export const PUT = withUser<Context>(async (req, { params }, user) => {
   const id = parseId(rawId)
   if (!id) return notFound()
 
-  const parsed = photoSchema.safeParse(await readJson(req))
+  const parsed = recipePhotoRequestSchema.safeParse(await readJson(req))
   if (!parsed.success) {
     return errorResponse('INVALID_PHOTO', z.prettifyError(parsed.error), 400)
   }

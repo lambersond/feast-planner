@@ -732,6 +732,15 @@ describe('server/recipe/recipe-service', () => {
       expect(del).not.toHaveBeenCalled()
     })
 
+    it('lets a database failure through rather than refusing the photo', async () => {
+      keep({ id: 5, url: PHOTO, userId: AUTHOR })
+      prisma.recipe.update.mockRejectedValue(new Error('database down'))
+
+      await expect(setPhoto()).rejects.toThrow('database down')
+
+      expect(after).not.toHaveBeenCalled()
+    })
+
     it('replaces the recipe’s photo, deleting it once the answer is sent', async () => {
       keep(
         { id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 },

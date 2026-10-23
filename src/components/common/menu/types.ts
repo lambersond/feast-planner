@@ -23,5 +23,6 @@ export type Option = {
   icon?: React.ReactNode
   divider?: boolean
   color?: 'primary' | 'danger'
+  disabled?: boolean
   className?: string
 }

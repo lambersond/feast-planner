@@ -309,9 +309,15 @@ describe('components/recipe/recipe-details/recipe-photo', () => {
 
     choosePhoto()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(
       'You can add up to 20 photos a day. Try again tomorrow.',
     )
+    // Positioned, so it shows over the photo picked rather than under it.
+    // jsdom lays nothing out, so it's the class that's checked
+    expect(
+      [...frame().children].find(child => child.contains(alert)),
+    ).toHaveClass('relative')
     expect(sent(fetchMock)).toEqual(['POST /api/recipe/photo'])
     expect(refresh).not.toHaveBeenCalled()
     expect(picked()).toHaveAttribute('src', PREVIEW)

@@ -1,4 +1,8 @@
-import { recipeSchema, type RecipeInput } from './recipe-schema'
+import {
+  recipePhotoRequestSchema,
+  recipeSchema,
+  type RecipeInput,
+} from './recipe-schema'
 
 const valid: RecipeInput = {
   title: 'Tomato Soup',
@@ -91,5 +95,26 @@ describe('schemas/recipe-schema', () => {
     const tags = Array.from({ length: 21 }, (_, i) => `tag ${i}`)
 
     expect(recipeSchema.safeParse({ ...valid, tags }).success).toBe(false)
+  })
+
+  describe('a photo to put on a recipe', () => {
+    it('takes the address it was given, trimmed', () => {
+      expect(
+        recipePhotoRequestSchema.parse({ url: ' https://x.example/p.jpg ' }),
+      ).toEqual({ url: 'https://x.example/p.jpg' })
+    })
+
+    it.each([
+      ['no address', { url: '  ' }, 'Add a photo first'],
+      [
+        'a very long one',
+        { url: `https://x.example/${'a'.repeat(3000)}` },
+        'That photo’s address is too long',
+      ],
+    ])('turns away %s', (_, body, message) => {
+      const result = recipePhotoRequestSchema.safeParse(body)
+      expect(result.success).toBe(false)
+      expect(result.error?.issues[0].message).toBe(message)
+    })
   })
 })

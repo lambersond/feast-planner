@@ -50,10 +50,28 @@ If the extension starts reading or sending anything new, update the privacy poli
 
 ## Moving to Feast Planner
 
-Version 1.2.0 renames the extension from Save to Feast Picker to Save to Feast Planner, and saves to https://www.feastplanner.app instead of https://food-picker-preview.vercel.app. To publish it:
+Version 1.2.0 renames the extension from Save to Feast Picker to Save to Feast Planner, and saves to https://www.feastplanner.app instead of https://food-picker-preview.vercel.app. 1.2.0 can reach only https://www.feastplanner.app, and 1.1.0 only the old address, and neither can follow a redirect to another. So the steps go in this order: signing in has to work on the new address before 1.2.0 goes out, and the old address has to keep working until people have 1.2.0.
+
+Before publishing it:
+
+1. In Vercel, on the project's **Settings > Domains**, add `www.feastplanner.app` as the production domain and `feastplanner.app` redirecting (308) to it, and point the domain's DNS at Vercel as that page says. Not the other way round: the site's links use www (`SITE_URL`), and the extension can't follow a redirect to the bare domain.
+2. In Google Cloud, on **Google Auth Platform > Clients**, open the site's OAuth client and add these, keeping the old entries for now. Without them, **Sign in with Google** on the new address stops at Google's "Error 400: redirect_uri_mismatch".
+   - Authorized JavaScript origin: `https://www.feastplanner.app`
+   - Authorized redirect URI: `https://www.feastplanner.app/api/auth/callback/google`
+
+   On **Branding**, set the app name to Feast Planner, the home page to https://www.feastplanner.app and the privacy policy to https://www.feastplanner.app/privacy, and add `feastplanner.app` to the authorized domains. If the app's branding was verified, submit it for verification again. Google can take a few hours to apply these.
+
+3. In Vercel, on **Settings > Environment Variables**, delete `NEXTAUTH_URL` if it's set. Unset, each address signs people in on itself. If it named the new address, signing in on the old one would fail, and 1.1.0 still signs people in there.
+4. Merge and deploy. Check that **Sign in with Google** works on https://www.feastplanner.app, and still works on the old address.
+
+Then publish it:
 
 1. Run `npm run extension` and upload `extension/dist/feast-planner-1.2.0.zip` to the same Chrome Web Store item, as an update rather than a new item, so it keeps its ID and the people who already have it.
 2. Rename the listing. Its name and summary come from the new manifest; on the **Store listing** tab, change the description to say Feast Planner, and upload the new screenshots and promo tile from `store/`.
 3. On the **Privacy** tab, change the answers to say Feast Planner, as above, and set the privacy policy to https://www.feastplanner.app/privacy.
 
 Because its host permission changes to the new site, Chrome disables the extension for people who already have it when it updates, until they accept its new site access.
+
+Keep https://food-picker-preview.vercel.app serving the site until 1.2.0 is approved and most people have accepted it. Then, on **Settings > Domains**, set it to redirect (308) to `www.feastplanner.app`, keeping the path, so old links and bookmarklets open the same page there. The old entries in the Google OAuth client can go after that.
+
+Everyone signs in again on the new address, because sign-in cookies are kept per address. Their recipes, plans and lists are all there; only what the browser keeps starts afresh, such as a plan not yet saved.
