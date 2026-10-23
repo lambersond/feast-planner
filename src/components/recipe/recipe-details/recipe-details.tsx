@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { ChevronLeft, ExternalLink, Flag } from 'lucide-react'
 import Link from 'next/link'
 import { RecipeActions } from '../recipe-actions'
-import { RecipePicture } from '../recipe-picture'
+import { RecipePhoto } from './recipe-photo'
 import { RecipeTabs } from './recipe-tabs'
 import { PRIVACY_CONTACT } from '@/components/privacy'
 import { SITE_URL } from '@/constants'
@@ -178,18 +178,11 @@ export function RecipeDetails({
           </Link>
         )}
         <header className='flex flex-col gap-5 md:flex-row md:flex-wrap md:gap-10'>
-          {recipe.imageUrl && (
-            // Edge to edge on phones. The title follows, so screen readers
-            // skip the photo rather than hear it twice.
-            <div className='relative -mx-4 grid h-46 place-items-center overflow-hidden bg-card text-text-tertiary sm:-mx-6 md:mx-0 md:aspect-4/3 md:h-auto md:max-w-110 md:flex-[1_1_22rem] md:rounded-[1.75rem] md:shadow-card'>
-              <RecipePicture
-                src={recipe.imageUrl}
-                preload
-                sizes='(min-width: 768px) 440px, 100vw'
-                iconClassName='size-14 md:size-20'
-              />
-            </div>
-          )}
+          <RecipePhoto
+            recipeId={recipe.id}
+            imageUrl={recipe.imageUrl}
+            isAuthor={isAuthor}
+          />
           <div className='flex min-w-0 flex-col gap-3 md:flex-[999_1_26rem] md:gap-4.5'>
             <h1 className='font-display text-[2rem] leading-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.04]'>
               {recipe.title}

@@ -1,4 +1,5 @@
 import type { RecipeInput } from '@/schemas/recipe-schema'
+import type { ShrunkPhoto } from '@/utils/shrink-photo'
 
 export type ImportedRecipe = {
   recipe: RecipeInput
@@ -8,7 +9,11 @@ export type ImportedRecipe = {
 }
 
 export type RecipeImportProps = {
-  onImported: (result: ImportedRecipe) => void
+  /**
+   * With the photos it was read from, when it was read from photos. They're
+   * kept in the browser only, to offer as the recipe's photo.
+   */
+  onImported: (result: ImportedRecipe, photosRead?: ShrunkPhoto[]) => void
   /** Continue without importing, keeping the link that was entered. */
   onManual: (url: string) => void
   /** Called when a link here goes to another page, so a modal can close. */

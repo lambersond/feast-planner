@@ -102,7 +102,10 @@ export async function shrinkPhoto(
   throw new PhotoError('That photo is too big. Try another.')
 }
 
-/** A shrunk photo's bytes, to send as they are rather than in base64. */
+/**
+ * A shrunk photo's bytes, to send as they are rather than in base64, or to
+ * shrink again to a smaller size.
+ */
 export function photoBytes({ type, data }: RecipePhoto) {
   const bytes = Uint8Array.from(atob(data), char => char.codePointAt(0) ?? 0)
   return new Blob([bytes], { type })

@@ -3,6 +3,7 @@ import type {
   RecipeDetail,
   RecipeInput,
 } from '@/schemas/recipe-schema'
+import type { ShrunkPhoto } from '@/utils/shrink-photo'
 import type { UseFormReturn } from 'react-hook-form'
 
 export type RecipeFormProps = {
@@ -11,6 +12,11 @@ export type RecipeFormProps = {
   recipeId?: number
   /** Notes from the import, e.g. that no steps were found. */
   warnings?: string[]
+  /**
+   * The photos the recipe was read from, offered as its photo. Kept in the
+   * browser only: one's sent only once it's picked and the recipe's saved.
+   */
+  photosRead?: readonly ShrunkPhoto[]
   onSaved: (recipe: RecipeDetail) => void
   onCancel?: VoidFunction
   cancelLabel?: string

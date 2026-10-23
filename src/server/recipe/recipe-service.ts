@@ -6,7 +6,7 @@ import { recipeImageService } from '@/server/recipe-image'
 import type { RecipeData, RecipeDetail } from '@/schemas/recipe-schema'
 
 export type RecipeFailure = {
-  error: 'NOT_FOUND' | 'PUBLIC_LIMIT_REACHED'
+  error: 'NOT_FOUND' | 'PUBLIC_LIMIT_REACHED' | 'PHOTO_REFUSED'
   message: string
 }
 
@@ -18,6 +18,12 @@ const NOT_FOUND: RecipeFailure = {
 const PUBLIC_LIMIT_REACHED: RecipeFailure = {
   error: 'PUBLIC_LIMIT_REACHED',
   message: `You can have up to ${MAX_PUBLIC_RECIPES} public recipes. Make one of them private first.`,
+}
+
+// Adding it afresh gives a new photo of the person's own to put on
+const PHOTO_REFUSED: RecipeFailure = {
+  error: 'PHOTO_REFUSED',
+  message: 'That photo can’t be added to this recipe. Try adding it again.',
 }
 
 function toDetail(recipe: repository.RecipeWithDetails): RecipeDetail {
@@ -120,6 +126,34 @@ export async function updateRecipe(
   // A photo replaced or removed is deleted only once the save has taken it
   // off the recipe, so a save that fails leaves the recipe as it was. The
   // answer doesn't wait for it: Blob can take minutes to give up
+  if (replaced) after(() => recipeImageService.deletePhotos([replaced]))
+  return toDetail(recipe)
+}
+
+/**
+ * Puts a photo just added on the author's recipe, changing nothing else, as
+ * from the recipe's page. It goes on by a full save's rules: the person's own
+ * photo, not deleted, and on no other recipe. A photo it replaces is deleted
+ * once it's off. A photo that can't go on changes nothing.
+ */
+export async function setRecipePhoto(
+  userId: number,
+  id: number,
+  url: string,
+): Promise<RecipeDetail | RecipeFailure> {
+  const existing = await repository.findRecipeAccess(id)
+  if (!existing || existing.authorId !== userId) return NOT_FOUND
+
+  // Only a photo kept in Feast Picker. A link to another site's photo is
+  // for the edit form
+  const { imageId } = await recipeImageService.pictureFor(userId, url, id)
+  if (imageId === undefined) return PHOTO_REFUSED
+
+  const saved = await repository.replacePhoto(userId, id, url, imageId)
+  if (!saved) return PHOTO_REFUSED
+
+  // As with a full save, the answer doesn't wait for Blob
+  const { recipe, replaced } = saved
   if (replaced) after(() => recipeImageService.deletePhotos([replaced]))
   return toDetail(recipe)
 }

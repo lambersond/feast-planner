@@ -75,7 +75,33 @@ describe('components/recipe/recipe-import/photo-import', () => {
     expect(sent()).toEqual({
       photos: [{ type: 'image/jpeg', data: '/9j/photo-1' }],
     })
-    expect(onImported).toHaveBeenCalledWith(IMPORTED)
+    expect(onImported).toHaveBeenCalledWith(IMPORTED, expect.any(Array))
+  })
+
+  it('passes on the photos read, in order, to offer as the recipe’s photo', async () => {
+    renderPhotos()
+
+    await choose(photo('one'), photo('two'))
+    await choose(photo('three'))
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Remove photo 2' }),
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Read recipe from 2 photos' }),
+    )
+
+    expect(onImported).toHaveBeenCalledWith(IMPORTED, [
+      {
+        type: 'image/jpeg',
+        data: '/9j/photo-1',
+        preview: 'data:image/jpeg;base64,/9j/photo-1',
+      },
+      {
+        type: 'image/jpeg',
+        data: '/9j/photo-3',
+        preview: 'data:image/jpeg;base64,/9j/photo-3',
+      },
+    ])
   })
 
   it('reads a recipe over several pages, in order', async () => {

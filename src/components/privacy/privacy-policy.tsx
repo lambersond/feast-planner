@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 
 /** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 22, 2026'
+export const POLICY_DATE = 'October 23, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 
@@ -120,8 +120,9 @@ export function PrivacyPolicy() {
             Gateway, to read the recipe. Nothing about you is sent with it.
           </li>
           <li>
-            Feast Picker doesn’t keep the photo. It only fills in the recipe for
-            you to check, and keeps the recipe once you save it.
+            Feast Picker doesn’t keep the photo, unless you choose it as the
+            recipe’s photo. Reading it only fills in the recipe for you to
+            check, and Feast Picker keeps the recipe once you save it.
           </li>
         </List>
       </Section>
@@ -129,11 +130,13 @@ export function PrivacyPolicy() {
       <Section id='your-photos' title='Photos you add to a recipe'>
         <List>
           <li>
-            When you add a photo to a recipe, your browser makes a smaller copy
-            of it, and sends that to Feast Picker’s server only when you save
-            the recipe. The server checks it’s a photo and makes a fresh copy
-            without the details phones store with photos: where and when it was
-            taken, and the phone that took it.
+            When you add a photo to a recipe, or choose one of the photos it was
+            read from, your browser makes a smaller copy of it. It sends that to
+            Feast Picker’s server to keep when you save the recipe, or straight
+            away when you add it on the recipe’s own page. The server checks
+            it’s a photo and makes a fresh copy without the details phones store
+            with photos: where and when it was taken, and the phone that took
+            it.
           </li>
           <li>
             The fresh copy is kept with Vercel Blob, Vercel’s file storage,
@@ -145,8 +148,8 @@ export function PrivacyPolicy() {
             even on a private recipe.
           </li>
           <li>
-            If the photo is sent but the recipe isn’t saved, the photo is
-            deleted within two days.
+            If the photo is sent but isn’t added to the recipe, such as when the
+            recipe isn’t saved, the photo is deleted within two days.
           </li>
         </List>
       </Section>

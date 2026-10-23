@@ -105,6 +105,15 @@ function detachPhoto(
         WHERE "recipeId" = ${recipeId} AND "id" <> ${keepId}`
 }
 
+/** The photo a recipe shows, read once it's the save's turn. */
+async function shownPhoto(tx: Prisma.TransactionClient, recipeId: number) {
+  const photo = await tx.recipeImage.findUnique({
+    where: { recipeId },
+    select: { id: true, url: true },
+  })
+  return photo ?? undefined
+}
+
 /** The recipe as saved, showing no photo when `imageId` can't be put on it. */
 async function showingPhoto(
   tx: Prisma.TransactionClient,
@@ -182,12 +191,7 @@ export function updateRecipe(
       },
       include: withDetails,
     })
-    // The photo it shows, read once it's this save's turn
-    const shown =
-      (await tx.recipeImage.findUnique({
-        where: { recipeId: id },
-        select: { id: true, url: true },
-      })) ?? undefined
+    const shown = await shownPhoto(tx, id)
     await detachPhoto(tx, id, imageId)
     if (
       imageId === undefined ||
@@ -213,6 +217,42 @@ export function updateRecipe(
       replaced: shown,
     }
   })
+}
+
+// Thrown to undo a photo's change when the photo can't go on after all
+class PhotoTaken extends Error {}
+
+/**
+ * Puts a photo on a recipe in place of the one it shows, changing nothing
+ * else, in one transaction. Gives the recipe and the photo it took off, to
+ * delete. When the photo can't be put on it, as another save or the cleanup
+ * took it meanwhile, it gives nothing and the recipe stays as it was.
+ */
+export async function replacePhoto(
+  authorId: number,
+  id: number,
+  imageUrl: string,
+  imageId: number,
+): Promise<SavedRecipe | undefined> {
+  try {
+    return await prisma.$transaction(async tx => {
+      // Changed first, so saves of one recipe at once take turns from here
+      const recipe = await tx.recipe.update({
+        where: { id },
+        data: { imageUrl },
+        include: withDetails,
+      })
+      const shown = await shownPhoto(tx, id)
+      await detachPhoto(tx, id, imageId)
+      if (!(await attachPhoto(tx, authorId, id, imageId))) {
+        throw new PhotoTaken()
+      }
+      return { recipe, replaced: shown?.id === imageId ? undefined : shown }
+    })
+  } catch (error) {
+    if (error instanceof PhotoTaken) return
+    throw error
+  }
 }
 
 export function deleteRecipe(id: number) {

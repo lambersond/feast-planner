@@ -118,6 +118,8 @@ const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 0)))
 const photo = () => screen.queryByRole('img', { name: 'Recipe photo' })
 const button = (name: string) => screen.getByRole('button', { name })
 const photoGroup = () => screen.getByRole('group', { name: 'Photo' })
+const offer = () =>
+  screen.queryByRole('list', { name: 'Use one of the photos you read' })
 
 // Seeds the recipe list so the form can count the user's public recipes
 function WithRecipes({
@@ -784,6 +786,178 @@ describe('components/recipe/recipe-form', () => {
         'That photo couldn’t be opened. Try a JPEG or PNG photo.',
       )
       expect(photo()).not.toBeInTheDocument()
+    })
+  })
+
+  describe('the photos it was read from', () => {
+    // As photo import made them: 1568 px, and allowed to be bigger than a
+    // recipe's photo. Six and nine bytes, to tell them apart once sent on.
+    const READ: ShrunkPhoto[] = [
+      {
+        type: 'image/jpeg',
+        data: '/9j/AAAA',
+        preview: 'data:image/jpeg;base64,/9j/AAAA',
+      },
+      {
+        type: 'image/jpeg',
+        data: '/9j/BBBBBBBB',
+        preview: 'data:image/jpeg;base64,/9j/BBBBBBBB',
+      },
+    ]
+
+    it('offers them for the recipe’s photo, without choosing one', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(
+        <RecipeForm
+          defaultValues={draft}
+          photosRead={READ}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      const thumbnails = within(offer() as HTMLElement)
+      expect(thumbnails.getAllByRole('button')).toHaveLength(2)
+      // Named by the photo's alt text, as the photo is all the button holds
+      expect(
+        thumbnails.getByRole('button', { name: 'Use photo 1' }),
+      ).toContainElement(screen.getByRole('img', { name: 'Use photo 1' }))
+      expect(screen.getByRole('img', { name: 'Use photo 2' })).toHaveAttribute(
+        'src',
+        READ[1].preview,
+      )
+      // Most are pages of text
+      expect(photo()).not.toBeInTheDocument()
+      expect(button('Choose a photo')).toBeInTheDocument()
+
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/recipe'])
+      expect(sentBody(fetchMock)).toMatchObject({ imageUrl: '' })
+    })
+
+    it('offers nothing for a recipe that wasn’t read from photos', () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      expect(offer()).not.toBeInTheDocument()
+    })
+
+    it('makes the one chosen the recipe’s photo, shrunk as one picked is', async () => {
+      const fetchMock = mockFetches([201, { url: PHOTO_URL }], [201, saved])
+      const onSaved = jest.fn()
+      render(
+        <RecipeForm
+          defaultValues={draft}
+          photosRead={READ}
+          onSaved={onSaved}
+        />,
+      )
+
+      await userEvent.click(button('Use photo 2'))
+
+      // Made to fit a recipe's photo, from the photo's own bytes
+      expect(shrinkPhoto).toHaveBeenCalledTimes(1)
+      expect(shrinkPhoto).toHaveBeenCalledWith(expect.any(Blob), RECIPE_PHOTO)
+      expect(jest.mocked(shrinkPhoto).mock.calls[0][0]).toMatchObject({
+        type: 'image/jpeg',
+        size: 9,
+      })
+      expect(photo()).toHaveAttribute('src', PREVIEW)
+      expect(
+        screen.getByText('Photo ready. It’s added when you save the recipe.'),
+      ).toBeInTheDocument()
+      expect(button('Change photo')).toHaveFocus()
+      expect(button('Remove photo')).toBeInTheDocument()
+      expect(offer()).not.toBeInTheDocument()
+      // Only sent once the recipe's saved
+      expect(fetchMock).not.toHaveBeenCalled()
+
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved))
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        '/api/recipe/photo',
+        '/api/recipe',
+      ])
+      expect(sentBody(fetchMock, 1)).toMatchObject({ imageUrl: PHOTO_URL })
+    })
+
+    it('waits while the one chosen is got ready', async () => {
+      const finishShrinking = shrinkSlowly()
+      render(
+        <RecipeForm
+          defaultValues={draft}
+          photosRead={READ}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await userEvent.click(button('Use photo 1'))
+
+      expect(button('Use photo 1')).toBeDisabled()
+      expect(button('Use photo 2')).toBeDisabled()
+      expect(button('Save recipe')).toBeDisabled()
+      expect(screen.getByText('Getting the photo ready…')).toBeInTheDocument()
+      await finishShrinking()
+
+      expect(photo()).toHaveAttribute('src', PREVIEW)
+      expect(button('Change photo')).toHaveFocus()
+    })
+
+    it('offers them again once the photo picked is removed', async () => {
+      render(
+        <RecipeForm
+          defaultValues={draft}
+          photosRead={READ}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await pickPhoto()
+      expect(offer()).not.toBeInTheDocument()
+      await userEvent.click(button('Remove photo'))
+
+      expect(button('Use photo 1')).toBeInTheDocument()
+      expect(button('Choose a photo')).toHaveFocus()
+    })
+
+    it('offers them once the recipe’s own photo is removed', async () => {
+      render(
+        <RecipeForm
+          defaultValues={{ ...draft, imageUrl: PHOTO_URL }}
+          photosRead={READ}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      expect(offer()).not.toBeInTheDocument()
+      await userEvent.click(button('Remove photo'))
+
+      expect(button('Use photo 2')).toBeInTheDocument()
+      expect(button('Choose a photo')).toHaveFocus()
+    })
+
+    it('says when the one chosen can’t be opened, and keeps offering them', async () => {
+      jest
+        .mocked(shrinkPhoto)
+        .mockRejectedValue(
+          new PhotoError(
+            'That photo couldn’t be opened. Try a JPEG or PNG photo.',
+          ),
+        )
+      render(
+        <RecipeForm
+          defaultValues={draft}
+          photosRead={READ}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await userEvent.click(button('Use photo 1'))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That photo couldn’t be opened. Try a JPEG or PNG photo.',
+      )
+      expect(photo()).not.toBeInTheDocument()
+      expect(button('Use photo 1')).toBeEnabled()
     })
   })
 })

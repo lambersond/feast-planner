@@ -612,6 +612,154 @@ describe('server/recipe/recipe-service', () => {
     })
   })
 
+  describe('setRecipePhoto', () => {
+    const setPhoto = (url = PHOTO, userId = AUTHOR) =>
+      recipeService.setRecipePhoto(userId, 1, url)
+
+    beforeEach(() => {
+      prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
+      prisma.recipe.update.mockResolvedValue(storedRecipe({ imageUrl: PHOTO }))
+      changes()
+    })
+
+    it('puts the person’s own waiting photo on their recipe, changing nothing else', async () => {
+      keep({ id: 5, url: PHOTO, userId: AUTHOR })
+
+      await expect(setPhoto()).resolves.toMatchObject({
+        id: 1,
+        imageUrl: PHOTO,
+        ingredients: [{ quantity: '2 lbs', name: 'tomatoes' }],
+      })
+
+      expect(prisma.recipe.update).toHaveBeenCalledTimes(1)
+      expect(prisma.recipe.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { imageUrl: PHOTO },
+        include: expect.any(Object),
+      })
+      expect(attaching()).toEqual([
+        { sql: expect.any(String), values: [1, 5, AUTHOR, 1] },
+      ])
+      expect(after).not.toHaveBeenCalled()
+    })
+
+    it('changes the recipe first, so saves of it take turns, then puts the photo on', async () => {
+      keep({ id: 5, url: PHOTO, userId: AUTHOR })
+
+      await setPhoto()
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1)
+      expect(prisma.recipe.update.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.$executeRaw.mock.invocationCallOrder[0],
+      )
+    })
+
+    it('puts a photo on only while it’s still the author’s, kept and on no other recipe', async () => {
+      keep({ id: 5, url: PHOTO, userId: AUTHOR })
+
+      await setPhoto()
+
+      const [{ sql }] = attaching()
+      expect(sql).toContain('"id" = ? AND "userId" = ?')
+      expect(sql).toContain('"deletedAt" IS NULL')
+      expect(sql).toContain('("recipeId" IS NULL OR "recipeId" = ?)')
+    })
+
+    it("refuses to change someone else's recipe", async () => {
+      keep({ id: 5, url: PHOTO, userId: OTHER })
+
+      await expect(setPhoto(PHOTO, OTHER)).resolves.toMatchObject({
+        error: 'NOT_FOUND',
+      })
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+      expect(prisma.recipe.update).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['someone else’s photo', { id: 5, url: PHOTO, userId: OTHER }, PHOTO],
+      [
+        'a photo that was deleted',
+        { id: 5, url: PHOTO, userId: AUTHOR, deletedAt: new Date() },
+        PHOTO,
+      ],
+      [
+        'a photo already on another recipe',
+        { id: 5, url: PHOTO, userId: AUTHOR, recipeId: 2 },
+        PHOTO,
+      ],
+      [
+        'a Blob file Feast Picker doesn’t keep',
+        { id: 5, url: OLD_PHOTO, userId: AUTHOR },
+        PHOTO,
+      ],
+      [
+        'someone else’s photo with a dot after its host',
+        { id: 5, url: PHOTO, userId: OTHER },
+        PHOTO.replace('.com/', '.com./'),
+      ],
+      [
+        'a link to another site’s photo',
+        { id: 5, url: PHOTO, userId: AUTHOR },
+        'https://soup.example.com/tomato.jpg',
+      ],
+    ])('refuses %s, changing nothing', async (_, photo, url) => {
+      keep(photo)
+
+      await expect(setPhoto(url)).resolves.toEqual({
+        error: 'PHOTO_REFUSED',
+        message:
+          'That photo can’t be added to this recipe. Try adding it again.',
+      })
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+      expect(prisma.recipe.update).not.toHaveBeenCalled()
+    })
+
+    it('changes nothing when another save or the cleanup takes the photo first', async () => {
+      keep(
+        { id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 },
+        { id: 5, url: PHOTO, userId: AUTHOR },
+      )
+      changes(sql => (sql.includes('SET "recipeId" = ?') ? 0 : 1))
+
+      await expect(setPhoto()).resolves.toMatchObject({
+        error: 'PHOTO_REFUSED',
+      })
+
+      // Thrown out of the transaction, so the database undoes it all
+      await expect(prisma.$transaction.mock.results[0].value).rejects.toThrow()
+      await afterAnswer()
+      expect(after).not.toHaveBeenCalled()
+      expect(del).not.toHaveBeenCalled()
+    })
+
+    it('replaces the recipe’s photo, deleting it once the answer is sent', async () => {
+      keep(
+        { id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 },
+        { id: 5, url: PHOTO, userId: AUTHOR },
+      )
+
+      await setPhoto()
+
+      // Off before the new one goes on, as a recipe has one photo
+      expect(photoSql().map(({ values }) => values)).toEqual([
+        [1, 5],
+        [1, 5, AUTHOR, 1],
+      ])
+      expect(del).not.toHaveBeenCalled()
+      await afterAnswer()
+      expect(claiming()).toEqual([{ sql: expect.any(String), values: [4] }])
+      expect(del).toHaveBeenCalledWith(OLD_PHOTO, expect.anything())
+    })
+
+    it('takes the photo it already shows again, as a page trying again does', async () => {
+      keep({ id: 5, url: PHOTO, userId: AUTHOR, recipeId: 1 })
+
+      await expect(setPhoto()).resolves.toMatchObject({ imageUrl: PHOTO })
+
+      expect(after).not.toHaveBeenCalled()
+    })
+  })
+
   it('finds a recipe the user already saved from the same link', async () => {
     prisma.recipe.findFirst.mockResolvedValue({ id: 3, title: 'Soup' } as never)
 

@@ -11,8 +11,16 @@ import type {
   RecipeInput,
   RecipeSummary,
 } from '@/schemas/recipe-schema'
+import type { ShrunkPhoto } from '@/utils/shrink-photo'
 
-type Draft = ImportedRecipe & { manual: boolean }
+type Draft = ImportedRecipe & {
+  manual: boolean
+  /**
+   * The photos it was read from, to offer as its photo. Only ever held here,
+   * so they go with the form: never saved, nor kept with a saved draft.
+   */
+  photosRead?: ShrunkPhoto[]
+}
 
 // Wide enough for ingredient rows
 const WIDTH = 'md:w-2xl!'
@@ -145,6 +153,7 @@ export function RecipeModal({
         <RecipeForm
           defaultValues={draft.recipe}
           warnings={draft.warnings}
+          photosRead={draft.photosRead}
           onSaved={handleSaved}
           // A recipe imported elsewhere has nothing here to start over from
           onCancel={imported ? onClose : () => setDraft(undefined)}
@@ -157,7 +166,9 @@ export function RecipeModal({
   return (
     <Modal title='Add a recipe' isOpen={open} onClose={onClose} width={WIDTH}>
       <RecipeImport
-        onImported={result => setDraft({ ...result, manual: false })}
+        onImported={(result, photosRead) =>
+          setDraft({ ...result, manual: false, photosRead })
+        }
         onLeave={onClose}
         onManual={url =>
           setDraft({

@@ -61,6 +61,11 @@ describe('components/privacy', () => {
     expect(
       photos.getByText(/without the details phones store/),
     ).toBeInTheDocument()
+    expect(
+      photos.getByText(
+        /straight away when you add it on the recipe’s own page/,
+      ),
+    ).toBeInTheDocument()
     expect(photos.getByText(/kept with Vercel Blob/)).toBeInTheDocument()
     expect(
       photos.getByText(/anyone who has the address can open it/),
@@ -77,6 +82,22 @@ describe('components/privacy', () => {
     expect(
       section('Keeping and deleting').getByText(
         /deleting the recipe, deletes the photo/,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says a photo read is kept only when it’s chosen as the recipe’s photo', () => {
+    render(<PrivacyPolicy />)
+
+    const reading = section('Reading recipes from photos')
+    expect(
+      reading.getByText(
+        /doesn’t keep the photo, unless you choose it as the recipe’s photo/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      section('Photos you add to a recipe').getByText(
+        /or choose one of the photos it was read from/,
       ),
     ).toBeInTheDocument()
   })
