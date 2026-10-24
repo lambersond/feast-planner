@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { signIn, useSession } from 'next-auth/react'
 import Actions from './sections/actions'
 import Navigation from './sections/navigation'
+import Notifications from './sections/notifications'
 import UserSettings from './sections/user-settings'
 import { Button } from '@/components/common/button'
 
@@ -30,6 +31,7 @@ export function ResponsiveAppBar() {
           {isAuthenticated && (
             <>
               <Actions />
+              <Notifications />
               <UserSettings user={data?.user} />
             </>
           )}

@@ -1,0 +1,41 @@
+/** Whether this browser can show Feast Planner's notifications, and if not, why. */
+export type PushSupport =
+  'unsupported' | 'add-to-home-screen' | 'blocked' | 'available'
+
+type AppleNavigator = Navigator & { standalone?: boolean }
+
+// iPads say they're Macs, but Macs have no touch screen
+function onIphoneOrIpad() {
+  const { userAgent, maxTouchPoints = 0 } = navigator
+  return (
+    /iPhone|iPad|iPod/.test(userAgent) ||
+    (/Macintosh/.test(userAgent) && maxTouchPoints > 1)
+  )
+}
+
+// Opened from the Home Screen, which is the only place an iPhone lets a
+// site notify
+function openedAsApp() {
+  return (
+    globalThis.matchMedia?.('(display-mode: standalone)').matches === true ||
+    (navigator as AppleNavigator).standalone === true
+  )
+}
+
+const canNotify = () =>
+  'serviceWorker' in navigator &&
+  'PushManager' in globalThis &&
+  'Notification' in globalThis
+
+/**
+ * Whether notifications can be turned on here: not in a browser without
+ * them, not on an iPhone or iPad until Feast Planner's opened from the Home
+ * Screen, and not once the person's blocked them. Only call it in the
+ * browser, after the page has mounted.
+ */
+export function pushSupport(): PushSupport {
+  if (onIphoneOrIpad() && !openedAsApp()) return 'add-to-home-screen'
+  if (!canNotify()) return 'unsupported'
+  if (Notification.permission === 'denied') return 'blocked'
+  return 'available'
+}

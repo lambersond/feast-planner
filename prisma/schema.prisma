@@ -10,21 +10,25 @@ datasource db {
 // TODO: Redo migration before push
 
 model User {
-  id           Int           @id @default(autoincrement())
-  email        String        @unique
-  name         String?       @default("")
-  googleId     String?       @unique
-  image        String?       @default("")
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  lastLogon    DateTime?     @updatedAt
-  recipes      Recipe[]      @relation("SavedRecipes")
+  id           Int                   @id @default(autoincrement())
+  email        String                @unique
+  name         String?               @default("")
+  googleId     String?               @unique
+  image        String?               @default("")
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  lastLogon    DateTime?             @updatedAt
+  recipes      Recipe[]              @relation("SavedRecipes")
   myRecipes    Recipe[]
   plannedMeals PlannedMeal[]
   aiPageReads  AiPageRead[]
   shoppingList ShoppingList?
   recipeDrafts RecipeDraft[]
   recipeImages RecipeImage[]
+  household    HouseholdMember?
+  invitesSent  HouseholdInvite[]
+  inviteCounts HouseholdInviteSent[]
+  pushDevices  PushDevice[]
 }
 
 model Recipe {
@@ -219,4 +223,90 @@ model ShoppingListItem {
   custom   Boolean      @default(false)
 
   @@index([listId])
+}
+
+// The people someone cooks and shops with. Only its members see anything
+// about it. It goes when its last member leaves, with its invitations.
+model Household {
+  id          Int                   @id @default(autoincrement())
+  // Empty when it has none, so it goes by its members' first names
+  name        String                @default("")
+  members     HouseholdMember[]
+  invites     HouseholdInvite[]
+  invitesSent HouseholdInviteSent[]
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+}
+
+// Someone in a household. A person is in one at most. The member who joined
+// first owns it: whoever made it, then, once they leave, whoever joined next.
+// Joins are decided one at a time per household, so ids are in join order
+model HouseholdMember {
+  id          Int       @id @default(autoincrement())
+  householdId Int
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  userId      Int       @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt    DateTime  @default(now())
+
+  @@index([householdId])
+}
+
+// An invitation a household sent to an email address, waiting for an
+// answer. Nobody is told whether the address has an account. It's deleted
+// once it's accepted or cancelled, and once it expires
+model HouseholdInvite {
+  id          Int       @id @default(autoincrement())
+  householdId Int
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  // In lower case, as sign-in addresses are compared
+  email       String
+  // The member who sent it; empty once their account is deleted
+  invitedById Int?
+  invitedBy   User?     @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+  expiresAt   DateTime
+  // When the person invited declined it. It's hidden from them then, but
+  // kept for the household as if still waiting until it expires, as one to
+  // an address without an account would be, so declining tells nobody
+  declinedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  // Inviting an address again renews its invitation
+  @@unique([householdId, email])
+  @@index([email])
+}
+
+// Each invitation a member made, to keep the household, and each person, to
+// a daily number however many they cancel. It outlasts the household, so
+// leaving it and making another doesn't start the count again. It holds no
+// address, and ones over a day old are deleted
+model HouseholdInviteSent {
+  id          Int        @id @default(autoincrement())
+  // Empty once the household is deleted
+  householdId Int?
+  household   Household? @relation(fields: [householdId], references: [id], onDelete: SetNull)
+  invitedById Int
+  invitedBy   User       @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  createdAt   DateTime   @default(now())
+
+  @@index([householdId, createdAt])
+  @@index([invitedById, createdAt])
+  @@index([createdAt])
+}
+
+// A browser someone turned notifications on in, as its push service knows
+// it. Each person keeps a few; past that, the oldest goes
+model PushDevice {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Where the browser's push service takes messages for it
+  endpoint  String   @unique
+  // The keys messages to it are encrypted with, so only it can read them
+  p256dh    String
+  auth      String
+  // When it was last saved: saving it again counts as new
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
