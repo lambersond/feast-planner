@@ -45,16 +45,57 @@ export async function makeShoppingList(from: string): Promise<ShoppingList> {
   return data.list
 }
 
-/** Checks an item off the list, or back on. */
-export async function checkShoppingItem(id: number, checked: boolean) {
+/**
+ * Checks an item off the list, or back on, in the shop from `from` on, which
+ * starts a new shop when the last one's over.
+ */
+export async function checkShoppingItem(
+  id: number,
+  checked: boolean,
+  from: string,
+) {
   const response = await fetch(`/api/shopping-list/items/${id}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ checked }),
+    body: JSON.stringify({ checked, from }),
   }).catch(() => {})
 
   if (!response?.ok) {
     throw await failure(response, 'That couldn’t be saved. Try again.')
+  }
+}
+
+/**
+ * Adds things to the list for the shop from `from` on, making a list when
+ * there's none, and returns the list.
+ */
+export async function addShoppingItems(
+  from: string,
+  names: string[],
+): Promise<ShoppingList> {
+  const response = await fetch('/api/shopping-list/items', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ from, names }),
+  }).catch(() => {})
+
+  if (!response?.ok) {
+    throw await failure(response, 'That couldn’t be added. Try again.')
+  }
+  const data = await response.json()
+  return data.list
+}
+
+/** Takes something the person added off the list. */
+export async function removeShoppingItem(id: number): Promise<void> {
+  const response = await fetch(`/api/shopping-list/items/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  }).catch(() => {})
+
+  if (!response?.ok) {
+    throw await failure(response, 'That couldn’t be removed. Try again.')
   }
 }

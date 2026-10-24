@@ -108,24 +108,40 @@ describe('app/api/shopping-list', () => {
   })
 
   describe('items', () => {
-    it('checks an item off', async () => {
+    it('checks an item off in the shop from the browser’s day', async () => {
       signIn(1)
       service.checkItem.mockResolvedValue(true)
 
       const response = await PATCH(
-        request('PATCH', '/items/4', { checked: true }),
+        request('PATCH', '/items/4', { checked: true, from: '2026-10-16' }),
         context('4'),
       )
 
       expect(response.status).toBe(204)
-      expect(service.checkItem).toHaveBeenCalledWith(1, 4, true)
+      expect(service.checkItem).toHaveBeenCalledWith(1, 4, true, '2026-10-16')
     })
 
-    it('says to say whether it’s checked', async () => {
+    it('checks an item off for a page opened before checks said the day', async () => {
+      signIn(1)
+      service.checkItem.mockResolvedValue(true)
+
+      const response = await PATCH(
+        request('PATCH', '/items/4', { checked: false }),
+        context('4'),
+      )
+
+      expect(response.status).toBe(204)
+      expect(service.checkItem).toHaveBeenCalledWith(1, 4, false, undefined)
+    })
+
+    it.each([
+      ['whether it’s checked', { checked: 'yes' }],
+      ['the day as YYYY-MM-DD', { checked: true, from: '16/10/2026' }],
+    ])('asks for %s', async (_, body) => {
       signIn(1)
 
       const response = await PATCH(
-        request('PATCH', '/items/4', { checked: 'yes' }),
+        request('PATCH', '/items/4', body),
         context('4'),
       )
 

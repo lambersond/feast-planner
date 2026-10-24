@@ -19,6 +19,7 @@ const LIST: ShoppingList = {
       amount: '1 lb',
       recipes: ['Chili'],
       checked: false,
+      custom: false,
       uses: {
         meals: [
           {
@@ -37,6 +38,7 @@ const LIST: ShoppingList = {
       amount: '4 cups',
       recipes: ['Pancakes', 'Bread'],
       checked: false,
+      custom: false,
       uses: {
         meals: [
           {
@@ -61,6 +63,31 @@ const LIST: ShoppingList = {
   ],
 }
 
+// Things people added themselves, after the recipes' on the list
+const added = (id: number, name: string, checked = false) => ({
+  id,
+  name,
+  amount: '',
+  recipes: [],
+  checked,
+  custom: true,
+  uses: { meals: [], dishes: [] },
+})
+
+// The list, with things added after its recipe items, as the API has it
+const withAdded = (...items: ReturnType<typeof added>[]): ShoppingList => ({
+  ...LIST,
+  items: [...LIST.items, ...items],
+})
+
+// A list of only what was added, as before anything's planned
+const onlyAdded = (...items: ReturnType<typeof added>[]): ShoppingList => ({
+  firstDay: '2026-10-12',
+  lastDay: '2026-10-12',
+  meals: 0,
+  items,
+})
+
 type Reply = { status?: number; body?: unknown }
 
 const reply = ({ status = 200, body = {} }: Reply) =>
@@ -70,30 +97,48 @@ const reply = ({ status = 200, body = {} }: Reply) =>
     json: () => Promise.resolve(body),
   })
 
-// What the API answers: the list and plan, making a list, checking an item
+// What the API answers: the list and plan, making a list, checking an
+// item, adding things and removing one
 let shown: Reply
 let made: Reply
 let checked: Reply
+let addedTo: Reply
+let removed: Reply
+
+const ITEMS = '/api/shopping-list/items'
 
 beforeEach(() => {
   localStorage.clear()
   shown = { body: { list: LIST, planned: 3, changed: false } }
   made = { status: 201, body: { list: LIST } }
   checked = { status: 204 }
+  addedTo = { status: 201, body: { list: LIST } }
+  removed = { status: 204 }
   jest.mocked(useSession).mockReturnValue({ status: 'authenticated' } as never)
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
+    if (init?.method === 'POST' && url === ITEMS) return reply(addedTo)
     if (init?.method === 'POST') return reply(made)
     if (init?.method === 'PATCH') return reply(checked)
+    if (init?.method === 'DELETE') return reply(removed)
     return reply(shown)
   }) as never
 })
 
-const calls = (method?: string) =>
+// The calls made with a method, to an address when it's given
+const calls = (method?: string, url?: string) =>
   jest
     .mocked(globalThis.fetch)
-    .mock.calls.filter(([, init]) => (init as RequestInit)?.method === method)
+    .mock.calls.filter(
+      ([to, init]) =>
+        (init as RequestInit)?.method === method && (!url || to === url),
+    )
 
 const toBuy = () => screen.getByRole('list', { name: 'To buy' })
+const toBuyRows = () =>
+  within(toBuy())
+    .getAllByRole('listitem')
+    .map(row => row.textContent)
+const addField = () => screen.findByRole('textbox', { name: 'Add to the list' })
 
 // A grouped list: picking how, one group, and the rows in it
 const groupBy = async (name: string) =>
@@ -151,9 +196,12 @@ describe('components/shopping-list', () => {
 
     const done = screen.getByRole('region', { name: 'Checked off (1)' })
     expect(within(done).getByRole('checkbox', { name: /Flour/ })).toBeChecked()
+    // In the shop from today, which starts a new one when the last is over
     expect(calls('PATCH')[0]).toEqual([
       '/api/shopping-list/items/2',
-      expect.objectContaining({ body: JSON.stringify({ checked: true }) }),
+      expect.objectContaining({
+        body: JSON.stringify({ checked: true, from: toDateKey(new Date()) }),
+      }),
     ])
   })
 
@@ -218,6 +266,12 @@ describe('components/shopping-list', () => {
       await screen.findByRole('link', { name: 'Plan meals' }),
     ).toHaveAttribute('href', '/plan')
     expect(screen.getByText('Nothing to shop for yet')).toBeInTheDocument()
+    expect(
+      screen.getByText(/fills in from their recipes. You can add other things/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('textbox', { name: 'Add to the list' }),
+    ).toBeInTheDocument()
     expect(calls('POST')).toHaveLength(0)
   })
 
@@ -371,7 +425,7 @@ describe('components/shopping-list', () => {
     })
   })
 
-  it('says when the list can’t be loaded', async () => {
+  it('says when the list can’t be loaded, with nothing to add to', async () => {
     shown = { status: 500 }
 
     render(<ShoppingListPage />)
@@ -379,5 +433,330 @@ describe('components/shopping-list', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Your shopping list couldn’t be loaded.',
     )
+    expect(
+      screen.queryByRole('textbox', { name: 'Add to the list' }),
+    ).not.toBeInTheDocument()
+  })
+
+  describe('things people add', () => {
+    it('adds things to a list with no plan, making the list', async () => {
+      const user = userEvent.setup()
+      shown = { body: { planned: 0, changed: false } }
+      addedTo = {
+        status: 201,
+        body: { list: onlyAdded(added(10, 'Milk'), added(11, 'Eggs')) },
+      }
+      render(<ShoppingListPage />)
+
+      await user.type(await addField(), 'milk, eggs{Enter}')
+
+      expect(
+        await screen.findByText('Added Milk and Eggs.'),
+      ).toBeInTheDocument()
+      expect(JSON.parse(calls('POST', ITEMS)[0][1]?.body as string)).toEqual({
+        from: toDateKey(new Date()),
+        names: ['milk', 'eggs'],
+      })
+      expect(toBuyRows()).toEqual(['EggsAdded by you', 'MilkAdded by you'])
+      expect(screen.getByText('0 of 2 checked off')).toBeInTheDocument()
+      // Nothing's planned, so there are no meals to say, or group by
+      expect(screen.queryByText(/^For \d+ meal/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+      expect(
+        screen.queryByText('Nothing to shop for yet'),
+      ).not.toBeInTheDocument()
+      // Making a list from the plan is left for when there is one
+      expect(calls('POST', '/api/shopping-list')).toHaveLength(0)
+    })
+
+    it('mixes what’s added into the list, A to Z, to check off', async () => {
+      shown = {
+        body: {
+          list: withAdded(added(10, 'Coffee'), added(11, 'apples')),
+          planned: 3,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      await screen.findByText('Coffee')
+
+      expect(toBuyRows()).toEqual([
+        'applesAdded by you',
+        'Beef, 1 lbChili',
+        'CoffeeAdded by you',
+        'Flour, 4 cupsPancakes, Bread',
+      ])
+      expect(screen.getByText('0 of 4 checked off')).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('checkbox', { name: /Coffee/ }))
+
+      expect(calls('PATCH')[0][0]).toBe('/api/shopping-list/items/10')
+      expect(screen.getByText('1 of 4 checked off')).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Checked off (1)' }),
+      ).toBeInTheDocument()
+    })
+
+    it('can remove only what was added', async () => {
+      shown = {
+        body: {
+          list: withAdded(added(10, 'Coffee')),
+          planned: 3,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      expect(
+        await screen.findByRole('button', { name: 'Remove Coffee' }),
+      ).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(
+        1,
+      )
+    })
+
+    it('removes what was added, moving on to the next thing', async () => {
+      const user = userEvent.setup()
+      shown = {
+        body: {
+          list: withAdded(added(10, 'Coffee'), added(11, 'Apples')),
+          planned: 3,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Remove Apples' }),
+      )
+
+      expect(screen.queryByText('Apples')).not.toBeInTheDocument()
+      expect(calls('DELETE')).toEqual([
+        ['/api/shopping-list/items/11', expect.anything()],
+      ])
+      expect(screen.getByRole('checkbox', { name: /Beef/ })).toHaveFocus()
+      expect(screen.getByText('0 of 3 checked off')).toBeInTheDocument()
+    })
+
+    it('moves on to the thing before when the last is removed', async () => {
+      const user = userEvent.setup()
+      shown = {
+        body: {
+          list: withAdded(added(10, 'Zucchini')),
+          planned: 3,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Remove Zucchini' }),
+      )
+
+      expect(screen.getByRole('checkbox', { name: /Flour/ })).toHaveFocus()
+    })
+
+    it('moves on to adding once nothing’s left', async () => {
+      const user = userEvent.setup()
+      shown = {
+        body: {
+          list: onlyAdded(added(10, 'Milk')),
+          planned: 0,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Remove Milk' }),
+      )
+
+      expect(await addField()).toHaveFocus()
+      expect(screen.getByText('Nothing to shop for yet')).toBeInTheDocument()
+    })
+
+    it('moves on to what’s checked off when it’s tucked away', async () => {
+      const user = userEvent.setup()
+      shown = {
+        body: {
+          list: onlyAdded(added(10, 'Milk'), added(11, 'Eggs', true)),
+          planned: 0,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Remove Milk' }),
+      )
+
+      // Not to adding, which would open a phone's keyboard over the list
+      expect(
+        screen.getByRole('button', { name: 'Checked off (1)' }),
+      ).toHaveFocus()
+    })
+
+    it('wraps long names, as of links, rather than running off the row', async () => {
+      const link = 'amazon.com/dp/B0CHX1W1XY-paper-towels-12pk'
+      shown = {
+        body: { list: onlyAdded(added(10, link)), planned: 0, changed: false },
+      }
+      render(<ShoppingListPage />)
+
+      const name = await screen.findByText(link)
+      expect(name.parentElement?.parentElement).toHaveClass(
+        'min-w-0',
+        'wrap-anywhere',
+      )
+    })
+
+    it('puts back what couldn’t be removed', async () => {
+      const user = userEvent.setup()
+      shown = {
+        body: {
+          list: withAdded(added(10, 'Coffee'), added(11, 'Apples')),
+          planned: 3,
+          changed: false,
+        },
+      }
+      removed = {
+        status: 404,
+        body: { error: 'NOT_FOUND', message: 'That isn’t on your list.' },
+      }
+      render(<ShoppingListPage />)
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Remove Coffee' }),
+      )
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That isn’t on your list.',
+      )
+      expect(toBuyRows()).toEqual([
+        'ApplesAdded by you',
+        'Beef, 1 lbChili',
+        'CoffeeAdded by you',
+        'Flour, 4 cupsPancakes, Bread',
+      ])
+    })
+
+    it('shows what was added first when grouped, in the order it was added', async () => {
+      const user = userEvent.setup()
+      shown = {
+        body: {
+          list: withAdded(added(11, 'Coffee'), added(10, 'Apples', true)),
+          planned: 3,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      await groupBy('Meal')
+
+      const titles = () =>
+        screen
+          .getAllByRole('region')
+          .map(region => region.querySelector('h2')?.textContent)
+      expect(titles()).toEqual([
+        'Added by you',
+        expect.stringMatching(/^Breakfast/),
+        expect.stringMatching(/^Dinner/),
+      ])
+      expect(rows('Added by you')).toEqual(['Apples', 'Coffee'])
+      expect(
+        group('Added by you').getByRole('button', { name: 'Remove Coffee' }),
+      ).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Copy list' }))
+
+      await expect(navigator.clipboard.readText()).resolves.toMatch(
+        /^Added by you\nCoffee\n\nBreakfast /,
+      )
+
+      await groupBy('Dish')
+
+      expect(titles()).toEqual(['Added by you', 'Bread', 'Chili', 'Pancakes'])
+    })
+
+    it('copies what was added with the rest, A to Z', async () => {
+      const user = userEvent.setup()
+      shown = {
+        body: {
+          list: withAdded(added(10, 'Coffee'), added(11, 'Apples', true)),
+          planned: 3,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      await user.click(await screen.findByRole('button', { name: 'Copy list' }))
+
+      await expect(navigator.clipboard.readText()).resolves.toBe(
+        'Beef, 1 lb\nCoffee\nFlour, 4 cups',
+      )
+    })
+
+    it('shows a list of only what was added without grouping it', async () => {
+      localStorage.setItem('feast-planner:shopping-list-grouping', 'meal')
+      shown = {
+        body: {
+          list: onlyAdded(added(10, 'Milk'), added(11, 'Bread')),
+          planned: 0,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      expect(await screen.findByText('Milk')).toBeInTheDocument()
+      expect(within(toBuy()).getAllByRole('checkbox')).toHaveLength(2)
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+      expect(
+        screen.queryByText(/made before it could be grouped/),
+      ).not.toBeInTheDocument()
+      expect(screen.queryByText(/^For \d+ meal/)).not.toBeInTheDocument()
+      expect(
+        screen.queryByText(/don’t list any ingredients/),
+      ).not.toBeInTheDocument()
+    })
+
+    it('says when the plan’s recipes list nothing to buy', async () => {
+      shown = {
+        body: {
+          list: { ...onlyAdded(added(10, 'Milk')), meals: 2 },
+          planned: 2,
+          changed: false,
+        },
+      }
+      render(<ShoppingListPage />)
+
+      expect(
+        await screen.findByText(
+          'The recipes on your plan don’t list any ingredients yet.',
+        ),
+      ).toBeInTheDocument()
+      expect(screen.getByText('Milk')).toBeInTheDocument()
+      expect(screen.getByText(/^For 2 meals/)).toBeInTheDocument()
+    })
+
+    it('fills a list of only what was added in from the plan', async () => {
+      shown = {
+        body: {
+          list: onlyAdded(added(10, 'Milk')),
+          planned: 3,
+          changed: true,
+        },
+      }
+      made = { status: 201, body: { list: withAdded(added(10, 'Milk')) } }
+
+      render(<ShoppingListPage />)
+
+      expect(await screen.findByText('Flour')).toBeInTheDocument()
+      expect(screen.getByText('Milk')).toBeInTheDocument()
+      expect(calls('POST', '/api/shopping-list')).toHaveLength(1)
+      expect(
+        screen.queryByRole('button', { name: 'Update list' }),
+      ).not.toBeInTheDocument()
+    })
   })
 })

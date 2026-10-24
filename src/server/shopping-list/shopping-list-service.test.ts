@@ -21,12 +21,15 @@ const NOT_COOKED = null
 const day = (date: string) => new Date(`${date}T00:00:00.000Z`)
 
 type Item = {
+  id?: number
   key: string
   name: string
   amount: string
   recipes?: string[]
   mealIds?: number[]
   checked?: boolean
+  position?: number
+  custom?: boolean
 }
 
 // A list as stored, made from these meals for the 12th to the 14th
@@ -41,10 +44,21 @@ function storedList(mealIds: number[], items: Item[] = [], meals = 0) {
       recipes: [],
       mealIds: [],
       checked: false,
+      position: index,
+      custom: false,
       ...item,
     })),
   } as never
 }
+
+// Something the user added to the list themselves
+const added = (name: string, item: Partial<Item> = {}): Item => ({
+  key: name.toLowerCase(),
+  name,
+  amount: '',
+  custom: true,
+  ...item,
+})
 
 // The same recipe has the same id, wherever it's planned
 const RECIPE_IDS: Record<string, number> = {
@@ -88,8 +102,64 @@ async function checksAfter(from: string) {
   )
 }
 
+// What adding wrote to the list the user has
+function addedData() {
+  const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
+  const data = update.items?.createMany?.data
+  return Array.isArray(data) ? data : []
+}
+const addedNames = () => addedData().map(item => item.name)
+
+// A list with this many things the user added, and something from the plan
+const listWithAdded = (count: number, checked = false) =>
+  storedList(
+    [1],
+    [
+      { key: 'flour', name: 'Flour', amount: '3 cups' },
+      ...Array.from({ length: count }, (_, index) =>
+        added(`Thing ${index + 1}`, { checked }),
+      ),
+    ],
+  )
+
+// The last shop, for the 12th to the 14th: flour for the plan, milk bought,
+// and paper towels still to buy
+const lastShop = () =>
+  storedList(
+    [1, 2],
+    [
+      { key: 'flour', name: 'Flour', amount: '3 cups' },
+      added('Milk', { checked: true }),
+      added('Paper towels'),
+    ],
+    2,
+  )
+
+// Changes to the list run in a transaction, which these tests run in place
+function runChanges(tx: typeof prisma = prisma) {
+  prisma.$transaction.mockImplementation((async (
+    change: (db: typeof prisma) => unknown,
+  ) => change(tx)) as never)
+}
+
+// The lock a change to the list took, and when
+function lockTaken(db: typeof prisma = prisma) {
+  const [strings, ...values] = db.$executeRaw.mock.calls[0] as [
+    TemplateStringsArray,
+    ...unknown[],
+  ]
+  return {
+    sql: strings.join('?'),
+    values,
+    at: db.$executeRaw.mock.invocationCallOrder[0],
+  }
+}
+
+const LOCK = 'SELECT pg_advisory_xact_lock(?::int, ?::int)'
+
 beforeEach(() => {
   mockReset(prisma)
+  runChanges()
 })
 
 describe('server/shopping-list/shopping-list-service', () => {
@@ -140,11 +210,54 @@ describe('server/shopping-list/shopping-list-service', () => {
               checked: true,
               // And it has no uses
               uses: { meals: [], dishes: [] },
+              custom: false,
             },
           ],
         },
         planned: 2,
         changed: false,
+      })
+    })
+
+    it('says which things the user added, in the order they go', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList(
+          [1],
+          [
+            { key: 'flour', name: 'Flour', amount: '3 cups' },
+            added('Paper towels'),
+          ],
+        ),
+      )
+      plannedIds(1)
+      plannedIds(1)
+
+      const { list } = await shoppingListService.getShoppingList(
+        USER,
+        '2026-10-12',
+      )
+
+      expect(list?.items).toEqual([
+        expect.objectContaining({ name: 'Flour', custom: false }),
+        {
+          id: 2,
+          name: 'Paper towels',
+          amount: '',
+          recipes: [],
+          checked: false,
+          uses: { meals: [], dishes: [] },
+          custom: true,
+        },
+      ])
+      // Things added keep their places when the list is made again, so they
+      // can share one with something from the plan
+      expect(prisma.shoppingList.findUnique).toHaveBeenCalledWith({
+        where: { userId: USER },
+        select: expect.objectContaining({
+          items: expect.objectContaining({
+            orderBy: [{ position: 'asc' }, { id: 'asc' }],
+          }),
+        }),
       })
     })
 
@@ -179,13 +292,55 @@ describe('server/shopping-list/shopping-list-service', () => {
 
     it('has none once the meals it was for are over', async () => {
       prisma.shoppingList.findUnique.mockResolvedValue(
-        storedList([1, 2], [{ key: 'flour', name: 'Flour', amount: '3 cups' }]),
+        storedList(
+          [1, 2],
+          [
+            { key: 'flour', name: 'Flour', amount: '3 cups' },
+            // Bought, so the shop's done with it too
+            added('Milk', { checked: true }),
+          ],
+        ),
       )
       plannedIds(5)
 
       await expect(
         shoppingListService.getShoppingList(USER, '2026-10-15'),
       ).resolves.toEqual({ planned: 1, changed: false })
+    })
+
+    it('shows just what the user added and hasn’t checked off once the shop is over', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList(
+          [1, 2],
+          [
+            { key: 'flour', name: 'Flour', amount: '3 cups' },
+            added('Milk', { checked: true }),
+            added('Paper towels'),
+          ],
+          2,
+        ),
+      )
+      plannedIds(5)
+
+      await expect(
+        shoppingListService.getShoppingList(USER, '2026-10-15'),
+      ).resolves.toEqual({
+        // As the next shop starts it, with no meals yet
+        list: {
+          firstDay: '2026-10-15',
+          lastDay: '2026-10-15',
+          meals: 0,
+          items: [
+            expect.objectContaining({ name: 'Paper towels', custom: true }),
+          ],
+        },
+        planned: 1,
+        changed: false,
+      })
+      // Only adding to the list or making it starts the new shop
+      expect(prisma.shoppingList.upsert).not.toHaveBeenCalled()
+      expect(prisma.shoppingList.update).not.toHaveBeenCalled()
+      expect(prisma.shoppingListItem.deleteMany).not.toHaveBeenCalled()
     })
 
     it.each([
@@ -518,6 +673,115 @@ describe('server/shopping-list/shopping-list-service', () => {
       })
     })
 
+    it('keeps what the user added, checked off or not, while the shop isn’t over', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([
+        meal(1, '2026-10-12', 'Chili', [['1 lb', 'beef']]),
+      ])
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList(
+          [1],
+          [
+            { key: 'beef', name: 'Beef', amount: '1 lb', mealIds: [1] },
+            added('Milk', { checked: true, position: 4 }),
+          ],
+        ),
+      )
+      prisma.shoppingList.upsert.mockResolvedValue(
+        storedList(
+          [1],
+          [
+            { key: 'beef', name: 'Beef', amount: '1 lb', mealIds: [1] },
+            added('Milk', { id: 2, checked: true, position: 4 }),
+          ],
+        ),
+      )
+
+      const list = await shoppingListService.makeShoppingList(
+        USER,
+        '2026-10-13',
+      )
+
+      const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
+      // Only what came from the plan is made again, in the same write
+      expect(update.items).toMatchObject({ deleteMany: { custom: false } })
+      expect(update.items?.createMany?.data).toEqual([
+        expect.objectContaining({ key: 'beef', position: 0 }),
+      ])
+      expect(list?.items).toEqual([
+        expect.objectContaining({ name: 'Beef', custom: false }),
+        expect.objectContaining({ name: 'Milk', checked: true, custom: true }),
+      ])
+    })
+
+    it('drops what the user added and checked off once the shop is over', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([
+        meal(5, '2026-10-19', 'Chili', [['1 lb', 'beef']]),
+      ])
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList(
+          [1],
+          [added('Milk', { checked: true }), added('Paper towels')],
+        ),
+      )
+      prisma.shoppingList.upsert.mockResolvedValue(storedList([5]))
+
+      await shoppingListService.makeShoppingList(USER, '2026-10-19')
+
+      const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
+      // What wasn't checked off is still needed, so it stays
+      expect(update.items).toMatchObject({
+        deleteMany: { OR: [{ custom: false }, { checked: true }] },
+      })
+    })
+
+    it('doesn’t carry checks from what the user added to what the plan needs', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([
+        meal(1, '2026-10-12', 'Pancakes', [['1 cup', 'milk']]),
+      ])
+      // Even one that somehow names the meal, as only the plan's items can
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList([1], [added('Milk', { checked: true, mealIds: [1] })]),
+      )
+
+      // The milk they bought may not be enough for the pancakes
+      await expect(checksAfter('2026-10-12')).resolves.toEqual({
+        milk: false,
+      })
+    })
+
+    it('takes turns with adding to the list, reading and saving it in turn', async () => {
+      // A transaction of its own, to tell what's read and written in it
+      const tx = mockDeep<PrismaClient>()
+      runChanges(tx as never)
+      prisma.plannedMeal.findMany.mockResolvedValue([
+        meal(1, '2026-10-19', 'Chili', [['1 lb', 'beef']]),
+      ])
+      tx.shoppingList.findUnique.mockResolvedValue(
+        storedList([], [added('Milk')]),
+      )
+      tx.shoppingList.upsert.mockResolvedValue(storedList([1]))
+
+      await shoppingListService.makeShoppingList(USER, '2026-10-19')
+
+      // The lock adding takes, so an add can't start a new shop over the list
+      // made here, or make a list at the same time
+      const made = lockTaken(tx as never)
+      expect(made.sql).toBe(LOCK)
+      expect(made.values).toEqual([expect.any(Number), USER])
+      // Before it reads the list, so it keeps what an add just put on it
+      const [read] = tx.shoppingList.findUnique.mock.invocationCallOrder
+      expect(made.at).toBeLessThan(read)
+      expect(tx.shoppingList.upsert).toHaveBeenCalledTimes(1)
+      expect(prisma.shoppingList.findUnique).not.toHaveBeenCalled()
+      expect(prisma.shoppingList.upsert).not.toHaveBeenCalled()
+
+      runChanges()
+      prisma.shoppingList.findUnique.mockResolvedValue(storedList([1]))
+      prisma.shoppingList.upsert.mockResolvedValue(storedList([1]))
+      await shoppingListService.addItems(USER, '2026-10-19', ['Eggs'])
+      expect(lockTaken().values).toEqual(made.values)
+    })
+
     it('makes nothing when no meals are planned', async () => {
       prisma.plannedMeal.findMany.mockResolvedValue([])
       prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
@@ -529,7 +793,421 @@ describe('server/shopping-list/shopping-list-service', () => {
     })
   })
 
+  describe('addItems', () => {
+    beforeEach(() => {
+      prisma.shoppingList.findUnique.mockResolvedValue(storedList([1]))
+      prisma.shoppingList.upsert.mockResolvedValue(storedList([1]))
+    })
+
+    it('adds things to the list, and gives the list', async () => {
+      prisma.shoppingList.upsert.mockResolvedValue(
+        storedList([1], [added('Milk')]),
+      )
+
+      await expect(
+        shoppingListService.addItems(USER, '2026-10-12', ['Milk']),
+      ).resolves.toEqual({
+        firstDay: '2026-10-12',
+        lastDay: '2026-10-14',
+        meals: 1,
+        items: [
+          {
+            id: 1,
+            name: 'Milk',
+            amount: '',
+            recipes: [],
+            checked: false,
+            uses: { meals: [], dishes: [] },
+            custom: true,
+          },
+        ],
+      })
+      expect(addedData()).toEqual([
+        {
+          key: 'milk',
+          name: 'Milk',
+          amount: '',
+          recipes: [],
+          mealIds: [],
+          uses: { meals: [], dishes: [] },
+          custom: true,
+          position: 0,
+        },
+      ])
+    })
+
+    it('takes turns with other adds to the same list', async () => {
+      await shoppingListService.addItems(USER, '2026-10-12', ['Milk'])
+
+      const { sql, values, at } = lockTaken()
+      expect(sql).toBe(LOCK)
+      expect(values).toEqual([expect.any(Number), USER])
+      // Before it reads the list, so it reads what the last add left
+      const [read] = prisma.shoppingList.findUnique.mock.invocationCallOrder
+      expect(at).toBeLessThan(read)
+    })
+
+    it.each([
+      ['  milk  ', 'Milk'],
+      ['paper   towels', 'Paper towels'],
+      ['Eggs.', 'Eggs'],
+      ['bread!?', 'Bread'],
+      ['tea .', 'Tea'],
+      ['éclairs', 'Éclairs'],
+      ['x', 'X'],
+      ['iPhone charger', 'iPhone charger'],
+      ['2 lemons', '2 lemons'],
+      ['salt and Pepper', 'Salt and Pepper'],
+    ])('tidies “%s” to “%s”', async (name, tidied) => {
+      await shoppingListService.addItems(USER, '2026-10-12', [name])
+
+      expect(addedNames()).toEqual([tidied])
+    })
+
+    it('leaves out names with nothing left once tidied', async () => {
+      await shoppingListService.addItems(USER, '2026-10-12', ['...', 'Milk'])
+
+      expect(addedNames()).toEqual(['Milk'])
+    })
+
+    it('adds each thing once, matching names ignoring case', async () => {
+      await shoppingListService.addItems(USER, '2026-10-12', [
+        'Milk',
+        'milk.',
+        'MILK',
+        'Eggs',
+      ])
+
+      expect(addedNames()).toEqual(['Milk', 'Eggs'])
+    })
+
+    it('skips what the user added before and hasn’t checked off', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList([1], [added('Milk')]),
+      )
+
+      await shoppingListService.addItems(USER, '2026-10-12', ['milk', 'Eggs'])
+
+      expect(addedNames()).toEqual(['Eggs'])
+      const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
+      expect(update.items).not.toHaveProperty('updateMany')
+    })
+
+    it('checks back on what the user added and checked off, as it’s needed again', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList([1], [added('Milk', { id: 3, checked: true })]),
+      )
+
+      await shoppingListService.addItems(USER, '2026-10-12', ['milk'])
+
+      expect(addedNames()).toEqual([])
+      const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
+      expect(update.items).toMatchObject({
+        updateMany: { where: { id: { in: [3] } }, data: { checked: false } },
+      })
+    })
+
+    it('adds what the plan needs too, as the user wants more of it', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList([1], [{ key: 'milk', name: 'Milk', amount: '1 cup' }]),
+      )
+
+      await shoppingListService.addItems(USER, '2026-10-12', ['milk'])
+
+      expect(addedNames()).toEqual(['Milk'])
+    })
+
+    it('puts things after everything on the list', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList(
+          [1],
+          [
+            { key: 'flour', name: 'Flour', amount: '3 cups', position: 0 },
+            added('Milk', { position: 6 }),
+            { key: 'beef', name: 'Beef', amount: '1 lb', position: 1 },
+          ],
+        ),
+      )
+
+      await shoppingListService.addItems(USER, '2026-10-12', ['Eggs', 'Tea'])
+
+      expect(addedData().map(item => item.position)).toEqual([7, 8])
+    })
+
+    it('keeps the list where it is while the shop isn’t over', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList([1], [{ key: 'flour', name: 'Flour', amount: '3 cups' }]),
+      )
+
+      await shoppingListService.addItems(USER, '2026-10-14', ['Milk'])
+
+      const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
+      expect(update).not.toHaveProperty('firstDay')
+      expect(update).not.toHaveProperty('mealIds')
+      expect(update.items).not.toHaveProperty('deleteMany')
+    })
+
+    it('makes a list with no meals when the user has none', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
+
+      await shoppingListService.addItems(USER, '2026-10-12', ['Milk'])
+
+      const [{ where, create }] = prisma.shoppingList.upsert.mock.calls[0]
+      expect(where).toEqual({ userId: USER })
+      expect(create).toMatchObject({
+        userId: USER,
+        mealIds: [],
+        meals: 0,
+        firstDay: day('2026-10-12'),
+        lastDay: day('2026-10-12'),
+        items: {
+          createMany: {
+            data: [expect.objectContaining({ name: 'Milk', position: 0 })],
+          },
+        },
+      })
+    })
+
+    it('starts a new shop when the last one is over', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList(
+          [1, 2],
+          [
+            { key: 'flour', name: 'Flour', amount: '3 cups', position: 0 },
+            added('Milk', { id: 7, checked: true, position: 8 }),
+            added('Paper towels', { position: 5 }),
+          ],
+          2,
+        ),
+      )
+
+      await shoppingListService.addItems(USER, '2026-10-15', [
+        'Milk',
+        'Paper towels',
+        'Tea',
+      ])
+
+      const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
+      // With no meals, from today
+      expect(update).toMatchObject({
+        mealIds: [],
+        meals: 0,
+        firstDay: day('2026-10-15'),
+        lastDay: day('2026-10-15'),
+      })
+      // Keeping only what was added and not checked off
+      expect(update.items).toMatchObject({
+        deleteMany: { OR: [{ custom: false }, { checked: true }] },
+      })
+      expect(update.items).not.toHaveProperty('updateMany')
+      // The milk bought last time goes, so it's added again, after what stays
+      expect(addedData().map(({ name, position }) => [name, position])).toEqual(
+        [
+          ['Milk', 6],
+          ['Tea', 7],
+        ],
+      )
+    })
+
+    describe('with the limit on things added', () => {
+      // What the plan needs doesn't count toward it
+      it('adds up to it', async () => {
+        prisma.shoppingList.findUnique.mockResolvedValue(listWithAdded(98))
+
+        await shoppingListService.addItems(USER, '2026-10-12', ['Milk', 'Eggs'])
+
+        expect(addedNames()).toEqual(['Milk', 'Eggs'])
+      })
+
+      it('adds nothing past it', async () => {
+        prisma.shoppingList.findUnique.mockResolvedValue(listWithAdded(99))
+
+        await expect(
+          shoppingListService.addItems(USER, '2026-10-12', ['Milk', 'Eggs']),
+        ).resolves.toEqual({
+          error: 'TOO_MANY_ITEMS',
+          message:
+            'Your list can keep up to 100 things you’ve added. Remove some to add more.',
+        })
+        expect(prisma.shoppingList.upsert).not.toHaveBeenCalled()
+      })
+
+      it('counts things checked off', async () => {
+        prisma.shoppingList.findUnique.mockResolvedValue(
+          listWithAdded(100, true),
+        )
+
+        await expect(
+          shoppingListService.addItems(USER, '2026-10-12', ['Milk']),
+        ).resolves.toMatchObject({ error: 'TOO_MANY_ITEMS' })
+      })
+
+      it('checks things back on at it, as that adds nothing', async () => {
+        prisma.shoppingList.findUnique.mockResolvedValue(
+          listWithAdded(100, true),
+        )
+
+        await shoppingListService.addItems(USER, '2026-10-12', ['Thing 1'])
+
+        const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
+        expect(update.items).toMatchObject({
+          updateMany: { where: { id: { in: [2] } } },
+        })
+      })
+
+      it('counts only what stays when a new shop starts', async () => {
+        prisma.shoppingList.findUnique.mockResolvedValue(
+          listWithAdded(100, true),
+        )
+
+        await shoppingListService.addItems(USER, '2026-10-15', ['Milk'])
+
+        expect(addedNames()).toEqual(['Milk'])
+      })
+    })
+  })
+
+  describe('removeItem', () => {
+    it('takes turns with adding, so an add can’t check back on what’s removed', async () => {
+      prisma.shoppingListItem.deleteMany.mockResolvedValue({ count: 1 })
+
+      await shoppingListService.removeItem(USER, 4)
+
+      const { sql, values, at } = lockTaken()
+      expect(sql).toBe(LOCK)
+      expect(values).toEqual([expect.any(Number), USER])
+      const [removed] =
+        prisma.shoppingListItem.deleteMany.mock.invocationCallOrder
+      expect(at).toBeLessThan(removed)
+    })
+
+    it('removes only what the user added to their own list', async () => {
+      prisma.shoppingListItem.deleteMany.mockResolvedValue({ count: 1 })
+
+      await expect(shoppingListService.removeItem(USER, 4)).resolves.toBe(true)
+      // What the plan needs stays while it's planned
+      expect(prisma.shoppingListItem.deleteMany).toHaveBeenCalledWith({
+        where: { id: 4, custom: true, list: { userId: USER } },
+      })
+    })
+
+    it('says when it isn’t there to remove', async () => {
+      prisma.shoppingListItem.deleteMany.mockResolvedValue({ count: 0 })
+
+      await expect(shoppingListService.removeItem(USER, 4)).resolves.toBe(false)
+    })
+  })
+
   describe('checkItem', () => {
+    type Stored = {
+      lastDay: Date
+      items: { id: number; custom: boolean; checked: boolean }[]
+    }
+
+    // The user's list, as checking things off writes it
+    function keepList(list: Stored) {
+      let stored = list
+      prisma.shoppingList.findUnique.mockImplementation(
+        (async () => stored) as never,
+      )
+      // A new shop keeps only what was added and not checked off
+      prisma.shoppingList.update.mockImplementation((async ({
+        data,
+      }: {
+        data: object
+      }) => {
+        stored = {
+          ...stored,
+          ...data,
+          items: stored.items.filter(item => item.custom && !item.checked),
+        }
+        return {}
+      }) as never)
+      prisma.shoppingListItem.updateMany.mockImplementation((async ({
+        where,
+        data,
+      }: {
+        where: { id: number }
+        data: { checked: boolean }
+      }) => {
+        const found = stored.items.some(item => item.id === where.id)
+        stored = {
+          ...stored,
+          items: stored.items.map(item =>
+            item.id === where.id ? { ...item, ...data } : item,
+          ),
+        }
+        return { count: found ? 1 : 0 }
+      }) as never)
+    }
+
+    it('starts the new shop before checking off on a list whose shop is over', async () => {
+      keepList(lastShop())
+
+      await expect(
+        shoppingListService.checkItem(USER, 3, true, '2026-10-16'),
+      ).resolves.toBe(true)
+
+      // As adding starts it: no meals, from today, and only what was added
+      // and not checked off
+      expect(prisma.shoppingList.update).toHaveBeenCalledWith({
+        where: { userId: USER },
+        data: {
+          mealIds: [],
+          meals: 0,
+          firstDay: day('2026-10-16'),
+          lastDay: day('2026-10-16'),
+          items: { deleteMany: { OR: [{ custom: false }, { checked: true }] } },
+        },
+        select: { id: true },
+      })
+      // In turn with adding and making the list, reading it first
+      const { sql, at } = lockTaken()
+      expect(sql).toBe(LOCK)
+      const [read] = prisma.shoppingList.findUnique.mock.invocationCallOrder
+      const [started] = prisma.shoppingList.update.mock.invocationCallOrder
+      const [checked] =
+        prisma.shoppingListItem.updateMany.mock.invocationCallOrder
+      expect(at).toBeLessThan(read)
+      expect(read).toBeLessThan(started)
+      expect(started).toBeLessThan(checked)
+
+      // So the list still has it, checked off in the shop it was bought in
+      prisma.plannedMeal.findMany.mockResolvedValue([])
+      const { list } = await shoppingListService.getShoppingList(
+        USER,
+        '2026-10-16',
+      )
+      expect(list).toMatchObject({
+        firstDay: '2026-10-16',
+        lastDay: '2026-10-16',
+        meals: 0,
+        items: [{ name: 'Paper towels', checked: true, custom: true }],
+      })
+    })
+
+    it('checks off on the list as it is while the shop isn’t over', async () => {
+      keepList(lastShop())
+
+      await shoppingListService.checkItem(USER, 1, true, '2026-10-14')
+
+      expect(prisma.shoppingList.update).not.toHaveBeenCalled()
+      expect(prisma.shoppingListItem.updateMany).toHaveBeenCalledWith({
+        where: { id: 1, list: { userId: USER } },
+        data: { checked: true },
+      })
+    })
+
+    it('checks off on the list as it is for a page that doesn’t say the day', async () => {
+      keepList(lastShop())
+
+      await shoppingListService.checkItem(USER, 3, true)
+
+      expect(prisma.shoppingList.findUnique).not.toHaveBeenCalled()
+      expect(prisma.shoppingList.update).not.toHaveBeenCalled()
+      expect(prisma.shoppingListItem.updateMany).toHaveBeenCalled()
+    })
+
     it('checks off only items on the user’s own list', async () => {
       prisma.shoppingListItem.updateMany.mockResolvedValue({ count: 1 })
 

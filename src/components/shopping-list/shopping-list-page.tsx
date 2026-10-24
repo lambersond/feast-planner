@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import {
   CalendarPlus,
@@ -9,11 +9,15 @@ import {
   Copy,
   RefreshCw,
   ShoppingCart,
+  X,
 } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
+import { AddItems } from './add-items'
 import {
+  ADDED_BY_YOU,
+  byItem,
   canGroup,
   groupedText,
   type Grouping,
@@ -28,8 +32,10 @@ import {
   checkShoppingItem,
   fetchShoppingList,
   makeShoppingList,
+  removeShoppingItem,
 } from '@/utils/shopping-list-api'
 import type {
+  ShoppingList,
   ShoppingListItem,
   ShoppingListState,
 } from '@/schemas/shopping-list-schema'
@@ -45,10 +51,11 @@ const mealCount = (count: number) =>
 const errorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback
 
-// The first visit makes a list as soon as there's a plan to make it from
+// The first visit makes a list as soon as there's a plan to make it from,
+// as it does when the list is only things people added, or a new shop's
 async function openList(from: string): Promise<ShoppingListState> {
   const state = await fetchShoppingList(from)
-  if (state.list || state.planned === 0) return state
+  if (state.planned === 0 || (state.list && state.list.meals > 0)) return state
   return {
     list: await makeShoppingList(from),
     planned: state.planned,
@@ -56,31 +63,37 @@ async function openList(from: string): Promise<ShoppingListState> {
   }
 }
 
+type OnRemove = (item: ShoppingListItem, button: HTMLButtonElement) => void
+
 // One row for each thing to buy, with the recipes that need it underneath.
-// In a group, the amount and note are the group's.
+// In a group, the amount and note are the group's. What people added
+// themselves can be removed.
 function ItemRow({
   item,
   amount = item.amount,
   note,
   onToggle,
+  onRemove,
 }: Readonly<{
   item: ShoppingListItem
   amount?: string
   note?: string
   onToggle: (item: ShoppingListItem) => void
+  onRemove: OnRemove
 }>) {
-  const recipes = note ?? item.recipes.join(', ')
+  const recipes = note ?? (item.custom ? ADDED_BY_YOU : item.recipes.join(', '))
 
   return (
-    <li>
-      <label className='flex min-h-14 cursor-pointer items-center gap-3.5 py-1.5'>
+    <li className='flex items-center gap-2'>
+      <label className='flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-3.5 py-1.5'>
         <input
           type='checkbox'
           checked={item.checked}
           onChange={() => onToggle(item)}
           className='size-5.5 shrink-0 cursor-pointer accent-primary'
         />
-        <span className='flex min-w-0 flex-1 flex-col leading-snug'>
+        {/* Names people add can be long without a space, as a link is */}
+        <span className='flex min-w-0 flex-1 flex-col leading-snug wrap-anywhere'>
           <span
             className={clsx(
               'text-[1.0625rem]',
@@ -99,6 +112,17 @@ function ItemRow({
           )}
         </span>
       </label>
+      {/* Beside the label, so removing it doesn't check it off */}
+      {item.custom && (
+        <button
+          type='button'
+          aria-label={`Remove ${item.name}`}
+          onClick={event => onRemove(item, event.currentTarget)}
+          className='-mr-1.5 grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-text-secondary transition-colors hover:bg-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
+        >
+          <X aria-hidden className='size-5' />
+        </button>
+      )}
     </li>
   )
 }
@@ -178,9 +202,11 @@ function GroupingChoice({ grouping }: Readonly<{ grouping: Grouping }>) {
 function GroupSection({
   group,
   onToggle,
+  onRemove,
 }: Readonly<{
   group: ListGroup
   onToggle: (item: ShoppingListItem) => void
+  onRemove: OnRemove
 }>) {
   const headingId = useId()
 
@@ -202,11 +228,22 @@ function GroupSection({
             amount={row.amount}
             note={row.note}
             onToggle={onToggle}
+            onRemove={onRemove}
           />
         ))}
       </ul>
     </section>
   )
+}
+
+// The checkboxes of the rows shown, in the order they're shown
+const CHECKBOXES = 'input[type="checkbox"]'
+
+// Where a row is among the rows shown
+function rowIndex(page: HTMLElement | null, row: Element | null) {
+  const box = row?.querySelector(CHECKBOXES)
+  const boxes = [...(page?.querySelectorAll(CHECKBOXES) ?? [])]
+  return box ? boxes.indexOf(box) : -1
 }
 
 function ShoppingListContent() {
@@ -219,6 +256,10 @@ function ShoppingListContent() {
   // What's checked off is tucked away, so what's left to buy stays short
   const [showDone, setShowDone] = useState(false)
   const doneId = useId()
+  const page = useRef<HTMLDivElement>(null)
+  const addField = useRef<HTMLInputElement>(null)
+  const doneToggle = useRef<HTMLButtonElement>(null)
+  const removedAt = useRef<number>(undefined)
   const grouping = useSyncExternalStore(
     subscribeGrouping,
     readGrouping,
@@ -256,13 +297,29 @@ function ShoppingListContent() {
     }
   }, [today])
 
+  // After something's removed, focus moves to the next row's checkbox, or
+  // the one before, or to what's checked off when it's tucked away, or to
+  // adding once nothing's left
+  useEffect(() => {
+    const index = removedAt.current
+    if (index === undefined) return
+    removedAt.current = undefined
+    const boxes = page.current?.querySelectorAll<HTMLInputElement>(CHECKBOXES)
+    const next = boxes?.[Math.min(index, boxes.length - 1)]
+    ;(next ?? doneToggle.current ?? addField.current)?.focus()
+  })
+
   if (loaded.status === 'loading') return <LogoLoader />
 
   const state = loaded.status === 'ready' ? loaded.state : undefined
   const list = state?.list
-  const toBuy = list?.items.filter(item => !item.checked) ?? []
-  const done = list?.items.filter(item => item.checked) ?? []
-  const groupable = list ? canGroup(list.items) : false
+  const toBuy = byItem(list?.items.filter(item => !item.checked) ?? [])
+  const done = byItem(list?.items.filter(item => item.checked) ?? [])
+  // A list of only what people added has nothing to group by
+  const fromRecipes = list?.items.some(item => !item.custom) ?? false
+  const groupable = list ? fromRecipes && canGroup(list.items) : false
+  // Nothing planned, and nothing added
+  const empty = !list || (list.meals === 0 && list.items.length === 0)
   let groups: ListGroup[] | undefined
   if (list && groupable && grouping === 'meal') {
     groups = groupsByMeal(list.items, now)
@@ -270,7 +327,9 @@ function ShoppingListContent() {
     groups = groupsByDish(list.items)
   }
 
-  const setChecked = (id: number, checked: boolean) => {
+  const changeItems = (
+    change: (items: ShoppingListItem[]) => ShoppingListItem[],
+  ) => {
     setLoaded(current =>
       current.status === 'ready' && current.state.list
         ? {
@@ -279,13 +338,17 @@ function ShoppingListContent() {
               ...current.state,
               list: {
                 ...current.state.list,
-                items: current.state.list.items.map(item =>
-                  item.id === id ? { ...item, checked } : item,
-                ),
+                items: change(current.state.list.items),
               },
             },
           }
         : current,
+    )
+  }
+
+  const setChecked = (id: number, checked: boolean) => {
+    changeItems(items =>
+      items.map(item => (item.id === id ? { ...item, checked } : item)),
     )
   }
 
@@ -295,11 +358,41 @@ function ShoppingListContent() {
     setCopied(false)
     setChecked(item.id, checked)
     try {
-      await checkShoppingItem(item.id, checked)
+      await checkShoppingItem(item.id, checked, today)
     } catch (error_) {
       setChecked(item.id, item.checked)
       setError(errorMessage(error_, 'That couldn’t be saved. Try again.'))
     }
+  }
+
+  // Off the list straight away, and back where it was if that fails
+  const remove = async (item: ShoppingListItem, button: HTMLButtonElement) => {
+    const at = list?.items.findIndex(other => other.id === item.id) ?? -1
+    setError(undefined)
+    setCopied(false)
+    removedAt.current = rowIndex(page.current, button.closest('li'))
+    changeItems(items => items.filter(other => other.id !== item.id))
+    try {
+      await removeShoppingItem(item.id)
+    } catch (error_) {
+      changeItems(items =>
+        items.some(other => other.id === item.id)
+          ? items
+          : items.toSpliced(Math.max(at, 0), 0, item),
+      )
+      setError(errorMessage(error_, 'That couldn’t be removed. Try again.'))
+    }
+  }
+
+  // The list an add returns, which it made when there wasn't one
+  const added = (addedTo: ShoppingList) => {
+    setError(undefined)
+    setCopied(false)
+    setLoaded(current =>
+      current.status === 'ready'
+        ? { ...current, state: { ...current.state, list: addedTo } }
+        : current,
+    )
   }
 
   const make = async () => {
@@ -338,7 +431,7 @@ function ShoppingListContent() {
   }
 
   return (
-    <div className='flex w-full max-w-2xl flex-col gap-6 pt-8'>
+    <div ref={page} className='flex w-full max-w-2xl flex-col gap-6 pt-8'>
       <header className='flex flex-col gap-2'>
         {/* Copy list stays beside the title, even on a phone */}
         <div className='flex items-start justify-between gap-3'>
@@ -354,7 +447,7 @@ function ShoppingListContent() {
             </Button>
           )}
         </div>
-        {list && (
+        {list && list.meals > 0 && (
           <p className='text-text-secondary'>
             {`For ${mealCount(list.meals)} ${throughDay(list.lastDay, now)}`}
           </p>
@@ -384,6 +477,15 @@ function ShoppingListContent() {
         <Alert tone='error'>{loaded.message}</Alert>
       )}
 
+      {state && (
+        <AddItems
+          today={today}
+          list={list}
+          onAdded={added}
+          fieldRef={addField}
+        />
+      )}
+
       {state?.changed && (
         <Alert
           tone='info'
@@ -405,14 +507,14 @@ function ShoppingListContent() {
       )}
       {error && <Alert tone='error'>{error}</Alert>}
 
-      {state && !list && (
+      {state && empty && (
         <div className='flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border-dark px-6 py-16 text-center'>
           <ShoppingCart className='size-12 text-text-tertiary' />
           <div>
             <h2 className='text-xl font-semibold'>Nothing to shop for yet</h2>
             <p className='mt-1 max-w-sm text-text-secondary'>
               Plan some meals, and your shopping list fills in from their
-              recipes.
+              recipes. You can add other things above.
             </p>
           </div>
           <Link href='/plan' className={buttonStyles({ size: 'lg' })}>
@@ -422,15 +524,15 @@ function ShoppingListContent() {
         </div>
       )}
 
-      {list && list.items.length === 0 && (
+      {list && list.meals > 0 && !fromRecipes && (
         <p className='text-text-secondary'>
           The recipes on your plan don’t list any ingredients yet.
         </p>
       )}
 
-      {list && list.items.length > 0 && <GroupingChoice grouping={grouping} />}
+      {fromRecipes && <GroupingChoice grouping={grouping} />}
 
-      {list && list.items.length > 0 && grouping !== 'item' && !groupable && (
+      {list && fromRecipes && grouping !== 'item' && !groupable && (
         <Alert
           tone='info'
           action={
@@ -456,7 +558,12 @@ function ShoppingListContent() {
             <Alert tone='success'>You’ve got everything on the list.</Alert>
           )}
           {groups.map(group => (
-            <GroupSection key={group.key} group={group} onToggle={toggle} />
+            <GroupSection
+              key={group.key}
+              group={group}
+              onToggle={toggle}
+              onRemove={remove}
+            />
           ))}
         </>
       )}
@@ -466,7 +573,12 @@ function ShoppingListContent() {
           {toBuy.length > 0 ? (
             <ul aria-label='To buy' className={LIST_STYLES}>
               {toBuy.map(item => (
-                <ItemRow key={item.id} item={item} onToggle={toggle} />
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  onToggle={toggle}
+                  onRemove={remove}
+                />
               ))}
             </ul>
           ) : (
@@ -476,6 +588,7 @@ function ShoppingListContent() {
             <section aria-labelledby={doneId} className='flex flex-col gap-2'>
               <h2 id={doneId}>
                 <button
+                  ref={doneToggle}
                   type='button'
                   aria-expanded={showDone}
                   onClick={() => setShowDone(open => !open)}
@@ -494,7 +607,12 @@ function ShoppingListContent() {
               {showDone && (
                 <ul className={LIST_STYLES}>
                   {done.map(item => (
-                    <ItemRow key={item.id} item={item} onToggle={toggle} />
+                    <ItemRow
+                      key={item.id}
+                      item={item}
+                      onToggle={toggle}
+                      onRemove={remove}
+                    />
                   ))}
                 </ul>
               )}
