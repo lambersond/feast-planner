@@ -24,7 +24,7 @@ import type {
   ShoppingListItem,
 } from '@/schemas/shopping-list-schema'
 
-const LISTENING = 'Listening… pause between things'
+const LISTENING = 'Listening… pause or say “next” between things'
 
 // Past a few, how many reads better than every name
 const FEW = 3
@@ -86,16 +86,16 @@ const leftForNext = (count: number) =>
 
 // Dictation goes after what's already written, each part after a comma, with
 // the words said between things, such as "next", written as commas too, and
-// without the full stop Safari can end a part with
-const withHeard = (written: string, { final, interim }: Heard) =>
-  [
-    written.replace(/[\s,;]+$/, ''),
-    ...[...final, interim].map(part =>
-      withSpokenBreaks(part).replace(/[.!?]+$/, ''),
-    ),
-  ]
+// without the full stop Safari can end a part with. Until there's a thing
+// heard, such as when only "next" was said, what's written is as it was, so
+// the comma typed at its end stays to keep what's typed after apart.
+function withHeard(written: string, { final, interim }: Heard) {
+  const heard = [...final, interim]
+    .map(part => withSpokenBreaks(part).replace(/[.!?]+$/, ''))
     .filter(Boolean)
-    .join(', ')
+  if (heard.length === 0) return written
+  return [written.replace(/[\s,;]+$/, ''), ...heard].filter(Boolean).join(', ')
+}
 
 /**
  * What the field has once an add is done, as more can be written while it's
@@ -293,8 +293,11 @@ export function AddItems({
           >
             To add
           </p>
+          {/* Said to be a list on an iPhone too, where one without markers
+              is otherwise just a group, without how many are in it */}
           <ul
             ref={preview}
+            role='list'
             aria-labelledby={previewId}
             className='flex flex-wrap gap-2'
           >

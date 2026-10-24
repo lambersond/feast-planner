@@ -94,6 +94,29 @@ describe('utils/added-items', () => {
       expect(namesFromText('milk next and eggs')).toEqual(['milk', 'eggs'])
     })
 
+    it('drops an "and" or "or" said before one, as in a list said aloud', () => {
+      expect(namesFromText('add milk and add eggs')).toEqual(['milk', 'eggs'])
+      expect(namesFromText('add milk and add eggs and add bread')).toEqual([
+        'milk',
+        'eggs',
+        'bread',
+      ])
+      // As Safari writes it
+      expect(namesFromText('Add milk and add eggs.')).toEqual(['milk', 'eggs'])
+      expect(namesFromText('Add milk. And add eggs.')).toEqual(['milk', 'eggs'])
+      expect(namesFromText('milk or next eggs')).toEqual(['milk', 'eggs'])
+      expect(namesFromText('add milk & add eggs')).toEqual(['milk', 'eggs'])
+      expect(withSpokenBreaks('add milk and add eggs and add bread')).toBe(
+        'milk, eggs, bread',
+      )
+      // Only as a word of its own
+      expect(namesFromText('Band next Thor next tea')).toEqual([
+        'Band',
+        'Thor',
+        'tea',
+      ])
+    })
+
     it('takes each thing once, and as many as one add can', () => {
       const names = Array.from(
         { length: SHOPPING_ITEM_LIMITS.perAdd + 1 },

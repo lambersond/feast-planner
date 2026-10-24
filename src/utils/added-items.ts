@@ -18,6 +18,11 @@ const AROUND_A_BREAK = /^[\s,;.!?]+|[\s,;.!?]+$/g
 // Only straight after a comma: "Mac and cheese" is one thing.
 const LEADING_JOIN = /^(?:(?:and|or)(?:\s+|$)|&\s*)/i
 
+// The same said just before a spoken break, as in "add milk and add eggs",
+// with the punctuation before it, as in "Add milk. And add eggs." Only as a
+// word of its own at the very end, so "Mac and cheese" and "Band" stay whole.
+const TRAILING_JOIN = /(?:^|[\s,;.!?]+)(?:and|or|&)$/i
+
 // Dictation, and people, end a list with a full stop, and a phone can put
 // one between things too, as in "milk, . eggs"
 const LEADING_STOPS = /^[\s,.!?]+/
@@ -41,13 +46,20 @@ function tidy(part: string) {
  * `text` with each word said to start the next thing written as a comma, such
  * as "milk, eggs" for "milk next eggs", so it splits there. A break with
  * nothing one side of it goes, with the punctuation around it, so there's no
- * comma at the start or end, or two together. Text without one is as it was.
+ * comma at the start or end, or two together, and so does an "and" or "or"
+ * said just before one. Text without one is as it was.
  */
 export function withSpokenBreaks(text: string) {
   const pieces = text.split(SPOKEN_BREAK)
   if (pieces.length === 1) return text
+  const last = pieces.length - 1
   return pieces
-    .map(piece => piece.replaceAll(AROUND_A_BREAK, ''))
+    .map((piece, index) => {
+      const trimmed = piece.replaceAll(AROUND_A_BREAK, '')
+      // Not after the last break, where it can be part way through a thing,
+      // as "mac and" is while "cheese" is still to be said
+      return index < last ? trimmed.replace(TRAILING_JOIN, '') : trimmed
+    })
     .filter(Boolean)
     .join(', ')
 }
