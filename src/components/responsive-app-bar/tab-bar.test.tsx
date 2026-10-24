@@ -1,10 +1,18 @@
-import { render, screen, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { usePathname, useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import Navigation from './sections/navigation'
 import UserSettings from './sections/user-settings'
 import { TabBar } from './tab-bar'
+import { forgetThisDevice } from '@/utils/push-device'
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
@@ -14,6 +22,8 @@ jest.mock('next/navigation', () => ({
   usePathname: jest.fn(),
   useRouter: jest.fn(),
 }))
+// Made by the push part of this change, and tested there
+jest.mock('@/utils/push-device', () => ({ forgetThisDevice: jest.fn() }))
 
 const push = jest.fn()
 
@@ -31,6 +41,7 @@ const openMenu = () =>
 beforeEach(() => {
   at('/')
   jest.mocked(useRouter).mockReturnValue({ push } as never)
+  jest.mocked(forgetThisDevice).mockResolvedValue()
 })
 
 describe('components/responsive-app-bar/tab-bar', () => {
@@ -120,15 +131,21 @@ describe('components/responsive-app-bar/user-settings', () => {
     await openMenu()
 
     expect(screen.getByText('Test User')).toBeInTheDocument()
-    for (const name of ['Cooked meals', 'My account', 'Log out']) {
-      expect(screen.getByRole('button', { name })).toBeInTheDocument()
-    }
+    expect(
+      within(screen.getByRole('dialog'))
+        .getAllByRole('button')
+        .map(button => button.textContent),
+    ).toEqual(['Household', 'Cooked meals', 'My account', 'Log out'])
     for (const name of ['Meal plan', 'Week', 'My recipes', 'Shopping list']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     }
   })
 
-  it('goes to cooked meals and the account, and logs out', async () => {
+  it('goes to the household, cooked meals and the account, and logs out', async () => {
+    await openMenu()
+    await userEvent.click(screen.getByRole('button', { name: 'Household' }))
+    expect(push).toHaveBeenLastCalledWith('/household')
+
     await openMenu()
     await userEvent.click(screen.getByRole('button', { name: 'Cooked meals' }))
     expect(push).toHaveBeenLastCalledWith('/cooked')
@@ -139,6 +156,53 @@ describe('components/responsive-app-bar/user-settings', () => {
 
     await openMenu()
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    await waitFor(() =>
+      expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/' }),
+    )
+  })
+
+  it('forgets this device for notifications before logging out', async () => {
+    let forgotten: VoidFunction | undefined
+    jest.mocked(forgetThisDevice).mockReturnValue(
+      new Promise<void>(resolve => {
+        forgotten = resolve
+      }),
+    )
+    await openMenu()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+
+    expect(forgetThisDevice).toHaveBeenCalledTimes(1)
+    expect(signOut).not.toHaveBeenCalled()
+    await act(async () => forgotten?.())
     expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/' })
+  })
+
+  it('logs out after a second when forgetting the device is slow', async () => {
+    jest.mocked(forgetThisDevice).mockReturnValue(new Promise<void>(() => {}))
+    await openMenu()
+    jest.useFakeTimers()
+
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+      await act(async () => jest.advanceTimersByTime(999))
+      expect(signOut).not.toHaveBeenCalled()
+
+      await act(async () => jest.advanceTimersByTime(1))
+      expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/' })
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('logs out even when forgetting the device fails', async () => {
+    jest.mocked(forgetThisDevice).mockRejectedValue(new Error('Offline'))
+    await openMenu()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+
+    await waitFor(() =>
+      expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/' }),
+    )
   })
 })

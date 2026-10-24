@@ -1,0 +1,345 @@
+import 'server-only'
+import { Prisma } from '@prisma/client'
+import prisma from '@/lib/prisma'
+
+/** Where households are read and written: the database, or a transaction in it. */
+export type Db = Prisma.TransactionClient
+
+// Changes to a household's members and invitations take this lock, with its
+// id, in turn, so two people accepting at once can't both take its last
+// place, and invitations sent at once can't all pass its limits
+const CHANGE_LOCK = 3_917_204
+
+// The order members joined in, which puts the owner first: joins are
+// decided one at a time, so later ones have higher ids
+const JOIN_ORDER = { id: 'asc' } as const
+
+const memberFields = {
+  userId: true,
+  joinedAt: true,
+  user: { select: { name: true, image: true } },
+} satisfies Prisma.HouseholdMemberSelect
+
+const inviteFields = {
+  id: true,
+  email: true,
+  invitedById: true,
+  expiresAt: true,
+  invitedBy: { select: { name: true } },
+} satisfies Prisma.HouseholdInviteSelect
+
+const householdFields = (now: Date) =>
+  ({
+    id: true,
+    name: true,
+    members: { orderBy: JOIN_ORDER, select: memberFields },
+    invites: {
+      where: { expiresAt: { gt: now } },
+      orderBy: { id: 'asc' },
+      select: inviteFields,
+    },
+  }) satisfies Prisma.HouseholdSelect
+
+export type HouseholdRow = Prisma.HouseholdGetPayload<{
+  select: ReturnType<typeof householdFields>
+}>
+
+export type NewInvite = {
+  householdId: number
+  email: string
+  invitedById: number
+  expiresAt: Date
+}
+
+const notExpired = (now: Date) => ({ expiresAt: { gt: now } })
+
+// An invitation the person invited can still see and answer: waiting, and
+// not declined. The household sees a declined one as still waiting.
+const answerable = (now: Date) => ({
+  ...notExpired(now),
+  // eslint-disable-next-line unicorn/no-null -- how Prisma finds an empty column
+  declinedAt: null,
+})
+
+// A person's membership is the only row these writes add that must be unique
+const isUniqueViolation = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError &&
+  error.code === 'P2002'
+
+/**
+ * Runs `change` in one transaction, after any other change to the
+ * household through here, so it reads the household as they left it.
+ */
+export function changeHousehold<T>(
+  householdId: number,
+  change: (db: Db) => Promise<T>,
+) {
+  return prisma.$transaction(async tx => {
+    // $queryRaw can't read the lock function's empty result
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CHANGE_LOCK}::int, ${householdId}::int)`
+    return change(tx)
+  })
+}
+
+/** The household someone is in, if they're in one. */
+export async function findMembership(userId: number, db: Db = prisma) {
+  const member = await db.householdMember.findUnique({
+    where: { userId },
+    select: { householdId: true },
+  })
+  return member ?? undefined
+}
+
+/** The name and address on someone's account. */
+export async function findAccount(userId: number) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { name: true, email: true },
+  })
+  return user ?? undefined
+}
+
+/**
+ * The household someone is in, with its invitations still waiting, as its
+ * members see it.
+ */
+export async function findHouseholdOf(userId: number, now: Date) {
+  const household = await prisma.household.findFirst({
+    where: { members: { some: { userId } } },
+    select: householdFields(now),
+  })
+  return household ?? undefined
+}
+
+/**
+ * A household's name and its members' accounts, in the order they joined,
+ * as a change to it checks them.
+ */
+export async function findMembers(householdId: number, db: Db = prisma) {
+  const household = await db.household.findUnique({
+    where: { id: householdId },
+    select: {
+      name: true,
+      members: {
+        orderBy: JOIN_ORDER,
+        select: { userId: true, user: { select: { name: true, email: true } } },
+      },
+    },
+  })
+  return household ?? undefined
+}
+
+/**
+ * Makes a household with someone as its first member, and so its owner.
+ * Undefined when they're in one already.
+ */
+export async function createHousehold(userId: number, name: string) {
+  try {
+    return await prisma.household.create({
+      data: { name, members: { create: { userId } } },
+      select: { id: true },
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) return
+    throw error
+  }
+}
+
+/** Renames the household someone is in. False when they're in none. */
+export async function renameHouseholdOf(userId: number, name: string) {
+  const { count } = await prisma.household.updateMany({
+    where: { members: { some: { userId } } },
+    data: { name },
+  })
+  return count > 0
+}
+
+/** Adds someone to a household. False when they're in one already. */
+export async function addMember(householdId: number, userId: number, db: Db) {
+  // Skipped rather than failed, which would end the transaction
+  const { count } = await db.householdMember.createMany({
+    data: [{ householdId, userId }],
+    skipDuplicates: true,
+  })
+  return count > 0
+}
+
+export async function removeMember(
+  householdId: number,
+  userId: number,
+  db: Db,
+) {
+  await db.householdMember.deleteMany({ where: { householdId, userId } })
+}
+
+/** Deletes a household, with its invitations. */
+export async function deleteHousehold(householdId: number, db: Db) {
+  await db.household.delete({ where: { id: householdId } })
+}
+
+/**
+ * Deletes what's no longer needed: a household's expired invitations, and
+ * the record of invitations anyone made before `sentBefore`, which no
+ * longer count, including those of households that have gone.
+ */
+export async function deleteExpired(
+  householdId: number,
+  now: Date,
+  sentBefore: Date,
+  db: Db,
+) {
+  await db.householdInvite.deleteMany({
+    where: { householdId, expiresAt: { lte: now } },
+  })
+  await db.householdInviteSent.deleteMany({
+    where: { createdAt: { lt: sentBefore } },
+  })
+}
+
+/** Deletes the expired invitations of the household someone is in. */
+export async function deleteExpiredOf(userId: number, now: Date) {
+  await prisma.householdInvite.deleteMany({
+    where: {
+      household: { members: { some: { userId } } },
+      expiresAt: { lte: now },
+    },
+  })
+}
+
+/** How many invitations a household has waiting. */
+export function countInvites(householdId: number, now: Date, db: Db) {
+  return db.householdInvite.count({
+    where: { householdId, ...notExpired(now) },
+  })
+}
+
+/** How many invitations a household has made since `since`. */
+export function countSent(householdId: number, since: Date, db: Db) {
+  return db.householdInviteSent.count({
+    where: { householdId, createdAt: { gte: since } },
+  })
+}
+
+/**
+ * How many invitations someone has made since `since`, in any household,
+ * including ones since deleted.
+ */
+export function countSentBy(userId: number, since: Date, db: Db) {
+  return db.householdInviteSent.count({
+    where: { invitedById: userId, createdAt: { gte: since } },
+  })
+}
+
+/**
+ * Gives an invitation waiting for an address a new expiry. False when the
+ * household has none waiting for it.
+ */
+export async function renewInvite(
+  householdId: number,
+  email: string,
+  now: Date,
+  expiresAt: Date,
+  db: Db,
+) {
+  const { count } = await db.householdInvite.updateMany({
+    where: { householdId, email, ...notExpired(now) },
+    data: { expiresAt },
+  })
+  return count > 0
+}
+
+/**
+ * Adds an invitation, counting it toward the household's daily number, and
+ * its sender's.
+ */
+export async function addInvite(invite: NewInvite, db: Db) {
+  await db.householdInvite.create({ data: invite, select: { id: true } })
+  await db.householdInviteSent.create({
+    data: { householdId: invite.householdId, invitedById: invite.invitedById },
+    select: { id: true },
+  })
+}
+
+/** A household's invitation, if it's waiting, with who sent it. */
+export async function findInvite(
+  householdId: number,
+  id: number,
+  now: Date,
+  db: Db,
+) {
+  const invite = await db.householdInvite.findFirst({
+    where: { id, householdId, ...notExpired(now) },
+    select: { invitedById: true },
+  })
+  return invite ?? undefined
+}
+
+/** Deletes an invitation. False when it was gone already. */
+export async function deleteInvite(id: number, db: Db) {
+  const { count } = await db.householdInvite.deleteMany({ where: { id } })
+  return count > 0
+}
+
+/**
+ * The invitations waiting for an address, but those it declined, with who
+ * sent them and the name of the household, which is all someone outside it
+ * sees of it.
+ */
+export function findInvitationsTo(email: string, now: Date) {
+  return prisma.householdInvite.findMany({
+    where: { email, ...answerable(now) },
+    orderBy: { id: 'asc' },
+    select: {
+      id: true,
+      expiresAt: true,
+      invitedBy: { select: { name: true } },
+      household: { select: { name: true } },
+    },
+  })
+}
+
+/**
+ * An invitation waiting for an address, and its household, if it's there
+ * and wasn't declined.
+ */
+export async function findInvitationTo(
+  id: number,
+  email: string,
+  now: Date,
+  db: Db = prisma,
+) {
+  const invite = await db.householdInvite.findFirst({
+    where: { id, email, ...answerable(now) },
+    select: { householdId: true },
+  })
+  return invite ?? undefined
+}
+
+/**
+ * Declines an invitation waiting for an address: it's hidden from the
+ * address, but the household still sees it waiting until it expires. False
+ * when it isn't there, or was declined already.
+ */
+export async function declineInvitationTo(
+  id: number,
+  email: string,
+  now: Date,
+) {
+  const { count } = await prisma.householdInvite.updateMany({
+    where: { id, email, ...answerable(now) },
+    data: { declinedAt: now },
+  })
+  return count > 0
+}
+
+/**
+ * The people whose account is at an address, compared in lower case, as
+ * the invitations to them are.
+ */
+export async function findUserIdsByEmail(email: string) {
+  // Prisma compares without case using ILIKE, where _ and % in an address
+  // would match other letters
+  const users = await prisma.$queryRaw<{ id: number }[]>`
+    SELECT "id" FROM "User" WHERE lower("email") = ${email}`
+  return users.map(user => user.id)
+}

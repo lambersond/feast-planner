@@ -32,6 +32,16 @@ export const metadata: Metadata = {
   },
   // The logo is square, so it's shown beside the text rather than cropped
   twitter: { card: 'summary' },
+  // Added to an iPhone's Home Screen, it opens as an app, where it can
+  // notify, with this name and icon. Other phones read the manifest.
+  appleWebApp: { capable: true, title: 'Feast Planner' },
+  icons: {
+    apple: {
+      url: '/icons/apple-touch-icon.png',
+      sizes: '180x180',
+      type: 'image/png',
+    },
+  },
 }
 
 export default function RootLayout({

@@ -1,5 +1,5 @@
 import { render, screen, within } from '@testing-library/react'
-import { PRIVACY_CONTACT, PrivacyPolicy } from './privacy-policy'
+import { POLICY_DATE, PRIVACY_CONTACT, PrivacyPolicy } from './privacy-policy'
 
 const section = (name: string) => within(screen.getByRole('region', { name }))
 
@@ -20,6 +20,8 @@ describe('components/privacy', () => {
       'your-photos',
       'extension',
       'public-recipes',
+      'households',
+      'notifications',
       'voice',
       'browser',
       'who-else',
@@ -174,6 +176,117 @@ describe('components/privacy', () => {
         /began to cover the things you add to your shopping list yourself/,
       ),
     ).toHaveTextContent(/^On \w+ \d+, \d{4}, .+, and adding them by voice.$/)
+  })
+
+  it('says what it keeps about households, and the devices it notifies', () => {
+    render(<PrivacyPolicy />)
+
+    const keeps = section('What Feast Planner keeps')
+    expect(keeps.getByText(/^Your household,/).closest('li')).toHaveTextContent(
+      'its name, who’s in it and who owns it, and the invitations it has sent, with the email address, who sent it and when',
+    )
+    expect(
+      keeps.getByText(/^When you sent each invitation,/).closest('li'),
+    ).toHaveTextContent(
+      'without the address, to keep to the limit on invitations a day. This is kept for a day, even after you leave the household or it’s deleted.',
+    )
+    // Saved again each time the Household page is opened on it
+    expect(
+      keeps
+        .getByText(/^The devices you’ve turned notifications on for/)
+        .closest('li'),
+    ).toHaveTextContent(
+      /and when you turned them on, or last opened the Household page on it\.$/,
+    )
+  })
+
+  it('says only its members see a household, and the little someone invited sees', () => {
+    render(<PrivacyPolicy />)
+
+    const households = section('Households')
+    expect(
+      households.getByText(/see each other’s names and profile photos/),
+    ).toHaveTextContent(
+      'who owns it, and the email addresses it has invited, with who invited them',
+    )
+    expect(
+      households.getByText(/Nobody outside a household sees it/),
+    ).toHaveTextContent(
+      /except that someone invited sees who invited them and the household’s name/,
+    )
+    expect(
+      households.getByText(/Feast Planner doesn’t email anyone/),
+    ).toHaveTextContent(
+      /doesn’t tell the household whether an address has a Feast Planner account/,
+    )
+    // Kept once it's declined, so the household can't tell an account
+    // declined it
+    expect(
+      households.getByText(
+        /deleted when it’s accepted or cancelled, or 14 days after it was last sent/,
+      ),
+    ).toHaveTextContent(
+      'Declining one hides it from you straight away, but it’s kept until then, so the household sees it just as it would if the address had no account.',
+    )
+    expect(
+      households.getByText(/Feast Planner doesn’t email anyone/),
+    ).toHaveTextContent(/Declining one tells nobody\.$/)
+  })
+
+  it('says notifications go only where they’re turned on, through the browser’s push service', () => {
+    render(<PrivacyPolicy />)
+
+    const notifications = section('Notifications')
+    expect(
+      notifications.getByText(/only to a device you turn them on for/),
+    ).toBeInTheDocument()
+    expect(
+      notifications.getByRole('link', { name: 'Household' }),
+    ).toHaveAttribute('href', '/household')
+    const service = notifications.getByText(/push service delivers them/)
+    expect(service).toHaveTextContent(/Google’s for Chrome and on Android/)
+    expect(service).toHaveTextContent(/Apple’s for Safari and on iPhones/)
+    expect(service).toHaveTextContent(/Mozilla’s for Firefox/)
+    expect(service).toHaveTextContent(/Microsoft’s for Edge/)
+    expect(service).toHaveTextContent(
+      /encrypted so the push service can’t read it/,
+    )
+    expect(
+      notifications.getByText(/who invited you to a household/),
+    ).toHaveTextContent(
+      /or who joined yours. They never include an email address/,
+    )
+    expect(
+      notifications.getByText(/Turning them off, or signing out, stops them/),
+    ).toHaveTextContent(
+      'keeps up to 10 of your devices, forgetting first the one you turned them on for, or last opened the Household page on, longest ago',
+    )
+    expect(
+      section('Who else handles it').getByText(
+        /delivers the notifications you turn on/,
+      ),
+    ).toHaveTextContent(/^Your browser’s push service/)
+  })
+
+  it('says leaving takes you out of a household, and the last to leave deletes it', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Keeping and deleting').getByText(/Leaving a household/),
+    ).toHaveTextContent(
+      /When the last person leaves, the household and its invitations are deleted/,
+    )
+  })
+
+  it('says, on the day it changed, that it began to cover households and notifications', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('October 24, 2026')
+    expect(
+      section('Changes').getByText(/began to cover households/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, this page began to cover households, and the notifications Feast Planner can send to your devices.`,
+    )
   })
 
   it('says who to write to, to delete an account or report a recipe', () => {

@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 
 /** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 23, 2026'
+export const POLICY_DATE = 'October 24, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 
@@ -79,11 +79,27 @@ export function PrivacyPolicy() {
             <b>When you added each photo, and its size,</b> to keep to the
             limits on photos. This is kept after the photo is deleted.
           </li>
+          <li>
+            <b>Your household,</b> if you make or join one: its name, who’s in
+            it and who owns it, and the invitations it has sent, with the email
+            address, who sent it and when.
+          </li>
+          <li>
+            <b>When you sent each invitation,</b> without the address, to keep
+            to the limit on invitations a day. This is kept for a day, even
+            after you leave the household or it’s deleted.
+          </li>
+          <li>
+            <b>The devices you’ve turned notifications on for:</b> the address
+            your browser’s push service gave each one for Feast Planner’s
+            notifications, the keys to encrypt them with, and when you turned
+            them on, or last opened the Household page on it.
+          </li>
         </List>
         <p>
           It’s used only to run Feast Planner for you: to show your recipes,
-          plan your meals, make your shopping list and read recipes from the
-          pages and photos you give it.
+          plan your meals, make your shopping list, read recipes from the pages
+          and photos you give it, and keep your household and its notifications.
         </p>
       </Section>
 
@@ -220,6 +236,68 @@ export function PrivacyPolicy() {
         </p>
       </Section>
 
+      <Section id='households' title='Households'>
+        <List>
+          <li>
+            The people in a household see each other’s names and profile photos,
+            who owns it, and the email addresses it has invited, with who
+            invited them. For now, that’s all being in one shares: your recipes,
+            meal plan and shopping list stay yours.
+          </li>
+          <li>
+            Nobody outside a household sees it. It isn’t on any public page or
+            recipe, or shown to anyone else, except that someone invited sees
+            who invited them and the household’s name, when it has one, once
+            they sign in with that address.
+          </li>
+          <li>
+            Feast Planner doesn’t email anyone, so tell the people you invite
+            yourself. It doesn’t tell the household whether an address has a
+            Feast Planner account, or whether the person is already in another
+            household: an invitation looks the same either way. Declining one
+            tells nobody.
+          </li>
+          <li>
+            An invitation is deleted when it’s accepted or cancelled, or 14 days
+            after it was last sent. Declining one hides it from you straight
+            away, but it’s kept until then, so the household sees it just as it
+            would if the address had no account.
+          </li>
+        </List>
+      </Section>
+
+      <Section id='notifications' title='Notifications'>
+        <List>
+          <li>
+            Feast Planner sends notifications only to a device you turn them on
+            for, on the{' '}
+            <Link href='/household' className={LINK}>
+              Household
+            </Link>{' '}
+            page, and only to that device. Turning them on adds a small script
+            to your browser, Feast Planner’s service worker, which shows them.
+          </li>
+          <li>
+            They say who invited you to a household, by their first name, and
+            the household’s name, or who joined yours. They never include an
+            email address.
+          </li>
+          <li>
+            Your browser’s push service delivers them: Google’s for Chrome and
+            on Android phones, Apple’s for Safari and on iPhones and iPads,
+            Mozilla’s for Firefox, and Microsoft’s for Edge on a computer. What
+            they say is encrypted so the push service can’t read it.
+          </li>
+          <li>
+            Turning them off, or signing out, stops them for that device, and
+            tells Feast Planner to forget it. Feast Planner keeps up to 10 of
+            your devices, forgetting first the one you turned them on for, or
+            last opened the Household page on, longest ago, and forgets one its
+            push service says is gone.
+          </li>
+        </List>
+      </Section>
+
       <Section id='voice' title='Adding to your shopping list by voice'>
         <List>
           <li>
@@ -280,6 +358,11 @@ export function PrivacyPolicy() {
             Microsoft’s, which gets what you say when you use the microphone, as
             above.
           </li>
+          <li>
+            <b>Your browser’s push service</b>, such as Google’s, Apple’s,
+            Mozilla’s or Microsoft’s, which delivers the notifications you turn
+            on without being able to read them, as above.
+          </li>
         </List>
         <p>
           No one else. Feast Planner doesn’t sell your data or share it for
@@ -297,6 +380,11 @@ export function PrivacyPolicy() {
           deleting the recipe, deletes the photo within two days, and usually
           straight away. To delete your account and everything in it, including
           your photos, email <Email />.
+        </p>
+        <p>
+          Leaving a household takes you out of it, and its owner can take anyone
+          else out. When the last person leaves, the household and its
+          invitations are deleted.
         </p>
         <p>
           To report a public recipe, email <Email />.
@@ -324,6 +412,10 @@ export function PrivacyPolicy() {
         <p>
           On October 23, 2026, this page began to cover the things you add to
           your shopping list yourself, and adding them by voice.
+        </p>
+        <p>
+          On October 24, 2026, this page began to cover households, and the
+          notifications Feast Planner can send to your devices.
         </p>
       </Section>
 
