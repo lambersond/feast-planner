@@ -1,5 +1,5 @@
 import { createRef } from 'react'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AddItems } from './add-items'
 import type {
@@ -107,6 +107,7 @@ function renderForm(list?: ShoppingList) {
   )
   return {
     field: screen.getByRole('textbox', { name: 'Add to the list' }),
+    // "Add" while there's one thing or none, "Add all 2" and so on for more
     addButton: screen.getByRole('button', { name: 'Add' }),
   }
 }
@@ -118,6 +119,15 @@ const sent = () =>
 
 const status = () => screen.getByRole('status')
 const microphone = () => screen.getByRole('button', { name: 'Dictate' })
+
+// What's written, as the things it'll add
+const preview = () => screen.queryByRole('list', { name: 'To add' })
+const toAdd = () =>
+  within(screen.getByRole('list', { name: 'To add' }))
+    .getAllByRole('button')
+    .map(chip => chip.textContent)
+const chip = (name: string) =>
+  screen.getByRole('button', { name: `Don’t add ${name}` })
 
 beforeEach(() => {
   answer = reply(201, { list: listOf(added(1, 'Milk')) })
@@ -313,6 +323,116 @@ describe('components/shopping-list/add-items', () => {
     expect(field).toHaveValue('Thing 21, Thing 22')
   })
 
+  describe('what’s to add', () => {
+    it('shows what’s written as the things it’ll add, from two', async () => {
+      const user = userEvent.setup()
+      const { field, addButton } = renderForm()
+
+      await user.type(field, 'milk')
+
+      expect(preview()).not.toBeInTheDocument()
+      expect(addButton).toHaveAccessibleName('Add')
+
+      // Typed, it isn't rewritten, but shows how it splits
+      await user.type(field, ' next eggs, and bread.')
+
+      expect(field).toHaveValue('milk next eggs, and bread.')
+      expect(screen.getByText('To add')).toBeVisible()
+      expect(toAdd()).toEqual(['milk', 'eggs', 'bread'])
+      // Said to be a list on an iPhone too, where one without markers is
+      // otherwise just a group, without how many are in it
+      expect(preview()).toHaveAttribute('role', 'list')
+      expect(chip('eggs')).toHaveClass('min-h-11')
+      // Long names, as of links, wrap rather than run off the page
+      expect(within(chip('eggs')).getByText('eggs')).toHaveClass(
+        'wrap-anywhere',
+      )
+      // Still the one button that adds
+      expect(screen.getByRole('button', { name: 'Add all 3' })).toBe(addButton)
+      expect(addButton).toHaveAttribute('type', 'submit')
+    })
+
+    it('adds all of them at once', async () => {
+      const user = userEvent.setup()
+      answer = reply(201, {
+        list: listOf(added(1, 'Milk'), added(2, 'Eggs'), added(3, 'Bread')),
+      })
+      const { field } = renderForm()
+      await user.type(field, 'Add milk add eggs, bread')
+
+      await user.click(screen.getByRole('button', { name: 'Add all 3' }))
+
+      expect(sent()[0][1].names).toEqual(['milk', 'eggs', 'bread'])
+      expect(status()).toHaveTextContent('Added Milk, Eggs and Bread.')
+      expect(preview()).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
+    })
+
+    it('takes one out, moving on to the next, then the one before, then to adding', async () => {
+      const user = userEvent.setup()
+      const { field, addButton } = renderForm()
+      await user.type(field, 'milk, eggs, bread, tea')
+
+      await user.click(chip('eggs'))
+
+      expect(field).toHaveValue('milk, bread, tea')
+      expect(toAdd()).toEqual(['milk', 'bread', 'tea'])
+      expect(chip('bread')).toHaveFocus()
+      expect(addButton).toHaveAccessibleName('Add all 3')
+
+      await user.click(chip('tea'))
+
+      expect(field).toHaveValue('milk, bread')
+      expect(chip('bread')).toHaveFocus()
+
+      await user.click(chip('milk'))
+
+      expect(field).toHaveValue('bread')
+      expect(preview()).not.toBeInTheDocument()
+      // Not to the field, which would open a phone's keyboard
+      expect(addButton).toHaveFocus()
+      expect(addButton).toHaveAccessibleName('Add')
+    })
+
+    it('shows as many as one add takes, keeping the rest when one’s taken out', async () => {
+      const names = Array.from({ length: 22 }, (_, at) => `Thing ${at + 1}`)
+      const user = userEvent.setup()
+      const { field, addButton } = renderForm()
+      await user.click(field)
+      await user.paste(names.join(', '))
+
+      expect(toAdd()).toEqual(names.slice(0, 20))
+      expect(addButton).toHaveAccessibleName('Add all 20')
+      expect(
+        screen.getByText('2 more are left for the next add.'),
+      ).toBeInTheDocument()
+
+      await user.click(chip('Thing 2'))
+
+      const kept = names.filter(name => name !== 'Thing 2')
+      expect(field).toHaveValue(kept.join(', '))
+      expect(toAdd()).toEqual(kept.slice(0, 20))
+      expect(chip('Thing 3')).toHaveFocus()
+      expect(
+        screen.getByText('1 more is left for the next add.'),
+      ).toBeInTheDocument()
+    })
+
+    it('can’t take one out of what’s being added', async () => {
+      const user = userEvent.setup()
+      const finish = holdAdd(
+        reply(201, { list: listOf(added(1, 'Milk'), added(2, 'Eggs')) }),
+      )
+      const { field } = renderForm()
+
+      await user.type(field, 'milk, eggs{Enter}')
+
+      expect(chip('eggs')).toBeDisabled()
+      await finish()
+      expect(field).toHaveValue('')
+    })
+  })
+
   describe('dictation', () => {
     beforeEach(() => {
       speech.SpeechRecognition = FakeRecognition
@@ -336,7 +456,9 @@ describe('components/shopping-list/add-items', () => {
       await user.click(microphone())
 
       expect(microphone()).toHaveAttribute('aria-pressed', 'true')
-      expect(status()).toHaveTextContent('Listening… pause between things')
+      expect(status()).toHaveTextContent(
+        'Listening… pause or say “next” between things',
+      )
       // Focus stays on the microphone, so a phone's keyboard stays closed
       expect(microphone()).toHaveFocus()
 
@@ -391,6 +513,85 @@ describe('components/shopping-list/add-items', () => {
       ).toBeInTheDocument()
       expect(field).toHaveValue('')
       expect(microphone()).toHaveFocus()
+    })
+
+    it('writes the words said between things as commas, as they’re heard', async () => {
+      const user = userEvent.setup()
+      const { field, addButton } = renderForm()
+      await user.type(field, 'Paper towels, ')
+      await user.click(microphone())
+
+      // Nothing yet, so what's written is as it was
+      recognition().hear(['next', false])
+      expect(field).toHaveValue('Paper towels, ')
+
+      recognition().hear(['next bananas next', false])
+      expect(field).toHaveValue('Paper towels, bananas')
+
+      recognition().hear(['Next bananas.', true], ['add milk add eggs', false])
+      expect(field).toHaveValue('Paper towels, bananas, milk, eggs')
+      expect(toAdd()).toEqual(['Paper towels', 'bananas', 'milk', 'eggs'])
+
+      recognition().hear(
+        ['Next bananas.', true],
+        ['Milk. Next item. Eggs.', true],
+      )
+      expect(field).toHaveValue('Paper towels, bananas, Milk, Eggs')
+      expect(addButton).toHaveAccessibleName('Add all 4')
+    })
+
+    it('leaves what’s written as it was when only a word between things is said', async () => {
+      jest.useFakeTimers()
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      answer = reply(201, {
+        list: listOf(added(1, 'Paper towels'), added(2, 'Bananas')),
+      })
+      const { field, addButton } = renderForm()
+      await user.type(field, 'Paper towels, ')
+      await user.click(microphone())
+
+      recognition().hear(['next', true])
+      recognition().pause()
+      expect(field).toHaveValue('Paper towels, ')
+
+      // It listens again, and hears nothing more
+      act(() => {
+        jest.advanceTimersByTime(1000)
+      })
+      recognition().pause()
+      expect(microphone()).toHaveAttribute('aria-pressed', 'false')
+
+      // What's typed after is a thing of its own
+      await user.type(field, 'bananas')
+
+      expect(field).toHaveValue('Paper towels, bananas')
+      expect(toAdd()).toEqual(['Paper towels', 'bananas'])
+      expect(addButton).toHaveAccessibleName('Add all 2')
+
+      // Nothing was said, so it's back to the field to keep typing
+      await user.click(addButton)
+
+      expect(
+        await screen.findByText('Added Paper towels and Bananas.'),
+      ).toBeInTheDocument()
+      expect(field).toHaveFocus()
+    })
+
+    it('stops when one of what’s to add is taken out', async () => {
+      const user = userEvent.setup()
+      const { field, addButton } = renderForm()
+      await user.click(microphone())
+      recognition().hear(['milk next eggs', false])
+      expect(field).toHaveValue('milk, eggs')
+
+      await user.click(chip('eggs'))
+
+      expect(recognition().stop).toHaveBeenCalled()
+      expect(microphone()).toHaveAttribute('aria-pressed', 'false')
+      expect(field).toHaveValue('milk')
+      expect(addButton).toHaveFocus()
+      recognition().hear(['milk next eggs', true], ['bread', true])
+      expect(field).toHaveValue('milk')
     })
 
     it('stops writing into the field once it’s typed in', async () => {
