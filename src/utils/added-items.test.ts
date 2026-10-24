@@ -1,4 +1,4 @@
-import { namesFromText, namesPastLimit } from './added-items'
+import { namesFromText, namesPastLimit, withSpokenBreaks } from './added-items'
 import { SHOPPING_ITEM_LIMITS } from '@/constants'
 
 describe('utils/added-items', () => {
@@ -26,6 +26,113 @@ describe('utils/added-items', () => {
     'Fish & chips',
   ])('keeps %p whole', name => {
     expect(namesFromText(name)).toEqual([name])
+  })
+
+  describe('words said between things', () => {
+    it.each([
+      ['milk next eggs', ['milk', 'eggs']],
+      ['Add milk add eggs.', ['milk', 'eggs']],
+      ['NEXT milk Next eggs', ['milk', 'eggs']],
+      ['bread new item butter', ['bread', 'butter']],
+      [
+        'add item bread new item butter next item jam',
+        ['bread', 'butter', 'jam'],
+      ],
+    ])('splits %p at them', (said, names) => {
+      expect(namesFromText(said)).toEqual(names)
+    })
+
+    it('takes the longer ones as one', () => {
+      // Not "add", then a thing called "item"
+      expect(namesFromText('milk add item eggs')).toEqual(['milk', 'eggs'])
+      expect(namesFromText('milk next  item eggs')).toEqual(['milk', 'eggs'])
+    })
+
+    it.each([
+      ['Nextflix next tea', ['Nextflix', 'tea']],
+      ['Additive-free milk add eggs', ['Additive-free milk', 'eggs']],
+      ['Paddington marmalade next Ladder', ['Paddington marmalade', 'Ladder']],
+      // Letters and numbers of any language are part of a word
+      [
+        'Ñnext next naddo next Nextø next add2',
+        ['Ñnext', 'naddo', 'Nextø', 'add2'],
+      ],
+    ])('splits %p only at whole words', (said, names) => {
+      expect(namesFromText(said)).toEqual(names)
+    })
+
+    it('splits with the punctuation phones add around them', () => {
+      expect(namesFromText('Milk. Next. Eggs.')).toEqual(['Milk', 'Eggs'])
+      expect(namesFromText('Milk, next, eggs')).toEqual(['Milk', 'eggs'])
+      expect(namesFromText('Milk! Add? Eggs; next\nbread')).toEqual([
+        'Milk',
+        'Eggs',
+        'bread',
+      ])
+    })
+
+    it('makes nothing of one with nothing one side of it', () => {
+      expect(namesFromText('next')).toEqual([])
+      expect(namesFromText('add')).toEqual([])
+      expect(namesFromText('Next item.')).toEqual([])
+      expect(namesFromText('milk next')).toEqual(['milk'])
+      expect(namesFromText('next next eggs')).toEqual(['eggs'])
+    })
+
+    it.each([
+      'mac and cheese',
+      'salt and pepper',
+      'half and half',
+      'peanut butter and jelly',
+      'sweet and sour sauce',
+      'cookies and cream',
+    ])('doesn’t split %p at "and"', name => {
+      expect(namesFromText(`${name} next tea`)).toEqual([name, 'tea'])
+    })
+
+    it('drops an "and" left after one, as after a comma', () => {
+      expect(namesFromText('milk next and eggs')).toEqual(['milk', 'eggs'])
+    })
+
+    it('takes each thing once, and as many as one add can', () => {
+      const names = Array.from(
+        { length: SHOPPING_ITEM_LIMITS.perAdd + 1 },
+        (_, index) => `Thing ${index + 1}`,
+      )
+      const said = `Thing 1 next ${names.join(' next ')}`
+
+      expect(namesFromText(said)).toEqual(
+        names.slice(0, SHOPPING_ITEM_LIMITS.perAdd),
+      )
+      expect(namesPastLimit(said)).toEqual(
+        names.slice(SHOPPING_ITEM_LIMITS.perAdd),
+      )
+    })
+
+    it('are written as commas, ready to split', () => {
+      expect(withSpokenBreaks('milk next eggs')).toBe('milk, eggs')
+      expect(withSpokenBreaks('Milk. Next. Eggs.')).toBe('Milk, Eggs')
+      expect(withSpokenBreaks('add item bread new item butter')).toBe(
+        'bread, butter',
+      )
+      // Without a comma at the start or end, or two together
+      expect(withSpokenBreaks('Next milk next')).toBe('milk')
+      expect(withSpokenBreaks('milk, next, next eggs')).toBe('milk, eggs')
+      expect(withSpokenBreaks('next')).toBe('')
+      // What has none is as it was
+      expect(withSpokenBreaks(' Mac and cheese, Nextflix. ')).toBe(
+        ' Mac and cheese, Nextflix. ',
+      )
+    })
+  })
+
+  it('tidies the punctuation a thing starts with', () => {
+    expect(namesFromText('milk, . Eggs; ! bread\n? tea')).toEqual([
+      'milk',
+      'Eggs',
+      'bread',
+      'tea',
+    ])
   })
 
   it('tidies spaces, and drops what’s empty', () => {

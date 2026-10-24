@@ -9,11 +9,15 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Mic, Plus } from 'lucide-react'
+import { Mic, Plus, X } from 'lucide-react'
 import { Alert, Button, Input } from '@/components/common'
 import { SHOPPING_ITEM_LIMITS as LIMITS } from '@/constants'
 import { type Heard, useDictation } from '@/hooks/use-dictation'
-import { namesFromText, namesPastLimit } from '@/utils/added-items'
+import {
+  namesFromText,
+  namesPastLimit,
+  withSpokenBreaks,
+} from '@/utils/added-items'
 import { addShoppingItems } from '@/utils/shopping-list-api'
 import type {
   ShoppingList,
@@ -76,12 +80,19 @@ function addedMessage(
 
 const LEFT_OVER = `You can add up to ${LIMITS.perAdd} at once, so the rest are left to add.`
 
-// Dictation goes after what's already written, each part after a comma,
+// Under the things to add, when there are more than one add takes
+const leftForNext = (count: number) =>
+  `${count} more ${count === 1 ? 'is' : 'are'} left for the next add.`
+
+// Dictation goes after what's already written, each part after a comma, with
+// the words said between things, such as "next", written as commas too, and
 // without the full stop Safari can end a part with
 const withHeard = (written: string, { final, interim }: Heard) =>
   [
     written.replace(/[\s,;]+$/, ''),
-    ...[...final, interim].map(part => part.replace(/[.!?]+$/, '')),
+    ...[...final, interim].map(part =>
+      withSpokenBreaks(part).replace(/[.!?]+$/, ''),
+    ),
   ]
     .filter(Boolean)
     .join(', ')
@@ -115,7 +126,10 @@ export function AddItems({
   fieldRef: RefObject<HTMLInputElement | null>
 }>) {
   const fieldId = useId()
+  const previewId = useId()
   const microphone = useRef<HTMLButtonElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const preview = useRef<HTMLUListElement>(null)
   const dictation = useDictation()
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
@@ -129,6 +143,8 @@ export function AddItems({
   const said = useRef(false)
   // Where focus goes once an add is done and the form can take it
   const refocus = useRef<'microphone' | 'field'>(undefined)
+  // Where in the things to add one was just taken out
+  const droppedAt = useRef<number>(undefined)
 
   useEffect(() => {
     if (saving || !refocus.current) return
@@ -137,7 +153,19 @@ export function AddItems({
     refocus.current = undefined
   })
 
+  // Once one of the things to add is taken out, focus moves to the next, or
+  // the one before, or to adding once there's only one. Not to the field,
+  // which would open a phone's keyboard.
+  useEffect(() => {
+    const index = droppedAt.current
+    if (index === undefined) return
+    droppedAt.current = undefined
+    const chips = preview.current?.querySelectorAll('button')
+    ;(chips?.[Math.min(index, chips.length - 1)] ?? addButton.current)?.focus()
+  })
+
   const names = namesFromText(text)
+  const rest = namesPastLimit(text)
 
   // Stops dictation writing into the field, as once it's been changed
   const stopFollowing = () => {
@@ -163,6 +191,16 @@ export function AddItems({
     })
   }
 
+  // Takes one of the things to add out of the field, which then has the rest
+  // as they'll be added, and what's left for the next add after them
+  const drop = (index: number) => {
+    stopFollowing()
+    setText([...names.filter((_, at) => at !== index), ...rest].join(', '))
+    droppedAt.current = index
+    setError(undefined)
+    dictation.clearError()
+  }
+
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
     stopFollowing()
     // Writing more while an add is sent keeps focus where it is
@@ -179,7 +217,6 @@ export function AddItems({
 
     stopFollowing()
     const sent = text
-    const rest = namesPastLimit(sent)
     setSaving(true)
     setError(undefined)
     setStatus('')
@@ -236,15 +273,58 @@ export function AddItems({
             onClick={dictate}
           />
         )}
+        {/* It doesn't wrap, so on a phone the field gives way to "Add all 20" */}
         <Button
+          ref={addButton}
           type='submit'
           icon={Plus}
           loading={saving}
           disabled={names.length === 0}
         >
-          Add
+          {names.length > 1 ? `Add all ${names.length}` : 'Add'}
         </Button>
       </div>
+      {/* What's written splits into these, typed or said */}
+      {names.length > 1 && (
+        <div className='flex flex-col gap-1.5'>
+          <p
+            id={previewId}
+            className='text-sm font-semibold text-text-secondary'
+          >
+            To add
+          </p>
+          <ul
+            ref={preview}
+            aria-labelledby={previewId}
+            className='flex flex-wrap gap-2'
+          >
+            {names.map((name, index) => (
+              <li key={name} className='flex max-w-full'>
+                {/* What's being added can't be taken out of the add */}
+                <button
+                  type='button'
+                  aria-label={`Don’t add ${name}`}
+                  disabled={saving}
+                  onClick={() => drop(index)}
+                  className='inline-flex min-h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-xl bg-tertiary py-1.5 pr-2.5 pl-3.5 text-left text-sm font-medium text-text-primary transition-colors hover:not-disabled:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50'
+                >
+                  {/* Names can be long without a space, as a link is */}
+                  <span className='min-w-0 wrap-anywhere'>{name}</span>
+                  <X
+                    aria-hidden
+                    className='size-4 shrink-0 text-text-secondary'
+                  />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {rest.length > 0 && (
+            <p className='text-sm text-text-secondary'>
+              {leftForNext(rest.length)}
+            </p>
+          )}
+        </div>
+      )}
       <p role='status' className='text-sm text-text-secondary wrap-anywhere'>
         {dictation.listening ? LISTENING : status}
       </p>
