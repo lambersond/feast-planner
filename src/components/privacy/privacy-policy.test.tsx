@@ -20,6 +20,7 @@ describe('components/privacy', () => {
       'your-photos',
       'extension',
       'public-recipes',
+      'voice',
       'browser',
       'who-else',
       'deleting',
@@ -115,6 +116,64 @@ describe('components/privacy', () => {
     expect(
       changes.getByText(/change nothing about what it keeps or shares/),
     ).toBeInTheDocument()
+  })
+
+  it('says the shopping list keeps what people add, until they remove it or shop', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('What Feast Planner keeps').getByText(
+        /shopping list, with the things you add to it and what you’ve checked/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      section('Keeping and deleting').getByText(
+        /kept until you remove them, or, once checked off, until your next shop/,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says dictation is the browser’s, which hears the voice, not Feast Planner', () => {
+    render(<PrivacyPolicy />)
+
+    const voice = section('Adding to your shopping list by voice')
+    expect(
+      voice.getByText(/uses your browser’s own speech recognition/),
+    ).toBeInTheDocument()
+    // By the speech service the browser uses, which on a phone is the
+    // phone's, whoever made the browser
+    const service = voice.getByText(/send what you say to a speech service/)
+    expect(service).toHaveTextContent(
+      /Google’s in Chrome and on Android phones/,
+    )
+    expect(service).toHaveTextContent(/Apple’s on iPhones and in Safari/)
+    expect(service).toHaveTextContent(/Microsoft’s in Edge on a computer/)
+    expect(
+      voice.getByText(/stops when you tap it again, stop talking, or leave/),
+    ).toBeInTheDocument()
+    expect(
+      voice.getByText(
+        /Feast Planner gets only the text, as if you’d typed it, and never hears your voice/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      voice.getByText(/phone keyboard’s dictation works the same way/),
+    ).toBeInTheDocument()
+    expect(
+      section('Who else handles it').getByText(
+        /gets what you say when you use the microphone/,
+      ),
+    ).toHaveTextContent(/^Your browser’s speech service/)
+  })
+
+  it('says when it began to cover what people add to the list, and by voice', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Changes').getByText(
+        /began to cover the things you add to your shopping list yourself/,
+      ),
+    ).toHaveTextContent(/^On \w+ \d+, \d{4}, .+, and adding them by voice.$/)
   })
 
   it('says who to write to, to delete an account or report a recipe', () => {

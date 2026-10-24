@@ -1,10 +1,30 @@
 import { z } from 'zod'
 import { dateKeySchema, mealSlotSchema } from './meal-plan-schema'
+import { SHOPPING_ITEM_LIMITS as LIMITS } from '@/constants'
 
 /** Makes the list from the meals planned from a day on, today for the browser. */
 export const makeShoppingListSchema = z.object({ from: dateKeySchema })
 
-export const checkItemSchema = z.object({ checked: z.boolean() })
+/**
+ * Checks an item off, or back on, in the shop from a day on, today for the
+ * browser. Pages opened before the day was sent leave it out.
+ */
+export const checkItemSchema = z.object({
+  checked: z.boolean(),
+  from: dateKeySchema.optional(),
+})
+
+/**
+ * Things to add to the list, as people write them, for the shop from a day
+ * on, today for the browser.
+ */
+export const addItemsSchema = z.object({
+  from: dateKeySchema,
+  names: z
+    .array(z.string().trim().min(1).max(LIMITS.length))
+    .min(1)
+    .max(LIMITS.perAdd),
+})
 
 const itemUsesSchema = z.object({
   meals: z.array(
@@ -48,6 +68,8 @@ export type ShoppingListItem = {
   recipes: string[]
   checked: boolean
   uses: ItemUses
+  /** Added by the person, not made from a recipe: no amount, recipes or uses. */
+  custom: boolean
 }
 
 export type ShoppingList = {

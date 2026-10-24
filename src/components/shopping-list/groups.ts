@@ -22,11 +22,40 @@ export type ListGroup = {
 
 const byName = (a: string, b: string) => a.localeCompare(b)
 
+/** The title for what people added to the list themselves. */
+export const ADDED_BY_YOU = 'Added by you'
+
 /** Whether the list knows what each meal and dish needs, to group it. */
 export const canGroup = (items: ShoppingListItem[]) =>
   items.some(item => item.uses.meals.length > 0)
 
-/** What each planned meal needs, the earliest meal first. */
+/** Each thing once, A to Z as the server sorts, whoever added it. */
+export const byItem = (items: ShoppingListItem[]) =>
+  items.toSorted((a, b) =>
+    a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
+  )
+
+// What people added themselves, first, in the order they added it. It's for
+// no meal or dish, so it's a group of its own.
+function addedGroups(items: ShoppingListItem[]): ListGroup[] {
+  const added = items
+    .filter(item => item.custom)
+    .toSorted((a, b) => a.id - b.id)
+  if (added.length === 0) return []
+  return [
+    {
+      key: 'added',
+      title: ADDED_BY_YOU,
+      detail: '',
+      rows: added.map(item => ({ item, amount: '', note: '' })),
+    },
+  ]
+}
+
+/**
+ * What each planned meal needs, the earliest meal first, after what people
+ * added themselves.
+ */
 export function groupsByMeal(items: ShoppingListItem[], now: Date) {
   const groups = new Map<
     string,
@@ -52,7 +81,7 @@ export function groupsByMeal(items: ShoppingListItem[], now: Date) {
     }
   }
 
-  return [...groups.entries()]
+  const meals = [...groups.entries()]
     .toSorted(([, a], [, b]) => compareMealTimes(a, b))
     .map(([key, group]): ListGroup => ({
       key,
@@ -64,9 +93,13 @@ export function groupsByMeal(items: ShoppingListItem[], now: Date) {
         note: group.dishes.size > 1 ? dishes.toSorted(byName).join(', ') : '',
       })),
     }))
+  return [...addedGroups(items), ...meals]
 }
 
-/** What each dish needs, for every meal it's planned for, A to Z. */
+/**
+ * What each dish needs, for every meal it's planned for, A to Z, after what
+ * people added themselves.
+ */
 export function groupsByDish(items: ShoppingListItem[]) {
   const groups = new Map<number, ListGroup>()
   for (const item of items) {
@@ -82,7 +115,10 @@ export function groupsByDish(items: ShoppingListItem[]) {
     }
   }
 
-  return [...groups.values()].toSorted((a, b) => byName(a.title, b.title))
+  const dishes = [...groups.values()].toSorted((a, b) =>
+    byName(a.title, b.title),
+  )
+  return [...addedGroups(items), ...dishes]
 }
 
 /** What's left to buy, under each group's title, for copying. */

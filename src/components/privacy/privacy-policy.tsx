@@ -68,7 +68,8 @@ export function PrivacyPolicy() {
             tags, times, servings, calories and links, and the photos you add to
             them; the recipes you save; drafts of recipes the extension added
             that are missing something; your meal plan and the meals you’ve
-            cooked; and your shopping list, with what you’ve checked off.
+            cooked; and your shopping list, with the things you add to it and
+            what you’ve checked off.
           </li>
           <li>
             <b>How many pages and photos AI read for you each day,</b> to keep
@@ -219,6 +220,27 @@ export function PrivacyPolicy() {
         </p>
       </Section>
 
+      <Section id='voice' title='Adding to your shopping list by voice'>
+        <List>
+          <li>
+            The microphone button beside “Add to the list” uses your browser’s
+            own speech recognition. It listens only after you tap it, and stops
+            when you tap it again, stop talking, or leave the page.
+          </li>
+          <li>
+            Your browser can send what you say to a speech service to turn it
+            into text: Google’s in Chrome and on Android phones, Apple’s on
+            iPhones and in Safari, and Microsoft’s in Edge on a computer. Feast
+            Planner gets only the text, as if you’d typed it, and never hears
+            your voice.
+          </li>
+          <li>
+            Your phone keyboard’s dictation works the same way, under your
+            phone’s settings.
+          </li>
+        </List>
+      </Section>
+
       <Section id='browser' title='Cookies and your browser'>
         <p>
           A cookie keeps you signed in. Feast Planner has no advertising or
@@ -253,6 +275,11 @@ export function PrivacyPolicy() {
             <b>The sites you import from</b>, which see Feast Planner’s server
             asking for their pages.
           </li>
+          <li>
+            <b>Your browser’s speech service</b>, such as Google’s, Apple’s or
+            Microsoft’s, which gets what you say when you use the microphone, as
+            above.
+          </li>
         </List>
         <p>
           No one else. Feast Planner doesn’t sell your data or share it for
@@ -264,10 +291,12 @@ export function PrivacyPolicy() {
         <p>
           What you add is kept until you delete it. You can delete your recipes,
           drafts and planned meals at any time; deleting a recipe deletes its
-          ingredients and steps, and takes it off your plan. Removing or
-          replacing a recipe’s photo, or deleting the recipe, deletes the photo
-          within two days, and usually straight away. To delete your account and
-          everything in it, including your photos, email <Email />.
+          ingredients and steps, and takes it off your plan. Things you add to
+          your shopping list are kept until you remove them, or, once checked
+          off, until your next shop. Removing or replacing a recipe’s photo, or
+          deleting the recipe, deletes the photo within two days, and usually
+          straight away. To delete your account and everything in it, including
+          your photos, email <Email />.
         </p>
         <p>
           To report a public recipe, email <Email />.
@@ -291,6 +320,10 @@ export function PrivacyPolicy() {
           </a>
           . The new name and address change nothing about what it keeps or
           shares.
+        </p>
+        <p>
+          On October 23, 2026, this page began to cover the things you add to
+          your shopping list yourself, and adding them by voice.
         </p>
       </Section>
 
