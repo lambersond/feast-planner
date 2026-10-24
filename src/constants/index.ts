@@ -63,6 +63,20 @@ export const SHOPPING_ITEM_LIMITS = {
   length: 80,
 } as const
 
+/** How big a household can be, and how its invitations work. */
+export const HOUSEHOLD_LIMITS = {
+  /** People in a household, counting invitations waiting for an answer. */
+  members: 5,
+  /** The longest a household's name can be, in characters. */
+  nameLength: 50,
+  /** How long an invitation waits for an answer, in days. */
+  inviteDays: 14,
+  /** Invitations one household can send in a day, so it can't pester people. */
+  invitesPerDay: 20,
+  /** Devices one person can get notifications on. */
+  pushDevices: 10,
+} as const
+
 /** How many drafts each person keeps. Past this, the oldest go. */
 export const MAX_DRAFTS = 50
 
