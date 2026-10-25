@@ -1,5 +1,10 @@
 import 'server-only'
-import { findMembership } from './household-repository'
+import {
+  changeHousehold,
+  type Db,
+  findMembership,
+} from './household-repository'
+import prisma from '@/lib/prisma'
 import type { PlanScopeName } from '@/schemas/household-schema'
 import type { Prisma } from '@prisma/client'
 
@@ -44,4 +49,34 @@ export function ownerOf(scope: PlanScope) {
   return scope.name === 'household'
     ? { householdId: scope.householdId }
     : { userId: scope.userId }
+}
+
+/**
+ * Runs `change` to a plan, which checks the recipes the person can see and
+ * writes what follows, through one transaction in turn with changes to the
+ * members of their household. So nobody leaves it, taking their recipes off
+ * its plan and its members' own, between what's checked and what's written.
+ * Undefined when they left the household whose plan it is, or joined
+ * another, while this waited its turn. Out of a household, nobody's leaving
+ * changes what they see, so it runs as it is.
+ */
+export async function changePlan<T>(
+  scope: PlanScope,
+  change: (db: Db) => Promise<T>,
+): Promise<T | undefined> {
+  const membership =
+    scope.name === 'household' ? scope : await findMembership(scope.userId)
+  if (!membership) return change(prisma)
+
+  const { householdId } = membership
+
+  return changeHousehold(householdId, async db => {
+    // Read again in turn, as they may have left it meanwhile
+    const now = await findMembership(scope.userId, db)
+    const stayed = now?.householdId === householdId
+    // Their own plan is still theirs once they've left, and out of a
+    // household they see only what they made or saved
+    const ownOutOfOne = scope.name === 'me' && !now
+    return stayed || ownOutOfOne ? change(db) : undefined
+  })
 }

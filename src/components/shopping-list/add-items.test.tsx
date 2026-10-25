@@ -2,6 +2,7 @@ import { createRef } from 'react'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AddItems } from './add-items'
+import type { PlanScopeName } from '@/schemas/household-schema'
 import type {
   ShoppingList,
   ShoppingListItem,
@@ -95,10 +96,11 @@ function holdAdd(done: () => Promise<unknown>) {
 
 let onAdded: jest.Mock
 
-function renderForm(list?: ShoppingList) {
+function renderForm(list?: ShoppingList, scope: PlanScopeName = 'household') {
   onAdded = jest.fn()
   render(
     <AddItems
+      scope={scope}
       today={TODAY}
       list={list}
       onAdded={onAdded}
@@ -140,6 +142,20 @@ afterEach(() => {
 })
 
 describe('components/shopping-list/add-items', () => {
+  it('adds to the list of the plan it’s given', async () => {
+    const { field, addButton } = renderForm(undefined, 'me')
+
+    await userEvent.type(field, 'milk')
+    await userEvent.click(addButton)
+
+    expect(sent()).toEqual([
+      [
+        '/api/shopping-list/items',
+        { from: TODAY, names: ['milk'], scope: 'me' },
+      ],
+    ])
+  })
+
   it('adds one thing, keeping the field ready for the next', async () => {
     const user = userEvent.setup()
     const { field, addButton } = renderForm()
@@ -152,7 +168,10 @@ describe('components/shopping-list/add-items', () => {
     await user.click(addButton)
 
     expect(sent()).toEqual([
-      ['/api/shopping-list/items', { from: TODAY, names: ['milk'] }],
+      [
+        '/api/shopping-list/items',
+        { from: TODAY, names: ['milk'], scope: 'household' },
+      ],
     ])
     expect(await screen.findByText('Added Milk.')).toBeInTheDocument()
     expect(onAdded).toHaveBeenCalledWith(listOf(added(1, 'Milk')))

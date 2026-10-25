@@ -8,12 +8,14 @@ import {
   ModalFooter,
   Select,
 } from '@/components/common'
+import { usePlanScope } from '@/components/plan-scope'
 import { MEAL_SLOTS, type MealSlot } from '@/constants'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import {
   useMealPlanApis,
   useMealTimesTaken,
+  usePlannedMealsScope,
   usePlannedMealsStatus,
   useUpcomingMeals,
 } from '@/hooks/use-planned-meals'
@@ -48,9 +50,10 @@ function slotFor(tags: string[]): MealSlot {
 }
 
 /**
- * Plans a recipe for a day and meal. It starts on the next meal with nothing
- * planned, and says what else is planned for the meal chosen, which the
- * recipe joins.
+ * Plans a recipe for a day and meal, on the plan chosen on this device. It
+ * starts on the next meal with nothing planned, and says what else is
+ * planned for the meal chosen, which the recipe joins, and in a household,
+ * which plan it's adding to.
  */
 export function AddToPlanModal({
   open = true,
@@ -59,6 +62,9 @@ export function AddToPlanModal({
 }: Readonly<AddToPlanProps>) {
   const { closeModal } = useModals()
   const planStatus = usePlannedMealsStatus()
+  const plan = usePlanScope()
+  // The plan whose meals it compares with, which it adds to
+  const addingTo = usePlannedMealsScope() ?? plan.scope
   const upcoming = useUpcomingMeals()
   const taken = useMealTimesTaken()
   const { planMeals } = useMealPlanApis()
@@ -125,7 +131,18 @@ export function AddToPlanModal({
   return (
     <Modal
       title='Add to plan'
-      subtitle={<p className='text-sm text-text-secondary'>{recipe.title}</p>}
+      subtitle={
+        <div className='text-sm text-text-secondary'>
+          <p>{recipe.title}</p>
+          {plan.showSwitch && (
+            <p>
+              {addingTo === 'household'
+                ? 'Adding to the household’s plan'
+                : 'Adding to your plan'}
+            </p>
+          )}
+        </div>
+      }
       isOpen={open}
       onClose={onClose}
     >

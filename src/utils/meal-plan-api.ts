@@ -1,3 +1,4 @@
+import { type PlanScopeName, planScopeSchema } from '@/schemas/household-schema'
 import type {
   CookedMeals,
   MealAssignment,
@@ -27,13 +28,33 @@ async function failure(response: Response | void, fallback: string) {
   return new MealPlanError(fallback, response?.status)
 }
 
-/** The signed-in user's planned meals from the day `from` on, or up to `to`. */
+/**
+ * The plan a response is from, which is the person's own when the
+ * household's was asked for and they're in none. One that doesn't say is
+ * from the plan asked for.
+ */
+export function planScopeOf(
+  data: { scope?: unknown } | undefined,
+  asked: PlanScopeName,
+): PlanScopeName {
+  return planScopeSchema.catch(asked).parse(data?.scope)
+}
+
+// The body that says which plan a change is to
+const planBody = (scope: PlanScopeName, fields: object = {}) =>
+  JSON.stringify({ ...fields, scope })
+
+/**
+ * The planned meals from the day `from` on, or up to `to`, on the plan
+ * `scope` asks for, with the plan they're from.
+ */
 export async function fetchPlannedMeals(
+  scope: PlanScopeName,
   from: string,
   to?: string,
-): Promise<PlannedMeal[]> {
+): Promise<{ meals: PlannedMeal[]; scope: PlanScopeName }> {
   const days = to ? `from=${from}&to=${to}` : `from=${from}`
-  const response = await fetch(`/api/meal-plan?${days}`, {
+  const response = await fetch(`/api/meal-plan?${days}&scope=${scope}`, {
     credentials: 'include',
   })
 
@@ -42,14 +63,18 @@ export async function fetchPlannedMeals(
   }
 
   const data = await response.json()
-  return data?.meals ?? []
+  return { meals: data?.meals ?? [], scope: planScopeOf(data, scope) }
 }
 
-/** The recipes the signed-in user had in the weeks up to the day `today`. */
-export async function fetchMealHistory(today: string): Promise<RecentMeal[]> {
-  const response = await fetch(`/api/meal-plan/history?today=${today}`, {
-    credentials: 'include',
-  })
+/** The recipes had on the plan in the weeks up to the day `today`. */
+export async function fetchMealHistory(
+  scope: PlanScopeName,
+  today: string,
+): Promise<RecentMeal[]> {
+  const response = await fetch(
+    `/api/meal-plan/history?today=${today}&scope=${scope}`,
+    { credentials: 'include' },
+  )
 
   if (!response.ok) {
     throw new Error(`Meal history failed to load: ${response.status}`)
@@ -59,13 +84,17 @@ export async function fetchMealHistory(today: string): Promise<RecentMeal[]> {
   return data?.recipes ?? []
 }
 
-/** The meals the signed-in user cooked from the day `since` to `until`. */
+/**
+ * The plan's meals cooked from the day `since` to `until`, with the plan
+ * they're from.
+ */
 export async function fetchCookedMeals(
+  scope: PlanScopeName,
   since: string,
   until: string,
-): Promise<CookedMeals> {
+): Promise<CookedMeals & { scope: PlanScopeName }> {
   const response = await fetch(
-    `/api/meal-plan/cooked?since=${since}&until=${until}`,
+    `/api/meal-plan/cooked?since=${since}&until=${until}&scope=${scope}`,
     { credentials: 'include' },
   )
 
@@ -74,18 +103,23 @@ export async function fetchCookedMeals(
   }
 
   const data = await response.json()
-  return { meals: data?.meals ?? [], earlier: data?.earlier === true }
+  return {
+    meals: data?.meals ?? [],
+    earlier: data?.earlier === true,
+    scope: planScopeOf(data, scope),
+  }
 }
 
 /** Adds meals to the plan. Returns the ones it added. */
 export async function postPlannedMeals(
+  scope: PlanScopeName,
   meals: MealAssignment[],
 ): Promise<PlannedMeal[]> {
   const response = await fetch('/api/meal-plan', {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ meals }),
+    body: planBody(scope, { meals }),
   }).catch(() => {})
 
   if (!response?.ok) {
@@ -96,10 +130,13 @@ export async function postPlannedMeals(
   return data?.meals ?? []
 }
 
-export async function deletePlannedMeal(id: number) {
+/** Takes a meal off the plan. */
+export async function deletePlannedMeal(scope: PlanScopeName, id: number) {
   const response = await fetch(`/api/meal-plan/${id}`, {
     method: 'DELETE',
     credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: planBody(scope),
   }).catch(() => {})
 
   // Already gone is as good as removed
@@ -113,6 +150,7 @@ export async function deletePlannedMeal(id: number) {
  * plan, or puts them back on it.
  */
 export async function patchCookedMeals(
+  scope: PlanScopeName,
   ids: number[],
   cooked: boolean,
   today: string,
@@ -121,7 +159,7 @@ export async function patchCookedMeals(
     method: 'PATCH',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ids, cooked, today }),
+    body: planBody(scope, { ids, cooked, today }),
   }).catch(() => {})
 
   if (!response?.ok) {

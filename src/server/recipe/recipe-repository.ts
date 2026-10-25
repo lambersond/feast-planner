@@ -38,6 +38,49 @@ export async function findRecipe(id: number) {
   return recipe ?? undefined
 }
 
+// What recipe lists and cards show of each recipe
+const summaryFields = {
+  id: true,
+  title: true,
+  sourceUrl: true,
+  sourceName: true,
+  imageUrl: true,
+  public: true,
+  authorId: true,
+  tags: true,
+  prepTime: true,
+  cookTime: true,
+  totalTime: true,
+  calories: true,
+} satisfies Prisma.RecipeSelect
+
+/**
+ * The recipes any of some people saved, each once, oldest first, with which
+ * of them saved it.
+ */
+export function findSavedBy(userIds: number[]) {
+  const among = { id: { in: userIds } }
+  return prisma.recipe.findMany({
+    where: { savedBy: { some: among } },
+    orderBy: { createdAt: 'asc' },
+    select: {
+      ...summaryFields,
+      savedBy: { where: among, select: { id: true } },
+    },
+  })
+}
+
+export type LibraryRecipe = Awaited<ReturnType<typeof findSavedBy>>[number]
+
+/** Which of some people saved a recipe. */
+export async function findSaversOf(recipeId: number, userIds: number[]) {
+  const savers = await prisma.user.findMany({
+    where: { id: { in: userIds }, recipes: { some: { id: recipeId } } },
+    select: { id: true },
+  })
+  return savers.map(saver => saver.id)
+}
+
 export async function findRecipeAccess(id: number) {
   const recipe = await prisma.recipe.findUnique({
     where: { id },

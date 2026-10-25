@@ -1,4 +1,5 @@
 import 'server-only'
+import { ownedBy, ownerOf, type PlanScope } from '../household/plan-scope'
 import { NOT_COOKED } from '../meal-plan/meal-plan-repository'
 import prisma from '@/lib/prisma'
 import type { ItemUses } from '@/schemas/shopping-list-schema'
@@ -58,10 +59,17 @@ export type Db = Prisma.TransactionClient
 // Far more than anyone plans ahead, as the meal plan lists
 const MAX_MEALS = 500
 
-// Changing someone's list takes this lock, with their id, in turn, so adds
+// Changing a list takes a lock, with the id of whose it is, in turn, so adds
 // sent at once can't all pass the limit on the same count, or each add the
-// same thing, and an add can't start a new shop over a list just made
+// same thing, and an add can't start a new shop over a list just made. A
+// household's list has a lock of its own, as its id can be a person's too
 const CHANGE_LOCK = 5_280_441
+const HOUSEHOLD_CHANGE_LOCK = 5_280_442
+
+const lockOf = (scope: PlanScope) =>
+  scope.name === 'household'
+    ? { lock: HOUSEHOLD_CHANGE_LOCK, id: scope.householdId }
+    : { lock: CHANGE_LOCK, id: scope.userId }
 
 // What the user added and checked off goes once the shop is over, with what
 // came from the plan, since only what they still need carries on
@@ -84,32 +92,60 @@ const ADDED_FIELDS = {
   custom: true,
 }
 
-export function findList(userId: number, db: Db = prisma) {
+// A plan has one list at most, so the columns that say whose it is find it
+const listOf = (scope: PlanScope) => ownerOf(scope)
+
+/** The plan's list, if it has one. */
+export function findList(scope: PlanScope, db: Db = prisma) {
   return db.shoppingList.findUnique({
-    where: { userId },
+    where: listOf(scope),
     select: listFields,
   })
 }
 
 /**
- * Runs `change` in one transaction, after any other change to the user's
- * list through here, so it reads the list as they left it.
+ * Runs `change` in one transaction, after any other change to the plan's
+ * list through here, so it reads the list as it was left.
  */
-export function changeList<T>(userId: number, change: (db: Db) => Promise<T>) {
+export function changeList<T>(
+  scope: PlanScope,
+  change: (db: Db) => Promise<T>,
+) {
+  const { lock, id } = lockOf(scope)
   return prisma.$transaction(async tx => {
     // $queryRaw can't read the lock function's empty result
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CHANGE_LOCK}::int, ${userId}::int)`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lock}::int, ${id}::int)`
     return change(tx)
   })
 }
 
+// The plan's meals to shop for from a day on: not cooked, as those are done,
+// and made with recipes the plan's people can see (`seen`, from seenBy). A
+// meal whose recipe went out of sight, as when its maker left the household
+// or made it private, can stay on the plan, but isn't read through it.
+const toShopFor = (
+  scope: PlanScope,
+  from: Date,
+  seen: Prisma.RecipeWhereInput,
+) =>
+  ({
+    ...ownedBy(scope),
+    date: { gte: from },
+    ...NOT_COOKED,
+    recipe: seen,
+  }) satisfies Prisma.PlannedMealWhereInput
+
 /**
- * The user's planned meals from a day on, with what their recipes need.
- * Meals they've cooked are done, so they're left out.
+ * The plan's meals to shop for from a day on, with what their recipes need:
+ * the meals not cooked yet whose recipes are among those `seen`.
  */
-export function findMealsWithIngredients(userId: number, from: Date) {
+export function findMealsWithIngredients(
+  scope: PlanScope,
+  from: Date,
+  seen: Prisma.RecipeWhereInput,
+) {
   return prisma.plannedMeal.findMany({
-    where: { userId, date: { gte: from }, ...NOT_COOKED },
+    where: toShopFor(scope, from, seen),
     orderBy: [{ date: 'asc' }, { slot: 'asc' }, { id: 'asc' }],
     take: MAX_MEALS,
     select: {
@@ -130,33 +166,40 @@ export function findMealsWithIngredients(userId: number, from: Date) {
   })
 }
 
-/** The ids of the user's planned meals from a day on, but not cooked. */
-export async function findPlannedMealIdsFrom(userId: number, from: Date) {
+/**
+ * The ids of the plan's meals to shop for from a day on, as
+ * findMealsWithIngredients finds them.
+ */
+export async function findPlannedMealIdsFrom(
+  scope: PlanScope,
+  from: Date,
+  seen: Prisma.RecipeWhereInput,
+) {
   const meals = await prisma.plannedMeal.findMany({
-    where: { userId, date: { gte: from }, ...NOT_COOKED },
+    where: toShopFor(scope, from, seen),
     select: { id: true },
     take: MAX_MEALS,
   })
   return meals.map(meal => meal.id)
 }
 
-/** Which of these planned meals the user still has, cooked or not. */
-export async function findKeptMealIds(userId: number, ids: number[]) {
+/** Which of these meals are still on the plan, cooked or not. */
+export async function findKeptMealIds(scope: PlanScope, ids: number[]) {
   const meals = await prisma.plannedMeal.findMany({
-    where: { userId, id: { in: ids } },
+    where: { ...ownedBy(scope), id: { in: ids } },
     select: { id: true },
   })
   return new Set(meals.map(meal => meal.id))
 }
 
 /**
- * Saves the user's list from the plan in place of the one they had. What
- * they added stays, where it was, checked off or not, unless `newShop` says
- * the last shop is over: then only what they hadn't checked off stays. It's
- * kept in this same write, so nothing they add meanwhile is lost.
+ * Saves the plan's list, made from it, in place of the one it had. What was
+ * added stays, where it was, checked off or not, unless `newShop` says the
+ * last shop is over: then only what wasn't checked off stays. It's kept in
+ * this same write, so nothing added meanwhile is lost.
  */
 export function saveList(
-  userId: number,
+  scope: PlanScope,
   list: NewShoppingList,
   newShop: boolean,
   db: Db = prisma,
@@ -168,8 +211,8 @@ export function saveList(
   }
   const { mealIds, meals, firstDay, lastDay } = list
   return db.shoppingList.upsert({
-    where: { userId },
-    create: { userId, mealIds, meals, firstDay, lastDay, items },
+    where: listOf(scope),
+    create: { ...ownerOf(scope), mealIds, meals, firstDay, lastDay, items },
     update: {
       mealIds,
       meals,
@@ -181,7 +224,7 @@ export function saveList(
   })
 }
 
-/** What adding things to the user's list changes on it. */
+/** What adding things to a list changes on it. */
 export type AddedItems = {
   /** The day the list starts on, when it's new or `newShop`. */
   day: Date
@@ -196,11 +239,11 @@ export type AddedItems = {
 }
 
 /**
- * Adds things to the user's list, making one with no meals from `day` when
- * they have none.
+ * Adds things to the plan's list, making one with no meals from `day` when
+ * it has none.
  */
 export function addItems(
-  userId: number,
+  scope: PlanScope,
   { day, newShop, add, uncheck }: AddedItems,
   db: Db = prisma,
 ) {
@@ -209,8 +252,8 @@ export function addItems(
     createMany: { data: add.map(item => ({ ...item, ...ADDED_FIELDS })) },
   }
   return db.shoppingList.upsert({
-    where: { userId },
-    create: { userId, ...shop, items },
+    where: listOf(scope),
+    create: { ...ownerOf(scope), ...shop, items },
     update: {
       ...(newShop && shop),
       items: {
@@ -229,42 +272,42 @@ export function addItems(
 }
 
 /**
- * Starts a new shop on the user's list from `day`, once the last is over:
- * with no meals, and only what they added and hadn't checked off.
+ * Starts a new shop on the plan's list from `day`, once the last is over:
+ * with no meals, and only what was added and hadn't been checked off.
  */
-export async function startShop(userId: number, day: Date, db: Db = prisma) {
+export async function startShop(scope: PlanScope, day: Date, db: Db = prisma) {
   await db.shoppingList.update({
-    where: { userId },
+    where: listOf(scope),
     data: { ...newShopFrom(day), items: { deleteMany: ENDED_SHOP } },
     select: { id: true },
   })
 }
 
-/** Checks an item on the user's list off, or back on. False when it isn't there. */
+/** Checks an item on the plan's list off, or back on. False when it isn't there. */
 export async function setChecked(
-  userId: number,
+  scope: PlanScope,
   id: number,
   checked: boolean,
   db: Db = prisma,
 ) {
   const { count } = await db.shoppingListItem.updateMany({
-    where: { id, list: { userId } },
+    where: { id, list: ownedBy(scope) },
     data: { checked },
   })
   return count > 0
 }
 
 /**
- * Takes something the user added off their list. False when it isn't there,
- * or came from the plan.
+ * Takes something added off the plan's list. False when it isn't there, or
+ * came from the plan.
  */
 export async function deleteAddedItem(
-  userId: number,
+  scope: PlanScope,
   id: number,
   db: Db = prisma,
 ) {
   const { count } = await db.shoppingListItem.deleteMany({
-    where: { id, custom: true, list: { userId } },
+    where: { id, custom: true, list: ownedBy(scope) },
   })
   return count > 0
 }

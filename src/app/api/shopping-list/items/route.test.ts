@@ -2,14 +2,21 @@
 import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { POST } from './route'
+import { planScopeFor } from '@/server/household/plan-scope'
 import { shoppingListService } from '@/server/shopping-list'
 
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
+jest.mock('@/server/household/plan-scope', () => ({ planScopeFor: jest.fn() }))
 jest.mock('@/server/shopping-list', () => ({
   shoppingListService: { addItems: jest.fn() },
 }))
 
 const service = jest.mocked(shoppingListService)
+const scopeFor = jest.mocked(planScopeFor)
+
+// The lists someone gets: their household's, or their own
+const HOME = { name: 'household', userId: 1, householdId: 40 } as const
+const ME = { name: 'me', userId: 1 } as const
 // getToken resolves to null when nobody is signed in
 const signIn = (id?: number) =>
   jest.mocked(getToken).mockResolvedValue((id ? { id } : undefined) as never)
@@ -40,6 +47,10 @@ const LIST = {
   ],
 }
 
+beforeEach(() => {
+  scopeFor.mockResolvedValue(HOME)
+})
+
 describe('app/api/shopping-list/items', () => {
   it('requires a signed-in user', async () => {
     signIn()
@@ -57,11 +68,48 @@ describe('app/api/shopping-list/items', () => {
     const response = await add({ from: '2026-10-12', names: ['Milk', 'Eggs'] })
 
     expect(response.status).toBe(201)
-    await expect(response.json()).resolves.toEqual({ list: LIST })
-    expect(service.addItems).toHaveBeenCalledWith(1, '2026-10-12', [
+    await expect(response.json()).resolves.toEqual({
+      list: LIST,
+      scope: 'household',
+    })
+    // Asking for no list in particular gets the household's
+    expect(scopeFor).toHaveBeenCalledWith(1, undefined)
+    expect(service.addItems).toHaveBeenCalledWith(HOME, '2026-10-12', [
       'Milk',
       'Eggs',
     ])
+  })
+
+  it('adds them to the list the body names', async () => {
+    signIn(1)
+    scopeFor.mockResolvedValue(ME)
+    service.addItems.mockResolvedValue(LIST)
+
+    const response = await add({
+      from: '2026-10-12',
+      names: ['Milk'],
+      scope: 'me',
+    })
+
+    await expect(response.json()).resolves.toEqual({ list: LIST, scope: 'me' })
+    expect(scopeFor).toHaveBeenCalledWith(1, 'me')
+    expect(service.addItems).toHaveBeenCalledWith(ME, '2026-10-12', ['Milk'])
+  })
+
+  it('turns away a list that isn’t one', async () => {
+    signIn(1)
+
+    const response = await add({
+      from: '2026-10-12',
+      names: ['Milk'],
+      scope: 'everyone',
+    })
+
+    expect(response.status).toBe(400)
+    await expect(response.json()).resolves.toMatchObject({
+      error: 'INVALID_SCOPE',
+    })
+    expect(service.addItems).not.toHaveBeenCalled()
   })
 
   it.each([

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import Loading from '../loading'
+import { CARD, HouseholdSection } from './household-section'
 import { BookmarkletSetup } from '@/components/recipe/bookmarklet'
 
 type MeResponse = {
@@ -77,10 +78,8 @@ const PageContent = () => {
           </dl>
         </div>
       </div>
-      <section
-        aria-labelledby={saveHeadingId}
-        className='flex flex-col gap-4 rounded-2xl border border-border-light bg-card p-6 shadow-card'
-      >
+      <HouseholdSection />
+      <section aria-labelledby={saveHeadingId} className={CARD}>
         <h2 id={saveHeadingId} className='text-xl font-bold'>
           Save recipes from any site
         </h2>

@@ -2,7 +2,10 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { ShoppingListPage } from './shopping-list-page'
+import { resetHouseholdState } from '@/components/household/household-state'
+import { forgetPlanScope } from '@/components/plan-scope'
 import { toDateKey } from '@/utils/meal-schedule'
+import type { HouseholdState } from '@/schemas/household-schema'
 import type { ShoppingList } from '@/schemas/shopping-list-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
@@ -104,11 +107,19 @@ let made: Reply
 let checked: Reply
 let addedTo: Reply
 let removed: Reply
+// What GET /api/household gives; it fails without
+let household: HouseholdState | undefined
+// The person's own list, when they're in a household and ask for it
+let mine: Reply | undefined
 
 const ITEMS = '/api/shopping-list/items'
 
 beforeEach(() => {
   localStorage.clear()
+  resetHouseholdState()
+  forgetPlanScope()
+  household = undefined
+  mine = undefined
   shown = { body: { list: LIST, planned: 3, changed: false } }
   made = { status: 201, body: { list: LIST } }
   checked = { status: 204 }
@@ -120,7 +131,12 @@ beforeEach(() => {
     if (init?.method === 'POST') return reply(made)
     if (init?.method === 'PATCH') return reply(checked)
     if (init?.method === 'DELETE') return reply(removed)
-    return reply(shown)
+    if (url === '/api/household') {
+      return household
+        ? reply({ body: household })
+        : Promise.reject(new TypeError('Failed to fetch'))
+    }
+    return reply(url.endsWith('&scope=me') && mine ? mine : shown)
   }) as never
 })
 
@@ -150,6 +166,15 @@ const rows = (name: RegExp | string) =>
     .getAllByRole('listitem')
     .map(row => row.textContent)
 
+// The plan each change named, by method
+const changes = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([, init]) => init?.body)
+    .map(
+      ([, init]) => `${init?.method} ${JSON.parse(String(init?.body)).scope}`,
+    )
+
 describe('components/shopping-list', () => {
   it('shows the list, as of today', async () => {
     render(<ShoppingListPage />)
@@ -160,7 +185,7 @@ describe('components/shopping-list', () => {
     expect(within(toBuy()).getAllByRole('checkbox')).toHaveLength(2)
     expect(screen.getByText('Pancakes, Bread')).toBeInTheDocument()
     expect(globalThis.fetch).toHaveBeenCalledWith(
-      `/api/shopping-list?from=${toDateKey(new Date())}`,
+      `/api/shopping-list?from=${toDateKey(new Date())}&scope=household`,
       expect.anything(),
     )
     expect(calls('POST')).toHaveLength(0)
@@ -175,6 +200,7 @@ describe('components/shopping-list', () => {
     expect(calls('POST')).toHaveLength(1)
     expect(JSON.parse(calls('POST')[0][1]?.body as string)).toEqual({
       from: toDateKey(new Date()),
+      scope: 'household',
     })
   })
 
@@ -200,7 +226,11 @@ describe('components/shopping-list', () => {
     expect(calls('PATCH')[0]).toEqual([
       '/api/shopping-list/items/2',
       expect.objectContaining({
-        body: JSON.stringify({ checked: true, from: toDateKey(new Date()) }),
+        body: JSON.stringify({
+          checked: true,
+          from: toDateKey(new Date()),
+          scope: 'household',
+        }),
       }),
     ])
   })
@@ -441,7 +471,8 @@ describe('components/shopping-list', () => {
   describe('things people add', () => {
     it('adds things to a list with no plan, making the list', async () => {
       const user = userEvent.setup()
-      shown = { body: { planned: 0, changed: false } }
+      // Out of a household, the API gives the person's own
+      shown = { body: { planned: 0, changed: false, scope: 'me' } }
       addedTo = {
         status: 201,
         body: { list: onlyAdded(added(10, 'Milk'), added(11, 'Eggs')) },
@@ -456,6 +487,7 @@ describe('components/shopping-list', () => {
       expect(JSON.parse(calls('POST', ITEMS)[0][1]?.body as string)).toEqual({
         from: toDateKey(new Date()),
         names: ['milk', 'eggs'],
+        scope: 'me',
       })
       expect(toBuyRows()).toEqual(['EggsAdded by you', 'MilkAdded by you'])
       expect(screen.getByText('0 of 2 checked off')).toBeInTheDocument()
@@ -475,6 +507,7 @@ describe('components/shopping-list', () => {
           list: withAdded(added(10, 'Coffee'), added(11, 'apples')),
           planned: 3,
           changed: false,
+          scope: 'me',
         },
       }
       render(<ShoppingListPage />)
@@ -618,6 +651,7 @@ describe('components/shopping-list', () => {
           list: withAdded(added(10, 'Coffee'), added(11, 'Apples')),
           planned: 3,
           changed: false,
+          scope: 'me',
         },
       }
       removed = {
@@ -648,6 +682,7 @@ describe('components/shopping-list', () => {
           list: withAdded(added(11, 'Coffee'), added(10, 'Apples', true)),
           planned: 3,
           changed: false,
+          scope: 'me',
         },
       }
       render(<ShoppingListPage />)
@@ -757,6 +792,151 @@ describe('components/shopping-list', () => {
       expect(
         screen.queryByRole('button', { name: 'Update list' }),
       ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('in a household', () => {
+    const IN_A_HOUSEHOLD: HouseholdState = {
+      household: {
+        id: 7,
+        name: 'The Testers',
+        displayName: 'The Testers',
+        members: [],
+        invites: [],
+        youOwn: true,
+        full: false,
+      },
+      invitations: [],
+    }
+    beforeEach(() => {
+      household = IN_A_HOUSEHOLD
+      shown = {
+        body: { list: LIST, planned: 3, changed: false, scope: 'household' },
+      }
+    })
+
+    it('shows the household’s list first, saying whose it is', async () => {
+      render(<ShoppingListPage />)
+
+      // A long household name wraps, rather than widening the page
+      expect(await screen.findByText('For The Testers')).toHaveClass(
+        'wrap-anywhere',
+      )
+      expect(screen.getByRole('radio', { name: 'Household' })).toBeChecked()
+      // Under whose it is, the meals it's for don't say "For" again
+      expect(screen.getByText(/^3 meals through /)).toBeInTheDocument()
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        `/api/shopping-list?from=${toDateKey(new Date())}&scope=household`,
+        expect.anything(),
+      )
+    })
+
+    it('shows the person’s own list once they choose it, and changes that one', async () => {
+      mine = {
+        body: {
+          list: onlyAdded(added(10, 'Milk')),
+          planned: 0,
+          changed: false,
+          scope: 'me',
+        },
+      }
+      render(<ShoppingListPage />)
+      await screen.findByText('Flour')
+
+      const justMe = screen.getByRole('radio', { name: 'Just me' })
+      await userEvent.click(justMe)
+      // The switch stays, so focus does too, while the other list loads
+      expect(screen.getByRole('radio', { name: 'Just me' })).toBe(justMe)
+
+      expect(await screen.findByText('Just for you')).toBeInTheDocument()
+      expect(await screen.findByText('Milk')).toBeInTheDocument()
+      expect(screen.queryByText('Flour')).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('checkbox', { name: /Milk/ }))
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Checked off (1)' }),
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Remove Milk' }))
+      await userEvent.type(await addField(), 'eggs{Enter}')
+
+      await waitFor(() =>
+        expect(changes()).toEqual(['PATCH me', 'DELETE me', 'POST me']),
+      )
+    })
+
+    it('makes and changes the person’s own list when the household’s came back as theirs', async () => {
+      shown = { body: { planned: 3, changed: false, scope: 'me' } }
+      render(<ShoppingListPage />)
+      // They left on another device, so from now on their household loads
+      // as none, and the list made is there when the page loads it again
+      household = { invitations: [] }
+      shown = { body: { list: LIST, planned: 3, changed: false, scope: 'me' } }
+
+      expect(await screen.findByText('Flour')).toBeInTheDocument()
+      expect(changes()).toEqual(['POST me'])
+      expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull()
+      expect(screen.getByText(/^For 3 meals through /)).toBeInTheDocument()
+    })
+
+    it('says when the household’s plan has changed since its list was made', async () => {
+      shown = {
+        body: { list: LIST, planned: 4, changed: true, scope: 'household' },
+      }
+      render(<ShoppingListPage />)
+
+      expect(
+        await screen.findByText(
+          /^The household’s meal plan has changed since this list was made\./,
+        ),
+      ).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Update list' }))
+
+      await waitFor(() => expect(changes()).toEqual(['POST household']))
+    })
+
+    it('names nobody for what members added to the household’s list', async () => {
+      shown = {
+        body: {
+          list: withAdded(added(10, 'Milk')),
+          planned: 3,
+          changed: false,
+          scope: 'household',
+        },
+      }
+      mine = {
+        body: {
+          list: onlyAdded(added(20, 'Eggs')),
+          planned: 0,
+          changed: false,
+          scope: 'me',
+        },
+      }
+      render(<ShoppingListPage />)
+      await screen.findByText('Milk')
+
+      // Whoever added it, as the list doesn't keep who did
+      expect(toBuyRows()).toContain('MilkAdded by hand')
+      expect(screen.queryByText('Added by you')).toBeNull()
+      await groupBy('Meal')
+      expect(rows('Added by hand')).toEqual(['Milk'])
+      await groupBy('Dish')
+      expect(rows('Added by hand')).toEqual(['Milk'])
+
+      // On their own list, it's theirs
+      await userEvent.click(screen.getByRole('radio', { name: 'Just me' }))
+      await screen.findByText('Eggs')
+      expect(toBuyRows()).toEqual(['EggsAdded by you'])
+    })
+
+    it('has no switch out of a household', async () => {
+      household = { invitations: [] }
+      shown = { body: { list: LIST, planned: 3, changed: false, scope: 'me' } }
+      render(<ShoppingListPage />)
+
+      expect(
+        await screen.findByText(/^For 3 meals through /),
+      ).toBeInTheDocument()
+      await act(async () => {})
+      expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull()
     })
   })
 })

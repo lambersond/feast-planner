@@ -1,4 +1,5 @@
 import 'server-only'
+import { ownedBy, ownerOf, type PlanScope } from '../household/plan-scope'
 import prisma from '@/lib/prisma'
 import type { MealSlot, Prisma } from '@prisma/client'
 
@@ -22,75 +23,92 @@ export type PlannedMealRow = Prisma.PlannedMealGetPayload<{
 
 export type PlannedMealInput = { recipeId: number; date: Date; slot: MealSlot }
 
+/** Where plans are read and written: the database, or a transaction in it. */
+export type Db = Prisma.TransactionClient
+
 // Far more than anyone plans ahead, so a runaway plan can't flood the page
 const MAX_LISTED = 500
 
-/** The user's meals from the day `from` on, or up to the day `to`. */
-export function findPlannedMeals(userId: number, from: Date, to?: Date) {
+/** The plan's meals from the day `from` on, or up to the day `to`. */
+export function findPlannedMeals(scope: PlanScope, from: Date, to?: Date) {
   return prisma.plannedMeal.findMany({
-    where: { userId, date: { gte: from, ...(to && { lte: to }) } },
+    where: {
+      ...ownedBy(scope),
+      date: { gte: from, ...(to && { lte: to }) },
+    },
     orderBy: [{ date: 'asc' }, { slot: 'asc' }, { id: 'asc' }],
     select: plannedMealFields,
     take: MAX_LISTED,
   })
 }
 
-/** The meals the user cooked between two days, the latest first. */
-export function findCookedMeals(userId: number, since: Date, until: Date) {
+/**
+ * The plan's meals cooked between two days, the latest first, with their
+ * recipes' titles.
+ */
+export function findCookedMeals(scope: PlanScope, since: Date, until: Date) {
   return prisma.plannedMeal.findMany({
-    where: { userId, cookedOn: { gte: since, lte: until } },
+    where: { ...ownedBy(scope), cookedOn: { gte: since, lte: until } },
     orderBy: [{ cookedOn: 'desc' }, { slot: 'desc' }, { id: 'asc' }],
-    select: plannedMealFields,
+    select: { ...plannedMealFields, recipe: { select: { title: true } } },
     take: MAX_LISTED,
   })
 }
 
-/** Whether the user cooked anything before a day. */
-export async function hasCookedBefore(userId: number, before: Date) {
+/** Whether anything on the plan was cooked before a day. */
+export async function hasCookedBefore(scope: PlanScope, before: Date) {
   const meal = await prisma.plannedMeal.findFirst({
-    where: { userId, cookedOn: { lt: before } },
+    where: { ...ownedBy(scope), cookedOn: { lt: before } },
     select: { id: true },
   })
   return meal !== null
 }
 
-/** The ids, out of `ids`, of recipes the user has saved. */
-export async function findSavedRecipeIds(userId: number, ids: number[]) {
-  const recipes = await prisma.recipe.findMany({
-    where: { id: { in: ids }, savedBy: { some: { id: userId } } },
-    select: { id: true },
-  })
-  return new Set(recipes.map(recipe => recipe.id))
-}
-
-/** Adds the meals, skipping any already planned. Returns the ones added. */
-export function createPlannedMeals(userId: number, meals: PlannedMealInput[]) {
-  return prisma.plannedMeal.createManyAndReturn({
-    data: meals.map(meal => ({ ...meal, userId })),
+/** Adds the meals to the plan, skipping any already on it. Returns the ones added. */
+export function createPlannedMeals(
+  scope: PlanScope,
+  meals: PlannedMealInput[],
+  db: Db = prisma,
+) {
+  return db.plannedMeal.createManyAndReturn({
+    data: meals.map(meal => ({ ...meal, ...ownerOf(scope) })),
     skipDuplicates: true,
     select: plannedMealFields,
   })
 }
 
-/** Deletes the planned meal if it's the user's. Returns how many it deleted. */
-export async function deletePlannedMeal(userId: number, id: number) {
+/** Deletes the planned meal if it's on the plan. Returns how many it deleted. */
+export async function deletePlannedMeal(scope: PlanScope, id: number) {
   const { count } = await prisma.plannedMeal.deleteMany({
-    where: { id, userId },
+    where: { id, ...ownedBy(scope) },
   })
   return count
 }
 
+/** The recipe of each of these meals that's on the plan. */
+export function findMealRecipes(
+  scope: PlanScope,
+  ids: number[],
+  db: Db = prisma,
+) {
+  return db.plannedMeal.findMany({
+    where: { id: { in: ids }, ...ownedBy(scope) },
+    select: { id: true, recipeId: true },
+  })
+}
+
 /**
- * Marks the user's planned meals cooked on a day, or not cooked when there's
- * no day. Returns how many of them it found.
+ * Marks the plan's meals cooked on a day, or not cooked when there's no
+ * day. Returns how many of them it found.
  */
 export async function setCookedOn(
-  userId: number,
+  scope: PlanScope,
   ids: number[],
   cookedOn?: Date,
+  db: Db = prisma,
 ) {
-  const { count } = await prisma.plannedMeal.updateMany({
-    where: { id: { in: ids }, userId },
+  const { count } = await db.plannedMeal.updateMany({
+    where: { id: { in: ids }, ...ownedBy(scope) },
     data: { cookedOn: cookedOn ?? NOT_COOKED.cookedOn },
   })
   return count
@@ -100,14 +118,18 @@ export async function setCookedOn(
 const MAX_HAD = 1000
 
 /**
- * The meals the user had from the day `since` to `today`: the ones cooked
- * on those days, and the ones planned for them before today that weren't
- * marked cooked.
+ * The meals had on the plan from the day `since` to `today`: the ones
+ * cooked on those days, and the ones planned for them before today that
+ * weren't marked cooked.
  */
-export function findMealsHadBetween(userId: number, since: Date, today: Date) {
+export function findMealsHadBetween(
+  scope: PlanScope,
+  since: Date,
+  today: Date,
+) {
   return prisma.plannedMeal.findMany({
     where: {
-      userId,
+      ...ownedBy(scope),
       OR: [
         { cookedOn: { gte: since, lte: today } },
         { ...NOT_COOKED, date: { gte: since, lt: today } },
@@ -115,5 +137,42 @@ export function findMealsHadBetween(userId: number, since: Date, today: Date) {
     },
     select: { recipeId: true, date: true, cookedOn: true },
     take: MAX_HAD,
+  })
+}
+
+// Meals still to come on a plan from a day on: not cooked, which keeps
+// what was had in its history
+const upcomingOn = (scope: PlanScope, from: Date) => ({
+  ...ownedBy(scope),
+  ...NOT_COOKED,
+  date: { gte: from },
+})
+
+/** The recipes of the plan's meals still to come from the day `from` on. */
+export async function findUpcomingRecipeIds(
+  scope: PlanScope,
+  from: Date,
+  db: Db = prisma,
+) {
+  const meals = await db.plannedMeal.findMany({
+    where: upcomingOn(scope, from),
+    distinct: ['recipeId'],
+    select: { recipeId: true },
+  })
+  return meals.map(meal => meal.recipeId)
+}
+
+/**
+ * Takes off the plan its meals still to come from the day `from` on that
+ * are made with these recipes. Cooked ones stay.
+ */
+export async function deleteUpcomingMeals(
+  scope: PlanScope,
+  from: Date,
+  recipeIds: number[],
+  db: Db = prisma,
+) {
+  await db.plannedMeal.deleteMany({
+    where: { ...upcomingOn(scope, from), recipeId: { in: recipeIds } },
   })
 }

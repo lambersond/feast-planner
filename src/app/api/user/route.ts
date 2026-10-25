@@ -1,35 +1,17 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { getToken } from 'next-auth/jwt'
+import { NextResponse } from 'next/server'
+import { withUser } from '@/lib/auth-handlers'
 import prisma from '@/lib/prisma'
-import { validateToken } from '@/utils/validate-token'
+import { recipeService } from '@/server/recipe'
 
-export async function GET(req: NextRequest) {
-  const token = validateToken(await getToken({ req }))
+/**
+ * The person's account with their recipe library: every recipe anyone in
+ * their household saved, or just theirs when they're in none.
+ */
+export const GET = withUser(async (_req, _context, user) => {
+  const [account, recipes] = await Promise.all([
+    prisma.user.findUnique({ where: { id: user.id } }),
+    recipeService.getLibrary(user.id),
+  ])
 
-  const foundUser = await prisma.user.findUnique({
-    where: {
-      id: token.id as number,
-    },
-    include: {
-      recipes: {
-        orderBy: { createdAt: 'asc' },
-        select: {
-          id: true,
-          title: true,
-          sourceUrl: true,
-          sourceName: true,
-          imageUrl: true,
-          public: true,
-          authorId: true,
-          tags: true,
-          prepTime: true,
-          cookTime: true,
-          totalTime: true,
-          calories: true,
-        },
-      },
-    },
-  })
-
-  return new NextResponse(JSON.stringify(foundUser))
-}
+  return NextResponse.json({ ...account, recipes })
+})

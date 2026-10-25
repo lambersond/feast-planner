@@ -19,6 +19,7 @@ import {
   withSpokenBreaks,
 } from '@/utils/added-items'
 import { addShoppingItems } from '@/utils/shopping-list-api'
+import type { PlanScopeName } from '@/schemas/household-schema'
 import type {
   ShoppingList,
   ShoppingListItem,
@@ -114,11 +115,14 @@ function afterSending(current: string, sent: string, kept: string) {
  * or several at once.
  */
 export function AddItems({
+  scope,
   today,
   list,
   onAdded,
   fieldRef,
 }: Readonly<{
+  /** The plan whose list it adds to. */
+  scope: PlanScopeName
   today: string
   /** The list as shown, to say what an add changed. */
   list?: ShoppingList
@@ -225,7 +229,7 @@ export function AddItems({
     // keyboard; after typing, back to the field to keep adding
     refocus.current = said.current ? 'microphone' : 'field'
     try {
-      const added = await addShoppingItems(today, names)
+      const added = await addShoppingItems(scope, today, names)
       const message = addedMessage(names, list, added)
       onAdded(added)
       setText(current => afterSending(current, sent, rest.join(', ')))

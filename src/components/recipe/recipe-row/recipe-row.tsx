@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import Link from 'next/link'
+import { AddedBy } from '../added-by'
 import { RecipeActionsMenu } from '../recipe-actions-menu'
 import { RecipePicture } from '../recipe-picture'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
@@ -14,8 +15,8 @@ type RecipeRowProps = {
 }
 
 /**
- * A recipe on one line, for phones: its photo, title, time and status,
- * with the same More menu as the card.
+ * A recipe on one line, for phones: its photo, title, whose it is when it's
+ * another member's, time and status, with the same More menu as the card.
  */
 function _RecipeRow({
   recipe,
@@ -44,6 +45,7 @@ function _RecipeRow({
             {recipe.title}
           </Link>
         </h2>
+        <AddedBy addedBy={recipe.addedBy} />
         {time && <p className='text-sm text-text-secondary'>{time}</p>}
         {status && (
           <p className='text-sm font-semibold text-primary'>{status}</p>

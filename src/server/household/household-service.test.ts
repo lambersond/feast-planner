@@ -1,5 +1,7 @@
 /** @jest-environment node */
 import { after } from 'next/server'
+import * as mealPlanRepository from '../meal-plan/meal-plan-repository'
+import { libraryRecipeIds, visibleRecipeIds } from '../recipe/recipe-access'
 import * as repository from './household-repository'
 import {
   acceptInvitation,
@@ -18,6 +20,14 @@ jest.mock('server-only', () => ({}))
 jest.mock('next/server', () => ({ after: jest.fn() }))
 jest.mock('@/server/push', () => ({
   pushService: { notify: jest.fn(), pushConfigured: jest.fn() },
+}))
+jest.mock('../meal-plan/meal-plan-repository', () => ({
+  findUpcomingRecipeIds: jest.fn(),
+  deleteUpcomingMeals: jest.fn(),
+}))
+jest.mock('../recipe/recipe-access', () => ({
+  libraryRecipeIds: jest.fn(),
+  visibleRecipeIds: jest.fn(),
 }))
 jest.mock('./household-repository', () => ({
   changeHousehold: jest.fn(),
@@ -47,6 +57,9 @@ jest.mock('./household-repository', () => ({
 
 const repo = jest.mocked(repository)
 const push = jest.mocked(pushService)
+const mealPlans = jest.mocked(mealPlanRepository)
+const inLibrary = jest.mocked(libraryRecipeIds)
+const visible = jest.mocked(visibleRecipeIds)
 
 // The transaction changes to the household are made in, one at a time
 const TX = { transaction: 'household' } as never
@@ -139,6 +152,54 @@ const afterResponse = () =>
       .mock.calls.map(([task]) => (typeof task === 'function' ? task() : task)),
   )
 
+// Meals from yesterday on, in UTC, may still be to come somewhere
+const FROM = new Date('2026-10-23T00:00:00.000Z')
+
+// The recipes of each plan's meals still to come, and what's in each
+// person's library once the change is made: the recipes they or anyone
+// still in their household saved. Anyone can see the public ones too. In
+// these tests, Alex made recipe 10, Sam 20 and Jo 30, and 40 is someone
+// else's public recipe
+function plans({
+  own,
+  household: ours = [],
+  library,
+  publicIds = [],
+}: {
+  own: Record<number, number[]>
+  household?: number[]
+  library: Record<number, number[]>
+  publicIds?: number[]
+}) {
+  mealPlans.findUpcomingRecipeIds.mockImplementation(async scope =>
+    scope.name === 'household' ? ours : (own[scope.userId] ?? []),
+  )
+  const has = (userId: number) => (id: number) =>
+    library[userId]?.includes(id) ?? false
+  inLibrary.mockImplementation(
+    async (userId, recipeIds) => new Set(recipeIds.filter(has(userId))),
+  )
+  visible.mockImplementation(
+    async (userId, recipeIds) =>
+      new Set(
+        recipeIds.filter(id => has(userId)(id) || publicIds.includes(id)),
+      ),
+  )
+}
+
+// What came off which plan
+const deleted = () =>
+  mealPlans.deleteUpcomingMeals.mock.calls.map(([scope, from, ids, db]) => {
+    expect(from).toEqual(FROM)
+    expect(db).toBe(TX)
+    return [
+      scope.name === 'household'
+        ? `household ${scope.householdId}`
+        : scope.userId,
+      ids,
+    ]
+  })
+
 // Who was notified, and what of
 const notified = () =>
   push.notify.mock.calls.filter(([userIds]) => userIds.length > 0)
@@ -161,6 +222,9 @@ beforeEach(() => {
   repo.findUserIdsByEmail.mockResolvedValue([])
   push.pushConfigured.mockReturnValue(true)
   push.notify.mockResolvedValue(undefined as never)
+  mealPlans.findUpcomingRecipeIds.mockResolvedValue([])
+  inLibrary.mockResolvedValue(new Set())
+  visible.mockResolvedValue(new Set())
 })
 
 describe('server/household/household-service', () => {
@@ -531,6 +595,156 @@ describe('server/household/household-service', () => {
         error: 'NOT_FOUND',
       })
       expect(repo.removeMember).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('removeMember, as they take their recipes with them', () => {
+    it('takes meals still to come off each plan whose people no longer have their recipes', async () => {
+      household([ALEX, SAM, JO])
+      plans({
+        own: { [SAM.id]: [10, 20], [ALEX.id]: [20, 30, 40], [JO.id]: [30] },
+        household: [10, 20, 30, 40],
+        // Each of them saved 40
+        library: {
+          [SAM.id]: [20, 40],
+          [ALEX.id]: [10, 30, 40],
+          [JO.id]: [10, 30, 40],
+        },
+      })
+
+      await expect(removeMember(SAM.id, SAM.id, NOW)).resolves.toBeUndefined()
+
+      expect(deleted()).toEqual([
+        // Theirs, of the household's recipes they no longer have
+        [SAM.id, [10]],
+        // Each remaining member's own, and the household's, of theirs
+        [ALEX.id, [20]],
+        [`household ${HOUSEHOLD}`, [20]],
+      ])
+      // Every plan was looked at, in the same change, from yesterday on
+      expect(mealPlans.findUpcomingRecipeIds.mock.calls).toEqual([
+        [{ name: 'me', userId: SAM.id }, FROM, TX],
+        [{ name: 'me', userId: ALEX.id }, FROM, TX],
+        [{ name: 'me', userId: JO.id }, FROM, TX],
+        [
+          { name: 'household', userId: ALEX.id, householdId: HOUSEHOLD },
+          FROM,
+          TX,
+        ],
+      ])
+    })
+
+    it('decides what people have once they’ve left, in the same change', async () => {
+      household([ALEX, SAM])
+      plans({ own: { [ALEX.id]: [20] }, library: {} })
+
+      await removeMember(SAM.id, SAM.id, NOW)
+
+      expect(inLibrary).toHaveBeenCalledWith(ALEX.id, [20], TX)
+      const [left] = repo.removeMember.mock.invocationCallOrder
+      for (const seen of inLibrary.mock.invocationCallOrder) {
+        expect(seen).toBeGreaterThan(left)
+      }
+    })
+
+    it('keeps on the household’s plan what any remaining member has', async () => {
+      household([ALEX, SAM, JO])
+      plans({
+        own: {},
+        household: [20, 50],
+        // Only Jo has 50, as a public recipe Jo saved
+        library: { [ALEX.id]: [], [JO.id]: [50] },
+      })
+
+      await removeMember(SAM.id, SAM.id, NOW)
+
+      expect(deleted()).toEqual([[`household ${HOUSEHOLD}`, [20]]])
+      // Jo is only asked about what Alex doesn't have
+      expect(inLibrary).toHaveBeenCalledWith(ALEX.id, [20, 50], TX)
+      expect(inLibrary).toHaveBeenCalledWith(JO.id, [20, 50], TX)
+    })
+
+    it('takes the public recipes they took with them off the plans too, as nobody left has them', async () => {
+      household([ALEX, SAM])
+      // Alex's Chili (10) and Sam's 20 are public, and only their makers
+      // saved them, so they go when Alex leaves, though anyone can see them
+      plans({
+        own: { [ALEX.id]: [20], [SAM.id]: [10] },
+        household: [10, 20],
+        library: { [ALEX.id]: [10], [SAM.id]: [20] },
+        publicIds: [10, 20],
+      })
+
+      await removeMember(ALEX.id, ALEX.id, NOW)
+
+      expect(deleted()).toEqual([
+        [ALEX.id, [20]],
+        [SAM.id, [10]],
+        [`household ${HOUSEHOLD}`, [10]],
+      ])
+      expect(visible).not.toHaveBeenCalled()
+    })
+
+    it('asks nobody else once a remaining member has every recipe', async () => {
+      household([ALEX, SAM, JO])
+      plans({ own: {}, household: [10, 30], library: { [ALEX.id]: [10, 30] } })
+
+      await removeMember(SAM.id, SAM.id, NOW)
+
+      expect(inLibrary).toHaveBeenCalledTimes(1)
+      expect(mealPlans.deleteUpcomingMeals).not.toHaveBeenCalled()
+    })
+
+    it('does the same for a member the owner removes', async () => {
+      household([ALEX, SAM, JO])
+      plans({
+        own: { [JO.id]: [10, 30], [SAM.id]: [30] },
+        household: [30],
+        library: { [JO.id]: [30], [ALEX.id]: [10], [SAM.id]: [10] },
+      })
+
+      await removeMember(ALEX.id, JO.id, NOW)
+
+      expect(deleted()).toEqual([
+        [JO.id, [10]],
+        [SAM.id, [30]],
+        [`household ${HOUSEHOLD}`, [30]],
+      ])
+    })
+
+    it('leaves the household’s plan to go with it when its last member leaves', async () => {
+      household([ALEX])
+      plans({ own: { [ALEX.id]: [10] }, library: { [ALEX.id]: [10] } })
+
+      await removeMember(ALEX.id, ALEX.id, NOW)
+
+      expect(repo.deleteHousehold).toHaveBeenCalledWith(HOUSEHOLD, TX)
+      expect(mealPlans.findUpcomingRecipeIds).toHaveBeenCalledTimes(1)
+      expect(mealPlans.findUpcomingRecipeIds).toHaveBeenCalledWith(
+        { name: 'me', userId: ALEX.id },
+        FROM,
+        TX,
+      )
+      expect(mealPlans.deleteUpcomingMeals).not.toHaveBeenCalled()
+    })
+
+    it('counts from yesterday in UTC, whatever the time of day', async () => {
+      household([ALEX, SAM])
+      plans({ own: { [SAM.id]: [10] }, library: {} })
+
+      await removeMember(SAM.id, SAM.id, new Date('2026-10-24T00:05:00.000Z'))
+
+      expect(deleted()).toEqual([[SAM.id, [10]]])
+    })
+
+    it('takes nothing off any plan when nobody leaves', async () => {
+      household([ALEX, SAM, JO])
+
+      await removeMember(SAM.id, JO.id, NOW)
+      await removeMember(PAT.id, PAT.id, NOW)
+
+      expect(mealPlans.findUpcomingRecipeIds).not.toHaveBeenCalled()
+      expect(mealPlans.deleteUpcomingMeals).not.toHaveBeenCalled()
     })
   })
 

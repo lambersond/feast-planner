@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { forgetPlanScope } from '@/components/plan-scope'
 import { ModalProvider, useModals } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
@@ -7,6 +8,7 @@ import {
   useUpcomingMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import type { PlanScopeName } from '@/schemas/household-schema'
 import type { PlannedMeal, RecentMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
@@ -30,7 +32,7 @@ const RECIPES = [
   recipe(1, 'Chili', ['dinner']),
   recipe(2, 'Cornbread', ['side', 'bread']),
   recipe(3, 'Rice', ['side']),
-  recipe(4, 'Caesar Salad', ['salad']),
+  { ...recipe(4, 'Caesar Salad', ['salad']), addedBy: 'Sam' },
 ]
 
 // Saturday, October 10, 2026 at noon
@@ -45,6 +47,8 @@ const chiliTonight: PlannedMeal = {
 
 type Api = {
   planned?: PlannedMeal[]
+  /** The plan the API says the meals are from. */
+  plannedOn?: PlanScopeName
   /** What was had lately. */
   history?: RecentMeal[]
   /** How adding answers. */
@@ -60,6 +64,7 @@ const json = (body: unknown, status = 200) =>
 
 function mockApi({
   planned = [chiliTonight],
+  plannedOn,
   history = [],
   addStatus = 201,
 }: Api) {
@@ -68,7 +73,9 @@ function mockApi({
     if (url.startsWith('/api/meal-plan/history?')) {
       return json({ recipes: history })
     }
-    if (url.startsWith('/api/meal-plan?')) return json({ meals: planned })
+    if (url.startsWith('/api/meal-plan?')) {
+      return json({ meals: planned, scope: plannedOn })
+    }
     if (url === '/api/meal-plan' && init?.method === 'POST') {
       if (addStatus >= 400) {
         return json(
@@ -131,6 +138,8 @@ const titlesIn = (list: HTMLElement) =>
     .map(item => item.querySelector('p')?.textContent)
 
 beforeEach(() => {
+  localStorage.clear()
+  forgetPlanScope()
   // Only the clock is fake, so promises and user events run as usual
   jest.useFakeTimers({
     now: NOW,
@@ -244,7 +253,44 @@ describe('components/modals/add-dish-modal', () => {
         .mock.calls.find(([, init]) => init?.method === 'POST') ?? []
     expect(JSON.parse(String(init?.body))).toEqual({
       meals: [{ recipeId: 2, date: '2026-10-10', slot: 'dinner' }],
+      scope: 'household',
     })
+  })
+
+  it('adds the dish to the plan the meal is on', async () => {
+    // The household's was asked for, and the person's own came back
+    const dialog = await openChooser({ plannedOn: 'me' })
+
+    await userEvent.click(
+      within(dialog.getByRole('list', { name: 'Your recipes' })).getByRole(
+        'button',
+        { name: 'Add Rice' },
+      ),
+    )
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    const [, init] =
+      jest
+        .mocked(globalThis.fetch)
+        .mock.calls.find(([, init]) => init?.method === 'POST') ?? []
+    expect(JSON.parse(String(init?.body))).toMatchObject({ scope: 'me' })
+  })
+
+  it('says whose another member’s recipe is', async () => {
+    const dialog = await openChooser()
+
+    const salad = within(
+      dialog.getByRole('list', { name: 'Your recipes' }),
+    ).getByRole('button', { name: 'Add Caesar Salad' })
+
+    expect(salad.closest('li')).toHaveTextContent(/Caesar SaladSam’s/)
+    expect(
+      within(dialog.getByRole('list', { name: 'Your recipes' }))
+        .getByRole('button', { name: 'Add Rice' })
+        .closest('li'),
+    ).not.toHaveTextContent('’s')
   })
 
   it.each([

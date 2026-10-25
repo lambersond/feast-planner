@@ -1,6 +1,7 @@
 import clsx from 'clsx'
-import { ChevronLeft, ExternalLink, Flag } from 'lucide-react'
+import { ChevronLeft, ExternalLink, Flag, UserRound } from 'lucide-react'
 import Link from 'next/link'
+import { whose } from '../added-by'
 import { RecipeActions } from '../recipe-actions'
 import { PhotoBusyProvider } from './photo-busy'
 import { RecipePhoto } from './recipe-photo'
@@ -160,7 +161,10 @@ type RecipeDetailsProps = {
   signedIn: boolean
 }
 
-/** A recipe's photo, details, ingredients and steps. */
+/**
+ * A recipe's photo, details, ingredients and steps, saying whose it is when
+ * it's another household member's.
+ */
 export function RecipeDetails({
   recipe,
   isAuthor,
@@ -189,6 +193,13 @@ export function RecipeDetails({
               <h1 className='font-display text-[2rem] leading-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.04]'>
                 {recipe.title}
               </h1>
+              {recipe.addedBy && (
+                // Another household member's, which only they can change
+                <p className='-mt-1 flex items-center gap-1.5 font-semibold text-text-secondary md:-mt-2'>
+                  <UserRound aria-hidden className='size-4 shrink-0' />
+                  {`${whose(recipe.addedBy)} recipe`}
+                </p>
+              )}
               {recipe.sourceUrl && (
                 <p className='text-text-secondary'>
                   From{' '}

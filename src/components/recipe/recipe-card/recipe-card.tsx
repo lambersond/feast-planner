@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { Calendar, Clock, Globe } from 'lucide-react'
 import Link from 'next/link'
+import { AddedBy } from '../added-by'
 import { RecipeActionsMenu } from '../recipe-actions-menu'
 import { RecipePicture } from '../recipe-picture'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
@@ -47,6 +48,7 @@ function _RecipeCard({
             {recipe.title}
           </Link>
         </h2>
+        <AddedBy addedBy={recipe.addedBy} />
         {(time || recipe.sourceName) && (
           <p className='flex min-w-0 items-center gap-3 text-sm text-text-secondary'>
             {time && (

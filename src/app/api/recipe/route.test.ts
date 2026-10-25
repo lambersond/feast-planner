@@ -114,6 +114,35 @@ describe('app/api/recipe', () => {
     expect(service.getRecipe).toHaveBeenCalledWith(5, undefined)
   })
 
+  it('gives a member another member’s recipe, saying whose', async () => {
+    signIn(1)
+    service.getRecipe.mockResolvedValue({
+      ...recipe,
+      id: 5,
+      authorId: 2,
+      addedBy: 'Sam',
+    })
+
+    const response = await GET(request('GET'), context('5'))
+
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toMatchObject({
+      id: 5,
+      authorId: 2,
+      addedBy: 'Sam',
+    })
+    expect(service.getRecipe).toHaveBeenCalledWith(5, 1)
+  })
+
+  it('treats a recipe the person can’t see as not found', async () => {
+    signIn(1)
+    service.getRecipe.mockResolvedValue(undefined as never)
+
+    const response = await GET(request('GET'), context('5'))
+
+    expect(response.status).toBe(404)
+  })
+
   it.each(['abc', '0', '1.5'])('treats the id %p as not found', async id => {
     signIn(1)
 

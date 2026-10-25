@@ -1,8 +1,12 @@
 import 'server-only'
 import { after } from 'next/server'
+import { firstDayToCome, toStoredDate } from '../calendar-day'
+import * as mealPlans from '../meal-plan/meal-plan-repository'
+import { libraryRecipeIds } from '../recipe/recipe-access'
 import * as repository from './household-repository'
 import { HOUSEHOLD_LIMITS as LIMITS } from '@/constants'
 import { pushService } from '@/server/push'
+import type { PlanScope } from './plan-scope'
 import type {
   Household,
   HouseholdState,
@@ -208,15 +212,103 @@ export async function renameHousehold(userId: number, name: string) {
   return withHousehold(userId)
 }
 
+// Meals from yesterday on, as the server's clock has it in UTC, may still be
+// to come where it's earlier in the day
+const upcomingFrom = (now: Date) => toStoredDate(firstDayToCome(now))
+
+/** A plan, and the people who see it. */
+type PlanAndPeople = { scope: PlanScope; people: number[] }
+
+/**
+ * The plans whose people may no longer see recipes once someone has left
+ * the household: theirs, each remaining member's own, and the household's,
+ * unless it went with its last member.
+ */
+function plansAfterLeaving(
+  householdId: number,
+  leaverId: number,
+  remaining: number[],
+): PlanAndPeople[] {
+  const own = (userId: number): PlanAndPeople => ({
+    scope: { name: 'me', userId },
+    people: [userId],
+  })
+  const [anyone] = remaining
+  const household: PlanAndPeople[] =
+    anyone === undefined
+      ? []
+      : [
+          {
+            scope: { name: 'household', userId: anyone, householdId },
+            people: remaining,
+          },
+        ]
+  return [own(leaverId), ...remaining.map(userId => own(userId)), ...household]
+}
+
+/**
+ * The recipes, out of `recipeIds`, in any of these people's library. Other
+ * people's public recipes aren't, though anyone can see them: the app shows
+ * each meal on a plan from the library, so a meal made with one could be
+ * neither seen nor taken off, while it still went on the shopping list.
+ */
+async function seenByAny(
+  people: number[],
+  recipeIds: number[],
+  db: repository.Db,
+) {
+  const seen = new Set<number>()
+  for (const userId of people) {
+    const unseen = recipeIds.filter(id => !seen.has(id))
+    if (unseen.length === 0) break
+    for (const id of await libraryRecipeIds(userId, unseen, db)) seen.add(id)
+  }
+  return seen
+}
+
+/**
+ * Once someone has left, takes off each plan the meals still to come made
+ * with recipes nobody on it has in their library now: the recipes they took
+ * with them, public ones too, off the household's plan and its members' own,
+ * and the household's, off theirs. What was cooked stays in each plan's
+ * history. Read and written through `db`, after the change to the
+ * household, so each library is as that left it.
+ */
+async function dropMealsOutOfSight(
+  householdId: number,
+  leaverId: number,
+  remaining: number[],
+  now: Date,
+  db: repository.Db,
+) {
+  const from = upcomingFrom(now)
+  for (const plan of plansAfterLeaving(householdId, leaverId, remaining)) {
+    const recipeIds = await mealPlans.findUpcomingRecipeIds(
+      plan.scope,
+      from,
+      db,
+    )
+    const seen = await seenByAny(plan.people, recipeIds, db)
+    const unseen = recipeIds.filter(id => !seen.has(id))
+    if (unseen.length > 0) {
+      await mealPlans.deleteUpcomingMeals(plan.scope, from, unseen, db)
+    }
+  }
+}
+
 /**
  * Takes someone out of the household: the person asking, who leaves it, or
  * another member, whom only its owner can remove. The member who joined
  * next earliest owns it once its owner leaves, and once its last member
- * leaves it's deleted, with its invitations.
+ * leaves it's deleted, with its invitations, meal plan and shopping list.
+ * They take their recipes with them, so the meals still to come made with
+ * recipes the plans' people no longer have in their library come off those
+ * plans, in the same change.
  */
 export async function removeMember(
   userId: number,
   memberId: number,
+  now = new Date(),
 ): Promise<HouseholdFailure | undefined> {
   const notFound = memberId === userId ? YOU_NOT_FOUND : MEMBER_NOT_FOUND
   const membership = await repository.findMembership(userId)
@@ -230,6 +322,8 @@ export async function removeMember(
 
     await repository.removeMember(householdId, memberId, db)
     if (ids.length === 1) await repository.deleteHousehold(householdId, db)
+    const remaining = ids.filter(id => id !== memberId)
+    await dropMealsOutOfSight(householdId, memberId, remaining, now, db)
   })
 }
 

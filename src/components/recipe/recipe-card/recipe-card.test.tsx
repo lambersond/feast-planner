@@ -21,6 +21,9 @@ const RECIPE: RecipeSummary = {
   totalTime: 30,
 }
 
+// Sam's, in the household, as the library has it
+const SAMS: RecipeSummary = { ...RECIPE, authorId: 2, addedBy: 'Sam' }
+
 const openModal = jest.fn()
 
 beforeEach(() => {
@@ -33,6 +36,14 @@ const more = () => screen.getByRole('button', { name: 'More for Cornbread' })
 async function choose(name: string) {
   await userEvent.click(more())
   await userEvent.click(screen.getByRole('button', { name }))
+}
+
+// What the More menu offers, left open
+async function menuItems() {
+  await userEvent.click(more())
+  return within(screen.getByRole('dialog'))
+    .getAllByRole('button')
+    .map(item => item.textContent)
 }
 
 describe('components/recipe/recipe-card', () => {
@@ -109,6 +120,40 @@ describe('components/recipe/recipe-card', () => {
     })
   })
 
+  it('says whose another member’s recipe is, under its title', () => {
+    render(<RecipeCard recipe={SAMS} />)
+
+    const title = screen.getByRole('heading', { name: 'Cornbread' })
+    expect(title.nextElementSibling).toHaveTextContent(/^Sam’s$/)
+    // The link to it is still named by its title alone
+    expect(screen.getByRole('link', { name: 'Cornbread' })).toBeInTheDocument()
+  })
+
+  it('says nothing of whose the person’s own recipe is', () => {
+    render(<RecipeCard recipe={{ ...RECIPE, addedBy: '' }} />)
+
+    expect(screen.queryByText(/’s$/)).not.toBeInTheDocument()
+  })
+
+  it('offers only Add to plan for another member’s recipe, as only they can change it', async () => {
+    render(<RecipeCard recipe={SAMS} />)
+
+    const items = await menuItems()
+    expect(items).toEqual(['Add to plan'])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add to plan' }))
+    expect(openModal).toHaveBeenCalledWith('AddToPlanModal', {
+      recipe: { id: 7, title: 'Cornbread', tags: RECIPE.tags },
+    })
+  })
+
+  it('offers Add to plan, Edit and Delete for the person’s own recipe', async () => {
+    render(<RecipeCard recipe={RECIPE} />)
+
+    const items = await menuItems()
+    expect(items).toEqual(['Add to plan', 'Edit', 'Delete'])
+  })
+
   it('has no menu when read-only', () => {
     render(<RecipeCard recipe={RECIPE} readonly />)
 
@@ -135,5 +180,14 @@ describe('components/recipe/recipe-row', () => {
       'AddToPlanModal',
       expect.objectContaining({ recipe: expect.objectContaining({ id: 7 }) }),
     )
+  })
+
+  it('says whose another member’s recipe is, with only Add to plan in its menu', async () => {
+    render(<RecipeRow recipe={SAMS} />)
+
+    const title = screen.getByRole('heading', { name: 'Cornbread' })
+    expect(title.nextElementSibling).toHaveTextContent(/^Sam’s$/)
+    const items = await menuItems()
+    expect(items).toEqual(['Add to plan'])
   })
 })

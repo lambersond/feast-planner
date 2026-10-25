@@ -141,6 +141,18 @@ const deletes = () =>
     .mock.calls.filter(([, init]) => init?.method === 'DELETE')
     .map(([url]) => url)
 
+// What a recipe's More menu offers, once open
+async function menuFor(title: string) {
+  await userEvent.click(
+    screen.getByRole('button', { name: `More for ${title}` }),
+  )
+  const items = within(screen.getByRole('dialog'))
+    .getAllByRole('button')
+    .map(item => item.textContent)
+  await userEvent.keyboard('{Escape}')
+  return items
+}
+
 const replace = jest.fn()
 
 beforeEach(() => {
@@ -314,6 +326,44 @@ describe('components/recipe/recipe-library', () => {
     expect(
       within(row('Gazpacho')).queryByText(/On your plan/),
     ).not.toBeInTheDocument()
+  })
+
+  describe('in a household', () => {
+    const HOUSEHOLDS = [
+      RECIPES[0],
+      {
+        ...recipe(8, 'Lasagna', ['dinner']),
+        authorId: 2,
+        addedBy: 'Sam',
+      },
+      // Theirs, as they saved it, whoever made it
+      { ...RECIPES[1], addedBy: '' },
+    ]
+
+    it.each([
+      ['rows, on phones', false],
+      ['cards, on larger screens', true],
+    ])('says whose another member’s recipe is, in %s', async (_, large) => {
+      screenIsLarge(large)
+      await renderLibrary({ recipes: HOUSEHOLDS })
+
+      expect(shown()).toEqual(['Tomato Soup', 'Lasagna', 'Pancakes'])
+      expect(within(row('Lasagna')).getByText('Sam’s')).toBeVisible()
+      expect(within(row('Tomato Soup')).queryByText(/’s$/)).toBeNull()
+      expect(within(row('Pancakes')).queryByText(/’s$/)).toBeNull()
+      expect(screen.getByText('3 recipes')).toBeInTheDocument()
+    })
+
+    it('leaves another member’s recipe theirs to change, for anyone to plan with', async () => {
+      await renderLibrary({ recipes: HOUSEHOLDS })
+
+      expect(await menuFor('Lasagna')).toEqual(['Add to plan'])
+      expect(await menuFor('Tomato Soup')).toEqual([
+        'Add to plan',
+        'Edit',
+        'Delete',
+      ])
+    })
   })
 
   it('helps add a first recipe when there are none', async () => {

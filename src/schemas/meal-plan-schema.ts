@@ -39,8 +39,15 @@ export const cookMealsSchema = z.object({
   today: dateKeySchema,
 })
 
+/**
+ * A meal that was cooked, with its recipe's title, so it stays in history by
+ * name once its recipe is out of sight, as when whoever it came from has
+ * left the household with it.
+ */
+export type CookedMeal = PlannedMeal & { title: string }
+
 /** Meals someone cooked, the latest first, and whether they cooked earlier ones. */
-export type CookedMeals = { meals: PlannedMeal[]; earlier: boolean }
+export type CookedMeals = { meals: CookedMeal[]; earlier: boolean }
 
 /** A recipe someone had lately: the day they last had it, and how often. */
 export type RecentMeal = { recipeId: number; lastHad: string; times: number }

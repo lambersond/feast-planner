@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 
 /** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 24, 2026'
+export const POLICY_DATE = 'October 25, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 
@@ -82,7 +82,8 @@ export function PrivacyPolicy() {
           <li>
             <b>Your household,</b> if you make or join one: its name, who’s in
             it and who owns it, and the invitations it has sent, with the email
-            address, who sent it and when.
+            address, who sent it and when; and its meal plan, the meals it’s
+            cooked and its shopping list.
           </li>
           <li>
             <b>When you sent each invitation,</b> without the address, to keep
@@ -99,7 +100,8 @@ export function PrivacyPolicy() {
         <p>
           It’s used only to run Feast Planner for you: to show your recipes,
           plan your meals, make your shopping list, read recipes from the pages
-          and photos you give it, and keep your household and its notifications.
+          and photos you give it, and keep your household, what it shares and
+          its notifications.
         </p>
       </Section>
 
@@ -227,12 +229,12 @@ export function PrivacyPolicy() {
 
       <Section id='public-recipes' title='Public recipes'>
         <p>
-          Your recipes are private unless you make them public. You can make up
-          to three public: anyone with the link can see them, including people
-          who aren’t signed in, and search engines may list them. Your name and
-          email address aren’t shown with them. Their photos are public too:
-          they can appear in image search, and apps that show a preview when the
-          link is shared keep a copy.
+          Only you, and the people in your household, see your recipes unless
+          you make them public. You can make up to three public: anyone with the
+          link can see them, including people who aren’t signed in, and search
+          engines may list them. Your name and email address aren’t shown with
+          them. Their photos are public too: they can appear in image search,
+          and apps that show a preview when the link is shared keep a copy.
         </p>
       </Section>
 
@@ -241,8 +243,27 @@ export function PrivacyPolicy() {
           <li>
             The people in a household see each other’s names and profile photos,
             who owns it, and the email addresses it has invited, with who
-            invited them. For now, that’s all being in one shares: your recipes,
-            meal plan and shopping list stay yours.
+            invited them.
+          </li>
+          <li>
+            They see each other’s recipes, private ones included, and the public
+            recipes each of them has saved, and can plan meals with them. Each
+            one says whose it is, by their first name. Only whoever made a
+            recipe can change or delete it, change its photo, or make it public
+            or private.
+          </li>
+          <li>
+            The household has a meal plan, cooked meals and shopping list of its
+            own, which everyone in it sees and changes. Your own meal plan,
+            cooked meals and shopping list stay yours: nobody else sees them.
+          </li>
+          <li>
+            When you leave a household, or are taken out of it, your recipes go
+            with you. The household stops seeing them, and upcoming meals made
+            with them come off its plan, while the meals it’s cooked with them
+            stay in its history, by name. In the same way, you stop seeing the
+            household’s recipes, and upcoming meals made with them come off your
+            own plan.
           </li>
           <li>
             Nobody outside a household sees it. It isn’t on any public page or
@@ -323,8 +344,9 @@ export function PrivacyPolicy() {
         <p>
           A cookie keeps you signed in. Feast Planner has no advertising or
           tracking cookies, and no analytics. Your browser also remembers a few
-          choices for you, such as your meal planner settings and how your
-          shopping list is grouped; these stay in your browser.
+          choices for you, such as your meal planner settings, how your shopping
+          list is grouped, and whether you’re looking at your household’s plan
+          or your own; these stay in your browser.
         </p>
       </Section>
 
@@ -374,17 +396,18 @@ export function PrivacyPolicy() {
         <p>
           What you add is kept until you delete it. You can delete your recipes,
           drafts and planned meals at any time; deleting a recipe deletes its
-          ingredients and steps, and takes it off your plan. Things you add to
-          your shopping list are kept until you remove them, or, once checked
-          off, until your next shop. Removing or replacing a recipe’s photo, or
-          deleting the recipe, deletes the photo within two days, and usually
-          straight away. To delete your account and everything in it, including
-          your photos, email <Email />.
+          ingredients and steps, and takes it off every plan it’s on, your
+          household’s included. Things you add to your shopping list are kept
+          until you remove them, or, once checked off, until your next shop.
+          Removing or replacing a recipe’s photo, or deleting the recipe,
+          deletes the photo within two days, and usually straight away. To
+          delete your account and everything in it, including your photos, email{' '}
+          <Email />.
         </p>
         <p>
           Leaving a household takes you out of it, and its owner can take anyone
-          else out. When the last person leaves, the household and its
-          invitations are deleted.
+          else out. When the last person leaves, the household is deleted, with
+          its invitations, meal plan, cooked meals and shopping list.
         </p>
         <p>
           To report a public recipe, email <Email />.
@@ -416,6 +439,9 @@ export function PrivacyPolicy() {
         <p>
           On October 24, 2026, this page began to cover households, and the
           notifications Feast Planner can send to your devices.
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, households began to share their members’ recipes, and to have a meal plan, cooked meals and shopping list of their own.`}
         </p>
       </Section>
 
