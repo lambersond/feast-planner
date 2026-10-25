@@ -91,19 +91,26 @@ enum MealSlot {
 // A recipe someone plans to have for one meal of one day. A meal can have
 // more than one recipe, such as a main and a side.
 model PlannedMeal {
-  id        Int       @id @default(autoincrement())
-  date      DateTime  @db.Date
-  slot      MealSlot
-  userId    Int
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  recipeId  Int
-  recipe    Recipe    @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  id          Int        @id @default(autoincrement())
+  date        DateTime   @db.Date
+  slot        MealSlot
+  // Whose plan it's on: a person's own (userId), or a household's
+  // (householdId). Exactly one is set, as the migration checks.
+  userId      Int?
+  user        User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  householdId Int?
+  household   Household? @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  recipeId    Int
+  recipe      Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
   // The day it was cooked, once it has been. Cooked meals are off the plan
   // but count as had that day
-  cookedOn  DateTime? @db.Date
-  createdAt DateTime  @default(now())
+  cookedOn    DateTime?  @db.Date
+  createdAt   DateTime   @default(now())
 
+  // Each plan has a recipe once a meal. The column a plan doesn't use is
+  // empty, and empty columns never clash, so each holds for one kind of plan.
   @@unique([userId, date, slot, recipeId])
+  @@unique([householdId, date, slot, recipeId])
   @@index([recipeId])
 }
 
@@ -185,19 +192,23 @@ model AiPageRead {
 // made again from the plan when they choose, so what they check off stays
 // put on every device while they shop.
 model ShoppingList {
-  id        Int                @id @default(autoincrement())
-  userId    Int                @unique
-  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          Int                @id @default(autoincrement())
+  // Whose plan it's made from: a person's own (userId), or a household's
+  // (householdId). Exactly one is set, as the migration checks.
+  userId      Int?               @unique
+  user        User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  householdId Int?               @unique
+  household   Household?         @relation(fields: [householdId], references: [id], onDelete: Cascade)
   // The planned meals it was made from, to tell when the plan has changed
-  mealIds   Int[]
+  mealIds     Int[]
   // How many meals that is, counting dishes eaten together once
-  meals     Int                @default(0)
+  meals       Int                @default(0)
   // The days it covers, from the day it was made to the last planned meal
-  firstDay  DateTime           @db.Date
-  lastDay   DateTime           @db.Date
-  items     ShoppingListItem[]
-  createdAt DateTime           @default(now())
-  updatedAt DateTime           @updatedAt
+  firstDay    DateTime           @db.Date
+  lastDay     DateTime           @db.Date
+  items       ShoppingListItem[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
 }
 
 // One thing to buy, with how much of it the meals need altogether
@@ -228,14 +239,17 @@ model ShoppingListItem {
 // The people someone cooks and shops with. Only its members see anything
 // about it. It goes when its last member leaves, with its invitations.
 model Household {
-  id          Int                   @id @default(autoincrement())
+  id           Int                   @id @default(autoincrement())
   // Empty when it has none, so it goes by its members' first names
-  name        String                @default("")
-  members     HouseholdMember[]
-  invites     HouseholdInvite[]
-  invitesSent HouseholdInviteSent[]
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
+  name         String                @default("")
+  members      HouseholdMember[]
+  invites      HouseholdInvite[]
+  invitesSent  HouseholdInviteSent[]
+  // The household's own meal plan and shopping list, beside each member's
+  plannedMeals PlannedMeal[]
+  shoppingList ShoppingList?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
 }
 
 // Someone in a household. A person is in one at most. The member who joined
