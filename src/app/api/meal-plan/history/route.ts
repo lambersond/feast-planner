@@ -1,15 +1,17 @@
 import { type NextRequest, NextResponse } from 'next/server'
+import { requestedPlan } from '../requested-plan'
 import { errorResponse, withUser } from '@/lib/auth-handlers'
 import { dateKeySchema } from '@/schemas/meal-plan-schema'
 import { mealPlanService } from '@/server/meal-plan'
 
 /**
- * The recipes the user had in the weeks up to today, so picking can favor
- * ones they haven't had lately. The browser says which day it is, since
- * only it knows the user's time zone.
+ * The recipes had on the plan in the weeks up to today, so picking can
+ * favor ones not had lately. The browser says which day it is, since only
+ * it knows the user's time zone.
  */
 export const GET = withUser(async (req: NextRequest, _context, user) => {
-  const today = dateKeySchema.safeParse(req.nextUrl.searchParams.get('today'))
+  const params = req.nextUrl.searchParams
+  const today = dateKeySchema.safeParse(params.get('today'))
   if (!today.success) {
     return errorResponse(
       'INVALID_DATE',
@@ -17,7 +19,9 @@ export const GET = withUser(async (req: NextRequest, _context, user) => {
       400,
     )
   }
+  const scope = await requestedPlan(user.id, params.get('scope'))
+  if (scope instanceof Response) return scope
 
-  const recipes = await mealPlanService.recentMeals(user.id, today.data)
-  return NextResponse.json({ recipes })
+  const recipes = await mealPlanService.recentMeals(scope, today.data)
+  return NextResponse.json({ recipes, scope: scope.name })
 })

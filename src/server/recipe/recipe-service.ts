@@ -1,9 +1,14 @@
 import 'server-only'
 import { after } from 'next/server'
+import { householdOf, whoseRecipe } from './recipe-access'
 import * as repository from './recipe-repository'
 import { MAX_PUBLIC_RECIPES } from '@/constants'
 import { recipeImageService } from '@/server/recipe-image'
-import type { RecipeData, RecipeDetail } from '@/schemas/recipe-schema'
+import type {
+  RecipeData,
+  RecipeDetail,
+  RecipeSummary,
+} from '@/schemas/recipe-schema'
 
 export type RecipeFailure = {
   error: 'NOT_FOUND' | 'PUBLIC_LIMIT_REACHED' | 'PHOTO_REFUSED'
@@ -26,10 +31,17 @@ const PHOTO_REFUSED: RecipeFailure = {
   message: 'That photo can’t be added to this recipe. Try adding it again.',
 }
 
-function toDetail(recipe: repository.RecipeWithDetails): RecipeDetail {
+// Whose a recipe is goes with it only when it's another member's
+const byWhom = (addedBy?: string) => (addedBy ? { addedBy } : {})
+
+function toDetail(
+  recipe: repository.RecipeWithDetails,
+  addedBy?: string,
+): RecipeDetail {
   return {
     id: recipe.id,
     authorId: recipe.authorId,
+    ...byWhom(addedBy),
     title: recipe.title,
     description: recipe.description ?? '',
     sourceUrl: recipe.sourceUrl ?? '',
@@ -54,12 +66,71 @@ function toDetail(recipe: repository.RecipeWithDetails): RecipeDetail {
   }
 }
 
-/** Anyone can read a public recipe. Private recipes are only for their author. */
+function toSummary(
+  recipe: repository.LibraryRecipe,
+  addedBy?: string,
+): RecipeSummary {
+  return {
+    id: recipe.id,
+    authorId: recipe.authorId,
+    ...byWhom(addedBy),
+    title: recipe.title,
+    sourceUrl: recipe.sourceUrl ?? '',
+    sourceName: recipe.sourceName ?? '',
+    imageUrl: recipe.imageUrl ?? '',
+    public: recipe.public ?? false,
+    tags: recipe.tags,
+    prepTime: recipe.prepTime ?? 0,
+    cookTime: recipe.cookTime ?? 0,
+    totalTime: recipe.totalTime ?? 0,
+    calories: recipe.calories ?? 0,
+  }
+}
+
+/**
+ * Anyone can read a public recipe. Other recipes are for whoever made or
+ * saved them, and their household, who are told whose it is.
+ */
 export async function getRecipe(id: number, viewerId?: number) {
   const recipe = await repository.findRecipe(id)
   if (!recipe) return
-  if (!recipe.public && recipe.authorId !== viewerId) return
-  return toDetail(recipe)
+  // Signed out, there's no household to see it through
+  if (viewerId === undefined) {
+    return recipe.public ? toDetail(recipe) : undefined
+  }
+  if (recipe.authorId === viewerId) return toDetail(recipe)
+
+  const people = await householdOf(viewerId)
+  const savers = await repository.findSaversOf(
+    id,
+    people.map(person => person.userId),
+  )
+  const addedBy = whoseRecipe(viewerId, people, recipe.authorId, savers)
+  if (addedBy === undefined && !recipe.public) return
+  return toDetail(recipe, addedBy)
+}
+
+/**
+ * The recipes someone has to plan with: every one they or anyone in their
+ * household saved, each once, oldest first, saying whose it is when it's
+ * another member's.
+ */
+export async function getLibrary(userId: number): Promise<RecipeSummary[]> {
+  const people = await householdOf(userId)
+  const recipes = await repository.findSavedBy(
+    people.map(person => person.userId),
+  )
+  return recipes.map(recipe =>
+    toSummary(
+      recipe,
+      whoseRecipe(
+        userId,
+        people,
+        recipe.authorId,
+        recipe.savedBy.map(saver => saver.id),
+      ),
+    ),
+  )
 }
 
 export async function findSavedFromSource(userId: number, sourceUrl: string) {

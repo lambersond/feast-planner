@@ -8,6 +8,7 @@ import {
   Input,
   Modal,
 } from '@/components/common'
+import { AddedBy } from '@/components/recipe/added-by'
 import { RecipePicture } from '@/components/recipe/recipe-picture'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
@@ -77,6 +78,7 @@ function DishRow({
         <p className='line-clamp-2 font-medium text-text-primary'>
           {recipe.title}
         </p>
+        <AddedBy addedBy={recipe.addedBy} />
         {details && (
           <p className='mt-0.5 truncate text-xs text-text-secondary'>
             {details}
@@ -100,9 +102,10 @@ function DishRow({
 }
 
 /**
- * Another recipe to have with a planned meal, such as a side with dinner:
- * one of the user's recipes, found by name or tag, or one picked for them
- * that they haven't had lately.
+ * Another recipe to have with a planned meal, such as a side with dinner,
+ * on the plan the meal is on: one of the recipes the person can plan with,
+ * their household's too, found by name or tag, or one picked for them that
+ * they haven't had lately.
  */
 export function AddDishModal({
   open = true,

@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { CalendarPlus, Ellipsis, Pencil, Trash2 } from 'lucide-react'
-import { Menu, Popover, usePopover } from '@/components/common'
+import { isAnotherMembers } from '../added-by'
+import { Menu, type Option, Popover, usePopover } from '@/components/common'
 import { useDeleteRecipe } from '@/hooks/use-delete-recipe'
 import { useModals } from '@/hooks/use-modals'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
@@ -22,18 +23,19 @@ function Actions({ recipe }: Readonly<{ recipe: RecipeSummary }>) {
     action()
   }
 
-  return (
-    <Menu
-      options={[
-        {
-          label: 'Add to plan',
-          icon: <CalendarPlus className='size-4' />,
-          onClick: then(() =>
-            openModal('AddToPlanModal', {
-              recipe: { id: recipe.id, title: recipe.title, tags: recipe.tags },
-            }),
-          ),
-        },
+  const addToPlan: Option = {
+    label: 'Add to plan',
+    icon: <CalendarPlus className='size-4' />,
+    onClick: then(() =>
+      openModal('AddToPlanModal', {
+        recipe: { id: recipe.id, title: recipe.title, tags: recipe.tags },
+      }),
+    ),
+  }
+  // Another member's recipe is theirs to change: anyone can plan with it
+  const authorActions: Option[] = isAnotherMembers(recipe)
+    ? []
+    : [
         {
           label: 'Edit',
           icon: <Pencil className='size-4' />,
@@ -46,14 +48,14 @@ function Actions({ recipe }: Readonly<{ recipe: RecipeSummary }>) {
           divider: true,
           onClick: then(() => confirmDelete(recipe)),
         },
-      ]}
-    />
-  )
+      ]
+
+  return <Menu options={[addToPlan, ...authorActions]} />
 }
 
 /**
- * A recipe's More menu, for the card and the row: add it to the plan, edit
- * it or delete it.
+ * A recipe's More menu, for the card and the row: add it to the plan, and
+ * edit or delete it when it isn't another household member's.
  */
 export function RecipeActionsMenu({
   recipe,

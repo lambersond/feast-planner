@@ -139,7 +139,8 @@ export function RecipeActions({
   const photoBusy = usePhotoBusy()
   const [planned, setPlanned] = useState<MealTime>()
   const [copied, setCopied] = useState<'copied' | 'failed'>()
-  // Only recipes someone has saved can go on their plan
+  // Only recipes in someone's library, theirs and their household's, can
+  // go on a plan
   const saved = recipes.some(own => own.id === recipe.id)
 
   const onPlan = () => {

@@ -1,10 +1,26 @@
 import { act, render, screen } from '@testing-library/react'
 import {
   RecipesProvider,
+  useDataApis,
   useLoadRecipes,
+  usePublicRecipeCount,
   useRecipes,
   useRecipesStatus,
 } from './use-recipes'
+import { usePlanToLoad } from '@/components/plan-scope'
+import type { RecipeDetail, RecipeSummary } from '@/schemas/recipe-schema'
+
+jest.mock('@/components/plan-scope', () => ({ usePlanToLoad: jest.fn() }))
+
+// How many times the person has joined or left a household, as plans say
+let householdChanges = 0
+
+beforeEach(() => {
+  householdChanges = 0
+  jest
+    .mocked(usePlanToLoad)
+    .mockImplementation(() => ({ scope: 'household', householdChanges }))
+})
 
 function mockRecipes(...titles: string[]) {
   globalThis.fetch = jest.fn().mockResolvedValue({
@@ -73,6 +89,30 @@ describe('hooks/use-recipes', () => {
     expect(await screen.findByText('error:')).toBeInTheDocument()
   })
 
+  it('loads again when the person joins or leaves a household, keeping the list until then', async () => {
+    mockRecipes('Tomato Soup')
+    const { rerender } = renderTitles()
+    await screen.findByText('ready: Tomato Soup')
+
+    // Joined, so the household's recipes are theirs to plan with too
+    mockRecipes('Tomato Soup', 'Lasagna')
+    householdChanges = 1
+    rerender(
+      <RecipesProvider>
+        <Titles enabled />
+      </RecipesProvider>,
+    )
+
+    expect(screen.getByText('ready: Tomato Soup')).toBeInTheDocument()
+    expect(
+      await screen.findByText('ready: Tomato Soup, Lasagna'),
+    ).toBeInTheDocument()
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      '/api/user',
+      expect.anything(),
+    )
+  })
+
   it('forgets the recipes after signing out', async () => {
     mockRecipes('Tomato Soup')
     const { rerender } = renderTitles()
@@ -85,5 +125,64 @@ describe('hooks/use-recipes', () => {
     )
 
     expect(await screen.findByText('idle:')).toBeInTheDocument()
+  })
+})
+
+const DETAIL: RecipeDetail = {
+  id: 1,
+  authorId: 1,
+  title: 'Tomato Soup',
+  description: '',
+  sourceUrl: '',
+  sourceName: '',
+  imageUrl: '',
+  prepTime: 0,
+  cookTime: 0,
+  totalTime: 0,
+  servings: 0,
+  tags: [],
+  ingredients: [],
+  steps: [],
+  public: true,
+}
+
+describe('hooks/use-recipes useDataApis', () => {
+  let apis: ReturnType<typeof useDataApis>
+  let recipes: RecipeSummary[]
+
+  function Library() {
+    apis = useDataApis()
+    recipes = useRecipes()
+    return <p>{`${usePublicRecipeCount(1)} public`}</p>
+  }
+
+  beforeEach(() => {
+    render(
+      <RecipesProvider>
+        <Library />
+      </RecipesProvider>,
+    )
+  })
+
+  it('keeps whose another member’s recipe is, as the library has it', () => {
+    act(() => apis.addRecipe({ ...DETAIL, authorId: 2, addedBy: 'Sam' }))
+    expect(recipes[0]).toMatchObject({ id: 1, addedBy: 'Sam' })
+
+    act(() => apis.replaceRecipe({ ...DETAIL, title: 'Soup', addedBy: '' }))
+    expect(recipes[0]).toMatchObject({ id: 1, title: 'Soup' })
+    expect(recipes[0]).not.toHaveProperty('addedBy')
+  })
+
+  // Only the person's own count against the limit, not their household's
+  it('counts only the public recipes the person made', () => {
+    act(() => {
+      apis.setRecipes([
+        { ...DETAIL, id: 1 },
+        { ...DETAIL, id: 2, authorId: 2, addedBy: 'Sam' },
+        { ...DETAIL, id: 3, public: false },
+      ])
+    })
+
+    expect(screen.getByText('1 public')).toBeInTheDocument()
   })
 })

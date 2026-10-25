@@ -27,6 +27,14 @@ export const forgetDeviceSchema = z.object({
   endpoint: z.string().min(1).max(2048),
 })
 
+/**
+ * Which meal plan and shopping list a request is about: the household's (the
+ * one people get when they're in one) or the person's own.
+ */
+export const planScopeSchema = z.enum(['household', 'me'])
+
+export type PlanScopeName = z.infer<typeof planScopeSchema>
+
 /** Someone in the household, as its members see them. */
 export type HouseholdMember = {
   userId: number

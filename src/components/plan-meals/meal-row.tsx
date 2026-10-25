@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { RefreshCw, X } from 'lucide-react'
 import Link from 'next/link'
 import { Button, Select } from '@/components/common'
+import { AddedBy } from '@/components/recipe/added-by'
 import { RecipePicture } from '@/components/recipe/recipe-picture'
 import { MEAL_SLOTS, type MealSlot } from '@/constants'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
@@ -113,6 +114,7 @@ export function MealRow({
           >
             {recipe.title}
           </Link>
+          <AddedBy addedBy={recipe.addedBy} />
           {details && (
             <p className='mt-0.5 truncate text-sm text-text-secondary'>
               {details}

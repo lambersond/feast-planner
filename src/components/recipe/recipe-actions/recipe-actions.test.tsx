@@ -129,6 +129,31 @@ describe('components/recipe/recipe-actions', () => {
     ).toHaveAttribute('href', '/')
   })
 
+  it('plans another member’s recipe, from the household’s library, without its author’s actions', async () => {
+    renderPage(true, false, { ...RECIPE, authorId: 2, addedBy: 'Sam' })
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Add to plan' }),
+    )
+    expect(openModal).toHaveBeenCalledWith(
+      'AddToPlanModal',
+      expect.objectContaining({
+        recipe: { id: 7, title: 'Cornbread', tags: ['side'] },
+      }),
+    )
+    for (const action of ['Edit', 'Delete']) {
+      expect(
+        screen.queryByRole('button', { name: action }),
+      ).not.toBeInTheDocument()
+    }
+    // A public one's link is still theirs to share
+    const menu = await openMenu()
+    expect(menu.queryByText('Public')).not.toBeInTheDocument()
+    expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual([
+      'Copy link',
+    ])
+  })
+
   it('isn’t offered for someone else’s recipe they haven’t saved', async () => {
     renderPage(false, false)
 

@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { generateMetadata } from './page'
+import RecipePage, { generateMetadata } from './page'
 import { SHARE_LOGO } from '@/constants'
 import { getSessionUserId } from '@/lib/auth'
 import { recipeService } from '@/server/recipe'
@@ -29,6 +29,8 @@ function found(changes: Partial<typeof recipe> = {}) {
 
 const metadataFor = (id = '5') =>
   generateMetadata({ params: Promise.resolve({ id }) })
+
+const pageFor = (id = '5') => RecipePage({ params: Promise.resolve({ id }) })
 
 beforeEach(() => {
   jest.mocked(getSessionUserId).mockResolvedValue(1 as never)
@@ -77,5 +79,36 @@ describe('app/recipes/[id] metadata', () => {
     await expect(metadataFor('99')).resolves.toEqual({
       title: 'Recipe not found | Feast Planner',
     })
+  })
+})
+
+describe('app/recipes/[id] page', () => {
+  it('gives the author their recipe with its author-only actions', async () => {
+    found()
+
+    const page = await pageFor()
+
+    expect(page.props).toEqual({
+      recipe: { ...recipe },
+      isAuthor: true,
+      signedIn: true,
+    })
+    expect(recipeService.getRecipe).toHaveBeenCalledWith(5, 1)
+  })
+
+  it('gives a member another member’s recipe saying whose, without the author’s actions', async () => {
+    jest.mocked(getSessionUserId).mockResolvedValue(2 as never)
+    jest
+      .mocked(recipeService.getRecipe)
+      .mockResolvedValue({ ...recipe, addedBy: 'Sam' } as never)
+
+    const page = await pageFor()
+
+    expect(page.props).toEqual({
+      recipe: { ...recipe, addedBy: 'Sam' },
+      isAuthor: false,
+      signedIn: true,
+    })
+    expect(recipeService.getRecipe).toHaveBeenCalledWith(5, 2)
   })
 })

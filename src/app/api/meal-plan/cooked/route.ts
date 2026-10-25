@@ -1,11 +1,12 @@
 import { type NextRequest, NextResponse } from 'next/server'
+import { requestedPlan } from '../requested-plan'
 import { errorResponse, withUser } from '@/lib/auth-handlers'
 import { dateKeySchema } from '@/schemas/meal-plan-schema'
 import { mealPlanService } from '@/server/meal-plan'
 
 /**
- * The meals the user cooked from the day `since` to `until`, the latest
- * first, and whether they cooked any before.
+ * The plan's meals cooked from the day `since` to `until`, the latest
+ * first, and whether any were cooked before.
  */
 export const GET = withUser(async (req: NextRequest, _context, user) => {
   const params = req.nextUrl.searchParams
@@ -18,8 +19,13 @@ export const GET = withUser(async (req: NextRequest, _context, user) => {
       400,
     )
   }
+  const scope = await requestedPlan(user.id, params.get('scope'))
+  if (scope instanceof Response) return scope
 
-  return NextResponse.json(
-    await mealPlanService.cookedMeals(user.id, since.data, until.data),
+  const cooked = await mealPlanService.cookedMeals(
+    scope,
+    since.data,
+    until.data,
   )
+  return NextResponse.json({ ...cooked, scope: scope.name })
 })

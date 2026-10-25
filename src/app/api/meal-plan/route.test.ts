@@ -5,9 +5,11 @@ import { DELETE } from './[id]/route'
 import { GET as COOKED } from './cooked/route'
 import { GET as HISTORY } from './history/route'
 import { GET, PATCH, POST } from './route'
+import { planScopeFor } from '@/server/household/plan-scope'
 import { mealPlanService } from '@/server/meal-plan'
 
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
+jest.mock('@/server/household/plan-scope', () => ({ planScopeFor: jest.fn() }))
 jest.mock('@/server/meal-plan', () => ({
   mealPlanService: {
     cookedMeals: jest.fn(),
@@ -20,6 +22,11 @@ jest.mock('@/server/meal-plan', () => ({
 }))
 
 const service = jest.mocked(mealPlanService)
+const scopeFor = jest.mocked(planScopeFor)
+
+// The plans someone gets: their household's, or their own
+const HOME = { name: 'household', userId: 1, householdId: 40 } as const
+const ME = { name: 'me', userId: 1 } as const
 // getToken resolves to null when nobody is signed in
 const signIn = (id?: number) =>
   jest.mocked(getToken).mockResolvedValue((id ? { id } : undefined) as never)
@@ -35,6 +42,10 @@ const context = (id: string) => ({ params: Promise.resolve({ id }) })
 
 const dinner = { recipeId: 3, date: '2026-10-12', slot: 'dinner' }
 const cook = { ids: [4, 5], cooked: true, today: '2026-10-12' }
+
+beforeEach(() => {
+  scopeFor.mockResolvedValue(HOME)
+})
 
 describe('app/api/meal-plan', () => {
   it('requires a signed-in user', async () => {
@@ -68,12 +79,62 @@ describe('app/api/meal-plan', () => {
       expect(response.status).toBe(200)
       await expect(response.json()).resolves.toEqual({
         meals: [{ id: 9, ...dinner }],
+        scope: 'household',
       })
+      // Asking for no plan in particular gets the household's
+      expect(scopeFor).toHaveBeenCalledWith(1, undefined)
       expect(service.listPlannedMeals).toHaveBeenCalledWith(
-        1,
+        HOME,
         '2026-10-12',
         undefined,
       )
+    })
+
+    it.each([['household'], ['me']])(
+      'lists the plan the browser asks for (%s)',
+      async scope => {
+        signIn(1)
+        service.listPlannedMeals.mockResolvedValue([])
+
+        await GET(request('GET', `?from=2026-10-12&scope=${scope}`), {})
+
+        expect(scopeFor).toHaveBeenCalledWith(1, scope)
+      },
+    )
+
+    it('says it’s the person’s own plan when they asked for a household they’re not in', async () => {
+      signIn(1)
+      scopeFor.mockResolvedValue(ME)
+      service.listPlannedMeals.mockResolvedValue([])
+
+      const response = await GET(
+        request('GET', '?from=2026-10-12&scope=household'),
+        {},
+      )
+
+      await expect(response.json()).resolves.toEqual({ meals: [], scope: 'me' })
+      expect(service.listPlannedMeals).toHaveBeenCalledWith(
+        ME,
+        '2026-10-12',
+        undefined,
+      )
+    })
+
+    it('turns away a plan that isn’t one', async () => {
+      signIn(1)
+
+      const response = await GET(
+        request('GET', '?from=2026-10-12&scope=everyone'),
+        {},
+      )
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toEqual({
+        error: 'INVALID_SCOPE',
+        message: 'Say which plan it’s for: household or me.',
+      })
+      expect(scopeFor).not.toHaveBeenCalled()
+      expect(service.listPlannedMeals).not.toHaveBeenCalled()
     })
 
     it('lists the meals between two days', async () => {
@@ -87,7 +148,7 @@ describe('app/api/meal-plan', () => {
 
       expect(response.status).toBe(200)
       expect(service.listPlannedMeals).toHaveBeenCalledWith(
-        1,
+        HOME,
         '2026-10-04',
         '2026-10-10',
       )
@@ -121,8 +182,40 @@ describe('app/api/meal-plan', () => {
       expect(response.status).toBe(201)
       await expect(response.json()).resolves.toEqual({
         meals: [{ id: 9, ...dinner }],
+        scope: 'household',
       })
-      expect(service.planMeals).toHaveBeenCalledWith(1, [dinner])
+      expect(scopeFor).toHaveBeenCalledWith(1, undefined)
+      expect(service.planMeals).toHaveBeenCalledWith(HOME, [dinner])
+    })
+
+    it('plans them on the plan the body names', async () => {
+      signIn(1)
+      scopeFor.mockResolvedValue(ME)
+      service.planMeals.mockResolvedValue([])
+
+      const response = await POST(
+        request('POST', '', { meals: [dinner], scope: 'me' }),
+        {},
+      )
+
+      await expect(response.json()).resolves.toEqual({ meals: [], scope: 'me' })
+      expect(scopeFor).toHaveBeenCalledWith(1, 'me')
+      expect(service.planMeals).toHaveBeenCalledWith(ME, [dinner])
+    })
+
+    it('turns away a plan that isn’t one', async () => {
+      signIn(1)
+
+      const response = await POST(
+        request('POST', '', { meals: [dinner], scope: 7 }),
+        {},
+      )
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'INVALID_SCOPE',
+      })
+      expect(service.planMeals).not.toHaveBeenCalled()
     })
 
     it.each([
@@ -144,7 +237,7 @@ describe('app/api/meal-plan', () => {
       expect(service.planMeals).not.toHaveBeenCalled()
     })
 
-    it('says when a recipe isn’t the user’s', async () => {
+    it('says when a recipe isn’t one the user can see', async () => {
       signIn(1)
       service.planMeals.mockResolvedValue({
         error: 'NOT_FOUND',
@@ -165,7 +258,19 @@ describe('app/api/meal-plan', () => {
       const response = await PATCH(request('PATCH', '', cook), {})
 
       expect(response.status).toBe(204)
-      expect(service.setCooked).toHaveBeenCalledWith(1, [4, 5], '2026-10-12')
+      expect(scopeFor).toHaveBeenCalledWith(1, undefined)
+      expect(service.setCooked).toHaveBeenCalledWith(HOME, [4, 5], '2026-10-12')
+    })
+
+    it('marks meals on the plan the body names', async () => {
+      signIn(1)
+      scopeFor.mockResolvedValue(ME)
+      service.setCooked.mockResolvedValue(true)
+
+      await PATCH(request('PATCH', '', { ...cook, scope: 'me' }), {})
+
+      expect(scopeFor).toHaveBeenCalledWith(1, 'me')
+      expect(service.setCooked).toHaveBeenCalledWith(ME, [4, 5], '2026-10-12')
     })
 
     it('puts them back on the plan', async () => {
@@ -178,7 +283,7 @@ describe('app/api/meal-plan', () => {
       )
 
       expect(response.status).toBe(204)
-      expect(service.setCooked).toHaveBeenCalledWith(1, [4, 5], undefined)
+      expect(service.setCooked).toHaveBeenCalledWith(HOME, [4, 5], undefined)
     })
 
     it.each([
@@ -198,6 +303,22 @@ describe('app/api/meal-plan', () => {
       expect(service.setCooked).not.toHaveBeenCalled()
     })
 
+    it('turns away a plan that isn’t one', async () => {
+      signIn(1)
+
+      const response = await PATCH(
+        request('PATCH', '', { ...cook, scope: 'theirs' }),
+        {},
+      )
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'INVALID_SCOPE',
+      })
+      expect(service.setCooked).not.toHaveBeenCalled()
+    })
+
+    // On another plan, or gone
     it('says when the meals aren’t on the plan', async () => {
       signIn(1)
       service.setCooked.mockResolvedValue(false)
@@ -219,9 +340,39 @@ describe('app/api/meal-plan', () => {
       const response = await DELETE(request('DELETE', '/5'), context('5'))
 
       expect(response.status).toBe(204)
-      expect(service.removePlannedMeal).toHaveBeenCalledWith(1, 5)
+      // A request without a body asks for no plan in particular
+      expect(scopeFor).toHaveBeenCalledWith(1, undefined)
+      expect(service.removePlannedMeal).toHaveBeenCalledWith(HOME, 5)
     })
 
+    it('takes it off the plan the body names', async () => {
+      signIn(1)
+      scopeFor.mockResolvedValue(ME)
+      service.removePlannedMeal.mockResolvedValue(true)
+
+      const response = await DELETE(
+        request('DELETE', '/5', { scope: 'me' }),
+        context('5'),
+      )
+
+      expect(response.status).toBe(204)
+      expect(scopeFor).toHaveBeenCalledWith(1, 'me')
+      expect(service.removePlannedMeal).toHaveBeenCalledWith(ME, 5)
+    })
+
+    it('turns away a plan that isn’t one', async () => {
+      signIn(1)
+
+      const response = await DELETE(
+        request('DELETE', '/5', { scope: 'all' }),
+        context('5'),
+      )
+
+      expect(response.status).toBe(400)
+      expect(service.removePlannedMeal).not.toHaveBeenCalled()
+    })
+
+    // On another plan, or gone
     it('says when the meal isn’t on the plan', async () => {
       signIn(1)
       service.removePlannedMeal.mockResolvedValue(false)
@@ -267,6 +418,7 @@ describe('app/api/meal-plan', () => {
             date: '2026-10-09',
             slot: 'dinner' as const,
             cookedOn: '2026-10-09',
+            title: 'Chili',
           },
         ],
         earlier: false,
@@ -278,9 +430,36 @@ describe('app/api/meal-plan', () => {
         {},
       )
 
-      await expect(response.json()).resolves.toEqual(cooked)
+      await expect(response.json()).resolves.toEqual({
+        ...cooked,
+        scope: 'household',
+      })
+      expect(scopeFor).toHaveBeenCalledWith(1, undefined)
       expect(service.cookedMeals).toHaveBeenCalledWith(
-        1,
+        HOME,
+        '2026-07-13',
+        '2026-10-10',
+      )
+    })
+
+    it('lists what was cooked on the plan asked for', async () => {
+      signIn(1)
+      scopeFor.mockResolvedValue(ME)
+      service.cookedMeals.mockResolvedValue({ meals: [], earlier: false })
+
+      const response = await COOKED(
+        request('GET', '/cooked?since=2026-07-13&until=2026-10-10&scope=me'),
+        {},
+      )
+
+      await expect(response.json()).resolves.toEqual({
+        meals: [],
+        earlier: false,
+        scope: 'me',
+      })
+      expect(scopeFor).toHaveBeenCalledWith(1, 'me')
+      expect(service.cookedMeals).toHaveBeenCalledWith(
+        ME,
         '2026-07-13',
         '2026-10-10',
       )
@@ -290,6 +469,7 @@ describe('app/api/meal-plan', () => {
       ['no days', ''],
       ['days out of order', '?since=2026-10-10&until=2026-10-01'],
       ['a day that isn’t one', '?since=2026-07-13&until=today'],
+      ['a plan that isn’t one', '?since=2026-07-13&until=2026-10-10&scope=x'],
     ])('turns away %s', async (_, query) => {
       signIn(1)
 
@@ -337,8 +517,40 @@ describe('app/api/meal-plan', () => {
 
       await expect(response.json()).resolves.toEqual({
         recipes: [{ recipeId: 3, lastHad: '2026-10-08', times: 2 }],
+        scope: 'household',
       })
-      expect(service.recentMeals).toHaveBeenCalledWith(1, '2026-10-12')
+      expect(scopeFor).toHaveBeenCalledWith(1, undefined)
+      expect(service.recentMeals).toHaveBeenCalledWith(HOME, '2026-10-12')
+    })
+
+    it('looks back on the plan asked for', async () => {
+      signIn(1)
+      scopeFor.mockResolvedValue(ME)
+      service.recentMeals.mockResolvedValue([])
+
+      const response = await HISTORY(
+        request('GET', '/history?today=2026-10-12&scope=me'),
+        {},
+      )
+
+      await expect(response.json()).resolves.toEqual({
+        recipes: [],
+        scope: 'me',
+      })
+      expect(scopeFor).toHaveBeenCalledWith(1, 'me')
+      expect(service.recentMeals).toHaveBeenCalledWith(ME, '2026-10-12')
+    })
+
+    it('turns away a plan that isn’t one', async () => {
+      signIn(1)
+
+      const response = await HISTORY(
+        request('GET', '/history?today=2026-10-12&scope=x'),
+        {},
+      )
+
+      expect(response.status).toBe(400)
+      expect(service.recentMeals).not.toHaveBeenCalled()
     })
   })
 })

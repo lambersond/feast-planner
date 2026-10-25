@@ -171,7 +171,16 @@ export const photoImportSchema = z.object(
 )
 
 /** A saved recipe, as the API returns it. */
-export type RecipeDetail = RecipeInput & { id: number; authorId: number }
+export type RecipeDetail = RecipeInput & {
+  id: number
+  authorId: number
+  /**
+   * Whose it is, when it's another household member's: the first name of the
+   * member who made it, or saved it when its maker isn't one. Absent or ''
+   * for the person's own.
+   */
+  addedBy?: string
+}
 
 /** The fields recipe lists and cards need. */
 export type RecipeSummary = Pick<
@@ -188,4 +197,5 @@ export type RecipeSummary = Pick<
   | 'cookTime'
   | 'totalTime'
   | 'calories'
+  | 'addedBy'
 >

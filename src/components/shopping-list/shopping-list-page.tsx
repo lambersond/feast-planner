@@ -16,7 +16,7 @@ import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { AddItems } from './add-items'
 import {
-  ADDED_BY_YOU,
+  addedTitle,
   byItem,
   canGroup,
   groupedText,
@@ -26,24 +26,36 @@ import {
   type ListGroup,
 } from './groups'
 import { Alert, Button, buttonStyles, LogoLoader } from '@/components/common'
+import {
+  notePlanScope,
+  planOwner,
+  PlanScopeLoading,
+  PlanScopeSwitch,
+  usePlanScope,
+} from '@/components/plan-scope'
 import { useNow } from '@/hooks/use-now'
 import { throughDay, toDateKey } from '@/utils/meal-schedule'
 import {
   checkShoppingItem,
   fetchShoppingList,
   makeShoppingList,
+  type PlanShoppingList,
   removeShoppingItem,
 } from '@/utils/shopping-list-api'
+import type { PlanScopeName } from '@/schemas/household-schema'
 import type {
   ShoppingList,
   ShoppingListItem,
-  ShoppingListState,
 } from '@/schemas/shopping-list-schema'
 
-type Loaded =
+type Loaded = {
+  /** The plan asked for, and the household changes counted then, as `loadKey` has them. */
+  key: string
+} & (
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; state: ShoppingListState }
+  | { status: 'ready'; state: PlanShoppingList }
+)
 
 const mealCount = (count: number) =>
   `${count} ${count === 1 ? 'meal' : 'meals'}`
@@ -52,36 +64,44 @@ const errorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback
 
 // The first visit makes a list as soon as there's a plan to make it from,
-// as it does when the list is only things people added, or a new shop's
-async function openList(from: string): Promise<ShoppingListState> {
-  const state = await fetchShoppingList(from)
+// as it does when the list is only things people added, or a new shop's.
+// It's made for the plan the list came from, which is the person's own when
+// they asked for the household's and are in none.
+async function openList(
+  scope: PlanScopeName,
+  from: string,
+): Promise<PlanShoppingList> {
+  const state = await fetchShoppingList(scope, from)
   if (state.planned === 0 || (state.list && state.list.meals > 0)) return state
   return {
-    list: await makeShoppingList(from),
+    list: await makeShoppingList(state.scope, from),
     planned: state.planned,
     changed: false,
+    scope: state.scope,
   }
 }
 
 type OnRemove = (item: ShoppingListItem, button: HTMLButtonElement) => void
 
-// One row for each thing to buy, with the recipes that need it underneath.
-// In a group, the amount and note are the group's. What people added
-// themselves can be removed.
+// One row for each thing to buy, with the recipes that need it underneath,
+// or, for what people added themselves, `added`. In a group, the amount and
+// note are the group's. What people added themselves can be removed.
 function ItemRow({
   item,
   amount = item.amount,
   note,
+  added,
   onToggle,
   onRemove,
 }: Readonly<{
   item: ShoppingListItem
   amount?: string
   note?: string
+  added: string
   onToggle: (item: ShoppingListItem) => void
   onRemove: OnRemove
 }>) {
-  const recipes = note ?? (item.custom ? ADDED_BY_YOU : item.recipes.join(', '))
+  const recipes = note ?? (item.custom ? added : item.recipes.join(', '))
 
   return (
     <li className='flex items-center gap-2'>
@@ -201,10 +221,12 @@ function GroupingChoice({ grouping }: Readonly<{ grouping: Grouping }>) {
 // One meal or dish, and what it needs. What's checked off stays in place.
 function GroupSection({
   group,
+  added,
   onToggle,
   onRemove,
 }: Readonly<{
   group: ListGroup
+  added: string
   onToggle: (item: ShoppingListItem) => void
   onRemove: OnRemove
 }>) {
@@ -227,6 +249,7 @@ function GroupSection({
             item={row.item}
             amount={row.amount}
             note={row.note}
+            added={added}
             onToggle={onToggle}
             onRemove={onRemove}
           />
@@ -249,7 +272,14 @@ function rowIndex(page: HTMLElement | null, row: Element | null) {
 function ShoppingListContent() {
   const now = useNow()
   const today = toDateKey(now)
-  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
+  const plan = usePlanScope()
+  // The plan chosen, loaded again when the person joins or leaves a household
+  const loadKey = `${plan.scope} ${plan.householdChanges}`
+  const { scope } = plan
+  const [loaded, setLoaded] = useState<Loaded>({
+    key: loadKey,
+    status: 'loading',
+  })
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string>()
   const [copied, setCopied] = useState(false)
@@ -267,16 +297,19 @@ function ShoppingListContent() {
   )
 
   // Loads the list, and again when the tab comes back into view, as when
-  // it's been checked off on another device
+  // it's been checked off on another device, or another plan is chosen
   useEffect(() => {
     let cancelled = false
     const load = async (quietly: boolean) => {
       try {
-        const state = await openList(today)
-        if (!cancelled) setLoaded({ status: 'ready', state })
+        const state = await openList(scope, today)
+        if (cancelled) return
+        notePlanScope(scope, state.scope)
+        setLoaded({ key: loadKey, status: 'ready', state })
       } catch (error_) {
         if (cancelled || quietly) return
         setLoaded({
+          key: loadKey,
           status: 'error',
           message: errorMessage(
             error_,
@@ -295,7 +328,7 @@ function ShoppingListContent() {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [today])
+  }, [today, loadKey, scope])
 
   // After something's removed, focus moves to the next row's checkbox, or
   // the one before, or to what's checked off when it's tucked away, or to
@@ -309,10 +342,18 @@ function ShoppingListContent() {
     ;(next ?? doneToggle.current ?? addField.current)?.focus()
   })
 
-  if (loaded.status === 'loading') return <LogoLoader />
+  // Another plan's list, just chosen, loads under the switch
+  const switching = loaded.key !== loadKey && loaded.status !== 'loading'
+  if (loaded.status === 'loading' && !switching) return <LogoLoader />
 
-  const state = loaded.status === 'ready' ? loaded.state : undefined
+  const shownKey = loaded.key
+  const state =
+    loaded.status === 'ready' && !switching ? loaded.state : undefined
   const list = state?.list
+  // Changes go to the plan whose list shows
+  const listScope = state?.scope ?? scope
+  // On the household's list, what members added themselves is nobody's
+  const addedBy = addedTitle(listScope)
   const toBuy = byItem(list?.items.filter(item => !item.checked) ?? [])
   const done = byItem(list?.items.filter(item => item.checked) ?? [])
   // A list of only what people added has nothing to group by
@@ -322,9 +363,9 @@ function ShoppingListContent() {
   const empty = !list || (list.meals === 0 && list.items.length === 0)
   let groups: ListGroup[] | undefined
   if (list && groupable && grouping === 'meal') {
-    groups = groupsByMeal(list.items, now)
+    groups = groupsByMeal(list.items, now, addedBy)
   } else if (list && groupable && grouping === 'dish') {
-    groups = groupsByDish(list.items)
+    groups = groupsByDish(list.items, addedBy)
   }
 
   const changeItems = (
@@ -358,7 +399,7 @@ function ShoppingListContent() {
     setCopied(false)
     setChecked(item.id, checked)
     try {
-      await checkShoppingItem(item.id, checked, today)
+      await checkShoppingItem(listScope, item.id, checked, today)
     } catch (error_) {
       setChecked(item.id, item.checked)
       setError(errorMessage(error_, 'That couldn’t be saved. Try again.'))
@@ -373,7 +414,7 @@ function ShoppingListContent() {
     removedAt.current = rowIndex(page.current, button.closest('li'))
     changeItems(items => items.filter(other => other.id !== item.id))
     try {
-      await removeShoppingItem(item.id)
+      await removeShoppingItem(listScope, item.id)
     } catch (error_) {
       changeItems(items =>
         items.some(other => other.id === item.id)
@@ -384,12 +425,13 @@ function ShoppingListContent() {
     }
   }
 
-  // The list an add returns, which it made when there wasn't one
+  // The list an add returns, which it made when there wasn't one, unless
+  // another plan's list shows by then
   const added = (addedTo: ShoppingList) => {
     setError(undefined)
     setCopied(false)
     setLoaded(current =>
-      current.status === 'ready'
+      current.status === 'ready' && current.key === shownKey
         ? { ...current, state: { ...current.state, list: addedTo } }
         : current,
     )
@@ -400,11 +442,21 @@ function ShoppingListContent() {
     setError(undefined)
     setCopied(false)
     try {
-      const made = await makeShoppingList(today)
-      setLoaded({
-        status: 'ready',
-        state: { list: made, planned: made.meals, changed: false },
-      })
+      const made = await makeShoppingList(listScope, today)
+      setLoaded(current =>
+        current.key === shownKey
+          ? {
+              key: shownKey,
+              status: 'ready',
+              state: {
+                list: made,
+                planned: made.meals,
+                changed: false,
+                scope: listScope,
+              },
+            }
+          : current,
+      )
     } catch (error_) {
       setError(
         errorMessage(error_, 'Your shopping list couldn’t be made. Try again.'),
@@ -447,9 +499,16 @@ function ShoppingListContent() {
             </Button>
           )}
         </div>
+        {/* A household's name can be long without a space */}
+        {plan.household && (
+          <p className='text-text-secondary wrap-anywhere'>
+            {planOwner(plan.scope, plan.household)}
+          </p>
+        )}
         {list && list.meals > 0 && (
           <p className='text-text-secondary'>
-            {`For ${mealCount(list.meals)} ${throughDay(list.lastDay, now)}`}
+            {/* Under whose list it is, it needn't say "For" again */}
+            {`${plan.household ? '' : 'For '}${mealCount(list.meals)} ${throughDay(list.lastDay, now)}`}
           </p>
         )}
         {list && list.items.length > 0 && (
@@ -473,12 +532,22 @@ function ShoppingListContent() {
         )}
       </header>
 
-      {loaded.status === 'error' && (
+      {plan.household && (
+        <PlanScopeSwitch
+          scope={plan.scope}
+          household={plan.household}
+          onChange={plan.setScope}
+        />
+      )}
+      {switching && <PlanScopeLoading scope={plan.scope} />}
+
+      {loaded.status === 'error' && !switching && (
         <Alert tone='error'>{loaded.message}</Alert>
       )}
 
       {state && (
         <AddItems
+          scope={listScope}
           today={today}
           list={list}
           onAdded={added}
@@ -501,8 +570,7 @@ function ShoppingListContent() {
             </Button>
           }
         >
-          Your meal plan has changed since this list was made. Updating it keeps
-          your checks, except on things the new meals need.
+          {`${listScope === 'household' ? 'The household’s' : 'Your'} meal plan has changed since this list was made. Updating it keeps the checks, except on things the new meals need.`}
         </Alert>
       )}
       {error && <Alert tone='error'>{error}</Alert>}
@@ -561,6 +629,7 @@ function ShoppingListContent() {
             <GroupSection
               key={group.key}
               group={group}
+              added={addedBy}
               onToggle={toggle}
               onRemove={remove}
             />
@@ -576,6 +645,7 @@ function ShoppingListContent() {
                 <ItemRow
                   key={item.id}
                   item={item}
+                  added={addedBy}
                   onToggle={toggle}
                   onRemove={remove}
                 />
@@ -610,6 +680,7 @@ function ShoppingListContent() {
                     <ItemRow
                       key={item.id}
                       item={item}
+                      added={addedBy}
                       onToggle={toggle}
                       onRemove={remove}
                     />

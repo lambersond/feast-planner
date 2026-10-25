@@ -1,12 +1,15 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UpcomingMeals } from './upcoming-meals'
+import { resetHouseholdState } from '@/components/household/household-state'
+import { forgetPlanScope } from '@/components/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
   useLoadPlannedMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import type { HouseholdState } from '@/schemas/household-schema'
 import type { PlannedMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
@@ -35,6 +38,19 @@ const RECIPES = [
   recipe(4, 'Chili'),
 ]
 
+const IN_A_HOUSEHOLD: HouseholdState = {
+  household: {
+    id: 7,
+    name: 'The Testers',
+    displayName: 'The Testers',
+    members: [],
+    invites: [],
+    youOwn: true,
+    full: false,
+  },
+  invitations: [],
+}
+
 let nextId = 1
 const meal = (
   recipeId: number,
@@ -52,24 +68,38 @@ const reply = (body: unknown, status = 200) =>
 type Api = {
   recipes?: RecipeSummary[]
   recipesStatus?: number
+  /** The household's plan, or the person's own out of a household. */
   planned?: PlannedMeal[]
+  /** The person's own plan, when they're in a household. */
+  mine?: PlannedMeal[]
   planStatus?: number
   removeStatus?: number
   cookStatus?: number
+  /** What GET /api/household gives; it fails without. */
+  household?: HouseholdState
+  /** Whether the API gives the person's own plan when asked for the household's. */
+  fallsBack?: boolean
 }
 
 function mockApi({
   recipes = RECIPES,
   recipesStatus = 200,
   planned = [],
+  mine,
   planStatus = 200,
   removeStatus = 204,
   cookStatus = 204,
+  household,
+  fallsBack = false,
 }: Api) {
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
     if (url === '/api/user') return reply({ recipes }, recipesStatus)
+    if (url === '/api/household' && household) return reply(household)
     if (url.startsWith('/api/meal-plan?')) {
-      return reply({ meals: planned }, planStatus)
+      const asked = new URL(url, 'http://test').searchParams.get('scope')
+      const scope = fallsBack ? 'me' : asked
+      const meals = scope === 'me' && mine ? mine : planned
+      return reply({ meals, scope }, planStatus)
     }
     if (init?.method === 'DELETE') return reply({}, removeStatus)
     if (init?.method === 'PATCH') return reply({}, cookStatus)
@@ -109,6 +139,9 @@ const setTime = (hours: number, minutes = 0) =>
 
 beforeEach(() => {
   nextId = 1
+  localStorage.clear()
+  resetHouseholdState()
+  forgetPlanScope()
   jest.useFakeTimers({
     doNotFake: [
       'hrtime',
@@ -155,6 +188,12 @@ async function fromMenu(when: string, item: string) {
     within(screen.getByRole('dialog')).getByRole('button', { name: item }),
   )
 }
+
+const planRequests = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.map(([url]) => String(url))
+    .filter(url => url.startsWith('/api/meal-plan?'))
 
 describe('components/meal-plan/upcoming-meals', () => {
   it('puts the next meal first, with when it is', async () => {
@@ -436,7 +475,7 @@ describe('components/meal-plan/upcoming-meals', () => {
       const undo = screen.getByRole('button', { name: 'Undo' })
       await waitFor(() => expect(undo).toHaveFocus())
       expect(cookRequests()).toEqual([
-        { ids: [1, 2], cooked: true, today: '2026-10-10' },
+        { ids: [1, 2], cooked: true, today: '2026-10-10', scope: 'household' },
       ])
 
       await userEvent.click(undo)
@@ -456,6 +495,7 @@ describe('components/meal-plan/upcoming-meals', () => {
         ids: [1, 2],
         cooked: false,
         today: '2026-10-10',
+        scope: 'household',
       })
     })
 
@@ -480,7 +520,7 @@ describe('components/meal-plan/upcoming-meals', () => {
       const undo = screen.getByRole('button', { name: 'Undo' })
       await waitFor(() => expect(undo).toHaveFocus())
       expect(cookRequests()).toEqual([
-        { ids: [2], cooked: true, today: '2026-10-10' },
+        { ids: [2], cooked: true, today: '2026-10-10', scope: 'household' },
       ])
 
       await userEvent.click(undo)
@@ -636,5 +676,145 @@ describe('components/meal-plan/upcoming-meals', () => {
     expect(
       screen.queryByRole('heading', { name: 'Nothing planned yet' }),
     ).not.toBeInTheDocument()
+  })
+
+  describe('in a household', () => {
+    it('shows the household’s plan first, saying so under the heading', async () => {
+      renderHome({
+        household: IN_A_HOUSEHOLD,
+        planned: [meal(2, '2026-10-10', 'dinner')],
+      })
+
+      const plan = await screen.findByRole('group', { name: 'Plan for' })
+      expect(
+        within(plan).getByRole('radio', { name: 'Household' }),
+      ).toBeChecked()
+      // A long household name wraps, rather than widening the page
+      const owner = screen.getByText('For The Testers')
+      expect(owner).toHaveClass('wrap-anywhere')
+      expect(owner.parentElement).toHaveClass('min-w-0')
+      expect(
+        within(
+          await screen.findByRole('region', { name: 'Up next' }),
+        ).getByText('Dinner tonight'),
+      ).toBeInTheDocument()
+      expect(planRequests()).toEqual([
+        '/api/meal-plan?from=2026-10-10&scope=household',
+      ])
+    })
+
+    it('shows the person’s own plan once they choose it', async () => {
+      renderHome({
+        household: IN_A_HOUSEHOLD,
+        planned: [meal(2, '2026-10-10', 'dinner')],
+        mine: [meal(4, '2026-10-11', 'lunch')],
+      })
+      await screen.findByText('For The Testers')
+
+      const justMe = screen.getByRole('radio', { name: 'Just me' })
+      await userEvent.click(justMe)
+
+      expect(await screen.findByText('Just for you')).toBeInTheDocument()
+      expect(
+        await within(upNext()).findByText('Lunch tomorrow'),
+      ).toBeInTheDocument()
+      expect(screen.getAllByRole('link', { name: 'Chili' })).not.toHaveLength(0)
+      expect(
+        screen.queryByRole('link', { name: 'Chicken Tikka' }),
+      ).not.toBeInTheDocument()
+      // The switch stays where it was, so focus does too
+      expect(screen.getByRole('radio', { name: 'Just me' })).toBe(justMe)
+      expect(planRequests().at(-1)).toBe(
+        '/api/meal-plan?from=2026-10-10&scope=me',
+      )
+    })
+
+    it('takes meals off and marks them cooked on the plan shown', async () => {
+      renderHome({
+        household: IN_A_HOUSEHOLD,
+        planned: [
+          meal(2, '2026-10-10', 'dinner'),
+          meal(3, '2026-10-11', 'dinner'),
+        ],
+      })
+      await screen.findByText('For The Testers')
+
+      await fromMenu('Dinner tomorrow', 'Remove from plan')
+      await userEvent.click(
+        await within(upNext()).findByRole('button', {
+          name: 'Mark cooked: Dinner tonight',
+        }),
+      )
+
+      const changes = jest
+        .mocked(globalThis.fetch)
+        .mock.calls.filter(([, init]) => init?.body)
+        .map(([url, init]) => [
+          init?.method,
+          url,
+          JSON.parse(String(init?.body)).scope,
+        ])
+      expect(changes).toEqual([
+        ['DELETE', '/api/meal-plan/2', 'household'],
+        ['PATCH', '/api/meal-plan', 'household'],
+      ])
+    })
+
+    it('offers to undo a meal marked cooked only while its plan shows', async () => {
+      renderHome({
+        household: IN_A_HOUSEHOLD,
+        planned: [meal(2, '2026-10-10', 'dinner')],
+        mine: [],
+      })
+      await screen.findByText('For The Testers')
+      await userEvent.click(
+        await within(
+          await screen.findByRole('region', { name: 'Up next' }),
+        ).findByRole('button', { name: 'Mark cooked: Dinner tonight' }),
+      )
+      expect(
+        await screen.findByRole('button', { name: 'Undo' }),
+      ).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('radio', { name: 'Just me' }))
+      await screen.findByText('Just for you')
+      await screen.findByRole('heading', { name: 'Nothing planned yet' })
+
+      expect(
+        screen.queryByRole('button', { name: 'Undo' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('hides the switch when the household’s plan comes back as their own', async () => {
+      renderHome({
+        household: IN_A_HOUSEHOLD,
+        fallsBack: true,
+        planned: [meal(2, '2026-10-10', 'dinner')],
+      })
+
+      expect(
+        within(
+          await screen.findByRole('region', { name: 'Up next' }),
+        ).getByText('Dinner tonight'),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull()
+      expect(screen.queryByText('For The Testers')).toBeNull()
+    })
+
+    it('has no switch out of a household', async () => {
+      renderHome({
+        household: { invitations: [] },
+        fallsBack: true,
+        planned: [meal(2, '2026-10-10', 'dinner')],
+      })
+
+      expect(
+        within(
+          await screen.findByRole('region', { name: 'Up next' }),
+        ).getByText('Dinner tonight'),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull()
+      expect(screen.queryByText('Just for you')).toBeNull()
+    })
   })
 })

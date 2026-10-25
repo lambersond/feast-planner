@@ -183,7 +183,7 @@ describe('components/privacy', () => {
 
     const keeps = section('What Feast Planner keeps')
     expect(keeps.getByText(/^Your household,/).closest('li')).toHaveTextContent(
-      'its name, who’s in it and who owns it, and the invitations it has sent, with the email address, who sent it and when',
+      'its name, who’s in it and who owns it, and the invitations it has sent, with the email address, who sent it and when; and its meal plan, the meals it’s cooked and its shopping list.',
     )
     expect(
       keeps.getByText(/^When you sent each invitation,/).closest('li'),
@@ -268,24 +268,84 @@ describe('components/privacy', () => {
     ).toHaveTextContent(/^Your browser’s push service/)
   })
 
-  it('says leaving takes you out of a household, and the last to leave deletes it', () => {
+  it('says leaving takes you out of a household, and the last to leave deletes it with its plan and list', () => {
     render(<PrivacyPolicy />)
 
     expect(
       section('Keeping and deleting').getByText(/Leaving a household/),
     ).toHaveTextContent(
-      /When the last person leaves, the household and its invitations are deleted/,
+      'When the last person leaves, the household is deleted, with its invitations, meal plan, cooked meals and shopping list.',
     )
   })
 
-  it('says, on the day it changed, that it began to cover households and notifications', () => {
+  it('says when it began to cover households and notifications', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('October 24, 2026')
     expect(
       section('Changes').getByText(/began to cover households/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, this page began to cover households, and the notifications Feast Planner can send to your devices.`,
+      'On October 24, 2026, this page began to cover households, and the notifications Feast Planner can send to your devices.',
+    )
+  })
+
+  it('says members see each other’s recipes, private ones too, and only who made one changes it', () => {
+    render(<PrivacyPolicy />)
+
+    const households = section('Households')
+    // Being in one used to share nothing but who's in it
+    expect(
+      households.queryByText(/that’s all being in one shares/),
+    ).not.toBeInTheDocument()
+    expect(households.getByText(/see each other’s recipes/)).toHaveTextContent(
+      'They see each other’s recipes, private ones included, and the public recipes each of them has saved, and can plan meals with them. Each one says whose it is, by their first name. Only whoever made a recipe can change or delete it, change its photo, or make it public or private.',
+    )
+    expect(
+      section('Public recipes').getByText(
+        /Only you, and the people in your household, see your recipes unless you make them public/,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says a household has its own plan, cooked meals and list, and each person keeps theirs', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Households').getByText(/has a meal plan, cooked meals/),
+    ).toHaveTextContent(
+      'The household has a meal plan, cooked meals and shopping list of its own, which everyone in it sees and changes. Your own meal plan, cooked meals and shopping list stay yours: nobody else sees them.',
+    )
+    // Which of them this browser shows is a choice it remembers
+    expect(
+      section('Cookies and your browser').getByText(
+        /whether you’re looking at your household’s plan or your own; these stay in your browser/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      section('Keeping and deleting').getByText(/deleting a recipe/),
+    ).toHaveTextContent(
+      /takes it off every plan it’s on, your household’s included/,
+    )
+  })
+
+  it('says leaving takes your recipes and their upcoming meals, keeping what was cooked by name', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Households').getByText(/your recipes go with you/),
+    ).toHaveTextContent(
+      'When you leave a household, or are taken out of it, your recipes go with you. The household stops seeing them, and upcoming meals made with them come off its plan, while the meals it’s cooked with them stay in its history, by name. In the same way, you stop seeing the household’s recipes, and upcoming meals made with them come off your own plan.',
+    )
+  })
+
+  it('says, on the day it changed, that households began to share recipes, a plan and a list', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('October 25, 2026')
+    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
+    expect(
+      section('Changes').getByText(/households began to share/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, households began to share their members’ recipes, and to have a meal plan, cooked meals and shopping list of their own.`,
     )
   })
 

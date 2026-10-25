@@ -5,8 +5,17 @@ import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { MealPlanner } from './meal-planner'
 import { Alert, Button, LogoLoader } from '@/components/common'
+import {
+  planOwner,
+  PlanScopeLoading,
+  PlanScopeSwitch,
+  usePlanScope,
+} from '@/components/plan-scope'
 import { useModals } from '@/hooks/use-modals'
-import { usePlannedMealsStatus } from '@/hooks/use-planned-meals'
+import {
+  usePlannedMealsScope,
+  usePlannedMealsStatus,
+} from '@/hooks/use-planned-meals'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
 
 const isLoading = (status: string) => status === 'idle' || status === 'loading'
@@ -16,10 +25,17 @@ function PlanMeals() {
   const recipes = useRecipes()
   const status = useRecipesStatus()
   const planStatus = usePlannedMealsStatus()
+  const planShown = usePlannedMealsScope()
+  const plan = usePlanScope()
 
   // Picking waits for the plan too, so picks don't land on meals already
-  // planned. If the plan fails to load, picking still works.
-  if (isLoading(status) || (status === 'ready' && isLoading(planStatus))) {
+  // planned. If the plan fails to load, picking still works. Another plan,
+  // just chosen, loads under the switch.
+  const switching = isLoading(planStatus) && planShown !== undefined
+  if (
+    isLoading(status) ||
+    (status === 'ready' && isLoading(planStatus) && !switching)
+  ) {
     return <LogoLoader />
   }
 
@@ -27,10 +43,23 @@ function PlanMeals() {
     <div className='flex w-full flex-col gap-6 pt-8'>
       <header>
         <h1 className='font-display text-3xl'>Plan meals</h1>
+        {plan.household && (
+          <p className='mt-1 text-sm text-text-secondary wrap-anywhere'>
+            {planOwner(plan.scope, plan.household)}
+          </p>
+        )}
         <p className='mt-1 text-sm text-text-secondary'>
           Pick meals from your recipes, then choose when to have them.
         </p>
       </header>
+
+      {plan.household && (
+        <PlanScopeSwitch
+          scope={plan.scope}
+          household={plan.household}
+          onChange={plan.setScope}
+        />
+      )}
 
       {status === 'error' && (
         <Alert tone='error'>
@@ -50,7 +79,10 @@ function PlanMeals() {
         </div>
       )}
 
-      {status === 'ready' && recipes.length > 0 && <MealPlanner />}
+      {switching && <PlanScopeLoading scope={plan.scope} />}
+      {!switching && status === 'ready' && recipes.length > 0 && (
+        <MealPlanner />
+      )}
     </div>
   )
 }

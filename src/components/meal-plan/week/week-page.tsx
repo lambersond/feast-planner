@@ -9,12 +9,20 @@ import { WeekDayMeals } from './week-day-meals'
 import { WeekDayStrip } from './week-day-strip'
 import { WeekGrid } from './week-grid'
 import { Alert, buttonStyles, LogoLoader } from '@/components/common'
+import {
+  notePlanScope,
+  planOwner,
+  PlanScopeLoading,
+  PlanScopeSwitch,
+  usePlanScope,
+} from '@/components/plan-scope'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import {
   type UpcomingMeal,
   useMealsFromToday,
+  usePlannedMealsScope,
   usePlannedMealsStatus,
 } from '@/hooks/use-planned-meals'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
@@ -69,7 +77,9 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
   const recipes = useRecipes()
   const recipesStatus = useRecipesStatus()
   const planStatus = usePlannedMealsStatus()
+  const planShown = usePlannedMealsScope()
   const fromToday = useMealsFromToday()
+  const plan = usePlanScope()
   const { openModal } = useModals()
   const [past, setPast] = useState<Past>()
   const grid = useMediaQuery(GRID)
@@ -81,17 +91,25 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
   const days = daysFrom(start, 7)
   const end = days[6]
   const thisWeek = start === weekStart(today)
-  // Days before today come from the server; the rest are on the plan
+  // Days before today come from the server, from the plan chosen, and
+  // again when the person joins or leaves a household; the rest are on the
+  // plan loaded already
   const pastTo = end < today ? end : addDays(today, -1)
-  const pastKey = start < today ? `${start} ${pastTo}` : undefined
+  const pastKey =
+    start < today
+      ? `${start} ${pastTo} ${plan.scope} ${plan.householdChanges}`
+      : undefined
+  const { scope } = plan
 
   useEffect(() => {
     if (!pastKey) return
     let cancelled = false
     const [from, to] = pastKey.split(' ')
-    fetchPlannedMeals(from, to).then(
-      meals => {
-        if (!cancelled) setPast({ key: pastKey, meals })
+    fetchPlannedMeals(scope, from, to).then(
+      ({ meals, scope: used }) => {
+        if (cancelled) return
+        notePlanScope(scope, used)
+        setPast({ key: pastKey, meals })
       },
       () => {
         if (!cancelled) setPast({ key: pastKey, failed: true })
@@ -100,9 +118,13 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
     return () => {
       cancelled = true
     }
-  }, [pastKey])
+  }, [pastKey, scope])
 
-  if (isLoading(recipesStatus) || isLoading(planStatus)) return <LogoLoader />
+  // Another plan, just chosen, loads under the switch
+  const switching = isLoading(planStatus) && planShown !== undefined
+  if (isLoading(recipesStatus) || (isLoading(planStatus) && !switching)) {
+    return <LogoLoader />
+  }
 
   const byId = new Map(recipes.map(recipe => [recipe.id, recipe]))
   const pastMeals = past?.key === pastKey ? past?.meals : undefined
@@ -144,10 +166,15 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
   return (
     <div className='flex w-full flex-col gap-8 pt-8'>
       <header className='flex flex-wrap items-end justify-between gap-4'>
-        <div className='flex flex-col gap-1'>
+        <div className='flex min-w-0 flex-col gap-1'>
           <h1 className='font-display text-3xl'>
             {thisWeek ? 'This week' : `Week of ${shortDate(start)}`}
           </h1>
+          {plan.household && (
+            <p className='text-sm text-text-secondary wrap-anywhere'>
+              {planOwner(plan.scope, plan.household)}
+            </p>
+          )}
           <div className='flex flex-wrap items-center gap-x-5 gap-y-1'>
             <nav aria-label='Weeks' className='-ml-3 flex items-center gap-1'>
               <Link
@@ -176,7 +203,7 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
                 </Link>
               )}
             </nav>
-            {!pastLoading && (
+            {!pastLoading && !switching && (
               <p className='text-text-secondary'>{weekSummary(shown)}</p>
             )}
           </div>
@@ -195,6 +222,14 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
         </div>
       </header>
 
+      {plan.household && (
+        <PlanScopeSwitch
+          scope={plan.scope}
+          household={plan.household}
+          onChange={plan.setScope}
+        />
+      )}
+
       {recipesStatus === 'error' && (
         <Alert tone='error'>
           Your recipes couldn’t be loaded. Refresh the page to try again.
@@ -212,8 +247,9 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
         </Alert>
       )}
 
-      {grid && <WeekGrid {...view} />}
-      {!grid && list && (
+      {switching && <PlanScopeLoading scope={plan.scope} />}
+      {!switching && grid && <WeekGrid {...view} />}
+      {!switching && !grid && list && (
         <ol className='grid grid-cols-2 gap-x-6 gap-y-8'>
           {days.map(date => (
             <li key={date}>
@@ -229,7 +265,7 @@ function Week({ start: asked }: Readonly<{ start?: string }>) {
         </ol>
       )}
       {/* A new week opens on its own day */}
-      {!list && <WeekDayStrip key={start} {...view} />}
+      {!switching && !list && <WeekDayStrip key={start} {...view} />}
     </div>
   )
 }

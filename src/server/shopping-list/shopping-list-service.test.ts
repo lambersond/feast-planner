@@ -2,6 +2,7 @@
 import { mockDeep, mockReset } from 'jest-mock-extended'
 import * as shoppingListService from './shopping-list-service'
 import prismaClient from '@/lib/prisma'
+import type { PlanScope } from '../household/plan-scope'
 import type { PrismaClient } from '@prisma/client'
 
 jest.mock('@/lib/prisma', () => ({
@@ -14,11 +15,35 @@ const prisma = prismaClient as unknown as ReturnType<
 >
 
 const USER = 7
+const HOUSEHOLD = 40
+// The person's own plan, and their household's
+const ME: PlanScope = { name: 'me', userId: USER }
+const HOME: PlanScope = {
+  name: 'household',
+  userId: USER,
+  householdId: HOUSEHOLD,
+}
+// The planned meals and list on each, as Prisma finds them
+// eslint-disable-next-line unicorn/no-null -- how Prisma finds an empty column
+const MINE = { userId: USER, householdId: null }
+const OURS = { householdId: HOUSEHOLD }
 // eslint-disable-next-line unicorn/no-null -- what Prisma finds when there's no list
 const NO_LIST = null
 // eslint-disable-next-line unicorn/no-null -- how Prisma finds meals not cooked
 const NOT_COOKED = null
 const day = (date: string) => new Date(`${date}T00:00:00.000Z`)
+// The recipes someone can see, as Prisma finds them, from these people
+const seenBy = (...people: number[]) => ({
+  OR: [
+    { public: true },
+    { authorId: { in: people } },
+    { savedBy: { some: { id: { in: people } } } },
+  ],
+})
+// Out of a household, as the person is unless a test says otherwise
+const SEEN_BY_USER = seenBy(USER)
+// The day these tests are run on, as the server's clock has it
+const TODAY = new Date('2026-10-12T12:00:00.000Z')
 
 type Item = {
   id?: number
@@ -94,7 +119,7 @@ const plannedIds = (...ids: number[]) =>
 // Makes the list, and says what it has checked off, by key
 async function checksAfter(from: string) {
   prisma.shoppingList.upsert.mockResolvedValue(storedList([]))
-  await shoppingListService.makeShoppingList(USER, from)
+  await shoppingListService.makeShoppingList(ME, from)
   const [{ create }] = prisma.shoppingList.upsert.mock.calls[0]
   const data = create.items?.createMany?.data
   return Object.fromEntries(
@@ -157,9 +182,21 @@ function lockTaken(db: typeof prisma = prisma) {
 
 const LOCK = 'SELECT pg_advisory_xact_lock(?::int, ?::int)'
 
+// Which of the plan's meals a read asked for
+const mealsAsked = (call = 0) =>
+  prisma.plannedMeal.findMany.mock.calls[call][0]?.where
+
 beforeEach(() => {
   mockReset(prisma)
   runChanges()
+  jest.useFakeTimers({
+    now: TODAY,
+    doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+  })
+})
+
+afterEach(() => {
+  jest.useRealTimers()
 })
 
 describe('server/shopping-list/shopping-list-service', () => {
@@ -169,15 +206,16 @@ describe('server/shopping-list/shopping-list-service', () => {
       plannedIds(1, 2)
 
       await expect(
-        shoppingListService.getShoppingList(USER, '2026-10-12'),
+        shoppingListService.getShoppingList(ME, '2026-10-12'),
       ).resolves.toEqual({ planned: 2, changed: false })
       // Meals cooked already need nothing more
       expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            userId: USER,
+            ...MINE,
             date: { gte: day('2026-10-12') },
             cookedOn: NOT_COOKED,
+            recipe: SEEN_BY_USER,
           },
         }),
       )
@@ -194,7 +232,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       plannedIds(1, 2)
 
       await expect(
-        shoppingListService.getShoppingList(USER, '2026-10-12'),
+        shoppingListService.getShoppingList(ME, '2026-10-12'),
       ).resolves.toEqual({
         list: {
           firstDay: '2026-10-12',
@@ -233,7 +271,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       plannedIds(1)
 
       const { list } = await shoppingListService.getShoppingList(
-        USER,
+        ME,
         '2026-10-12',
       )
 
@@ -269,7 +307,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       plannedIds(1, 2)
 
       const { list } = await shoppingListService.getShoppingList(
-        USER,
+        ME,
         '2026-10-12',
       )
 
@@ -283,7 +321,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       plannedIds(1, 2, 3)
 
       const { changed } = await shoppingListService.getShoppingList(
-        USER,
+        ME,
         '2026-10-13',
       )
 
@@ -304,7 +342,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       plannedIds(5)
 
       await expect(
-        shoppingListService.getShoppingList(USER, '2026-10-15'),
+        shoppingListService.getShoppingList(ME, '2026-10-15'),
       ).resolves.toEqual({ planned: 1, changed: false })
     })
 
@@ -323,7 +361,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       plannedIds(5)
 
       await expect(
-        shoppingListService.getShoppingList(USER, '2026-10-15'),
+        shoppingListService.getShoppingList(ME, '2026-10-15'),
       ).resolves.toEqual({
         // As the next shop starts it, with no meals yet
         list: {
@@ -352,7 +390,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       plannedIds(...kept)
 
       const { changed } = await shoppingListService.getShoppingList(
-        USER,
+        ME,
         '2026-10-12',
       )
 
@@ -377,7 +415,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       )
 
       await expect(
-        shoppingListService.makeShoppingList(USER, '2026-10-12'),
+        shoppingListService.makeShoppingList(ME, '2026-10-12'),
       ).resolves.toEqual({
         firstDay: '2026-10-12',
         lastDay: '2026-10-15',
@@ -401,9 +439,10 @@ describe('server/shopping-list/shopping-list-service', () => {
       expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            userId: USER,
+            ...MINE,
             date: { gte: day('2026-10-12') },
             cookedOn: NOT_COOKED,
+            recipe: SEEN_BY_USER,
           },
         }),
       )
@@ -435,7 +474,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
       prisma.shoppingList.upsert.mockResolvedValue(storedList([]))
 
-      await shoppingListService.makeShoppingList(USER, '2026-10-12')
+      await shoppingListService.makeShoppingList(ME, '2026-10-12')
 
       const [{ create }] = prisma.shoppingList.upsert.mock.calls[0]
       // Chili and Cornbread are eaten together, so it's for 3 meals
@@ -696,10 +735,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         ),
       )
 
-      const list = await shoppingListService.makeShoppingList(
-        USER,
-        '2026-10-13',
-      )
+      const list = await shoppingListService.makeShoppingList(ME, '2026-10-13')
 
       const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
       // Only what came from the plan is made again, in the same write
@@ -725,7 +761,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       )
       prisma.shoppingList.upsert.mockResolvedValue(storedList([5]))
 
-      await shoppingListService.makeShoppingList(USER, '2026-10-19')
+      await shoppingListService.makeShoppingList(ME, '2026-10-19')
 
       const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
       // What wasn't checked off is still needed, so it stays
@@ -761,7 +797,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       )
       tx.shoppingList.upsert.mockResolvedValue(storedList([1]))
 
-      await shoppingListService.makeShoppingList(USER, '2026-10-19')
+      await shoppingListService.makeShoppingList(ME, '2026-10-19')
 
       // The lock adding takes, so an add can't start a new shop over the list
       // made here, or make a list at the same time
@@ -778,7 +814,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       runChanges()
       prisma.shoppingList.findUnique.mockResolvedValue(storedList([1]))
       prisma.shoppingList.upsert.mockResolvedValue(storedList([1]))
-      await shoppingListService.addItems(USER, '2026-10-19', ['Eggs'])
+      await shoppingListService.addItems(ME, '2026-10-19', ['Eggs'])
       expect(lockTaken().values).toEqual(made.values)
     })
 
@@ -787,7 +823,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
 
       await expect(
-        shoppingListService.makeShoppingList(USER, '2026-10-12'),
+        shoppingListService.makeShoppingList(ME, '2026-10-12'),
       ).resolves.toBeUndefined()
       expect(prisma.shoppingList.upsert).not.toHaveBeenCalled()
     })
@@ -805,7 +841,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       )
 
       await expect(
-        shoppingListService.addItems(USER, '2026-10-12', ['Milk']),
+        shoppingListService.addItems(ME, '2026-10-12', ['Milk']),
       ).resolves.toEqual({
         firstDay: '2026-10-12',
         lastDay: '2026-10-14',
@@ -837,7 +873,7 @@ describe('server/shopping-list/shopping-list-service', () => {
     })
 
     it('takes turns with other adds to the same list', async () => {
-      await shoppingListService.addItems(USER, '2026-10-12', ['Milk'])
+      await shoppingListService.addItems(ME, '2026-10-12', ['Milk'])
 
       const { sql, values, at } = lockTaken()
       expect(sql).toBe(LOCK)
@@ -859,19 +895,19 @@ describe('server/shopping-list/shopping-list-service', () => {
       ['2 lemons', '2 lemons'],
       ['salt and Pepper', 'Salt and Pepper'],
     ])('tidies “%s” to “%s”', async (name, tidied) => {
-      await shoppingListService.addItems(USER, '2026-10-12', [name])
+      await shoppingListService.addItems(ME, '2026-10-12', [name])
 
       expect(addedNames()).toEqual([tidied])
     })
 
     it('leaves out names with nothing left once tidied', async () => {
-      await shoppingListService.addItems(USER, '2026-10-12', ['...', 'Milk'])
+      await shoppingListService.addItems(ME, '2026-10-12', ['...', 'Milk'])
 
       expect(addedNames()).toEqual(['Milk'])
     })
 
     it('adds each thing once, matching names ignoring case', async () => {
-      await shoppingListService.addItems(USER, '2026-10-12', [
+      await shoppingListService.addItems(ME, '2026-10-12', [
         'Milk',
         'milk.',
         'MILK',
@@ -886,7 +922,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         storedList([1], [added('Milk')]),
       )
 
-      await shoppingListService.addItems(USER, '2026-10-12', ['milk', 'Eggs'])
+      await shoppingListService.addItems(ME, '2026-10-12', ['milk', 'Eggs'])
 
       expect(addedNames()).toEqual(['Eggs'])
       const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
@@ -898,7 +934,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         storedList([1], [added('Milk', { id: 3, checked: true })]),
       )
 
-      await shoppingListService.addItems(USER, '2026-10-12', ['milk'])
+      await shoppingListService.addItems(ME, '2026-10-12', ['milk'])
 
       expect(addedNames()).toEqual([])
       const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
@@ -912,7 +948,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         storedList([1], [{ key: 'milk', name: 'Milk', amount: '1 cup' }]),
       )
 
-      await shoppingListService.addItems(USER, '2026-10-12', ['milk'])
+      await shoppingListService.addItems(ME, '2026-10-12', ['milk'])
 
       expect(addedNames()).toEqual(['Milk'])
     })
@@ -929,7 +965,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         ),
       )
 
-      await shoppingListService.addItems(USER, '2026-10-12', ['Eggs', 'Tea'])
+      await shoppingListService.addItems(ME, '2026-10-12', ['Eggs', 'Tea'])
 
       expect(addedData().map(item => item.position)).toEqual([7, 8])
     })
@@ -939,7 +975,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         storedList([1], [{ key: 'flour', name: 'Flour', amount: '3 cups' }]),
       )
 
-      await shoppingListService.addItems(USER, '2026-10-14', ['Milk'])
+      await shoppingListService.addItems(ME, '2026-10-14', ['Milk'])
 
       const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
       expect(update).not.toHaveProperty('firstDay')
@@ -950,7 +986,7 @@ describe('server/shopping-list/shopping-list-service', () => {
     it('makes a list with no meals when the user has none', async () => {
       prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
 
-      await shoppingListService.addItems(USER, '2026-10-12', ['Milk'])
+      await shoppingListService.addItems(ME, '2026-10-12', ['Milk'])
 
       const [{ where, create }] = prisma.shoppingList.upsert.mock.calls[0]
       expect(where).toEqual({ userId: USER })
@@ -981,7 +1017,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         ),
       )
 
-      await shoppingListService.addItems(USER, '2026-10-15', [
+      await shoppingListService.addItems(ME, '2026-10-15', [
         'Milk',
         'Paper towels',
         'Tea',
@@ -1014,7 +1050,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       it('adds up to it', async () => {
         prisma.shoppingList.findUnique.mockResolvedValue(listWithAdded(98))
 
-        await shoppingListService.addItems(USER, '2026-10-12', ['Milk', 'Eggs'])
+        await shoppingListService.addItems(ME, '2026-10-12', ['Milk', 'Eggs'])
 
         expect(addedNames()).toEqual(['Milk', 'Eggs'])
       })
@@ -1023,7 +1059,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         prisma.shoppingList.findUnique.mockResolvedValue(listWithAdded(99))
 
         await expect(
-          shoppingListService.addItems(USER, '2026-10-12', ['Milk', 'Eggs']),
+          shoppingListService.addItems(ME, '2026-10-12', ['Milk', 'Eggs']),
         ).resolves.toEqual({
           error: 'TOO_MANY_ITEMS',
           message:
@@ -1038,7 +1074,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         )
 
         await expect(
-          shoppingListService.addItems(USER, '2026-10-12', ['Milk']),
+          shoppingListService.addItems(ME, '2026-10-12', ['Milk']),
         ).resolves.toMatchObject({ error: 'TOO_MANY_ITEMS' })
       })
 
@@ -1047,7 +1083,7 @@ describe('server/shopping-list/shopping-list-service', () => {
           listWithAdded(100, true),
         )
 
-        await shoppingListService.addItems(USER, '2026-10-12', ['Thing 1'])
+        await shoppingListService.addItems(ME, '2026-10-12', ['Thing 1'])
 
         const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
         expect(update.items).toMatchObject({
@@ -1060,7 +1096,7 @@ describe('server/shopping-list/shopping-list-service', () => {
           listWithAdded(100, true),
         )
 
-        await shoppingListService.addItems(USER, '2026-10-15', ['Milk'])
+        await shoppingListService.addItems(ME, '2026-10-15', ['Milk'])
 
         expect(addedNames()).toEqual(['Milk'])
       })
@@ -1071,7 +1107,7 @@ describe('server/shopping-list/shopping-list-service', () => {
     it('takes turns with adding, so an add can’t check back on what’s removed', async () => {
       prisma.shoppingListItem.deleteMany.mockResolvedValue({ count: 1 })
 
-      await shoppingListService.removeItem(USER, 4)
+      await shoppingListService.removeItem(ME, 4)
 
       const { sql, values, at } = lockTaken()
       expect(sql).toBe(LOCK)
@@ -1084,17 +1120,17 @@ describe('server/shopping-list/shopping-list-service', () => {
     it('removes only what the user added to their own list', async () => {
       prisma.shoppingListItem.deleteMany.mockResolvedValue({ count: 1 })
 
-      await expect(shoppingListService.removeItem(USER, 4)).resolves.toBe(true)
+      await expect(shoppingListService.removeItem(ME, 4)).resolves.toBe(true)
       // What the plan needs stays while it's planned
       expect(prisma.shoppingListItem.deleteMany).toHaveBeenCalledWith({
-        where: { id: 4, custom: true, list: { userId: USER } },
+        where: { id: 4, custom: true, list: MINE },
       })
     })
 
     it('says when it isn’t there to remove', async () => {
       prisma.shoppingListItem.deleteMany.mockResolvedValue({ count: 0 })
 
-      await expect(shoppingListService.removeItem(USER, 4)).resolves.toBe(false)
+      await expect(shoppingListService.removeItem(ME, 4)).resolves.toBe(false)
     })
   })
 
@@ -1145,7 +1181,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       keepList(lastShop())
 
       await expect(
-        shoppingListService.checkItem(USER, 3, true, '2026-10-16'),
+        shoppingListService.checkItem(ME, 3, true, '2026-10-16'),
       ).resolves.toBe(true)
 
       // As adding starts it: no meals, from today, and only what was added
@@ -1175,7 +1211,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       // So the list still has it, checked off in the shop it was bought in
       prisma.plannedMeal.findMany.mockResolvedValue([])
       const { list } = await shoppingListService.getShoppingList(
-        USER,
+        ME,
         '2026-10-16',
       )
       expect(list).toMatchObject({
@@ -1189,11 +1225,11 @@ describe('server/shopping-list/shopping-list-service', () => {
     it('checks off on the list as it is while the shop isn’t over', async () => {
       keepList(lastShop())
 
-      await shoppingListService.checkItem(USER, 1, true, '2026-10-14')
+      await shoppingListService.checkItem(ME, 1, true, '2026-10-14')
 
       expect(prisma.shoppingList.update).not.toHaveBeenCalled()
       expect(prisma.shoppingListItem.updateMany).toHaveBeenCalledWith({
-        where: { id: 1, list: { userId: USER } },
+        where: { id: 1, list: MINE },
         data: { checked: true },
       })
     })
@@ -1201,7 +1237,7 @@ describe('server/shopping-list/shopping-list-service', () => {
     it('checks off on the list as it is for a page that doesn’t say the day', async () => {
       keepList(lastShop())
 
-      await shoppingListService.checkItem(USER, 3, true)
+      await shoppingListService.checkItem(ME, 3, true)
 
       expect(prisma.shoppingList.findUnique).not.toHaveBeenCalled()
       expect(prisma.shoppingList.update).not.toHaveBeenCalled()
@@ -1211,11 +1247,11 @@ describe('server/shopping-list/shopping-list-service', () => {
     it('checks off only items on the user’s own list', async () => {
       prisma.shoppingListItem.updateMany.mockResolvedValue({ count: 1 })
 
-      await expect(shoppingListService.checkItem(USER, 4, true)).resolves.toBe(
+      await expect(shoppingListService.checkItem(ME, 4, true)).resolves.toBe(
         true,
       )
       expect(prisma.shoppingListItem.updateMany).toHaveBeenCalledWith({
-        where: { id: 4, list: { userId: USER } },
+        where: { id: 4, list: MINE },
         data: { checked: true },
       })
     })
@@ -1223,9 +1259,225 @@ describe('server/shopping-list/shopping-list-service', () => {
     it('says when the item isn’t on their list', async () => {
       prisma.shoppingListItem.updateMany.mockResolvedValue({ count: 0 })
 
-      await expect(shoppingListService.checkItem(USER, 4, false)).resolves.toBe(
+      await expect(shoppingListService.checkItem(ME, 4, false)).resolves.toBe(
         false,
       )
+    })
+  })
+
+  describe('what the list reads of the plan', () => {
+    const SAM = 8
+
+    // The person is in the household with Sam
+    function withSam() {
+      prisma.householdMember.findUnique.mockResolvedValue({
+        householdId: HOUSEHOLD,
+      } as never)
+      prisma.household.findUnique.mockResolvedValue({
+        name: '',
+        members: [
+          { userId: USER, user: { name: 'Alex', email: 'alex@example.com' } },
+          { userId: SAM, user: { name: 'Sam', email: 'sam@example.com' } },
+        ],
+      } as never)
+    }
+
+    it.each([
+      ['the household’s plan', HOME],
+      ['the person’s own plan', ME],
+    ])(
+      'reads only meals with recipes the household can see now, on %s',
+      async (_, scope) => {
+        withSam()
+        prisma.plannedMeal.findMany.mockResolvedValue([])
+
+        await expect(
+          shoppingListService.makeShoppingList(scope, '2026-10-12'),
+        ).resolves.toBeUndefined()
+
+        // A meal whose recipe went with someone who left, or was made
+        // private, stays on the plan but isn't read through the list
+        expect(mealsAsked()).toMatchObject({ recipe: seenBy(USER, SAM) })
+        expect(prisma.household.findUnique).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { id: HOUSEHOLD } }),
+        )
+      },
+    )
+
+    it('counts the meals planned as the list reads them', async () => {
+      withSam()
+      prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
+      plannedIds(1)
+
+      await expect(
+        shoppingListService.getShoppingList(HOME, '2026-10-12'),
+      ).resolves.toEqual({ planned: 1, changed: false })
+      expect(mealsAsked()).toEqual({
+        ...OURS,
+        date: { gte: day('2026-10-12') },
+        cookedOn: NOT_COOKED,
+        recipe: seenBy(USER, SAM),
+      })
+    })
+
+    it('reads no meals from before yesterday, whatever day the browser says', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([
+        meal(1, '2026-10-11', 'Chili', [['1 lb', 'beef']]),
+      ])
+      prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
+      prisma.shoppingList.upsert.mockResolvedValue(storedList([1]))
+
+      // Meals long over can stay on the plan when someone leaves, whose
+      // recipes the plan's people no longer see
+      await shoppingListService.makeShoppingList(ME, '2026-10-01')
+
+      expect(mealsAsked()).toMatchObject({ date: { gte: day('2026-10-11') } })
+      const [{ create }] = prisma.shoppingList.upsert.mock.calls[0]
+      expect(create).toMatchObject({ firstDay: day('2026-10-11') })
+
+      plannedIds()
+      await shoppingListService.getShoppingList(ME, '2026-10-01')
+      expect(mealsAsked(1)).toMatchObject({ date: { gte: day('2026-10-11') } })
+    })
+
+    it('counts yesterday in UTC, whatever the time of day', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([])
+
+      await shoppingListService.makeShoppingList(
+        ME,
+        '2026-10-20',
+        new Date('2026-10-25T00:05:00.000Z'),
+      )
+
+      expect(mealsAsked()).toMatchObject({ date: { gte: day('2026-10-24') } })
+    })
+  })
+
+  describe('the household’s list', () => {
+    it('is the household’s, compared with the household’s plan', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(storedList([1, 2]))
+      plannedIds(1, 2, 3)
+      plannedIds(1, 2)
+
+      await expect(
+        shoppingListService.getShoppingList(HOME, '2026-10-12'),
+      ).resolves.toMatchObject({ planned: 3, changed: true })
+      expect(prisma.shoppingList.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: OURS }),
+      )
+      expect(prisma.plannedMeal.findMany).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          where: {
+            ...OURS,
+            date: { gte: day('2026-10-12') },
+            cookedOn: NOT_COOKED,
+            recipe: SEEN_BY_USER,
+          },
+        }),
+      )
+      expect(prisma.plannedMeal.findMany).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ where: { ...OURS, id: { in: [1, 2] } } }),
+      )
+    })
+
+    it('is made from the household’s plan, and the person’s from theirs', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([
+        meal(1, '2026-10-12', 'Chili', [['1 lb', 'beef']]),
+      ])
+      prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
+      prisma.shoppingList.upsert.mockResolvedValue(storedList([1]))
+
+      await shoppingListService.makeShoppingList(HOME, '2026-10-12')
+      await shoppingListService.makeShoppingList(ME, '2026-10-12')
+
+      for (const [call, plan] of [
+        [1, OURS],
+        [2, MINE],
+      ] as const) {
+        expect(prisma.plannedMeal.findMany).toHaveBeenNthCalledWith(
+          call,
+          expect.objectContaining({
+            where: {
+              ...plan,
+              date: { gte: day('2026-10-12') },
+              cookedOn: NOT_COOKED,
+              recipe: SEEN_BY_USER,
+            },
+          }),
+        )
+      }
+      const [[householdList], [ownList]] = prisma.shoppingList.upsert.mock.calls
+      expect(householdList.where).toEqual(OURS)
+      expect(householdList.create).toMatchObject({
+        ...OURS,
+        mealIds: [1],
+      })
+      expect(householdList.create).not.toHaveProperty('userId')
+      expect(ownList.where).toEqual({ userId: USER })
+      expect(ownList.create).not.toHaveProperty('householdId')
+    })
+
+    it('takes a lock of its own, not the one of a person with the same id', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
+      prisma.shoppingList.upsert.mockResolvedValue(storedList([]))
+
+      await shoppingListService.addItems(HOME, '2026-10-12', ['Milk'])
+      await shoppingListService.addItems(
+        { name: 'me', userId: HOUSEHOLD },
+        '2026-10-12',
+        ['Milk'],
+      )
+
+      const household = lockTaken()
+      expect(household.sql).toBe(LOCK)
+      expect(household.values).toEqual([expect.any(Number), HOUSEHOLD])
+      const [, ...person] = prisma.$executeRaw.mock.calls[1]
+      expect(person).toEqual([expect.any(Number), HOUSEHOLD])
+      expect(person[0]).not.toBe(household.values[0])
+    })
+
+    it('has things added to it, making one for the household', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
+      prisma.shoppingList.upsert.mockResolvedValue(storedList([]))
+
+      await shoppingListService.addItems(HOME, '2026-10-12', ['Milk'])
+
+      expect(prisma.shoppingList.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: OURS }),
+      )
+      const [{ where, create }] = prisma.shoppingList.upsert.mock.calls[0]
+      expect(where).toEqual(OURS)
+      expect(create).toMatchObject(OURS)
+      expect(create).not.toHaveProperty('userId')
+    })
+
+    it('starts a new shop on the household’s list, and checks off only on it', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(lastShop())
+      prisma.shoppingListItem.updateMany.mockResolvedValue({ count: 1 })
+
+      await expect(
+        shoppingListService.checkItem(HOME, 3, true, '2026-10-16'),
+      ).resolves.toBe(true)
+
+      expect(prisma.shoppingList.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: OURS }),
+      )
+      expect(prisma.shoppingListItem.updateMany).toHaveBeenCalledWith({
+        where: { id: 3, list: OURS },
+        data: { checked: true },
+      })
+    })
+
+    it('has only what was added to it removed', async () => {
+      prisma.shoppingListItem.deleteMany.mockResolvedValue({ count: 0 })
+
+      // On the person's own list, or another household's, it isn't found
+      await expect(shoppingListService.removeItem(HOME, 4)).resolves.toBe(false)
+      expect(prisma.shoppingListItem.deleteMany).toHaveBeenCalledWith({
+        where: { id: 4, custom: true, list: OURS },
+      })
     })
   })
 })

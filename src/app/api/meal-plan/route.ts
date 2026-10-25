@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
+import { requestedPlan, scopeIn } from './requested-plan'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import {
   cookMealsSchema,
@@ -9,8 +10,8 @@ import {
 import { mealPlanService } from '@/server/meal-plan'
 
 /**
- * The meals from the day `from` on, or up to the day `to`. The browser says
- * which days, since only it knows the user's time zone.
+ * The plan's meals from the day `from` on, or up to the day `to`. The
+ * browser says which days, since only it knows the user's time zone.
  */
 export const GET = withUser(async (req: NextRequest, _context, user) => {
   const params = req.nextUrl.searchParams
@@ -30,37 +31,48 @@ export const GET = withUser(async (req: NextRequest, _context, user) => {
       400,
     )
   }
+  const scope = await requestedPlan(user.id, params.get('scope'))
+  if (scope instanceof Response) return scope
 
   const meals = await mealPlanService.listPlannedMeals(
-    user.id,
+    scope,
     from.data,
     to.data,
   )
-  return NextResponse.json({ meals })
+  return NextResponse.json({ meals, scope: scope.name })
 })
 
 export const POST = withUser(async (req: NextRequest, _context, user) => {
-  const parsed = planMealsSchema.safeParse(await readJson(req))
+  const body = await readJson(req)
+  const parsed = planMealsSchema.safeParse(body)
   if (!parsed.success) {
     return errorResponse('INVALID_MEALS', z.prettifyError(parsed.error), 400)
   }
+  const scope = await requestedPlan(user.id, scopeIn(body))
+  if (scope instanceof Response) return scope
 
-  const result = await mealPlanService.planMeals(user.id, parsed.data.meals)
+  const result = await mealPlanService.planMeals(scope, parsed.data.meals)
   if ('error' in result) return NextResponse.json(result, { status: 404 })
 
-  return NextResponse.json({ meals: result }, { status: 201 })
+  return NextResponse.json(
+    { meals: result, scope: scope.name },
+    { status: 201 },
+  )
 })
 
 /** Marks meals cooked, which takes them off the plan, or puts them back on. */
 export const PATCH = withUser(async (req: NextRequest, _context, user) => {
-  const parsed = cookMealsSchema.safeParse(await readJson(req))
+  const body = await readJson(req)
+  const parsed = cookMealsSchema.safeParse(body)
   if (!parsed.success) {
     return errorResponse('INVALID_MEALS', z.prettifyError(parsed.error), 400)
   }
+  const scope = await requestedPlan(user.id, scopeIn(body))
+  if (scope instanceof Response) return scope
 
   const { ids, cooked, today } = parsed.data
   const found = await mealPlanService.setCooked(
-    user.id,
+    scope,
     ids,
     cooked ? today : undefined,
   )

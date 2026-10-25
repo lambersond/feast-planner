@@ -5,8 +5,10 @@ import {
   type SetStateAction,
   use,
   useEffect,
+  useRef,
   useState,
 } from 'react'
+import { usePlanToLoad } from '@/components/plan-scope'
 import { fetchUserRecipes } from '@/utils/fetch-user-recipes'
 import type { RecipeDetail, RecipeSummary } from '@/schemas/recipe-schema'
 
@@ -41,15 +43,21 @@ export function RecipesProvider({
 }
 
 /**
- * Loads the signed-in user's recipes while `enabled`, and again whenever the
- * tab comes back into view, to pick up changes made elsewhere.
+ * Loads the signed-in user's library, their recipes and their household's,
+ * while `enabled`. It loads again whenever the tab comes back into view, to
+ * pick up changes made elsewhere, and when they join or leave a household,
+ * which changes whose recipes are in it.
  */
 export function useLoadRecipes(enabled: boolean) {
   const { setRecipes, setStatus } = use(ApiContext)
+  const { householdChanges } = usePlanToLoad()
+  // Once a list is shown, loading again keeps it until the new one is in
+  const shown = useRef(false)
 
   useEffect(() => {
     if (!enabled) {
       // Signed out: don't keep the last user's recipes around
+      shown.current = false
       setRecipes([])
       setStatus('idle')
       return
@@ -61,6 +69,7 @@ export function useLoadRecipes(enabled: boolean) {
       fetchUserRecipes().then(
         recipes => {
           if (cancelled) return
+          shown.current = true
           setRecipes(recipes)
           setStatus('ready')
         },
@@ -74,19 +83,21 @@ export function useLoadRecipes(enabled: boolean) {
       if (document.visibilityState === 'visible') load(true)
     }
 
-    load(false)
+    load(shown.current)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [enabled, setRecipes, setStatus])
+  }, [enabled, householdChanges, setRecipes, setStatus])
 }
 
 function toSummary(recipe: RecipeDetail): RecipeSummary {
   return {
     id: recipe.id,
     authorId: recipe.authorId,
+    // Kept only when it's another member's, as the library has it
+    ...(recipe.addedBy ? { addedBy: recipe.addedBy } : {}),
     title: recipe.title,
     sourceUrl: recipe.sourceUrl,
     sourceName: recipe.sourceName,
@@ -140,7 +151,11 @@ export function useRecipeTags() {
   return [...new Set(tags)].toSorted()
 }
 
-/** How many of the user's own recipes are public, not counting `exceptId`. */
+/**
+ * How many of the user's own recipes are public, not counting `exceptId`:
+ * the ones they made, not their household's, which count for whoever made
+ * them.
+ */
 export function usePublicRecipeCount(userId?: number, exceptId?: number) {
   return use(DataContext).filter(
     recipe =>

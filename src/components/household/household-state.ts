@@ -97,15 +97,24 @@ export function resetHouseholdState() {
 }
 
 /**
- * The person's household and invitations, loaded when it's first shown and
- * again when the tab comes back into view, as after an invitation arrives.
+ * The person's household and invitations as loaded here, without loading
+ * them, for what follows changes to them while something else shows them,
+ * as the bell does.
  */
-export function useHouseholdState(): LoadedHousehold {
-  const current = useSyncExternalStore(
+export function useLoadedHouseholdState(): LoadedHousehold {
+  return useSyncExternalStore(
     subscribe,
     () => loaded,
     () => LOADING,
   )
+}
+
+/**
+ * The person's household and invitations, loaded when it's first shown and
+ * again when the tab comes back into view, as after an invitation arrives.
+ */
+export function useHouseholdState(): LoadedHousehold {
+  const current = useLoadedHouseholdState()
 
   useEffect(() => {
     const onVisible = () => {

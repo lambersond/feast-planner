@@ -1,5 +1,6 @@
 import 'server-only'
-import { fromStoredDate, toStoredDate } from '../calendar-day'
+import { firstDayToCome, fromStoredDate, toStoredDate } from '../calendar-day'
+import { seenBy } from '../recipe/recipe-access'
 import * as repository from './shopping-list-repository'
 import { type MealSlot, SHOPPING_ITEM_LIMITS as LIMITS } from '@/constants'
 import {
@@ -13,6 +14,7 @@ import {
   type MealIngredient,
   shoppingItems,
 } from '@/utils/shopping-list'
+import type { PlanScope } from '../household/plan-scope'
 import type { MealSlot as StoredMealSlot } from '@prisma/client'
 
 export type ShoppingListFailure = { error: 'TOO_MANY_ITEMS'; message: string }
@@ -29,6 +31,22 @@ type MealRow = Awaited<
 >[number]
 
 const fromStoredSlot = (slot: StoredMealSlot) => slot.toLowerCase() as MealSlot
+
+/**
+ * The first day a list is for: the day the browser says, as only it knows
+ * the person's time zone, but no earlier than a day whose meals may still
+ * be to come somewhere. Meals long over stay on the plan when someone
+ * leaves, so the list doesn't read them.
+ */
+function shopFrom(from: string, now: Date) {
+  const earliest = firstDayToCome(now)
+  return from < earliest ? earliest : from
+}
+
+// The recipes a list is made from: those the plan's people can see, which
+// in a household are its members' as well as the person's own, whoever's
+// plan it is
+const seenOn = (scope: PlanScope) => seenBy(scope.userId)
 
 // A list is for the shop up to its last day. Once that's passed, the shop's
 // over, and the next list is for a new one
@@ -59,7 +77,7 @@ function tidyName(name: string) {
 // Names that match ignoring case are the same thing, as "milk" is "Milk"
 const nameKey = (name: string) => name.toLocaleLowerCase('en')
 
-// What the user added to the list, by name: the one not checked off, when
+// What people added to the list, by name: the one not checked off, when
 // there are two
 function addedByName(items: ListItem[]) {
   const added = new Map<string, ListItem>()
@@ -178,8 +196,8 @@ function toShoppingList(row: repository.ShoppingListRow): ShoppingList {
 
 /**
  * A list whose shop is over, as the next shop starts it from the day `from`:
- * with no meals, and only what the user added and hasn't checked off. None
- * when that's nothing.
+ * with no meals, and only what was added and isn't checked off. None when
+ * that's nothing.
  */
 function nextShopOf(
   row: repository.ShoppingListRow,
@@ -199,29 +217,32 @@ function nextShopOf(
 }
 
 /**
- * The user's shopping list, with how many meals they have planned from the
- * day `from` on, and whether meals were added or taken off since it was made.
+ * The plan's shopping list, with how many meals are planned from the day
+ * `from` on, and whether meals were added or taken off since it was made.
  * A list whose meals are all over was for an earlier shop, so all that's
- * left of it is what they added and haven't checked off, if anything.
+ * left of it is what was added and isn't checked off, if anything.
  */
 export async function getShoppingList(
-  userId: number,
+  scope: PlanScope,
   from: string,
+  now = new Date(),
 ): Promise<ShoppingListState> {
+  const day = shopFrom(from, now)
+  const seen = await seenOn(scope)
   const [row, planned] = await Promise.all([
-    repository.findList(userId),
-    repository.findPlannedMealIdsFrom(userId, toStoredDate(from)),
+    repository.findList(scope),
+    repository.findPlannedMealIdsFrom(scope, toStoredDate(day), seen),
   ])
   if (!row) return { planned: planned.length, changed: false }
-  if (shopOver(row, from)) {
+  if (shopOver(row, day)) {
     // Shown as the next shop will start, though only adding starts it
-    const list = nextShopOf(row, from)
+    const list = nextShopOf(row, day)
     return { ...(list && { list }), planned: planned.length, changed: false }
   }
 
   const listed = new Set(row.mealIds)
   // Meals that are over or cooked are still kept, so any gone were taken off
-  const kept = await repository.findKeptMealIds(userId, row.mealIds)
+  const kept = await repository.findKeptMealIds(scope, row.mealIds)
   const changed =
     planned.some(id => !listed.has(id)) || row.mealIds.some(id => !kept.has(id))
 
@@ -229,18 +250,25 @@ export async function getShoppingList(
 }
 
 /**
- * Makes the user's shopping list from the meals they have planned from the
- * day `from` on, in place of their last one. What they'd checked off stays
+ * Makes the plan's shopping list from its meals planned from the day `from`
+ * on, in place of its last one: the household's list from the household's
+ * plan, and the person's own from theirs. What was checked off stays
  * checked, unless a meal that wasn't on the last list needs it too, or it's
- * now added up with something they hadn't checked off. What they added
+ * now added up with something that wasn't checked off. What people added
  * themselves stays as it was, unless the last shop is over: then only what
- * they hadn't checked off stays.
+ * wasn't checked off stays.
  * Undefined when nothing's planned.
  */
-export async function makeShoppingList(userId: number, from: string) {
+export async function makeShoppingList(
+  scope: PlanScope,
+  from: string,
+  now = new Date(),
+) {
+  const day = shopFrom(from, now)
   const meals = await repository.findMealsWithIngredients(
-    userId,
-    toStoredDate(from),
+    scope,
+    toStoredDate(day),
+    await seenOn(scope),
   )
   const last = meals.at(-1)
   if (!last) return
@@ -249,15 +277,15 @@ export async function makeShoppingList(userId: number, from: string) {
 
   // In turn with adding to the list, so an add can't start a new shop over
   // the list made here, and the list can't be made twice at once
-  const row = await repository.changeList(userId, async db => {
-    const previous = await repository.findList(userId, db)
-    const newShop = !!previous && shopOver(previous, from)
+  const row = await repository.changeList(scope, async db => {
+    const previous = await repository.findList(scope, db)
+    const newShop = !!previous && shopOver(previous, day)
 
     // The meals each thing checked off was bought for, and each thing not
     // checked off is still needed for, by the key its name has now, so checks
     // carry over when keys are made another way. Things the list now adds up
     // were bought for the meals of each of them checked off, but not for a
-    // meal one of them was still needed for. What the user added is for no
+    // meal one of them was still needed for. What people added is for no
     // meal, so its checks stay with it.
     const boughtFor = new Map<string, Set<number>>()
     const neededFor = new Map<string, Set<number>>()
@@ -280,11 +308,11 @@ export async function makeShoppingList(userId: number, from: string) {
     })
 
     return repository.saveList(
-      userId,
+      scope,
       {
         mealIds: meals.map(meal => meal.id),
         meals: groupMeals(meals, mealTimeOf).length,
-        firstDay: toStoredDate(from),
+        firstDay: toStoredDate(day),
         lastDay: last.date,
         items,
       },
@@ -296,20 +324,20 @@ export async function makeShoppingList(userId: number, from: string) {
 }
 
 /**
- * Adds things to the user's list, as they named them, for the shop from the
- * day `from` on. Each is tidied, and added once: one they added before and
- * haven't checked off is there already, and one they checked off is checked
- * back on. With no list yet, it makes one with no meals. When the shop is
- * over, a new one starts first, as `getShoppingList` shows it. Adds nothing
- * when it would leave more on the list than the limit.
+ * Adds things to the plan's list, as the person named them, for the shop
+ * from the day `from` on. Each is tidied, and added once: one added before
+ * and not checked off is there already, and one checked off is checked back
+ * on. With no list yet, it makes one with no meals. When the shop is over, a
+ * new one starts first, as `getShoppingList` shows it. Adds nothing when it
+ * would leave more on the list than the limit.
  */
 export function addItems(
-  userId: number,
+  scope: PlanScope,
   from: string,
   names: string[],
 ): Promise<ShoppingList | ShoppingListFailure> {
-  return repository.changeList(userId, async db => {
-    const row = await repository.findList(userId, db)
+  return repository.changeList(scope, async db => {
+    const row = await repository.findList(scope, db)
     const newShop = !!row && shopOver(row, from)
     // What stays on the list: in a new shop, only what was added and is
     // still needed
@@ -323,7 +351,7 @@ export function addItems(
     // After everything on the list
     const next = Math.max(-1, ...kept.map(item => item.position)) + 1
     const saved = await repository.addItems(
-      userId,
+      scope,
       {
         day: toStoredDate(from),
         newShop,
@@ -341,37 +369,37 @@ export function addItems(
 }
 
 /**
- * Checks an item off the user's list, or back on, in the shop from the day
+ * Checks an item off the plan's list, or back on, in the shop from the day
  * `from` on. When the last shop is over, the new one starts first, as
  * `getShoppingList` shows it, so the check is kept in the shop it was made
- * in. False when the item isn't there.
+ * in. False when the item isn't on that list.
  */
 export function checkItem(
-  userId: number,
+  scope: PlanScope,
   id: number,
   checked: boolean,
   from?: string,
 ) {
-  return repository.changeList(userId, async db => {
+  return repository.changeList(scope, async db => {
     // Without the day, as from a page opened before checks sent it, the
     // check goes on the list as it is
     if (from) {
-      const row = await repository.findList(userId, db)
+      const row = await repository.findList(scope, db)
       if (row && shopOver(row, from)) {
-        await repository.startShop(userId, toStoredDate(from), db)
+        await repository.startShop(scope, toStoredDate(from), db)
       }
     }
-    return repository.setChecked(userId, id, checked, db)
+    return repository.setChecked(scope, id, checked, db)
   })
 }
 
 /**
- * Takes something the user added off their list. False when it isn't there,
- * or came from the plan, which it stays on while it's planned. In turn with
- * adding, so an add can't check back on what's being removed.
+ * Takes something added off the plan's list. False when it isn't on that
+ * list, or came from the plan, which it stays on while it's planned. In turn
+ * with adding, so an add can't check back on what's being removed.
  */
-export function removeItem(userId: number, id: number) {
-  return repository.changeList(userId, db =>
-    repository.deleteAddedItem(userId, id, db),
+export function removeItem(scope: PlanScope, id: number) {
+  return repository.changeList(scope, db =>
+    repository.deleteAddedItem(scope, id, db),
   )
 }

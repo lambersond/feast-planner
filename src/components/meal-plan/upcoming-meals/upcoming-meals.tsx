@@ -11,10 +11,17 @@ import { MealDay } from './meal-day'
 import { NextMeal } from './next-meal'
 import { type AddDish, type CookMeal, mealKey, type RemoveMeal } from './types'
 import { Alert, Button, buttonStyles, LogoLoader } from '@/components/common'
+import {
+  planOwner,
+  PlanScopeLoading,
+  PlanScopeSwitch,
+  usePlanScope,
+} from '@/components/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import {
   useMealPlanApis,
+  usePlannedMealsScope,
   usePlannedMealsStatus,
   useUpcomingMeals,
 } from '@/hooks/use-planned-meals'
@@ -26,6 +33,7 @@ import {
   throughDay,
   toDateKey,
 } from '@/utils/meal-schedule'
+import type { PlanScopeName } from '@/schemas/household-schema'
 
 const isLoading = (status: string) => status === 'idle' || status === 'loading'
 
@@ -34,8 +42,15 @@ const MORE_BUTTONS = 'button[data-meal]'
 
 type CookedFrom = Parameters<CookMeal>[1]
 
-// The meal last marked cooked, which can still be put back on the plan
-type Cooked = { ids: number[]; key: string; when: string; from: CookedFrom }
+// The meal last marked cooked, which can still be put back on the plan it
+// was on
+type Cooked = {
+  ids: number[]
+  key: string
+  when: string
+  from: CookedFrom
+  scope?: PlanScopeName
+}
 
 const buttonsIn = (element: HTMLElement | null, selector: string) => [
   ...(element?.querySelectorAll<HTMLButtonElement>(selector) ?? []),
@@ -59,6 +74,8 @@ export function UpcomingMeals() {
   const recipes = useRecipes()
   const recipesStatus = useRecipesStatus()
   const planStatus = usePlannedMealsStatus()
+  const planShown = usePlannedMealsScope()
+  const plan = usePlanScope()
   const upcoming = useUpcomingMeals()
   const { removeMeal, setCooked } = useMealPlanApis()
   const { openModal } = useModals()
@@ -115,7 +132,11 @@ export function UpcomingMeals() {
     ;(button ?? heading.current)?.focus()
   })
 
-  if (isLoading(recipesStatus) || isLoading(planStatus)) return <LogoLoader />
+  // Another plan, just chosen, loads under the switch
+  const switching = isLoading(planStatus) && planShown !== undefined
+  if (isLoading(recipesStatus) || (isLoading(planStatus) && !switching)) {
+    return <LogoLoader />
+  }
 
   // Left open overnight, yesterday's meals wait for the next refresh to go
   const today = toDateKey(now)
@@ -167,7 +188,13 @@ export function UpcomingMeals() {
     setCooking(current => new Set(current).add(key))
     try {
       await setCooked(ids, true)
-      setCookedMeal({ ids, key, when: mealWhen(group, now), from })
+      setCookedMeal({
+        ids,
+        key,
+        when: mealWhen(group, now),
+        from,
+        scope: planShown,
+      })
       focusAfterCook.current = 'undo'
     } catch (error) {
       setActionError(
@@ -203,7 +230,8 @@ export function UpcomingMeals() {
   return (
     <div ref={page} className='flex w-full flex-col gap-8 pt-8'>
       <header className='flex flex-wrap items-end justify-between gap-4'>
-        <div>
+        {/* Narrows to the page, so a long household name wraps */}
+        <div className='min-w-0'>
           <h1
             ref={heading}
             tabIndex={-1}
@@ -211,14 +239,19 @@ export function UpcomingMeals() {
           >
             Meal plan
           </h1>
-          {comingUp.length > 0 && (
+          {plan.household && (
+            <p className='mt-1 text-sm text-text-secondary wrap-anywhere'>
+              {planOwner(plan.scope, plan.household)}
+            </p>
+          )}
+          {!switching && comingUp.length > 0 && (
             <p className='mt-1 text-sm text-text-secondary'>
               {planSummary(comingUp.length, lastDay, now)}
             </p>
           )}
         </div>
         {/* Everything planned from today on, so today's meals count too */}
-        {meals.length > 0 && (
+        {!switching && meals.length > 0 && (
           <Link
             href='/shopping-list'
             className={buttonStyles({ variant: 'secondary' })}
@@ -229,117 +262,137 @@ export function UpcomingMeals() {
         )}
       </header>
 
-      {recipesStatus === 'error' && (
-        <Alert tone='error'>
-          Your recipes couldn’t be loaded. Refresh the page to try again.
-        </Alert>
-      )}
-      {planStatus === 'error' && (
-        <Alert tone='error'>
-          Your meal plan couldn’t be loaded. Refresh the page to try again.
-        </Alert>
-      )}
-      {actionError && <Alert tone='error'>{actionError}</Alert>}
-      {cooked && (
-        <Alert
-          tone='success'
-          action={
-            <Button
-              ref={undoButton}
-              variant='secondary'
-              size='sm'
-              icon={Undo2}
-              loading={undoing}
-              onClick={undoCook}
-            >
-              Undo
-            </Button>
-          }
-        >
-          {`${cooked.when} is marked cooked and off the plan.`}
-        </Alert>
-      )}
-
-      {recipesStatus === 'ready' &&
-        planStatus === 'ready' &&
-        meals.length === 0 && (
-          <div className='flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border-dark px-6 py-16 text-center'>
-            <CalendarDays className='size-12 text-text-tertiary' />
-            <div>
-              <h2 className='text-xl font-semibold'>Nothing planned yet</h2>
-              <p className='mt-1 max-w-sm text-text-secondary'>
-                {recipes.length > 0
-                  ? 'Pick meals from your recipes and choose when to have them. The next one shows up here.'
-                  : 'Save a few recipes, then plan when to have them. The next meal shows up here.'}
-              </p>
-            </div>
-            {recipes.length > 0 ? (
-              <Link href='/plan' className={buttonStyles({ size: 'lg' })}>
-                <CalendarPlus aria-hidden className='size-5' />
-                Plan meals
-              </Link>
-            ) : (
-              <Button size='lg' icon={Plus} onClick={addRecipe}>
-                Add your first recipe
-              </Button>
-            )}
-          </div>
-        )}
-
-      {next && (
-        <NextMeal
-          group={next}
-          now={now}
-          cooking={cooking.has(mealKey(next))}
-          onCook={cook}
-          onAddDish={addDish}
+      {plan.household && (
+        <PlanScopeSwitch
+          scope={plan.scope}
+          household={plan.household}
+          onChange={plan.setScope}
         />
       )}
+      {switching && <PlanScopeLoading scope={plan.scope} />}
 
-      {onlyEarlier && (
-        <div className='flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-border-dark px-5 py-4'>
-          <p className='text-text-secondary'>
-            That’s everything planned for now.
-          </p>
-          <Link href='/plan' className={buttonStyles()}>
-            <CalendarPlus aria-hidden className='size-4' />
-            Plan meals
-          </Link>
-        </div>
-      )}
+      {!switching && (
+        <>
+          {recipesStatus === 'error' && (
+            <Alert tone='error'>
+              Your recipes couldn’t be loaded. Refresh the page to try again.
+            </Alert>
+          )}
+          {planStatus === 'error' && (
+            <Alert tone='error'>
+              Your meal plan couldn’t be loaded. Refresh the page to try again.
+            </Alert>
+          )}
+          {actionError && <Alert tone='error'>{actionError}</Alert>}
+          {/* Only while its plan shows, as that's the plan it goes back on */}
+          {cooked && cooked.scope === planShown && (
+            <Alert
+              tone='success'
+              action={
+                <Button
+                  ref={undoButton}
+                  variant='secondary'
+                  size='sm'
+                  icon={Undo2}
+                  loading={undoing}
+                  onClick={undoCook}
+                >
+                  Undo
+                </Button>
+              }
+            >
+              {`${cooked.when} is marked cooked and off the plan.`}
+            </Alert>
+          )}
 
-      {days.length > 0 && (
-        <section aria-labelledby={headingId} className='flex flex-col gap-4'>
-          <div className='flex flex-wrap items-center justify-between gap-2'>
-            <h2 id={headingId} className='font-display text-2xl sm:text-3xl'>
-              {onlyEarlier ? 'Earlier today' : 'Coming up'}
-            </h2>
-            {!onlyEarlier && (
-              <Link
-                href='/plan'
-                className={buttonStyles({ variant: 'ghost', size: 'sm' })}
-              >
-                <CalendarPlus aria-hidden className='size-4' />
-                Plan more
-              </Link>
+          {recipesStatus === 'ready' &&
+            planStatus === 'ready' &&
+            meals.length === 0 && (
+              <div className='flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border-dark px-6 py-16 text-center'>
+                <CalendarDays className='size-12 text-text-tertiary' />
+                <div>
+                  <h2 className='text-xl font-semibold'>Nothing planned yet</h2>
+                  <p className='mt-1 max-w-sm text-text-secondary'>
+                    {recipes.length > 0
+                      ? 'Pick meals from your recipes and choose when to have them. The next one shows up here.'
+                      : 'Save a few recipes, then plan when to have them. The next meal shows up here.'}
+                  </p>
+                </div>
+                {recipes.length > 0 ? (
+                  <Link href='/plan' className={buttonStyles({ size: 'lg' })}>
+                    <CalendarPlus aria-hidden className='size-5' />
+                    Plan meals
+                  </Link>
+                ) : (
+                  <Button size='lg' icon={Plus} onClick={addRecipe}>
+                    Add your first recipe
+                  </Button>
+                )}
+              </div>
             )}
-          </div>
-          <ol ref={agenda} className='border-t border-border-light'>
-            {days.map(day => (
-              <MealDay
-                key={day.date}
-                day={day}
-                now={now}
-                next={next?.date === day.date ? next : undefined}
-                removing={removing}
-                cooking={cooking}
-                onRemove={remove}
-                onCook={cook}
-                onAddDish={addDish}
-              />
-            ))}
-          </ol>
-        </section>
+
+          {next && (
+            <NextMeal
+              group={next}
+              now={now}
+              cooking={cooking.has(mealKey(next))}
+              onCook={cook}
+              onAddDish={addDish}
+            />
+          )}
+
+          {onlyEarlier && (
+            <div className='flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-border-dark px-5 py-4'>
+              <p className='text-text-secondary'>
+                That’s everything planned for now.
+              </p>
+              <Link href='/plan' className={buttonStyles()}>
+                <CalendarPlus aria-hidden className='size-4' />
+                Plan meals
+              </Link>
+            </div>
+          )}
+
+          {days.length > 0 && (
+            <section
+              aria-labelledby={headingId}
+              className='flex flex-col gap-4'
+            >
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <h2
+                  id={headingId}
+                  className='font-display text-2xl sm:text-3xl'
+                >
+                  {onlyEarlier ? 'Earlier today' : 'Coming up'}
+                </h2>
+                {!onlyEarlier && (
+                  <Link
+                    href='/plan'
+                    className={buttonStyles({ variant: 'ghost', size: 'sm' })}
+                  >
+                    <CalendarPlus aria-hidden className='size-4' />
+                    Plan more
+                  </Link>
+                )}
+              </div>
+              <ol ref={agenda} className='border-t border-border-light'>
+                {days.map(day => (
+                  <MealDay
+                    key={day.date}
+                    day={day}
+                    now={now}
+                    next={next?.date === day.date ? next : undefined}
+                    removing={removing}
+                    cooking={cooking}
+                    onRemove={remove}
+                    onCook={cook}
+                    onAddDish={addDish}
+                  />
+                ))}
+              </ol>
+            </section>
+          )}
+        </>
       )}
     </div>
   )

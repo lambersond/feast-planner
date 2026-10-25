@@ -7,10 +7,13 @@ import {
   useMealHistory,
   useMealPlanApis,
   useMealTimesTaken,
+  usePlannedMealsScope,
   usePlannedMealsStatus,
   useUpcomingMeals,
 } from './use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from './use-recipes'
+import { choosePlanScope, forgetPlanScope } from '@/components/plan-scope'
+import type { PlanScopeName } from '@/schemas/household-schema'
 import type { PlannedMeal } from '@/schemas/meal-plan-schema'
 
 const RECIPES = [
@@ -37,16 +40,21 @@ const reply = ({ status = 200, body = {} }: Reply) =>
 let planned: PlannedMeal[] = []
 let history: Reply = {}
 let mutation: Reply = {}
+// The plan the API says the meals are from, when it says
+let answeredFrom: PlanScopeName | undefined
 
 beforeEach(() => {
   planned = []
   history = { body: { recipes: [] } }
   mutation = {}
+  answeredFrom = undefined
+  localStorage.clear()
+  forgetPlanScope()
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
     if (url === '/api/user') return reply({ body: { recipes: RECIPES } })
     if (url.startsWith('/api/meal-plan/history?')) return reply(history)
     if (url.startsWith('/api/meal-plan?')) {
-      return reply({ body: { meals: planned } })
+      return reply({ body: { meals: planned, scope: answeredFrom } })
     }
     if (init?.method) return reply(mutation)
     return Promise.reject(new Error(`Unexpected fetch: ${url}`))
@@ -60,10 +68,12 @@ function Plan() {
   const meals = useUpcomingMeals()
   const taken = useMealTimesTaken()
   const { planMeals, removeMeal, setCooked } = useMealPlanApis()
+  const scope = usePlannedMealsScope()
   const [error, setError] = useState('')
 
   return (
     <>
+      <p>{`plan: ${scope ?? 'none'}`}</p>
       <p>
         {`${status}: ${meals
           .map(meal => `${meal.date} ${meal.recipe.title}`)
@@ -142,6 +152,17 @@ const renderHistory = () =>
     </PlannedMealsProvider>,
   )
 
+// Where each request went, and the plan its body named
+const requests = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([url]) => url !== '/api/user')
+    .map(([url, init]) =>
+      init?.body
+        ? `${init.method} ${url} ${JSON.parse(String(init.body)).scope}`
+        : `GET ${url}`,
+    )
+
 describe('hooks/use-planned-meals', () => {
   it('loads the plan from today with its recipes', async () => {
     planned = [dinner(5, 1, '2026-10-11')]
@@ -151,7 +172,9 @@ describe('hooks/use-planned-meals', () => {
       await screen.findByText('ready: 2026-10-11 Tomato Soup'),
     ).toBeInTheDocument()
     expect(globalThis.fetch).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/api\/meal-plan\?from=\d{4}-\d{2}-\d{2}$/),
+      expect.stringMatching(
+        /^\/api\/meal-plan\?from=\d{4}-\d{2}-\d{2}&scope=household$/,
+      ),
       expect.anything(),
     )
   })
@@ -263,6 +286,7 @@ describe('hooks/use-planned-meals', () => {
       ids: [5],
       cooked: true,
       today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      scope: 'household',
     })
     // What was had changed, so it loads again
     expect(historyLoads()).toBe(loadsBefore + 1)
@@ -355,7 +379,7 @@ describe('hooks/use-planned-meals', () => {
     ).toBeInTheDocument()
     expect(globalThis.fetch).toHaveBeenCalledWith(
       expect.stringMatching(
-        /^\/api\/meal-plan\/history\?today=\d{4}-\d{2}-\d{2}$/,
+        /^\/api\/meal-plan\/history\?today=\d{4}-\d{2}-\d{2}&scope=household$/,
       ),
       expect.anything(),
     )
@@ -366,5 +390,134 @@ describe('hooks/use-planned-meals', () => {
     renderHistory()
 
     expect(await screen.findByText('ready:')).toBeInTheDocument()
+  })
+
+  describe('which plan', () => {
+    it('loads the household’s plan unless this device chose the person’s own', async () => {
+      planned = [dinner(5, 1, '2026-10-11')]
+      answeredFrom = 'household'
+      renderPlan()
+
+      expect(await screen.findByText('plan: household')).toBeInTheDocument()
+      expect(requests()).toEqual([
+        expect.stringMatching(
+          /^GET \/api\/meal-plan\/history\?.*&scope=household$/,
+        ),
+        expect.stringMatching(/^GET \/api\/meal-plan\?.*&scope=household$/),
+      ])
+    })
+
+    it('loads the person’s own plan when that’s what this device chose', async () => {
+      localStorage.setItem('feast-planner:plan-scope', 'me')
+      answeredFrom = 'me'
+      renderPlan()
+
+      expect(await screen.findByText('plan: me')).toBeInTheDocument()
+      expect(requests()).toEqual([
+        expect.stringMatching(/&scope=me$/),
+        expect.stringMatching(/&scope=me$/),
+      ])
+    })
+
+    it('loads the other plan when it’s chosen', async () => {
+      planned = [dinner(5, 1, '2026-10-11')]
+      answeredFrom = 'household'
+      renderPlan()
+      await screen.findByText('ready: 2026-10-11 Tomato Soup')
+
+      planned = [dinner(6, 2, '2026-10-12')]
+      answeredFrom = 'me'
+      act(() => choosePlanScope('me'))
+
+      expect(screen.getByText(/^loading/)).toBeInTheDocument()
+      expect(
+        await screen.findByText('ready: 2026-10-12 Chili'),
+      ).toBeInTheDocument()
+      expect(screen.getByText('plan: me')).toBeInTheDocument()
+      expect(requests().slice(2)).toEqual([
+        expect.stringMatching(/^GET \/api\/meal-plan\/history\?.*&scope=me$/),
+        expect.stringMatching(/^GET \/api\/meal-plan\?.*&scope=me$/),
+      ])
+    })
+
+    it('shows none of the last plan when the one chosen doesn’t load', async () => {
+      planned = [dinner(5, 1, '2026-10-11')]
+      answeredFrom = 'household'
+      renderPlan()
+      await screen.findByText('ready: 2026-10-11 Tomato Soup')
+
+      const answer = globalThis.fetch
+      globalThis.fetch = jest.fn((url: string, init?: RequestInit) =>
+        url.startsWith('/api/meal-plan?')
+          ? reply({ status: 500 })
+          : answer(url, init),
+      ) as never
+      act(() => choosePlanScope('me'))
+
+      expect(await screen.findByText('error:')).toBeInTheDocument()
+      expect(screen.getByText('plan: none')).toBeInTheDocument()
+      expect(screen.getByText(/^taken:/)).toHaveTextContent(/^taken:$/)
+    })
+
+    it('counts a plan that doesn’t say as the one asked for', async () => {
+      renderPlan()
+
+      expect(await screen.findByText('plan: household')).toBeInTheDocument()
+    })
+
+    it('changes the plan the meals shown are from, the person’s own when the household’s fell back', async () => {
+      planned = [dinner(5, 1, '2026-10-11')]
+      answeredFrom = 'me'
+      renderPlan()
+      await screen.findByText('plan: me')
+
+      mutation = { status: 201, body: { meals: [dinner(7, 2, '2026-10-10')] } }
+      await userEvent.click(screen.getByRole('button', { name: 'Plan chili' }))
+      await screen.findByText(/Chili/)
+      mutation = { status: 204 }
+      await userEvent.click(screen.getByRole('button', { name: 'Cook soup' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Remove soup' }))
+
+      expect(requests().filter(request => !request.startsWith('GET'))).toEqual([
+        'POST /api/meal-plan me',
+        'PATCH /api/meal-plan me',
+        'DELETE /api/meal-plan/5 me',
+      ])
+      // What was had is loaded again from the same plan
+      expect(requests().at(-2)).toMatch(
+        /^GET \/api\/meal-plan\/history\?.*&scope=me$/,
+      )
+    })
+
+    it('leaves meals added to a plan off another chosen meanwhile', async () => {
+      answeredFrom = 'household'
+      renderPlan()
+      await screen.findByText('plan: household')
+      let finishAdding: VoidFunction | undefined
+      const answer = globalThis.fetch
+      globalThis.fetch = jest.fn((url: string, init?: RequestInit) =>
+        init?.method === 'POST'
+          ? new Promise(resolve => {
+              finishAdding = () =>
+                resolve(
+                  reply({
+                    status: 201,
+                    body: { meals: [dinner(7, 2, '2026-10-10')] },
+                  }),
+                )
+            })
+          : answer(url, init),
+      ) as never
+
+      await userEvent.click(screen.getByRole('button', { name: 'Plan chili' }))
+      answeredFrom = 'me'
+      act(() => choosePlanScope('me'))
+      await screen.findByText('plan: me')
+      await act(async () => {
+        finishAdding?.()
+      })
+
+      expect(screen.getByText('ready:')).toBeInTheDocument()
+    })
   })
 })

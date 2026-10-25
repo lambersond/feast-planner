@@ -1,11 +1,14 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { resetHouseholdState } from '@/components/household/household-state'
+import { forgetPlanScope } from '@/components/plan-scope'
 import { ModalProvider, useModals } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
   useLoadPlannedMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import type { HouseholdState } from '@/schemas/household-schema'
 import type { PlannedMeal, RecentMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
@@ -50,6 +53,8 @@ type Api = {
   planned?: PlannedMeal[]
   history?: RecentMeal[]
   addStatus?: number
+  /** What GET /api/household gives; it fails without. */
+  household?: HouseholdState
 }
 
 const json = (body: unknown, status = 200) =>
@@ -59,9 +64,15 @@ const json = (body: unknown, status = 200) =>
     json: () => Promise.resolve(body),
   })
 
-function mockApi({ planned = [], history = [], addStatus = 201 }: Api) {
+function mockApi({
+  planned = [],
+  history = [],
+  addStatus = 201,
+  household,
+}: Api) {
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
     if (url === '/api/user') return json({ recipes: [PANCAKES, RICE, TACOS] })
+    if (url === '/api/household' && household) return json(household)
     if (url.startsWith('/api/meal-plan/history?')) {
       return json({ recipes: history })
     }
@@ -128,6 +139,9 @@ const chosen = (dialog: ReturnType<typeof within>) => [
 
 beforeEach(() => {
   nextId = 1
+  localStorage.clear()
+  resetHouseholdState()
+  forgetPlanScope()
   onAdded.mockReset()
   // Only the clock is fake, so promises and user events run as usual
   jest.useFakeTimers({
@@ -154,6 +168,14 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers()
 })
+
+const added = () => {
+  const [, init] =
+    jest
+      .mocked(globalThis.fetch)
+      .mock.calls.find(([, init]) => init?.method === 'POST') ?? []
+  return JSON.parse(String(init?.body))
+}
 
 describe('components/modals/add-to-plan-modal', () => {
   it('starts on the next open meal of the kind it’s tagged for', async () => {
@@ -235,6 +257,7 @@ describe('components/modals/add-to-plan-modal', () => {
         .mock.calls.find(([, init]) => init?.method === 'POST') ?? []
     expect(JSON.parse(String(init?.body))).toEqual({
       meals: [{ recipeId: RICE.id, date: '2026-10-10', slot: 'lunch' }],
+      scope: 'household',
     })
   })
 
@@ -247,5 +270,52 @@ describe('components/modals/add-to-plan-modal', () => {
       'It couldn’t be added to your plan. Try again.',
     )
     expect(onAdded).not.toHaveBeenCalled()
+  })
+
+  describe('in a household', () => {
+    const IN_A_HOUSEHOLD: HouseholdState = {
+      household: {
+        id: 7,
+        name: 'The Testers',
+        displayName: 'The Testers',
+        members: [],
+        invites: [],
+        youOwn: true,
+        full: false,
+      },
+      invitations: [],
+    }
+    it('says it’s adding to the household’s plan, and does', async () => {
+      const dialog = await openFor(RICE, { household: IN_A_HOUSEHOLD })
+
+      await dialog.findByText('Adding to the household’s plan')
+      expect(
+        screen.getByRole('dialog', { name: 'Add to plan' }),
+      ).toHaveAccessibleDescription('Rice Adding to the household’s plan')
+      await userEvent.click(dialog.getByRole('button', { name: 'Add to plan' }))
+
+      await waitFor(() => expect(onAdded).toHaveBeenCalled())
+      expect(added()).toMatchObject({ scope: 'household' })
+    })
+
+    it('says it’s adding to the person’s own plan when that’s chosen, and does', async () => {
+      localStorage.setItem('feast-planner:plan-scope', 'me')
+      const dialog = await openFor(RICE, { household: IN_A_HOUSEHOLD })
+
+      expect(await dialog.findByText('Adding to your plan')).toBeInTheDocument()
+      await userEvent.click(dialog.getByRole('button', { name: 'Add to plan' }))
+
+      await waitFor(() => expect(onAdded).toHaveBeenCalled())
+      expect(added()).toMatchObject({ scope: 'me' })
+    })
+
+    it('says nothing of plans out of a household', async () => {
+      await openFor(RICE, { household: { invitations: [] } })
+      await act(async () => {})
+
+      expect(
+        screen.getByRole('dialog', { name: 'Add to plan' }),
+      ).toHaveAccessibleDescription('Rice')
+    })
   })
 })

@@ -106,6 +106,39 @@ beforeEach(() => {
 })
 
 describe('components/recipe/recipe-details', () => {
+  it('says whose another member’s recipe is, under its title, without its author’s actions', () => {
+    render(
+      <ModalProvider>
+        <RecipesProvider>
+          <RecipeDetails
+            recipe={{ ...RECIPE, authorId: 2, addedBy: 'Sam' }}
+            isAuthor={false}
+            signedIn
+          />
+        </RecipesProvider>
+      </ModalProvider>,
+    )
+
+    const title = screen.getByRole('heading', { name: 'Tomato Soup', level: 1 })
+    expect(title.nextElementSibling).toHaveTextContent(/^Sam’s recipe$/)
+    for (const action of ['Edit', 'Delete', 'More for this recipe']) {
+      expect(
+        screen.queryByRole('button', { name: action }),
+      ).not.toBeInTheDocument()
+    }
+    expect(
+      screen.queryByLabelText('Choose a photo for the recipe'),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Private')).not.toBeInTheDocument()
+  })
+
+  it('says nothing of whose the person’s own recipe is', () => {
+    renderPage({ ...RECIPE, addedBy: '' })
+
+    expect(screen.queryByText(/’s recipe$/)).not.toBeInTheDocument()
+    expect(button('Edit')).toBeInTheDocument()
+  })
+
   // The form would open without the photo, and saving it would take it off
   it('offers Edit only once the page shows the photo being added', async () => {
     const answer = holdRequests()

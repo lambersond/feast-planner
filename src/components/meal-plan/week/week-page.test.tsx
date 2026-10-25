@@ -2,12 +2,15 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { WeekPage } from './week-page'
+import { resetHouseholdState } from '@/components/household/household-state'
+import { forgetPlanScope } from '@/components/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
   useLoadPlannedMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import type { HouseholdState } from '@/schemas/household-schema'
 import type { PlannedMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
@@ -66,16 +69,33 @@ type Api = {
   /** Meals of days before today. */
   past?: PlannedMeal[]
   pastStatus?: number
+  /** The person's own meals, from today on and before, in a household. */
+  mine?: { planned: PlannedMeal[]; past: PlannedMeal[] }
+  /** What GET /api/household gives; it fails without. */
+  household?: HouseholdState
 }
 
-function mockApi({ planned = [], past = [], pastStatus = 200 }: Api) {
+function mockApi({
+  planned = [],
+  past = [],
+  pastStatus = 200,
+  mine,
+  household,
+}: Api) {
   globalThis.fetch = jest.fn((url: string) => {
     if (url === '/api/user') return json({ recipes: RECIPES })
+    if (url === '/api/household' && household) return json(household)
     if (url.startsWith('/api/meal-plan/history?')) return json({ recipes: [] })
-    if (/^\/api\/meal-plan\?from=[\d-]+&to=[\d-]+$/.test(url)) {
-      return json({ meals: past }, pastStatus)
+    // Out of a household, the API gives the person's own plan
+    const asked = new URL(url, 'http://test').searchParams.get('scope')
+    const scope = household && !household.household ? 'me' : asked
+    const plan = scope === 'me' && mine ? mine : { planned, past }
+    if (/^\/api\/meal-plan\?from=[\d-]+&to=[\d-]+&scope=\w+$/.test(url)) {
+      return json({ meals: plan.past, scope }, pastStatus)
     }
-    if (url.startsWith('/api/meal-plan?')) return json({ meals: planned })
+    if (url.startsWith('/api/meal-plan?')) {
+      return json({ meals: plan.planned, scope })
+    }
     return Promise.reject(new Error(`Unexpected fetch: ${url}`))
   }) as never
 }
@@ -139,6 +159,9 @@ const THIS_WEEK = {
 
 beforeEach(() => {
   nextId = 1
+  localStorage.clear()
+  resetHouseholdState()
+  forgetPlanScope()
   openModal.mockReset()
   screenIs('phone')
   jest.mocked(useSession).mockReturnValue({ status: 'authenticated' } as never)
@@ -179,7 +202,7 @@ describe('components/meal-plan/week', () => {
     expect(screen.getByText('Oct 11 to Oct 17')).toBeInTheDocument()
     expect(await screen.findByText('3 meals, 1 cooked')).toBeInTheDocument()
     expect(pastRequests()).toEqual([
-      '/api/meal-plan?from=2026-10-11&to=2026-10-13',
+      '/api/meal-plan?from=2026-10-11&to=2026-10-13&scope=household',
     ])
   })
 
@@ -416,7 +439,7 @@ describe('components/meal-plan/week', () => {
 
     expect(await screen.findByText('1 meal, 1 cooked')).toBeInTheDocument()
     expect(pastRequests()).toEqual([
-      '/api/meal-plan?from=2026-09-27&to=2026-10-03',
+      '/api/meal-plan?from=2026-09-27&to=2026-10-03&scope=household',
     ])
     expect(cell('Dinner', 3).getByText('Cooked:')).toBeInTheDocument()
     expect(
@@ -453,5 +476,64 @@ describe('components/meal-plan/week', () => {
       'href',
       '/plan',
     )
+  })
+
+  describe('in a household', () => {
+    const IN_A_HOUSEHOLD: HouseholdState = {
+      household: {
+        id: 7,
+        name: '',
+        displayName: 'Alex and Sam',
+        members: [],
+        invites: [],
+        youOwn: false,
+        full: false,
+      },
+      invitations: [],
+    }
+
+    it('shows the household’s week first, saying so under the heading', async () => {
+      renderWeek({ ...THIS_WEEK, household: IN_A_HOUSEHOLD })
+
+      // A long household name wraps, rather than widening the page
+      const owner = await screen.findByText('For Alex and Sam')
+      expect(owner).toHaveClass('wrap-anywhere')
+      expect(owner.parentElement).toHaveClass('min-w-0')
+      expect(
+        within(screen.getByRole('group', { name: 'Plan for' })).getByRole(
+          'radio',
+          { name: 'Household' },
+        ),
+      ).toBeChecked()
+      expect(await screen.findByText('3 meals, 1 cooked')).toBeInTheDocument()
+    })
+
+    it('shows the person’s own week, days before today too, once they choose it', async () => {
+      renderWeek({
+        ...THIS_WEEK,
+        household: IN_A_HOUSEHOLD,
+        mine: {
+          planned: [],
+          past: [meal(4, '2026-10-12', 'lunch', '2026-10-12')],
+        },
+      })
+      await screen.findByText('3 meals, 1 cooked')
+
+      await userEvent.click(screen.getByRole('radio', { name: 'Just me' }))
+
+      expect(await screen.findByText('1 meal, 1 cooked')).toBeInTheDocument()
+      expect(screen.getByText('Just for you')).toBeInTheDocument()
+      expect(pastRequests()).toEqual([
+        '/api/meal-plan?from=2026-10-11&to=2026-10-13&scope=household',
+        '/api/meal-plan?from=2026-10-11&to=2026-10-13&scope=me',
+      ])
+    })
+
+    it('has no switch out of a household', async () => {
+      renderWeek({ ...THIS_WEEK, household: { invitations: [] } })
+
+      await screen.findByText('3 meals, 1 cooked')
+      expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull()
+    })
   })
 })

@@ -3,12 +3,15 @@ import userEvent from '@testing-library/user-event'
 import { redirect, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { PlanMealsPage } from './plan-meals-page'
+import { resetHouseholdState } from '@/components/household/household-state'
+import { forgetPlanScope } from '@/components/plan-scope'
 import { ModalProvider } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
   useLoadPlannedMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import type { HouseholdState } from '@/schemas/household-schema'
 import type { PlannedMeal, RecentMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
@@ -52,6 +55,10 @@ type Api = {
   fail?: boolean
   /** Recipes deleted elsewhere once the first list has loaded. */
   deleted?: number[]
+  /** The person's own meals, when they're in a household. */
+  mine?: PlannedMeal[]
+  /** What GET /api/household gives; it fails without. */
+  household?: HouseholdState
 }
 
 const json = (body: unknown, status = 200) =>
@@ -67,6 +74,8 @@ function mockApi({
   history = [],
   fail = false,
   deleted = [],
+  mine,
+  household,
 }: Api) {
   let loads = 0
   const fetchMock = jest.fn((url: string, init?: RequestInit) => {
@@ -82,7 +91,11 @@ function mockApi({
     if (url.startsWith('/api/meal-plan/history?')) {
       return json({ recipes: history })
     }
-    if (url.startsWith('/api/meal-plan?')) return json({ meals: planned })
+    if (url === '/api/household' && household) return json(household)
+    if (url.startsWith('/api/meal-plan?')) {
+      const scope = new URL(url, 'http://test').searchParams.get('scope')
+      return json({ meals: scope === 'me' && mine ? mine : planned, scope })
+    }
     if (url === '/api/meal-plan' && init?.method === 'POST') {
       if (fail) return json({ error: 'OOPS', message: 'Database down' }, 500)
       const { meals } = JSON.parse(String(init.body))
@@ -198,6 +211,8 @@ beforeEach(() => {
     ],
   })
   localStorage.clear()
+  resetHouseholdState()
+  forgetPlanScope()
   jest.mocked(useSession).mockReturnValue({
     data: { user: { id: 1 }, expires: '' },
     status: 'authenticated',
@@ -209,6 +224,11 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers()
 })
+
+const addedTo = (fetchMock: jest.Mock) =>
+  fetchMock.mock.calls
+    .filter(([url, init]) => url === '/api/meal-plan' && init?.method)
+    .map(([, init]) => JSON.parse(String(init.body)).scope)
 
 describe('components/plan-meals', () => {
   describe('tags', () => {
@@ -1059,6 +1079,74 @@ describe('components/plan-meals', () => {
       await userEvent.click(change)
 
       expect(screen.getByText('1 lunch from tomorrow')).toBeInTheDocument()
+    })
+  })
+
+  describe('in a household', () => {
+    const IN_A_HOUSEHOLD: HouseholdState = {
+      household: {
+        id: 7,
+        name: 'The Testers',
+        displayName: 'The Testers',
+        members: [],
+        invites: [],
+        youOwn: true,
+        full: false,
+      },
+      invitations: [],
+    }
+    it('plans for the household first, saying so under the heading', async () => {
+      const { fetchMock } = renderPage({ household: IN_A_HOUSEHOLD })
+
+      // A long household name wraps, rather than widening the page
+      expect(await screen.findByText('For The Testers')).toHaveClass(
+        'wrap-anywhere',
+      )
+      expect(screen.getByRole('radio', { name: 'Household' })).toBeChecked()
+      await setCount(1)
+      await userEvent.click(await pickButton())
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Add 1 meal to plan' }),
+      )
+
+      await waitFor(() => expect(push).toHaveBeenCalledWith('/'))
+      expect(addedTo(fetchMock)).toEqual(['household'])
+    })
+
+    it('plans around the person’s own meals, and adds to them, once they choose their own plan', async () => {
+      const { fetchMock } = renderPage({
+        household: IN_A_HOUSEHOLD,
+        planned: [{ id: 50, recipeId: 2, date: '2026-10-10', slot: 'dinner' }],
+        mine: [{ id: 60, recipeId: 3, date: '2026-10-10', slot: 'dinner' }],
+      })
+      await screen.findByText('For The Testers')
+
+      await userEvent.click(screen.getByRole('radio', { name: 'Just me' }))
+      expect(await screen.findByText('Just for you')).toBeInTheDocument()
+      await setCount(1)
+      await userEvent.click(await pickButton())
+      // Tonight's dinner is taken on their own plan, so the pick goes after it
+      expect(dayOf(plannedMeals()[0])).toHaveDisplayValue('Tomorrow, Oct 11')
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Add 1 meal to plan' }),
+      )
+
+      await waitFor(() => expect(push).toHaveBeenCalledWith('/'))
+      expect(addedTo(fetchMock)).toEqual(['me'])
+    })
+
+    it('says whose another member’s recipe is', async () => {
+      renderPage({
+        recipes: [{ ...recipe(1, 'Tomato Soup', ['soup']), addedBy: 'Sam' }],
+      })
+      const pick = await pickButton()
+      await setCount(1)
+      await userEvent.click(pick)
+
+      const row = screen
+        .getByRole('link', { name: 'Tomato Soup' })
+        .closest('li')
+      expect(within(row as HTMLElement).getByText('Sam’s')).toBeInTheDocument()
     })
   })
 })
