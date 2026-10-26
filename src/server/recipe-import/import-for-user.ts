@@ -13,7 +13,6 @@ import {
   saveImport,
 } from './import-cache'
 import {
-  type AiRead,
   type ImportCache,
   type ImportResult,
   importRecipe,
@@ -69,9 +68,11 @@ function photoModel() {
   return process.env.RECIPE_PHOTO_MODEL?.trim() || aiModel()
 }
 
-type ReadText = (text: string, pageUrl: URL) => Promise<AiRead>
-
-function aiReaderFor(userId: number): ReadText | undefined {
+/**
+ * Reads pages with AI for someone, within their daily limit. When AI doesn't
+ * read one, its warning says why and its reason which problem it was.
+ */
+function aiReaderFor(userId: number): ReadWithAi | undefined {
   const model = aiModel()
   if (!model) return
 
@@ -80,6 +81,7 @@ function aiReaderFor(userId: number): ReadText | undefined {
     if ((await countAiReads(userId, since)) >= AI_READS_PER_DAY) {
       return {
         warning: `AI reads up to ${AI_READS_PER_DAY} pages a day for each person, and you've reached that today.`,
+        reason: 'AI_LIMIT',
       }
     }
 
@@ -94,10 +96,16 @@ function aiReaderFor(userId: number): ReadText | undefined {
           'AI Gateway turned away reading a page: check RECIPE_AI_MODEL and the AI Gateway account',
           error,
         )
-        return { warning: "AI reading isn't available right now." }
+        return {
+          warning: "AI reading isn't available right now.",
+          reason: 'AI_UNAVAILABLE',
+        }
       }
       console.error('Reading a recipe with AI failed', error)
-      return { warning: "AI couldn't read this page just now." }
+      return {
+        warning: "AI couldn't read this page just now.",
+        reason: 'AI_FAILED',
+      }
     }
   }
 }
@@ -105,14 +113,10 @@ function aiReaderFor(userId: number): ReadText | undefined {
 /**
  * Imports a recipe for someone. A page anyone imported before comes from
  * what was read then; otherwise the page is read, by AI too when its markup
- * doesn't have the whole recipe.
+ * doesn't have the whole recipe, and from its text when AI doesn't.
  */
 export function importRecipeFor(userId: number, url: string) {
-  const read = aiReaderFor(userId)
-  const readWithAi: ReadWithAi | undefined =
-    read && ((html, pageUrl) => read(pageText(html), pageUrl))
-
-  return importRecipe(url, { cache, readWithAi })
+  return importRecipe(url, { cache, readWithAi: aiReaderFor(userId) })
 }
 
 // Pages sent from a browser can be anything, so they may reuse what the
@@ -128,29 +132,29 @@ export type BrowserPage = {
   url: string
   /** The parts of the page the importer reads: its metadata and markup. */
   html: string
-  /** The page's text, for AI to read when the markup has no recipe. */
+  /** The page's text as the browser showed it, to read the recipe from. */
   text?: string
 }
 
 /**
  * Imports a recipe from a page someone's browser sent, for sites that turn
  * the server away. It's read like a downloaded page, by AI too when its
- * markup doesn't have the whole recipe.
+ * markup doesn't have the whole recipe, and from the text the browser sent
+ * when AI doesn't.
  */
 export function importPageFor(userId: number, page: BrowserPage) {
   const pageUrl = new URL(page.url)
   // A pin only links to the recipe, so it's followed as when its link is pasted
   if (isPinterestUrl(pageUrl)) return importRecipeFor(userId, page.url)
 
-  const read = aiReaderFor(userId)
+  // What the browser showed, which has what scripts added to the page
   const text = page.text?.trim() ? fitText(page.text) : undefined
-  const readWithAi: ReadWithAi | undefined =
-    read && ((html, url) => read(text ?? pageText(html), url))
 
   return importRecipe(page.url, {
     fetchPage: async () => ({ html: page.html, url: pageUrl }),
     cache: lookupOnly,
-    readWithAi,
+    readText: html => text ?? pageText(html),
+    readWithAi: aiReaderFor(userId),
   })
 }
 

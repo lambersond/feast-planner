@@ -6,8 +6,10 @@ import {
   PageFetchError,
   type PageFetchErrorCode,
 } from './fetch-page'
+import { pageText } from './page-text'
 import { findPinSourceUrl, isPinterestUrl } from './pinterest'
 import { truncate } from './text'
+import { readRecipeFromText, type TextRecipe } from './text-recipe'
 import { urlKey } from './url-key'
 import { RECIPE_LIMITS as LIMITS } from '@/constants'
 import { parseIngredient } from '@/utils/parse-ingredient'
@@ -20,13 +22,25 @@ import type { RecipeInput } from '@/schemas/recipe-schema'
 export type ReadErrorCode =
   'NOT_A_RECIPE' | 'AI_UNAVAILABLE' | 'AI_LIMIT' | 'AI_FAILED'
 
+/**
+ * What stopped AI reading a page: the day's limit, AI Gateway turning the
+ * model away, or anything else, such as taking too long.
+ */
+export type AiProblemCode = Exclude<ReadErrorCode, 'NOT_A_RECIPE'>
+
 export type ImportResult =
   | {
       ok: true
       recipe: RecipeInput
       warnings: string[]
-      /** False when neither markup nor AI found the recipe, only a title and image. */
+      /** False when nothing found the recipe, only a title and image. */
       found: boolean
+      /**
+       * Why AI didn't read the recipe, when that's why it wasn't found: AI
+       * was asked, something stopped it, and the page's text had no recipe
+       * either. Its message is the one in `warnings`.
+       */
+      aiProblem?: { error: AiProblemCode; message: string }
     }
   | { ok: false; error: PageFetchErrorCode | ReadErrorCode; message: string }
 
@@ -42,20 +56,35 @@ export type ImportCache = {
   }) => Promise<void>
 }
 
-/** What came of asking AI to read a page. A warning says why it didn't. */
-export type AiRead = { recipe: AiRecipe } | { warning?: string }
+/** What came of asking AI to read a page. */
+export type AiRead =
+  | { recipe: AiRecipe }
+  /** AI read the page and found no recipe on it. */
+  | { warning?: undefined; reason?: undefined }
+  /** Something stopped AI reading it: what to tell the person, and which. */
+  | { warning: string; reason: AiProblemCode }
 
-export type ReadWithAi = (html: string, pageUrl: URL) => Promise<AiRead>
+/** Reads the recipe on a page from its text with AI. */
+export type ReadWithAi = (text: string, pageUrl: URL) => Promise<AiRead>
 
 export type ImportOptions = {
   fetchPage?: FetchPage
   cache?: ImportCache
+  /**
+   * The page's text, for AI and for reading the recipe from it when the
+   * markup doesn't have it all: by default, read from its HTML, but a
+   * browser can send the text it shows.
+   */
+  readText?: (html: string) => string
   /** Reads the recipe with AI when the page's markup doesn't have it all. */
   readWithAi?: ReadWithAi
 }
 
 const AI_WARNING =
   'This recipe was read from the page by AI. Check the ingredients and steps before you save it.'
+
+const TEXT_WARNING =
+  'Read from the page’s text, so check the ingredients and steps.'
 
 function siteOf(url: string | URL) {
   return new URL(url).hostname.replace(/^www\./, '')
@@ -181,16 +210,37 @@ function withAi(
 }
 
 /**
+ * Fills in the ingredients or steps the page's markup left out with what
+ * was read from its text, keeping the markup's title, photo and times.
+ */
+function withText(recipe: ExtractedRecipe, read: TextRecipe): ExtractedRecipe {
+  return {
+    ...recipe,
+    // The dish's name, in place of a headline about it
+    title: read.title ?? recipe.title,
+    ingredients:
+      recipe.ingredients.length > 0 ? recipe.ingredients : read.ingredients,
+    steps: recipe.steps.length > 0 ? recipe.steps : read.steps,
+  }
+}
+
+/**
  * Reads a recipe from a link into an editable draft. Pinterest pins are
  * followed to the page they link to, since pins rarely carry the recipe.
  *
  * With a cache, a page someone imported before isn't read again: the draft
  * comes from what was read then. Pages whose markup leaves out the
- * ingredients or steps are read by AI, when `readWithAi` is given.
+ * ingredients or steps are read by AI, when `readWithAi` is given, and
+ * otherwise from their text, which isn't kept: it's checked by hand.
  */
 export async function importRecipe(
   url: string,
-  { fetchPage = defaultFetchPage, cache, readWithAi }: ImportOptions = {},
+  {
+    fetchPage = defaultFetchPage,
+    cache,
+    readText = pageText,
+    readWithAi,
+  }: ImportOptions = {},
 ): Promise<ImportResult> {
   const reuse = async (
     keys: string[],
@@ -254,24 +304,35 @@ export async function importRecipe(
     }
 
     keys.push(...keysOf(recipe.canonicalUrl))
-    let method: ReadMethod | undefined =
+    let method: ReadMethod | 'text' | undefined =
       source === 'none' ? undefined : 'markup'
+    let aiProblem: Extract<ImportResult, { ok: true }>['aiProblem']
 
     if (!isComplete(recipe)) {
       // Someone may have imported this page through another link
       const reusedPage = await reuse([...new Set(keys)], warnings)
       if (reusedPage) return reusedPage
+    }
 
-      // A pin whose page couldn't be read has nothing for AI to read
-      const read = isPinterestUrl(page.url)
-        ? undefined
-        : await readWithAi?.(page.html, page.url)
+    // A pin whose page couldn't be read has nothing to read the recipe from
+    if (!isComplete(recipe) && !isPinterestUrl(page.url)) {
+      const text = readText(page.html)
+      const read = await readWithAi?.(text, page.url)
       if (read && 'recipe' in read) {
         recipe = withAi(recipe, read.recipe, source)
         method = 'ai'
         warnings.push(AI_WARNING)
-      } else if (read?.warning) {
-        warnings.push(read.warning)
+      } else {
+        const fromText = readRecipeFromText(text, recipe.title)
+        if (fromText) {
+          recipe = withText(recipe, fromText)
+          method = 'text'
+          warnings.push(TEXT_WARNING)
+        } else if (read?.reason) {
+          aiProblem = { error: read.reason, message: read.warning }
+        }
+        // Why AI didn't, for the review form to say
+        if (read?.warning) warnings.push(read.warning)
       }
     }
 
@@ -293,12 +354,20 @@ export async function importRecipe(
     }
 
     const draft = toDraft(recipe)
-    // Only whole recipes are kept, so a page missing a part is read again
-    if (method && isComplete(recipe)) {
+    // Only whole recipes are kept, so a page missing a part is read again.
+    // What's read from a page's text is the reader's best guess, so it's
+    // left for the next person to read again, by AI if they can.
+    if ((method === 'markup' || method === 'ai') && isComplete(recipe)) {
       await cache?.save({ urls: [...new Set(keys)], recipe: draft, method })
     }
 
-    return { ok: true, recipe: draft, warnings, found: method !== undefined }
+    return {
+      ok: true,
+      recipe: draft,
+      warnings,
+      found: method !== undefined,
+      ...(aiProblem && { aiProblem }),
+    }
   } catch (error) {
     if (error instanceof PageFetchError) {
       return { ok: false, error: error.code, message: error.message }
