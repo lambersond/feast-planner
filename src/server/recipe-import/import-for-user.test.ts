@@ -79,9 +79,9 @@ describe('server/recipe-import/import-for-user', () => {
     jest.mocked(readRecipeWithAi).mockResolvedValue(recipe as never)
     const { readWithAi } = await optionsFor(7)
 
-    await expect(
-      readWithAi?.('<main><h1>Chili</h1><p>Simmer it.</p></main>', pageUrl),
-    ).resolves.toEqual({ recipe })
+    await expect(readWithAi?.('Chili\nSimmer it.', pageUrl)).resolves.toEqual({
+      recipe,
+    })
     expect(readRecipeWithAi).toHaveBeenCalledWith(
       'Chili\nSimmer it.',
       pageUrl,
@@ -90,23 +90,39 @@ describe('server/recipe-import/import-for-user', () => {
     expect(recordAiRead).toHaveBeenCalledWith(7)
   })
 
-  it('stops reading at the day’s limit', async () => {
+  it('leaves reading a downloaded page’s text to the importer, from its HTML', async () => {
+    const { readText } = await optionsFor()
+
+    expect(readText).toBeUndefined()
+  })
+
+  it('stops reading at the day’s limit, saying that’s why', async () => {
     jest.mocked(countAiReads).mockResolvedValue(AI_READS_PER_DAY)
     const { readWithAi } = await optionsFor()
 
-    await expect(readWithAi?.('<p>Chili</p>', pageUrl)).resolves.toEqual({
+    await expect(readWithAi?.('Chili', pageUrl)).resolves.toEqual({
       warning: `AI reads up to ${AI_READS_PER_DAY} pages a day for each person, and you've reached that today.`,
+      reason: 'AI_LIMIT',
     })
     expect(readRecipeWithAi).not.toHaveBeenCalled()
     expect(recordAiRead).not.toHaveBeenCalled()
   })
 
-  it('says when AI couldn’t read the page', async () => {
-    jest.mocked(readRecipeWithAi).mockRejectedValue(new Error('Gateway down'))
+  it.each([
+    ['fails', new Error('Gateway down')],
+    [
+      'takes too long',
+      Object.assign(new Error('The operation timed out.'), {
+        name: 'TimeoutError',
+      }),
+    ],
+  ])('says when AI couldn’t read the page because it %s', async (_, error) => {
+    jest.mocked(readRecipeWithAi).mockRejectedValue(error)
     const { readWithAi } = await optionsFor()
 
-    await expect(readWithAi?.('<p>Chili</p>', pageUrl)).resolves.toEqual({
+    await expect(readWithAi?.('Chili', pageUrl)).resolves.toEqual({
       warning: "AI couldn't read this page just now.",
+      reason: 'AI_FAILED',
     })
   })
 
@@ -114,8 +130,9 @@ describe('server/recipe-import/import-for-user', () => {
     jest.mocked(readRecipeWithAi).mockRejectedValue(TURNED_AWAY as never)
     const { readWithAi } = await optionsFor()
 
-    await expect(readWithAi?.('<p>Chili</p>', pageUrl)).resolves.toEqual({
+    await expect(readWithAi?.('Chili', pageUrl)).resolves.toEqual({
       warning: "AI reading isn't available right now.",
+      reason: 'AI_UNAVAILABLE',
     })
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining('RECIPE_AI_MODEL'),
@@ -127,7 +144,7 @@ describe('server/recipe-import/import-for-user', () => {
     jest.mocked(readRecipeWithAi).mockResolvedValue(undefined as never)
     const { readWithAi } = await optionsFor()
 
-    await expect(readWithAi?.('<p>Our trip</p>', pageUrl)).resolves.toEqual({})
+    await expect(readWithAi?.('Our trip', pageUrl)).resolves.toEqual({})
   })
 
   it('treats a cache that fails as empty, so imports still work', async () => {
@@ -177,39 +194,30 @@ describe('server/recipe-import/import-for-user', () => {
       expect(saveImport).not.toHaveBeenCalled()
     })
 
-    it('gives AI the text the browser read', async () => {
+    it('reads the text the browser sent, for AI and without it', async () => {
       jest.mocked(readRecipeWithAi).mockResolvedValue(undefined as never)
       await importPageFor(7, page)
-      const { readWithAi } = lastImport().options
+      const { readText, readWithAi } = lastImport().options
 
-      await readWithAi?.(page.html, pageUrl)
-
+      expect(readText?.(page.html)).toBe(page.text)
+      await readWithAi?.(page.text, pageUrl)
       expect(readRecipeWithAi).toHaveBeenCalledWith(page.text, pageUrl, MODEL)
       expect(recordAiRead).toHaveBeenCalledWith(7)
     })
 
     it('cuts long text to what AI reads', async () => {
-      jest.mocked(readRecipeWithAi).mockResolvedValue(undefined as never)
       await importPageFor(7, { ...page, text: 'x'.repeat(50_000) })
 
-      await lastImport().options.readWithAi?.(page.html, pageUrl)
+      const text = lastImport().options.readText?.(page.html)
 
-      const [text] = jest.mocked(readRecipeWithAi).mock.calls[0]
-      expect(text.length).toBeLessThan(41_000)
+      expect(text?.length).toBeLessThan(41_000)
     })
 
     it('reads the markup sent when there’s no text', async () => {
-      jest.mocked(readRecipeWithAi).mockResolvedValue(undefined as never)
       const html = '<body><p>Chili for a crowd</p></body>'
       await importPageFor(7, { url: page.url, html, text: ' ' })
 
-      await lastImport().options.readWithAi?.(html, pageUrl)
-
-      expect(readRecipeWithAi).toHaveBeenCalledWith(
-        'Chili for a crowd',
-        pageUrl,
-        MODEL,
-      )
+      expect(lastImport().options.readText?.(html)).toBe('Chili for a crowd')
     })
 
     it('follows a pin to its recipe like a pasted link', async () => {
@@ -269,7 +277,7 @@ describe('server/recipe-import/import-for-user', () => {
         .mocked(readRecipeWithAi)
         .mockResolvedValue({ title: 'Chili' } as never)
       const { readWithAi } = await optionsFor(7)
-      await readWithAi?.('<p>Chili</p>', pageUrl)
+      await readWithAi?.('Chili', pageUrl)
       expect(readRecipeWithAi).toHaveBeenCalledWith('Chili', pageUrl, MODEL)
     })
 

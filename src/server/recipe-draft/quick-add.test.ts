@@ -1,8 +1,9 @@
 /** @jest-environment node */
 import { saveDraft } from './draft-service'
 import { quickAdd } from './quick-add'
+import { AI_READS_PER_DAY } from '@/constants'
 import { recipeService } from '@/server/recipe'
-import { importPageFor } from '@/server/recipe-import'
+import { type AiProblemCode, importPageFor } from '@/server/recipe-import'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 
 jest.mock('server-only', () => ({}))
@@ -34,14 +35,22 @@ const RECIPE: RecipeInput = {
   public: false,
 }
 
-function imported(changes: Partial<RecipeInput> = {}, warnings: string[] = []) {
+function imported(
+  changes: Partial<RecipeInput> = {},
+  warnings: string[] = [],
+  aiProblem?: { error: AiProblemCode; message: string },
+) {
   jest.mocked(importPageFor).mockResolvedValue({
     ok: true,
     recipe: { ...RECIPE, ...changes },
     warnings,
     found: true,
+    ...(aiProblem && { aiProblem }),
   })
 }
+
+const TEXT_WARNING =
+  'Read from the page’s text, so check the ingredients and steps.'
 
 beforeEach(() => {
   jest
@@ -136,6 +145,65 @@ describe('server/recipe-draft/quick-add', () => {
     })
     expect(saveDraft).not.toHaveBeenCalled()
     expect(recipeService.createRecipe).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'AI_LIMIT',
+      `Feast Planner can read up to ${AI_READS_PER_DAY} pages a day with AI for you, and today's are used up. Try again tomorrow, or add it by hand in Feast Planner.`,
+    ],
+    [
+      'AI_UNAVAILABLE',
+      'Feast Planner can’t read this page right now: reading recipes with AI isn’t working. Try again later, or add it by hand.',
+    ],
+    ['AI_FAILED', 'Feast Planner couldn’t read this page just now. Try again.'],
+  ] as const)(
+    'says what stopped AI, %s, rather than that there’s no recipe',
+    async (error, message) => {
+      imported({ ingredients: [], steps: [] }, ['AI was stopped.'], {
+        error,
+        message: 'AI was stopped.',
+      })
+
+      await expect(quickAdd(7, PAGE)).resolves.toEqual({
+        status: 'failed',
+        error,
+        message,
+      })
+      expect(saveDraft).not.toHaveBeenCalled()
+      expect(recipeService.createRecipe).not.toHaveBeenCalled()
+    },
+  )
+
+  it('keeps what was read as a draft, even when AI was stopped', async () => {
+    imported({ steps: [] }, ['AI was stopped.'], {
+      error: 'AI_LIMIT',
+      message: 'AI was stopped.',
+    })
+
+    await expect(quickAdd(7, PAGE)).resolves.toMatchObject({
+      status: 'draft',
+      problems: ['No steps found'],
+    })
+  })
+
+  it('adds a recipe read from the page’s text, as any other', async () => {
+    imported({}, [TEXT_WARNING])
+
+    await expect(quickAdd(7, PAGE)).resolves.toEqual({
+      status: 'added',
+      recipe: { id: 41, title: 'Tomato Soup' },
+    })
+  })
+
+  it('keeps a recipe read from the page’s text as a draft when it doesn’t pass', async () => {
+    imported({ ingredients: [{ quantity: '2', name: ' ' }] }, [TEXT_WARNING])
+
+    await expect(quickAdd(7, PAGE)).resolves.toMatchObject({
+      status: 'draft',
+      problems: ['Enter the ingredient'],
+    })
+    expect(saveDraft).toHaveBeenCalledWith(7, expect.anything(), [TEXT_WARNING])
   })
 
   it('passes on why a page couldn’t be read', async () => {

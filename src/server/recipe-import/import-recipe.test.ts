@@ -72,6 +72,49 @@ const AI_CHILI: AiRecipe = {
 const AI_WARNING =
   'This recipe was read from the page by AI. Check the ingredients and steps before you save it.'
 
+const TEXT_WARNING =
+  'Read from the page’s text, so check the ingredients and steps.'
+
+const NOT_FOUND_WARNING =
+  "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below."
+
+// A recipe in a page's text, with no recipe markup: its steps are numbered
+// on screen only by the list they're in
+const TEXT_RECIPE = `<p>Our family’s favorite soup, for the first cold night.</p>
+<p>FOR THE SOUP</p>
+<ul><li>3 lbs plum tomatoes</li><li>1 onion, chopped</li><li>4 cups vegetable stock</li><li>Salt, to taste</li></ul>
+<ol><li>Roast the tomatoes and onion until soft, about 40 minutes.</li><li>Blend with the stock until smooth, then season.</li></ol>
+<p>Jane Cook</p>`
+
+const TEXT_PAGE = `<html><head>
+  <title>The Soup That Got Us Through Winter | Soup Blog</title>
+  <meta property="og:image" content="https://blog.example.com/soup.jpg">
+</head><body><main>${TEXT_RECIPE}</main></body></html>`
+
+const READ_FROM_TEXT = {
+  ingredients: [
+    { quantity: '3 lbs', name: 'plum tomatoes', section: 'For the soup' },
+    { quantity: '1', name: 'onion, chopped', section: 'For the soup' },
+    { quantity: '4 cups', name: 'vegetable stock', section: 'For the soup' },
+    { quantity: '', name: 'Salt, to taste', section: 'For the soup' },
+  ],
+  steps: [
+    {
+      text: 'Roast the tomatoes and onion until soft, about 40 minutes.',
+      section: undefined,
+    },
+    {
+      text: 'Blend with the stock until smooth, then season.',
+      section: undefined,
+    },
+  ],
+}
+
+const AI_STOPPED = {
+  warning: 'You’ve reached today’s limit.',
+  reason: 'AI_LIMIT',
+} as const
+
 const SOUP_DRAFT = {
   title: 'Tomato Soup',
   description: '',
@@ -154,10 +197,11 @@ describe('server/recipe-import/import-recipe', () => {
 
   it('keeps what the pin has when its link cannot be read', async () => {
     const readWithAi = jest.fn()
+    const readText = jest.fn(() => TEXT_RECIPE)
     const result = await importFrom(
       'https://www.pinterest.com/pin/1/',
       { 'https://www.pinterest.com/pin/1/': PIN_PAGE },
-      { readWithAi },
+      { readWithAi, readText },
     )
 
     expect(result).toMatchObject({
@@ -168,8 +212,9 @@ describe('server/recipe-import/import-recipe', () => {
     expect(result.ok && result.warnings[0]).toMatch(
       /^This pin links to soup\.example\.com, but that page couldn't be read/,
     )
-    // The pin itself never has the recipe, so AI isn't asked to read it
+    // The pin itself never has the recipe, so nothing reads it for one
     expect(readWithAi).not.toHaveBeenCalled()
+    expect(readText).not.toHaveBeenCalled()
   })
 
   it('points to the bookmarklet when the pin’s site turns the import away', async () => {
@@ -357,8 +402,9 @@ describe('server/recipe-import/import-recipe', () => {
           steps: [{ text: 'Simmer for an hour.' }],
         },
       })
+      // What's on the page, without its markup
       expect(readWithAi).toHaveBeenCalledWith(
-        BLOG_PAGE,
+        'Beans, stock, an hour.',
         new URL('https://chili.example.com/grandma'),
       )
       expect(cache.save).toHaveBeenCalledWith(
@@ -426,11 +472,9 @@ describe('server/recipe-import/import-recipe', () => {
       expect(readWithAi).not.toHaveBeenCalled()
     })
 
-    it('passes on why AI didn’t read the page', async () => {
+    it('passes on why AI didn’t read the page, for the review form and the extension', async () => {
       const cache = fakeCache()
-      const readWithAi = jest
-        .fn()
-        .mockResolvedValue({ warning: 'You’ve reached today’s limit.' })
+      const readWithAi = jest.fn().mockResolvedValue(AI_STOPPED)
 
       const result = await importFrom(
         'https://chili.example.com/grandma',
@@ -442,12 +486,27 @@ describe('server/recipe-import/import-recipe', () => {
         ok: true,
         found: false,
         recipe: { title: "Grandma's Chili | Chili Blog", ingredients: [] },
-        warnings: [
-          'You’ve reached today’s limit.',
-          "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
-        ],
+        warnings: ['You’ve reached today’s limit.', NOT_FOUND_WARNING],
+        aiProblem: {
+          error: 'AI_LIMIT',
+          message: 'You’ve reached today’s limit.',
+        },
       })
       expect(cache.save).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['found no recipe', {}],
+      ['wasn’t asked', undefined],
+    ])('has no problem to pass on when AI %s', async (_, read) => {
+      const result = await importFrom(
+        'https://chili.example.com/grandma',
+        { 'https://chili.example.com/grandma': BLOG_PAGE },
+        read && { readWithAi: jest.fn().mockResolvedValue(read) },
+      )
+
+      expect(result).toMatchObject({ ok: true, found: false })
+      expect(result).not.toHaveProperty('aiProblem')
     })
 
     it('isn’t asked when the markup has the whole recipe', async () => {
@@ -460,6 +519,152 @@ describe('server/recipe-import/import-recipe', () => {
       )
 
       expect(readWithAi).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('from the page’s text', () => {
+    const page = { 'https://blog.example.com/soup': TEXT_PAGE }
+
+    it('reads a page without recipe markup, keeping its title and photo', async () => {
+      const cache = fakeCache()
+
+      const result = await importFrom('https://blog.example.com/soup', page, {
+        cache,
+      })
+
+      expect(result).toEqual({
+        ok: true,
+        found: true,
+        warnings: [TEXT_WARNING],
+        recipe: expect.objectContaining({
+          title: 'The Soup That Got Us Through Winter | Soup Blog',
+          imageUrl: 'https://blog.example.com/soup.jpg',
+          ...READ_FROM_TEXT,
+        }),
+      })
+      // A best guess, so the next person's import reads the page again
+      expect(cache.save).not.toHaveBeenCalled()
+    })
+
+    it('reads it once AI has found no recipe', async () => {
+      const readWithAi = jest.fn().mockResolvedValue({})
+
+      const result = await importFrom('https://blog.example.com/soup', page, {
+        readWithAi,
+      })
+
+      expect(readWithAi).toHaveBeenCalled()
+      expect(result).toMatchObject({
+        found: true,
+        warnings: [TEXT_WARNING],
+        recipe: READ_FROM_TEXT,
+      })
+    })
+
+    it('reads it when something stopped AI, still saying what', async () => {
+      const readWithAi = jest.fn().mockResolvedValue(AI_STOPPED)
+
+      const result = await importFrom('https://blog.example.com/soup', page, {
+        readWithAi,
+      })
+
+      expect(result).toMatchObject({
+        found: true,
+        warnings: [TEXT_WARNING, 'You’ve reached today’s limit.'],
+        recipe: READ_FROM_TEXT,
+      })
+      // The recipe was read, so there's nothing for the extension to explain
+      expect(result).not.toHaveProperty('aiProblem')
+    })
+
+    it('leaves it to AI first, when AI reads the recipe', async () => {
+      const readWithAi = jest.fn().mockResolvedValue({ recipe: AI_CHILI })
+
+      const result = await importFrom('https://blog.example.com/soup', page, {
+        readWithAi,
+      })
+
+      expect(result).toMatchObject({
+        warnings: [AI_WARNING],
+        recipe: {
+          title: 'Grandma’s Chili',
+          steps: [{ text: 'Simmer for an hour.' }],
+        },
+      })
+    })
+
+    it('only fills in what the markup leaves out', async () => {
+      const marked = RECIPE_PAGE.replace(
+        /,"recipeInstructions":\[.*?]/,
+        '',
+      ).replace('</head></html>', `</head><body>${TEXT_RECIPE}</body></html>`)
+      const cache = fakeCache()
+
+      const result = await importFrom(
+        'https://soup.example.com/tomato',
+        { 'https://soup.example.com/tomato': marked },
+        { cache },
+      )
+
+      expect(result).toMatchObject({
+        ok: true,
+        found: true,
+        warnings: [TEXT_WARNING],
+        recipe: {
+          ...SOUP_DRAFT,
+          steps: READ_FROM_TEXT.steps,
+        },
+      })
+      expect(cache.save).not.toHaveBeenCalled()
+    })
+
+    it('reads the text it’s given, as a browser sends it, for AI too', async () => {
+      const readWithAi = jest.fn().mockResolvedValue({})
+      const readText = jest.fn(() =>
+        [
+          'Soup',
+          '3 lbs plum tomatoes',
+          '1 onion',
+          '4 cups stock',
+          'Roast it all for 40 minutes, then blend.',
+        ].join('\n'),
+      )
+
+      const result = await importFrom(
+        'https://chili.example.com/grandma',
+        { 'https://chili.example.com/grandma': BLOG_PAGE },
+        { readWithAi, readText },
+      )
+
+      expect(readText).toHaveBeenCalledTimes(1)
+      expect(readText).toHaveBeenCalledWith(BLOG_PAGE)
+      expect(readWithAi).toHaveBeenCalledWith(
+        readText.mock.results[0].value,
+        new URL('https://chili.example.com/grandma'),
+      )
+      expect(result).toMatchObject({
+        found: true,
+        recipe: {
+          ingredients: [
+            { quantity: '3 lbs', name: 'plum tomatoes' },
+            { quantity: '1', name: 'onion' },
+            { quantity: '4 cups', name: 'stock' },
+          ],
+          steps: [{ text: 'Roast it all for 40 minutes, then blend.' }],
+        },
+      })
+    })
+
+    it('isn’t read when the markup has the whole recipe', async () => {
+      const readText = jest.fn(() => TEXT_RECIPE)
+
+      await importFrom(
+        'https://soup.example.com/tomato',
+        { 'https://soup.example.com/tomato': RECIPE_PAGE },
+        { readText },
+      )
+
+      expect(readText).not.toHaveBeenCalled()
     })
   })
 

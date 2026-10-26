@@ -27,7 +27,7 @@ const FOR_OR_TO = /^(?:for|to)\s+(?:the\s+)?[a-z][\w\s&,'-]*$/i
  * `For the sauce:`, `FOR THE MARINADE` or `To serve`. A line in capitals is
  * one only where `capitals` says capitals set a line apart.
  */
-function isIngredientHeading(line: string, capitals = true) {
+export function isIngredientHeading(line: string, capitals = true) {
   if (/\d/.test(line) || line.length > 60) return false
   return (
     line.endsWith(':') ||
@@ -157,6 +157,16 @@ const unmarked = (line: string) =>
 // Without its bullet or number either, nor bold after it: "- **Sauce**"
 const unbulleted = (line: string, mark: RegExp) =>
   unmarked(unmarked(line).replace(mark, ''))
+
+/** A line of an ingredient list without its bullet, list number or Markdown. */
+export const ingredientLineOf = (line: string) =>
+  unbulleted(line.trim(), BULLET)
+
+/** A step without its own number ("1.", "Step 2:"), bullet or Markdown. */
+export const stepLineOf = (line: string) => unbulleted(line.trim(), STEP_MARK)
+
+/** Whether a line is a list's own title, like "Ingredients" or "Method:". */
+export const isListTitle = (line: string) => LIST_TITLE.test(line)
 
 // Markdown's "## Sauce" and "**Sauce**", though not "**2 eggs**", an
 // ingredient in bold
