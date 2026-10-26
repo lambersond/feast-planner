@@ -6,6 +6,7 @@ import {
   type LoadedHousehold,
   useHouseholdState,
 } from '@/components/household/household-state'
+import { householdState } from '@/utils/household-fixtures'
 import type {
   Household,
   HouseholdMember,
@@ -74,7 +75,10 @@ const householdIs = (loaded: LoadedHousehold) =>
   jest.mocked(useHouseholdState).mockReturnValue(loaded)
 
 const ready = (household?: Household, invitations: Invitation[] = []) =>
-  householdIs({ status: 'ready', state: { household, invitations } })
+  householdIs({
+    status: 'ready',
+    state: householdState({ household, invitations }),
+  })
 
 async function renderAccount() {
   render(<Account />)

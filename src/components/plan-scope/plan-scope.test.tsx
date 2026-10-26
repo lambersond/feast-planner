@@ -1,5 +1,6 @@
 import { act, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   choosePlanScope,
   forgetPlanScope,
@@ -14,7 +15,25 @@ import {
   resetHouseholdState,
   updateHouseholdState,
 } from '@/components/household/household-state'
+import { householdState as stateOf } from '@/utils/household-fixtures'
 import type { Household, HouseholdState } from '@/schemas/household-schema'
+
+jest.mock('next/navigation', () => ({
+  usePathname: jest.fn(),
+  useRouter: jest.fn(),
+  useSearchParams: jest.fn(),
+}))
+
+const replace = jest.fn()
+
+// The page's address, as a notice about the household's plan opens it
+function opensAt(path: string) {
+  const url = new URL(path, 'https://www.feastplanner.app')
+  jest.mocked(usePathname).mockReturnValue(url.pathname)
+  jest
+    .mocked(useSearchParams)
+    .mockReturnValue(url.searchParams as ReturnType<typeof useSearchParams>)
+}
 
 const HOUSEHOLD: Household = {
   id: 7,
@@ -26,8 +45,8 @@ const HOUSEHOLD: Household = {
   full: false,
 }
 
-const IN_ONE: HouseholdState = { household: HOUSEHOLD, invitations: [] }
-const IN_NONE: HouseholdState = { invitations: [] }
+const IN_ONE: HouseholdState = stateOf({ household: HOUSEHOLD })
+const IN_NONE: HouseholdState = stateOf()
 
 let householdState: HouseholdState | undefined
 
@@ -38,6 +57,8 @@ const householdLoads = () =>
 
 beforeEach(() => {
   localStorage.clear()
+  opensAt('/week')
+  jest.mocked(useRouter).mockReturnValue({ replace } as never)
   resetHouseholdState()
   forgetPlanScope()
   householdState = IN_ONE
@@ -351,6 +372,94 @@ describe('components/plan-scope', () => {
 
       expect(screen.getByText('loads household, changes 1')).toBeInTheDocument()
       expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull()
+    })
+  })
+
+  describe('when the address asks for a plan', () => {
+    it('shows the household’s, on a device set to Just me, and drops it from the address', async () => {
+      localStorage.setItem('feast-planner:plan-scope', 'me')
+      opensAt('/week?start=2026-10-25&plan=household')
+
+      render(<Page />)
+
+      expect(
+        await screen.findByRole('radio', { name: 'Household' }),
+      ).toBeChecked()
+      expect(localStorage.getItem('feast-planner:plan-scope')).toBe('household')
+      expect(replace).toHaveBeenCalledTimes(1)
+      expect(replace).toHaveBeenCalledWith('/week?start=2026-10-25', {
+        scroll: false,
+      })
+    })
+
+    it('shows the person’s own with plan=me', async () => {
+      opensAt('/shopping-list?plan=me')
+
+      render(<Page />)
+
+      expect(
+        await screen.findByRole('radio', { name: 'Just me' }),
+      ).toBeChecked()
+      expect(localStorage.getItem('feast-planner:plan-scope')).toBe('me')
+      expect(replace).toHaveBeenCalledWith('/shopping-list', { scroll: false })
+    })
+
+    it.each(['everyone', 'Household', ''])(
+      'ignores plan=%s, dropping it',
+      async value => {
+        localStorage.setItem('feast-planner:plan-scope', 'me')
+        opensAt(`/week?plan=${value}&start=2026-10-25`)
+
+        render(<Page />)
+
+        expect(
+          await screen.findByRole('radio', { name: 'Just me' }),
+        ).toBeChecked()
+        expect(localStorage.getItem('feast-planner:plan-scope')).toBe('me')
+        expect(replace).toHaveBeenCalledWith('/week?start=2026-10-25', {
+          scroll: false,
+        })
+      },
+    )
+
+    it('leaves an address without one as it is', async () => {
+      opensAt('/week?start=2026-10-25')
+
+      render(<Page />)
+
+      expect(
+        await screen.findByRole('radio', { name: 'Household' }),
+      ).toBeChecked()
+      expect(replace).not.toHaveBeenCalled()
+    })
+
+    it('chooses it as the page changes to an address with one', async () => {
+      localStorage.setItem('feast-planner:plan-scope', 'me')
+      const { rerender } = render(<Page />)
+      expect(
+        await screen.findByRole('radio', { name: 'Just me' }),
+      ).toBeChecked()
+
+      // A notice tapped in the bell, on the page it opens
+      opensAt('/week?start=2026-11-01&plan=household')
+      rerender(<Page />)
+
+      expect(
+        await screen.findByRole('radio', { name: 'Household' }),
+      ).toBeChecked()
+      expect(replace).toHaveBeenCalledWith('/week?start=2026-11-01', {
+        scroll: false,
+      })
+    })
+
+    it('isn’t read by the plan’s loader, which every page has', () => {
+      localStorage.setItem('feast-planner:plan-scope', 'me')
+      opensAt('/recipes/4?plan=household')
+
+      render(<Loader />)
+
+      expect(screen.getByText('loads me, changes 0')).toBeInTheDocument()
+      expect(replace).not.toHaveBeenCalled()
     })
   })
 

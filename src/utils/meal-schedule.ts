@@ -164,6 +164,14 @@ export function shortDate(date: string) {
   return monthDay.format(fromDateKey(date))
 }
 
+/**
+ * A day by its date, such as "Tue, Oct 28", however near it is, as for
+ * someone whose today isn't known.
+ */
+export function dateLabel(date: string) {
+  return `${shortWeekday.format(fromDateKey(date))}, ${shortDate(date)}`
+}
+
 /** "Today", "Tomorrow", or the day of the week, such as "Monday". */
 export function dayName(date: string, now: Date) {
   return relativeDay(date, now) ?? weekday.format(fromDateKey(date))
@@ -171,8 +179,8 @@ export function dayName(date: string, now: Date) {
 
 /** A day in a list of days, such as "Today, Oct 10" or "Mon, Oct 12". */
 export function dayLabel(date: string, now: Date) {
-  const name = relativeDay(date, now) ?? shortWeekday.format(fromDateKey(date))
-  return `${name}, ${shortDate(date)}`
+  const name = relativeDay(date, now)
+  return name ? `${name}, ${shortDate(date)}` : dateLabel(date)
 }
 
 /**

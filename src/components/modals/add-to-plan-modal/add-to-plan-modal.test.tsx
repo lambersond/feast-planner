@@ -8,9 +8,17 @@ import {
   useLoadPlannedMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import { householdState } from '@/utils/household-fixtures'
 import type { HouseholdState } from '@/schemas/household-schema'
 import type { PlannedMeal, RecentMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
+
+// The address has no plan in it, which the plan switch would choose
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/recipes/1',
+  useRouter: () => ({ replace: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}))
 
 function recipe(id: number, title: string, tags: string[]): RecipeSummary {
   return {
@@ -273,7 +281,7 @@ describe('components/modals/add-to-plan-modal', () => {
   })
 
   describe('in a household', () => {
-    const IN_A_HOUSEHOLD: HouseholdState = {
+    const IN_A_HOUSEHOLD = householdState({
       household: {
         id: 7,
         name: 'The Testers',
@@ -283,8 +291,7 @@ describe('components/modals/add-to-plan-modal', () => {
         youOwn: true,
         full: false,
       },
-      invitations: [],
-    }
+    })
     it('says it’s adding to the household’s plan, and does', async () => {
       const dialog = await openFor(RICE, { household: IN_A_HOUSEHOLD })
 
@@ -310,7 +317,7 @@ describe('components/modals/add-to-plan-modal', () => {
     })
 
     it('says nothing of plans out of a household', async () => {
-      await openFor(RICE, { household: { invitations: [] } })
+      await openFor(RICE, { household: householdState() })
       await act(async () => {})
 
       expect(

@@ -4,12 +4,19 @@ import { useSession } from 'next-auth/react'
 import { ShoppingListPage } from './shopping-list-page'
 import { resetHouseholdState } from '@/components/household/household-state'
 import { forgetPlanScope } from '@/components/plan-scope'
+import { householdState } from '@/utils/household-fixtures'
 import { toDateKey } from '@/utils/meal-schedule'
 import type { HouseholdState } from '@/schemas/household-schema'
 import type { ShoppingList } from '@/schemas/shopping-list-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
-jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
+// The address has no plan in it, which the plan switch would choose
+jest.mock('next/navigation', () => ({
+  redirect: jest.fn(),
+  usePathname: () => '/shopping-list',
+  useRouter: () => ({ replace: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}))
 
 const LIST: ShoppingList = {
   firstDay: '2026-10-12',
@@ -796,7 +803,7 @@ describe('components/shopping-list', () => {
   })
 
   describe('in a household', () => {
-    const IN_A_HOUSEHOLD: HouseholdState = {
+    const IN_A_HOUSEHOLD = householdState({
       household: {
         id: 7,
         name: 'The Testers',
@@ -806,8 +813,7 @@ describe('components/shopping-list', () => {
         youOwn: true,
         full: false,
       },
-      invitations: [],
-    }
+    })
     beforeEach(() => {
       household = IN_A_HOUSEHOLD
       shown = {
@@ -868,7 +874,7 @@ describe('components/shopping-list', () => {
       render(<ShoppingListPage />)
       // They left on another device, so from now on their household loads
       // as none, and the list made is there when the page loads it again
-      household = { invitations: [] }
+      household = householdState()
       shown = { body: { list: LIST, planned: 3, changed: false, scope: 'me' } }
 
       expect(await screen.findByText('Flour')).toBeInTheDocument()
@@ -928,7 +934,7 @@ describe('components/shopping-list', () => {
     })
 
     it('has no switch out of a household', async () => {
-      household = { invitations: [] }
+      household = householdState()
       shown = { body: { list: LIST, planned: 3, changed: false, scope: 'me' } }
       render(<ShoppingListPage />)
 

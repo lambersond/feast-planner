@@ -9,6 +9,7 @@ import { InvitationList } from './invitation-list'
 import { Invites } from './invites'
 import { MakeHousehold } from './make-household'
 import { LeaveHousehold, MemberList } from './members'
+import { PlanNoticesSetting } from './plan-notices-setting'
 import { Alert, LogoLoader } from '@/components/common'
 import { PushSettings } from '@/components/push'
 import type { HouseholdState } from '@/schemas/household-schema'
@@ -49,6 +50,7 @@ function HouseholdContent({ state }: Readonly<{ state: HouseholdState }>) {
           <MemberList household={household} />
           <Invites household={household} />
           <LeaveHousehold household={household} />
+          <PlanNoticesSetting on={state.planNotices} />
         </>
       ) : (
         <MakeHousehold />
@@ -75,7 +77,8 @@ function LoadedHousehold() {
 
 /**
  * The person's household: who's in it and who's invited, or a way to make
- * one, with invitations to them first, and notifications on this device.
+ * one, with invitations to them first, and their notifications: whether
+ * they're told when someone plans meals for it, and on this device.
  */
 export function HouseholdPage() {
   const { status } = useSession()

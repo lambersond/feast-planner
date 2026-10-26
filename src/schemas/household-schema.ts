@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { HOUSEHOLD_LIMITS as LIMITS } from '@/constants'
+import {
+  HOUSEHOLD_LIMITS as LIMITS,
+  MAX_ID,
+  type MealSlot,
+  PLAN_NOTICE_LIMITS,
+} from '@/constants'
 
 /** A household's name, or empty for one named after its members. */
 const nameSchema = z.string().trim().max(LIMITS.nameLength)
@@ -84,11 +89,62 @@ export type Invitation = {
   expiresAt: string
 }
 
-/** What GET /api/household gives: the person's household, and invitations to them. */
+/** A dish a notice says was planned: its recipe's title, at a meal of a day. */
+export type PlanNoticeMeal = { date: string; slot: MealSlot; title: string }
+
+/**
+ * One entry in the bell: the dishes another member added to the household's
+ * meal plan, at one save or a few soon after each other.
+ */
+export type PlanNoticeView = {
+  id: number
+  /** Who planned, by their first name when they did. */
+  from: string
+  /** The dishes added, earliest first, then breakfast, lunch and dinner. */
+  meals: PlanNoticeMeal[]
+  /** The Week page at the week of its first day, on the household's plan. */
+  url: string
+  /** When dishes were last added to it. */
+  updatedAt: string
+  /** Whether the person has seen it in the bell. */
+  seen: boolean
+}
+
+/**
+ * What GET /api/household gives: the person's household, invitations to
+ * them, and what's been planned for the household lately.
+ */
 export type HouseholdState = {
   household?: Household
   invitations: Invitation[]
+  /**
+   * The person's notices about their household's plan, newest first, from
+   * the last two weeks; none out of a household.
+   */
+  notices: PlanNoticeView[]
+  /**
+   * The server's time when the notices were read, to send back when they're
+   * seen, so one changed since stays new.
+   */
+  noticesAt: string
+  /** Whether the person is told when someone plans meals for the household. */
+  planNotices: boolean
 }
+
+/**
+ * Which notices the person saw, and `at`, the `noticesAt` they came with.
+ * Only those not changed since are marked seen.
+ */
+export const seenNoticesSchema = z.object({
+  ids: z
+    .array(z.number().int().positive().max(MAX_ID))
+    .min(1, 'Say which notices')
+    .max(PLAN_NOTICE_LIMITS.kept, `Up to ${PLAN_NOTICE_LIMITS.kept} at a time`),
+  at: z.iso.datetime(),
+})
+
+/** Whether the person is told when someone plans meals for the household. */
+export const planNoticesSchema = z.object({ planNotices: z.boolean() })
 
 /** What a push notification carries, for the service worker to show. */
 export type PushMessage = {

@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 
 /** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 25, 2026'
+export const POLICY_DATE = 'October 26, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 
@@ -84,6 +84,12 @@ export function PrivacyPolicy() {
             it and who owns it, and the invitations it has sent, with the email
             address, who sent it and when; and its meal plan, the meals it’s
             cooked and its shopping list.
+          </li>
+          <li>
+            <b>Notices about your household’s meal plan,</b> when another member
+            plans meals for it: for each, their first name, each dish’s name,
+            day and meal, when, and whether you’ve seen it; and whether you’ve
+            turned them off.
           </li>
           <li>
             <b>When you sent each invitation,</b> without the address, to keep
@@ -266,6 +272,14 @@ export function PrivacyPolicy() {
             own plan.
           </li>
           <li>
+            When someone in the household plans meals for it, everyone else in
+            it is told, in Feast Planner’s bell and on the devices they turned
+            notifications on for: who planned, by their first name, and each
+            dish’s name, day and meal. Whoever planned isn’t told, and planning
+            meals of your own tells nobody. Each person can turn this off for
+            themselves on the Household page.
+          </li>
+          <li>
             Nobody outside a household sees it. It isn’t on any public page or
             recipe, or shown to anyone else, except that someone invited sees
             who invited them and the household’s name, when it has one, once
@@ -302,6 +316,13 @@ export function PrivacyPolicy() {
             They say who invited you to a household, by their first name, and
             the household’s name, or who joined yours. They never include an
             email address.
+          </li>
+          <li>
+            When someone in your household plans meals for it, they say what the
+            bell does: who planned, by their first name, and the dishes, with
+            the day and meal of each, encrypted as the others are. Turning these
+            off on the Household page stops them for you, along with new notices
+            about plans in the bell.
           </li>
           <li>
             Your browser’s push service delivers them: Google’s for Chrome and
@@ -405,6 +426,12 @@ export function PrivacyPolicy() {
           <Email />.
         </p>
         <p>
+          Notices about your household’s meal plan are kept for you: your newest
+          30, each for up to 14 days after dishes were last added to it. Leaving
+          the household deletes your notices about it; the others keep theirs
+          about meals you planned, with your first name.
+        </p>
+        <p>
           Leaving a household takes you out of it, and its owner can take anyone
           else out. When the last person leaves, the household is deleted, with
           its invitations, meal plan, cooked meals and shopping list.
@@ -441,7 +468,11 @@ export function PrivacyPolicy() {
           notifications Feast Planner can send to your devices.
         </p>
         <p>
-          {`On ${POLICY_DATE}, households began to share their members’ recipes, and to have a meal plan, cooked meals and shopping list of their own.`}
+          On October 25, 2026, households began to share their members’ recipes,
+          and to have a meal plan, cooked meals and shopping list of their own.
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, Feast Planner began to tell a household’s members when one of them plans meals for it, in the bell and on their devices, and to keep those notices.`}
         </p>
       </Section>
 

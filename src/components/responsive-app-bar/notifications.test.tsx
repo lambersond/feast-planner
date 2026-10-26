@@ -7,10 +7,12 @@ import Notifications from './sections/notifications'
 import { HouseholdPage } from '@/components/household'
 import { resetHouseholdState } from '@/components/household/household-state'
 import { ModalProvider } from '@/hooks/use-modals'
+import { householdState } from '@/utils/household-fixtures'
 import type {
   Household,
   HouseholdState,
   Invitation,
+  PlanNoticeView,
 } from '@/schemas/household-schema'
 
 jest.mock('next-auth/react', () => ({
@@ -31,6 +33,27 @@ const invitation = (id: number, from: string, name = ''): Invitation => ({
   from,
   household: name,
   expiresAt: '2026-11-07T10:00:00.000Z',
+})
+
+// Monday, October 26, 2026, at noon where the tests run
+const NOW = new Date(2026, 9, 26, 12)
+const AT = NOW.toISOString()
+
+// A minute on the 26th, or another day, where the tests run
+const minute = (hour: number, min: number, day = 26) =>
+  new Date(2026, 9, day, hour, min).toISOString()
+
+const notice = (
+  id: number,
+  extra: Partial<PlanNoticeView> = {},
+): PlanNoticeView => ({
+  id,
+  from: 'Sam',
+  meals: [{ date: '2026-10-26', slot: 'dinner', title: 'Chicken Tacos' }],
+  url: '/week?start=2026-10-25&plan=household',
+  updatedAt: minute(11, 55),
+  seen: false,
+  ...extra,
 })
 
 const PATS: Household = {
@@ -54,8 +77,8 @@ const reply = ({ status = 200, body = {} }: Reply) =>
 
 // What the API answers, by method and address
 let replies: Record<string, Reply>
-const shows = (state: HouseholdState) => {
-  replies['GET /api/household'] = { body: state }
+const shows = (state: Partial<HouseholdState>) => {
+  replies['GET /api/household'] = { body: householdState(state) }
 }
 
 const push = jest.fn()
@@ -86,6 +109,21 @@ async function openBell() {
   await userEvent.click(await bell())
   return within(await screen.findByRole('dialog', { name: 'Notifications' }))
 }
+
+async function closeBell() {
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+  )
+}
+
+// The notices in the panel, each a link
+const notices = (panel: ReturnType<typeof within>) =>
+  within(panel.getByRole('list', { name: 'Meal plan' })).getAllByRole('link')
+
+// Whether a notice says it's new, as a screen reader hears
+const isShownNew = (link: HTMLElement) =>
+  within(link).queryByText('New,') !== null
 
 describe('components/responsive-app-bar/notifications', () => {
   it('rings beside the account button for people signed in', async () => {
@@ -295,5 +333,277 @@ describe('components/responsive-app-bar/notifications', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Decline' }))
 
     expect(await bell('Notifications')).toBeInTheDocument()
+  })
+
+  describe('notices about the household’s plan', () => {
+    const SEEN = '/api/household/notices/seen'
+
+    beforeEach(() => {
+      // Only the clock is fake, so promises and user events run as usual
+      jest.useFakeTimers({
+        now: NOW,
+        doNotFake: [
+          'hrtime',
+          'nextTick',
+          'performance',
+          'queueMicrotask',
+          'requestAnimationFrame',
+          'cancelAnimationFrame',
+          'requestIdleCallback',
+          'cancelIdleCallback',
+          'setImmediate',
+          'clearImmediate',
+          'setInterval',
+          'clearInterval',
+          'setTimeout',
+          'clearTimeout',
+        ],
+      })
+      replies[`POST ${SEEN}`] = { status: 204 }
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    const seenCalls = () =>
+      jest
+        .mocked(globalThis.fetch)
+        .mock.calls.filter(
+          ([url, init]) => url === SEEN && init?.method === 'POST',
+        )
+
+    const seenBody = (call = 0) =>
+      JSON.parse(seenCalls()[call][1]?.body as string)
+
+    it('counts those not seen with the invitations on the bell', async () => {
+      shows({
+        invitations: [invitation(30, 'Pat Doe', 'The Does')],
+        notices: [notice(1), notice(2, { seen: true }), notice(3)],
+        noticesAt: AT,
+      })
+
+      render(<Notifications />)
+
+      expect(await bell('Notifications, 3 new')).toHaveTextContent('3')
+    })
+
+    it('lists them under the invitations, saying what was planned and when', async () => {
+      replies[`POST ${SEEN}`] = { status: 500 }
+      shows({
+        invitations: [invitation(30, 'Pat Doe', 'The Does')],
+        notices: [
+          notice(1),
+          notice(2, {
+            meals: [
+              { date: '2026-10-27', slot: 'lunch', title: 'Soup' },
+              { date: '2026-10-27', slot: 'lunch', title: 'Bread' },
+            ],
+            updatedAt: minute(9, 0),
+            seen: true,
+          }),
+          notice(3, {
+            from: 'Jo',
+            meals: [
+              { date: '2026-10-28', slot: 'dinner', title: 'Pizza' },
+              { date: '2026-10-30', slot: 'dinner', title: 'Curry' },
+            ],
+            updatedAt: minute(18, 0, 25),
+            seen: true,
+          }),
+          notice(4, {
+            meals: [{ date: '2026-10-21', slot: 'dinner', title: 'Stew' }],
+            url: '/week?start=2026-10-18&plan=household',
+            updatedAt: minute(18, 0, 20),
+            seen: true,
+          }),
+        ],
+        noticesAt: AT,
+      })
+      render(<Notifications />)
+
+      const panel = await openBell()
+
+      const heading = panel.getByRole('heading', { name: 'Meal plan' })
+      expect(heading.tagName).toBe('H3')
+      const invitations = panel.getByRole('list', {
+        name: 'Invitations to you',
+      })
+      expect(
+        invitations.compareDocumentPosition(heading) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+
+      const links = notices(panel)
+      expect(links.map(link => link.getAttribute('href'))).toEqual([
+        '/week?start=2026-10-25&plan=household',
+        '/week?start=2026-10-25&plan=household',
+        '/week?start=2026-10-25&plan=household',
+        '/week?start=2026-10-18&plan=household',
+      ])
+      expect(links[0]).toHaveTextContent(
+        'New, Sam added Chicken Tacos to dinner tonight',
+      )
+      expect(within(links[0]).getByText('5 min ago')).toBeInTheDocument()
+      expect(links[1]).toHaveTextContent(
+        /^Sam planned 2 dishes for lunch tomorrow/,
+      )
+      expect(within(links[1]).getByText('3 hr ago')).toBeInTheDocument()
+      expect(links[2]).toHaveTextContent(
+        /^Jo planned 2 meals for Oct 28 – Oct 30/,
+      )
+      expect(within(links[2]).getByText('Yesterday')).toBeInTheDocument()
+      expect(within(links[3]).getByText('Oct 20')).toBeInTheDocument()
+      expect(panel.queryByText('No notifications')).not.toBeInTheDocument()
+
+      // On a phone, a long dish name wraps, and a long list scrolls in the
+      // panel, under its heading, rather than past the screen
+      expect(within(links[0]).getByText(/^Sam added/)).toHaveClass(
+        'wrap-anywhere',
+      )
+      const scrolls = invitations.closest('.overflow-y-auto')
+      expect(scrolls).toHaveClass('max-h-[60vh]')
+      expect(scrolls).toContainElement(links[3])
+      expect(scrolls).not.toContainElement(
+        panel.getByRole('heading', { name: 'Notifications' }),
+      )
+    })
+
+    it('marks a new one with a dot, and says it’s new without showing it', async () => {
+      replies[`POST ${SEEN}`] = { status: 500 }
+      shows({
+        notices: [notice(1), notice(2, { seen: true })],
+        noticesAt: AT,
+      })
+      render(<Notifications />)
+
+      const [fresh, seen] = notices(await openBell())
+
+      expect(within(fresh).getByText('New,')).toHaveClass('sr-only')
+      expect(fresh.querySelector('[aria-hidden]')).not.toBeNull()
+      expect(isShownNew(seen)).toBe(false)
+      expect(seen.querySelector('[aria-hidden]')).toBeNull()
+    })
+
+    it('opens the week one is about, closing the panel', async () => {
+      shows({ notices: [notice(1)], noticesAt: AT })
+      render(<Notifications />)
+      const panel = await openBell()
+
+      await userEvent.click(notices(panel)[0])
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    it('marks those it shows seen once it’s opened, and the count drops', async () => {
+      shows({
+        invitations: [invitation(30, 'Pat Doe', 'The Does')],
+        notices: [notice(1), notice(2, { seen: true }), notice(3)],
+        noticesAt: AT,
+      })
+      render(<Notifications />)
+      await bell('Notifications, 3 new')
+
+      const panel = await openBell()
+
+      expect(await bell('Notifications, 1 new')).toBeInTheDocument()
+      expect(seenCalls()).toHaveLength(1)
+      expect(seenBody()).toEqual({ ids: [1, 3], at: AT })
+      // Still new while it's open
+      expect(notices(panel).map(link => isShownNew(link))).toEqual([
+        true,
+        false,
+        true,
+      ])
+
+      await closeBell()
+      const again = await openBell()
+
+      expect(notices(again).map(link => isShownNew(link))).toEqual([
+        false,
+        false,
+        false,
+      ])
+      expect(seenCalls()).toHaveLength(1)
+    })
+
+    it('keeps one added to since they were loaded new, as the API does', async () => {
+      shows({
+        notices: [notice(1), notice(2, { updatedAt: minute(12, 1) })],
+        noticesAt: AT,
+      })
+      render(<Notifications />)
+      await bell('Notifications, 2 new')
+
+      await openBell()
+
+      expect(await bell('Notifications, 1 new')).toBeInTheDocument()
+      expect(seenBody()).toEqual({ ids: [1, 2], at: AT })
+    })
+
+    it('leaves them new when that fails, and tries again next time', async () => {
+      replies[`POST ${SEEN}`] = { status: 500 }
+      shows({ notices: [notice(1)], noticesAt: AT })
+      render(<Notifications />)
+      await bell('Notifications, 1 new')
+
+      const panel = await openBell()
+      await waitFor(() => expect(seenCalls()).toHaveLength(1))
+
+      expect(await bell('Notifications, 1 new')).toBeInTheDocument()
+      expect(isShownNew(notices(panel)[0])).toBe(true)
+      expect(panel.queryByRole('alert')).not.toBeInTheDocument()
+
+      replies[`POST ${SEEN}`] = { status: 204 }
+      await closeBell()
+      await openBell()
+
+      expect(await bell('Notifications')).toBeInTheDocument()
+      expect(seenCalls()).toHaveLength(2)
+    })
+
+    it('asks once while it’s open, though they load again', async () => {
+      replies[`POST ${SEEN}`] = { status: 500 }
+      shows({ notices: [notice(1)], noticesAt: AT })
+      render(<Notifications />)
+      await bell('Notifications, 1 new')
+      await openBell()
+      await waitFor(() => expect(seenCalls()).toHaveLength(1))
+
+      // Loaded again as the tab comes back, still new
+      shows({ notices: [notice(1)], noticesAt: minute(12, 5) })
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await waitFor(() => expect(loads()).toHaveLength(2))
+
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(seenCalls()).toHaveLength(1)
+    })
+
+    it('asks nothing when none are new', async () => {
+      shows({ notices: [notice(1, { seen: true })], noticesAt: AT })
+      render(<Notifications />)
+      await waitFor(() => expect(loads()).toHaveLength(1))
+
+      const panel = await openBell()
+
+      expect(notices(panel)).toHaveLength(1)
+      expect(seenCalls()).toHaveLength(0)
+    })
+
+    it('says there’s nothing new only with neither invitations nor notices', async () => {
+      shows({ notices: [notice(1, { seen: true })], noticesAt: AT })
+      render(<Notifications />)
+      await waitFor(() => expect(loads()).toHaveLength(1))
+
+      const panel = await openBell()
+
+      expect(panel.queryByText('No notifications')).not.toBeInTheDocument()
+      expect(panel.getByRole('link', { name: 'Household' })).toHaveAttribute(
+        'href',
+        '/household',
+      )
+    })
   })
 })

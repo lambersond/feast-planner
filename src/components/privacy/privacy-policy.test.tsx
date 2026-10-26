@@ -337,15 +337,68 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, that households began to share recipes, a plan and a list', () => {
+  it('says when households began to share recipes, a plan and a list', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('October 25, 2026')
-    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
     expect(
       section('Changes').getByText(/households began to share/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, households began to share their members’ recipes, and to have a meal plan, cooked meals and shopping list of their own.`,
+      'On October 25, 2026, households began to share their members’ recipes, and to have a meal plan, cooked meals and shopping list of their own.',
+    )
+  })
+
+  it('says, on the day it changed, that a household is told when someone plans meals', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('October 26, 2026')
+    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
+    expect(
+      section('Changes').getByText(/began to tell a household’s members/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, Feast Planner began to tell a household’s members when one of them plans meals for it, in the bell and on their devices, and to keep those notices.`,
+    )
+  })
+
+  it('says the others in a household are told who planned which dishes, and can turn it off', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Households').getByText(
+        /When someone in the household plans meals/,
+      ),
+    ).toHaveTextContent(
+      'When someone in the household plans meals for it, everyone else in it is told, in Feast Planner’s bell and on the devices they turned notifications on for: who planned, by their first name, and each dish’s name, day and meal. Whoever planned isn’t told, and planning meals of your own tells nobody. Each person can turn this off for themselves on the Household page.',
+    )
+  })
+
+  it('says what’s kept for each notice about the plan, and for how long', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('What Feast Planner keeps')
+        .getByText(/^Notices about your household’s meal plan,/)
+        .closest('li'),
+    ).toHaveTextContent(
+      'when another member plans meals for it: for each, their first name, each dish’s name, day and meal, when, and whether you’ve seen it; and whether you’ve turned them off.',
+    )
+    expect(
+      section('Keeping and deleting').getByText(
+        /Notices about your household’s meal plan are kept/,
+      ),
+    ).toHaveTextContent(
+      'Notices about your household’s meal plan are kept for you: your newest 30, each for up to 14 days after dishes were last added to it. Leaving the household deletes your notices about it; the others keep theirs about meals you planned, with your first name.',
+    )
+  })
+
+  it('says the push about a plan says what the bell does, encrypted as the others are', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Notifications').getByText(
+        /When someone in your household plans meals for it/,
+      ),
+    ).toHaveTextContent(
+      'When someone in your household plans meals for it, they say what the bell does: who planned, by their first name, and the dishes, with the day and meal of each, encrypted as the others are. Turning these off on the Household page stops them for you, along with new notices about plans in the bell.',
     )
   })
 

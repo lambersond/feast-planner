@@ -2,9 +2,12 @@ import 'server-only'
 import { after } from 'next/server'
 import { firstDayToCome, toStoredDate } from '../calendar-day'
 import * as mealPlans from '../meal-plan/meal-plan-repository'
+import * as noticeRepository from '../plan-notice/plan-notice-repository'
 import { libraryRecipeIds } from '../recipe/recipe-access'
 import * as repository from './household-repository'
+import { firstName, type Named, nameOf } from './member-name'
 import { HOUSEHOLD_LIMITS as LIMITS } from '@/constants'
+import { planNoticeService } from '@/server/plan-notice'
 import { pushService } from '@/server/push'
 import type { PlanScope } from './plan-scope'
 import type {
@@ -87,18 +90,6 @@ const dayBefore = (now: Date) => new Date(now.getTime() - DAY_MS)
 
 const expiryFrom = (now: Date) =>
   new Date(now.getTime() + LIMITS.inviteDays * DAY_MS)
-
-// What someone without a name is called
-const NO_NAME = 'A member'
-
-type Named = { name: string | null } | null
-
-/** Someone's name, or "A member" when they have none. */
-const nameOf = (user: Named) => user?.name?.trim() || NO_NAME
-
-/** The first word of someone's name, or "A member" when they have none. */
-const firstName = (user: Named) =>
-  user?.name?.trim().split(/\s+/, 1)[0] || NO_NAME
 
 /** Names as a list is said: "Alex", "Alex and Sam", "Alex, Sam and Jo". */
 function listed(names: string[]) {
@@ -187,16 +178,27 @@ async function invitationsTo(userId: number, now: Date) {
   }))
 }
 
-/** Someone's household, if they're in one, and the invitations to them. */
+/**
+ * Someone's household, if they're in one, the invitations to them, and
+ * their notices about its plan, with when they were read: before reading
+ * them, so one changed while they were read stays new once they're seen.
+ */
 export async function getState(
   userId: number,
   now = new Date(),
 ): Promise<HouseholdState> {
-  const [household, invitations] = await Promise.all([
+  const [household, invitations, { notices, planNotices }] = await Promise.all([
     householdFor(userId, now),
     invitationsTo(userId, now),
+    planNoticeService.noticesFor(userId, now),
   ])
-  return household ? { household, invitations } : { invitations }
+  return {
+    ...(household && { household }),
+    invitations,
+    notices,
+    noticesAt: now.toISOString(),
+    planNotices,
+  }
 }
 
 /** Makes a household, which its maker owns, unless they're in one. */
@@ -301,9 +303,10 @@ async function dropMealsOutOfSight(
  * another member, whom only its owner can remove. The member who joined
  * next earliest owns it once its owner leaves, and once its last member
  * leaves it's deleted, with its invitations, meal plan and shopping list.
- * They take their recipes with them, so the meals still to come made with
- * recipes the plans' people no longer have in their library come off those
- * plans, in the same change.
+ * Their notices about its plan are deleted, as they no longer see it; those
+ * they made for others stay. They take their recipes with them, so the
+ * meals still to come made with recipes the plans' people no longer have in
+ * their library come off those plans, in the same change.
  */
 export async function removeMember(
   userId: number,
@@ -321,6 +324,7 @@ export async function removeMember(
     if (memberId !== userId && ownerOf(ids) !== userId) return NOT_OWNER
 
     await repository.removeMember(householdId, memberId, db)
+    await noticeRepository.deleteNoticesOf(memberId, householdId, db)
     if (ids.length === 1) await repository.deleteHousehold(householdId, db)
     const remaining = ids.filter(id => id !== memberId)
     await dropMealsOutOfSight(householdId, memberId, remaining, now, db)

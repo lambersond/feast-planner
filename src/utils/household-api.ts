@@ -32,7 +32,11 @@ async function householdFrom(response: Response): Promise<Household> {
   return data.household
 }
 
-/** The signed-in person's household, if they're in one, and invitations to them. */
+/**
+ * The signed-in person's household, if they're in one, invitations to them,
+ * and their notices about its meal plan, with `noticesAt` to send back when
+ * they're seen.
+ */
 export async function fetchHouseholdState(): Promise<HouseholdState> {
   const response = await fetch('/api/household', {
     credentials: 'include',
@@ -117,5 +121,31 @@ export async function declineInvitation(id: number): Promise<void> {
     `/api/invitations/${id}/decline`,
     'POST',
     'That invitation couldn’t be declined. Try again.',
+  )
+}
+
+/**
+ * Marks these of the person's notices seen, but those changed since `at`,
+ * the `noticesAt` they came with, so one more was added to stays new.
+ */
+export async function markNoticesSeen(
+  ids: number[],
+  at: string,
+): Promise<void> {
+  await send(
+    '/api/household/notices/seen',
+    'POST',
+    'Those notifications couldn’t be marked as seen.',
+    { ids, at },
+  )
+}
+
+/** Turns on or off being told when someone plans meals for the household. */
+export async function setPlanNotices(planNotices: boolean): Promise<void> {
+  await send(
+    '/api/household/notices',
+    'PATCH',
+    'That setting couldn’t be saved. Try again.',
+    { planNotices },
   )
 }

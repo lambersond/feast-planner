@@ -77,6 +77,21 @@ export const HOUSEHOLD_LIMITS = {
   pushDevices: 10,
 } as const
 
+/** How a household's members are told when someone plans meals for it. */
+export const PLAN_NOTICE_LIMITS = {
+  /** Notices each person keeps. Past this, the oldest go. */
+  kept: 30,
+  /** How long a notice is kept after dishes were last added to it, in days. */
+  keptDays: 14,
+  /**
+   * How soon after the last dishes the same person's next ones are added to
+   * a notice not yet seen, in minutes, so a main and its side make one.
+   */
+  mergeMinutes: 60,
+  /** Dishes one notice holds. Past this, the rest aren't added to it. */
+  dishes: 100,
+} as const
+
 /** How many drafts each person keeps. Past this, the oldest go. */
 export const MAX_DRAFTS = 50
 
