@@ -20,6 +20,8 @@ export type RecipeFormProps = {
   onSaved: (recipe: RecipeDetail) => void
   onCancel?: VoidFunction
   cancelLabel?: string
+  /** Starts at the title, for a recipe written from scratch. */
+  focusTitle?: boolean
 }
 
 export type RecipeFormMethods = UseFormReturn<RecipeInput, unknown, RecipeData>

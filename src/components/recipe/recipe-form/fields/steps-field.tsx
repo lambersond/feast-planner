@@ -1,19 +1,66 @@
-import { Fragment, useId } from 'react'
-import { Plus, X } from 'lucide-react'
+import { type ClipboardEvent, Fragment, type KeyboardEvent, useId } from 'react'
+import { X } from 'lucide-react'
 import { useFieldArray } from 'react-hook-form'
+import { isComposing } from './keys'
+import { ListActions } from './list-actions'
 import { SectionHeading } from './section-heading'
+import { textKept, useListRows } from './use-list-rows'
 import { useRecipeForm } from './use-recipe-form'
-import { Button, IconButton } from '@/components/common/button'
+import { IconButton } from '@/components/common/button'
 import { TextArea } from '@/components/common/textarea'
+import { RECIPE_LIMITS } from '@/constants'
+import { isEmptyStep } from '@/schemas/recipe-schema'
+import { hasSeveralLines, stepsFromText } from '@/utils/recipe-lines'
+
+const STEP = { one: 'step', many: 'steps' }
 
 export function StepsField() {
   const headingId = useId()
   const {
     control,
     register,
+    getValues,
     formState: { errors },
   } = useRecipeForm()
-  const { fields, append, remove } = useFieldArray({ control, name: 'steps' })
+  const { fields, append, insert, remove } = useFieldArray({
+    control,
+    name: 'steps',
+  })
+  const rows = useListRows({
+    rows: () => getValues('steps'),
+    remove,
+    insert,
+    isEmpty: isEmptyStep,
+    limit: RECIPE_LIMITS.steps,
+    firstField: index => `steps.${index}.text`,
+    noun: STEP,
+  })
+
+  const sectionOf = (index: number) => getValues(`steps.${index}.section`)
+
+  // Enter starts the next step, as a phone's return key does, since a phone
+  // has no Shift+Enter. Shift+Enter still makes a new line in this one.
+  const onKeyDown =
+    (index: number) => (event: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (event.key !== 'Enter' || event.shiftKey || isComposing(event)) return
+      event.preventDefault()
+      insert(
+        index + 1,
+        { text: '', section: sectionOf(index) },
+        { focusName: `steps.${index + 1}.text` },
+      )
+    }
+
+  // A list pasted into a step fills it if it's empty, and adds the rest after
+  // it. A step with something else in it keeps it, and the list goes after.
+  const onPaste =
+    (index: number) => (event: ClipboardEvent<HTMLTextAreaElement>) => {
+      const text = event.clipboardData.getData('text')
+      if (!hasSeveralLines(text)) return
+      event.preventDefault()
+      const leftEmpty = !textKept(event.currentTarget).trim()
+      rows.addFrom(index, stepsFromText(text, sectionOf(index)), leftEmpty)
+    }
 
   return (
     <section aria-labelledby={headingId} className='flex flex-col gap-2'>
@@ -47,6 +94,8 @@ export function StepsField() {
                   rows={2}
                   error={errors.steps?.[index]?.text?.message}
                   className='max-h-80 field-sizing-content'
+                  onKeyDown={onKeyDown(index)}
+                  onPaste={onPaste(index)}
                 />
               </div>
               <IconButton
@@ -60,15 +109,17 @@ export function StepsField() {
           </Fragment>
         )
       })}
-      <Button
-        variant='ghost'
-        size='sm'
-        icon={Plus}
-        className='-ml-3 self-start'
-        onClick={() => append({ text: '', section: fields.at(-1)?.section })}
-      >
-        Add step
-      </Button>
+      <ListActions
+        noun={STEP}
+        addLabel='Add step'
+        onAdd={() => append({ text: '', section: fields.at(-1)?.section })}
+        severalLabel='One step per line'
+        severalPlaceholder={'Heat the oven to 200°C.\nMix the flour and salt.'}
+        onAddSeveral={text =>
+          rows.addAtEnd(stepsFromText(text, rows.endSection()))
+        }
+        status={rows.status}
+      />
     </section>
   )
 }

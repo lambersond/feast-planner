@@ -61,6 +61,74 @@ describe('components/recipe/recipe-import', () => {
     expect(link).not.toHaveFocus()
   })
 
+  it('offers to write a recipe after the link and photos on a computer', () => {
+    screenIsTouch(false)
+    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+    const link = screen.getByLabelText('Recipe link')
+    const photos = screen.getByRole('heading', { name: 'From a photo' })
+    const write = screen.getByRole('region', { name: 'Write it yourself' })
+    expect(isBefore(link, photos)).toBe(true)
+    expect(isBefore(photos, write)).toBe(true)
+    expect(write).toHaveTextContent(
+      'Type in a recipe from a card, a book or memory.',
+    )
+  })
+
+  it('offers to write a recipe after the photos and link on a phone', () => {
+    screenIsTouch(true)
+    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+    const link = screen.getByLabelText('Recipe link')
+    const photos = screen.getByRole('heading', { name: 'From a photo' })
+    const write = screen.getByRole('button', { name: 'Write a recipe' })
+    expect(isBefore(photos, link)).toBe(true)
+    expect(isBefore(link, write)).toBe(true)
+  })
+
+  it('writes a recipe without a link', async () => {
+    const onManual = jest.fn()
+    render(<RecipeImport onImported={jest.fn()} onManual={onManual} />)
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Write a recipe' }),
+    )
+
+    expect(onManual).toHaveBeenCalledWith('')
+  })
+
+  it('writes a recipe from the link typed', async () => {
+    const fetchMock = mockFetch(200, imported)
+    const onManual = jest.fn()
+    render(<RecipeImport onImported={jest.fn()} onManual={onManual} />)
+
+    await userEvent.type(
+      screen.getByLabelText('Recipe link'),
+      'grandma.example.com/pie',
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Write a recipe' }),
+    )
+
+    expect(onManual).toHaveBeenCalledWith('grandma.example.com/pie')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('waits for a link being read before writing a recipe', async () => {
+    globalThis.fetch = jest.fn(() => new Promise(() => {})) as never
+    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+    await userEvent.type(
+      screen.getByLabelText('Recipe link'),
+      'https://soup.example.com/tomato',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
+
+    expect(
+      screen.getByRole('button', { name: 'Write a recipe' }),
+    ).toBeDisabled()
+  })
+
   it('keeps what’s on screen when it changes from computer to touch', () => {
     const { rerender } = render(
       <RecipeImport onImported={jest.fn()} onManual={jest.fn()} />,

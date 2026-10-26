@@ -1,4 +1,5 @@
 import {
+  recipeFormSchema,
   recipePhotoRequestSchema,
   recipeSchema,
   type RecipeInput,
@@ -89,6 +90,74 @@ describe('schemas/recipe-schema', () => {
     expect(
       recipeSchema.safeParse({ ...valid, steps: [{ text: ' ' }] }).success,
     ).toBe(false)
+  })
+
+  describe('in the recipe form', () => {
+    it('drops rows left completely empty', () => {
+      const result = recipeFormSchema.parse({
+        ...valid,
+        ingredients: [
+          { quantity: ' ', name: '' },
+          { quantity: '2 lbs', name: 'tomatoes' },
+          { quantity: '', name: '  ', section: 'To finish' },
+        ],
+        steps: [{ text: '' }, { text: 'Roast.' }, { text: ' \n ' }],
+      })
+
+      expect(result.ingredients).toEqual([
+        { quantity: '2 lbs', name: 'tomatoes' },
+      ])
+      expect(result.steps).toEqual([{ text: 'Roast.' }])
+    })
+
+    it('saves a recipe whose rows are all empty with none', () => {
+      const result = recipeFormSchema.parse({
+        ...valid,
+        ingredients: [{ quantity: '', name: '' }],
+        steps: [{ text: '' }],
+      })
+
+      expect(result.ingredients).toEqual([])
+      expect(result.steps).toEqual([])
+    })
+
+    it('still refuses an amount with no ingredient, on its own row', () => {
+      const result = recipeFormSchema.safeParse({
+        ...valid,
+        ingredients: [
+          { quantity: '', name: '' },
+          { quantity: '1 tsp', name: ' ' },
+        ],
+      })
+
+      expect(result.success).toBe(false)
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({
+          path: ['ingredients', 1, 'name'],
+          message: 'Enter the ingredient',
+        }),
+      ])
+    })
+
+    it('counts only the rows it keeps against the limits', () => {
+      const ingredients = Array.from({ length: 200 }, (_, i) => ({
+        quantity: '1',
+        name: `spice ${i}`,
+      }))
+
+      expect(
+        recipeFormSchema.safeParse({
+          ...valid,
+          ingredients: [...ingredients, { quantity: '', name: '' }],
+        }).success,
+      ).toBe(true)
+      expect(
+        recipeFormSchema.safeParse({
+          ...valid,
+          ingredients: [...ingredients, { quantity: '', name: 'salt' }],
+        }).success,
+      ).toBe(false)
+    })
   })
 
   it('caps the number of tags', () => {

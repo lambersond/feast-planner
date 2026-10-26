@@ -121,6 +121,50 @@ const photoGroup = () => screen.getByRole('group', { name: 'Photo' })
 const offer = () =>
   screen.queryByRole('list', { name: 'Use one of the photos you read' })
 
+// A recipe as one written from scratch starts: a row each, ready to type into
+const blank: RecipeInput = {
+  ...draft,
+  ingredients: [{ quantity: '', name: '' }],
+  steps: [{ text: '' }],
+}
+
+const ingredientList = () => screen.getByRole('region', { name: 'Ingredients' })
+const stepList = () => screen.getByRole('region', { name: 'Steps' })
+const field = (label: string) => screen.getByLabelText(label)
+
+// Each ingredient row's amount and ingredient, in order
+const ingredientRows = () =>
+  within(ingredientList())
+    .queryAllByRole('textbox', { name: /^Amount \d+$/ })
+    .map((amount, index) => [
+      (amount as HTMLInputElement).value,
+      (field(`Ingredient ${index + 1}`) as HTMLInputElement).value,
+    ])
+
+const stepRows = () =>
+  within(stepList())
+    .queryAllByRole('textbox', { name: /^Step \d+$/ })
+    .map(step => (step as HTMLTextAreaElement).value)
+
+// Opens Add several under a list, and types or pastes the lines into it
+async function addSeveral(many: 'ingredients' | 'steps', text: string) {
+  await userEvent.click(button(`Add several ${many}`))
+  await userEvent.paste(text)
+  await userEvent.click(button(`Add ${many}`))
+}
+
+// Pastes into a field, as from a copied list
+async function pasteInto(label: string, text: string) {
+  await userEvent.click(field(label))
+  await userEvent.paste(text)
+}
+
+const spices = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    quantity: '1 tsp',
+    name: `spice ${i + 1}`,
+  }))
+
 // Seeds the recipe list so the form can count the user's public recipes
 function WithRecipes({
   publicCount,
@@ -283,6 +327,652 @@ describe('components/recipe/recipe-form', () => {
     expect(toggle).toBeEnabled()
     expect(toggle).toBeChecked()
     expect(within(document.body).getByText(/up to 3/)).toBeInTheDocument()
+  })
+
+  describe('rows left empty', () => {
+    it('saves a reviewed recipe without them', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await userEvent.click(button('Add ingredient'))
+      await userEvent.click(button('Add step'))
+      await userEvent.type(field('Step 3'), ' '.repeat(3))
+      await userEvent.click(button('Save recipe'))
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock)).toMatchObject({
+        ingredients: draft.ingredients,
+        steps: draft.steps,
+      })
+    })
+
+    it('saves an edited recipe without them, wherever they are', async () => {
+      const fetchMock = mockFetch(200, saved)
+      render(
+        <RecipeForm defaultValues={draft} recipeId={9} onSaved={jest.fn()} />,
+      )
+
+      await userEvent.clear(field('Amount 1'))
+      await userEvent.clear(field('Ingredient 1'))
+      await userEvent.clear(field('Step 1'))
+      await userEvent.click(button('Add ingredient'))
+      await userEvent.click(button('Save recipe'))
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(fetchMock.mock.calls[0][0]).toBe('/api/recipe/9')
+      expect(sentBody(fetchMock)).toMatchObject({
+        ingredients: [
+          { quantity: '1 tsp', name: 'salt', section: 'To finish' },
+        ],
+        steps: [{ text: 'Blend.' }],
+      })
+    })
+
+    it('still refuses an amount with no ingredient', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await userEvent.type(field('Amount 1'), '1 tsp')
+      await userEvent.click(button('Save recipe'))
+
+      expect(
+        await screen.findByText('Enter the ingredient'),
+      ).toBeInTheDocument()
+      expect(field('Ingredient 1')).toHaveAttribute('aria-invalid', 'true')
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+    it('clears the row’s error once its amount is emptied too', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await userEvent.type(field('Amount 1'), '2 cups')
+      await userEvent.click(button('Save recipe'))
+      expect(
+        await screen.findByText('Enter the ingredient'),
+      ).toBeInTheDocument()
+
+      await userEvent.clear(field('Amount 1'))
+
+      await waitFor(() =>
+        expect(field('Ingredient 1')).not.toHaveAttribute('aria-invalid'),
+      )
+      expect(screen.queryByText('Enter the ingredient')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('typing quickly', () => {
+    it('adds an ingredient after the one Enter is pressed in, in its section', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await userEvent.type(field('Ingredient 2'), '{Enter}')
+
+      expect(field('Amount 3')).toHaveFocus()
+      await userEvent.type(field('Amount 3'), '1 pinch{Enter}')
+      expect(field('Ingredient 3')).toHaveFocus()
+      await userEvent.type(field('Ingredient 3'), 'pepper')
+      // Still one heading: the row is in the section it was added from
+      expect(within(ingredientList()).getAllByText('To finish')).toHaveLength(1)
+
+      await userEvent.type(field('Ingredient 1'), '{Enter}')
+      expect(field('Amount 2')).toHaveFocus()
+      expect(ingredientRows()).toEqual([
+        ['2 lbs', 'tomatoes'],
+        ['', ''],
+        ['1 tsp', 'salt'],
+        ['1 pinch', 'pepper'],
+      ])
+      // Enter never sent the form
+      expect(fetchMock).not.toHaveBeenCalled()
+
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock).ingredients).toEqual([
+        { quantity: '2 lbs', name: 'tomatoes' },
+        { quantity: '1 tsp', name: 'salt', section: 'To finish' },
+        { quantity: '1 pinch', name: 'pepper', section: 'To finish' },
+      ])
+    })
+
+    it('moves on to the next ingredient when it’s already empty', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await userEvent.type(field('Ingredient 1'), 'flour{Enter}')
+      expect(field('Amount 2')).toHaveFocus()
+
+      await userEvent.type(field('Ingredient 1'), '{Enter}')
+
+      expect(field('Amount 2')).toHaveFocus()
+      expect(ingredientRows()).toEqual([
+        ['', 'flour'],
+        ['', ''],
+      ])
+    })
+
+    it('goes from an amount to its ingredient on Enter', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await userEvent.type(field('Amount 1'), '2 cups{Enter}')
+
+      expect(field('Ingredient 1')).toHaveFocus()
+      expect(ingredientRows()).toEqual([['2 cups', '']])
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('adds a step after the one Enter is pressed in', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await userEvent.type(field('Step 1'), '{Enter}')
+
+      expect(field('Step 2')).toHaveFocus()
+      expect(stepRows()).toEqual(['Roast the tomatoes.', '', 'Blend.'])
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('makes a new line in a step on Shift+Enter', async () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await userEvent.type(field('Step 1'), '{Shift>}{Enter}{/Shift}Slowly.')
+
+      expect(stepRows()).toEqual(['Roast the tomatoes.\nSlowly.', 'Blend.'])
+      expect(field('Step 1')).toHaveFocus()
+    })
+
+    it.each(['Amount 1', 'Ingredient 1', 'Step 1'])(
+      'leaves Enter in %s to an input method confirming a word',
+      async label => {
+        render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+        await userEvent.click(field(label))
+
+        // Safari ends the composition first, so only keyCode 229 shows it
+        fireEvent.keyDown(field(label), { key: 'Enter', keyCode: 229 })
+        fireEvent.keyDown(field(label), { key: 'Enter', isComposing: true })
+        await settle()
+
+        expect(ingredientRows()).toEqual([['', '']])
+        expect(stepRows()).toEqual([''])
+        expect(field(label)).toHaveFocus()
+      },
+    )
+
+    it('works the same editing a saved recipe', async () => {
+      render(
+        <RecipeForm defaultValues={draft} recipeId={9} onSaved={jest.fn()} />,
+      )
+
+      await userEvent.type(field('Amount 1'), '{Enter}')
+      expect(field('Ingredient 1')).toHaveFocus()
+      await userEvent.type(field('Ingredient 1'), '{Enter}')
+      expect(field('Amount 2')).toHaveFocus()
+      await userEvent.type(field('Step 2'), '{Enter}')
+      expect(field('Step 3')).toHaveFocus()
+    })
+  })
+
+  describe('adding several', () => {
+    it('adds ingredients one a line, in place of the empty row', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await userEvent.click(button('Add several ingredients'))
+      expect(
+        within(ingredientList()).getByRole('textbox', {
+          name: 'One ingredient per line',
+        }),
+      ).toHaveFocus()
+      await userEvent.paste(
+        '- 2 cups flour\n\n• 1 tsp salt\nFor the sauce:\n1. 3 tbsp butter\n2) 1 cup cream\n',
+      )
+      await userEvent.click(button('Add ingredients'))
+
+      expect(ingredientRows()).toEqual([
+        ['2 cups', 'flour'],
+        ['1 tsp', 'salt'],
+        ['3 tbsp', 'butter'],
+        ['1 cup', 'cream'],
+      ])
+      expect(within(ingredientList()).getByText('For the sauce')).toBeVisible()
+      expect(field('Amount 1')).toHaveFocus()
+      expect(within(ingredientList()).getByRole('status')).toHaveTextContent(
+        'Added 4 ingredients.',
+      )
+      expect(
+        screen.queryByRole('textbox', { name: 'One ingredient per line' }),
+      ).not.toBeInTheDocument()
+
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock).ingredients).toEqual([
+        { quantity: '2 cups', name: 'flour' },
+        { quantity: '1 tsp', name: 'salt' },
+        { quantity: '3 tbsp', name: 'butter', section: 'For the sauce' },
+        { quantity: '1 cup', name: 'cream', section: 'For the sauce' },
+      ])
+    })
+
+    it('adds them after the rows filled in, in the last one’s section', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      await userEvent.click(button('Add ingredient'))
+      await userEvent.click(button('Add ingredient'))
+
+      await addSeveral('ingredients', '1 lime\n2 sprigs mint')
+
+      expect(ingredientRows()).toEqual([
+        ['2 lbs', 'tomatoes'],
+        ['1 tsp', 'salt'],
+        ['1', 'lime'],
+        ['2 sprigs', 'mint'],
+      ])
+      expect(field('Amount 3')).toHaveFocus()
+      expect(within(ingredientList()).getAllByText('To finish')).toHaveLength(1)
+
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock).ingredients.slice(2)).toEqual([
+        { quantity: '1', name: 'lime', section: 'To finish' },
+        { quantity: '2 sprigs', name: 'mint', section: 'To finish' },
+      ])
+    })
+
+    it('adds as many ingredients as fit, and says how many didn’t', async () => {
+      render(
+        <RecipeForm
+          defaultValues={{ ...draft, ingredients: spices(199) }}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await addSeveral('ingredients', '1 lime\n2 sprigs mint\nsalt')
+
+      expect(ingredientRows()).toHaveLength(200)
+      expect(field('Ingredient 200')).toHaveValue('lime')
+      expect(within(ingredientList()).getByRole('status')).toHaveTextContent(
+        'Added 1 ingredient. 2 were left out, as a recipe can have up to 200 ingredients.',
+      )
+    })
+
+    it('says none fit once the list is full', async () => {
+      render(
+        <RecipeForm
+          defaultValues={{ ...draft, ingredients: spices(200) }}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await addSeveral('ingredients', 'salt')
+
+      expect(ingredientRows()).toHaveLength(200)
+      expect(within(ingredientList()).getByRole('status')).toHaveTextContent(
+        'No ingredients were added, as a recipe can have up to 200 ingredients.',
+      )
+      expect(button('Add several ingredients')).toHaveFocus()
+    })
+
+    it('adds steps one a line, without their numbers', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await addSeveral(
+        'steps',
+        '1. Heat the oven.\nStep 2: Mix the flour.\n\n3) Bake.',
+      )
+
+      expect(stepRows()).toEqual(['Heat the oven.', 'Mix the flour.', 'Bake.'])
+      expect(field('Step 1')).toHaveFocus()
+      expect(within(stepList()).getByRole('status')).toHaveTextContent(
+        'Added 3 steps.',
+      )
+    })
+
+    it('splits a numbered paragraph into its steps', async () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await addSeveral(
+        'steps',
+        '1. Heat the oven. 2. Mix the flour. 3. Bake for 20 minutes.',
+      )
+
+      expect(stepRows()).toEqual([
+        'Roast the tomatoes.',
+        'Blend.',
+        'Heat the oven.',
+        'Mix the flour.',
+        'Bake for 20 minutes.',
+      ])
+      expect(field('Step 3')).toHaveFocus()
+    })
+
+    it('adds as many steps as fit', async () => {
+      const steps = Array.from({ length: 99 }, (_, i) => ({
+        text: `Stir ${i + 1}.`,
+      }))
+      render(
+        <RecipeForm defaultValues={{ ...draft, steps }} onSaved={jest.fn()} />,
+      )
+
+      await addSeveral('steps', 'Rest.\nServe.')
+
+      expect(stepRows()).toHaveLength(100)
+      expect(within(stepList()).getByRole('status')).toHaveTextContent(
+        'Added 1 step. 1 was left out, as a recipe can have up to 100 steps.',
+      )
+    })
+
+    it('closes without adding anything on Cancel or Escape', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      const openPanel = () => userEvent.click(button('Add several steps'))
+
+      await openPanel()
+      await userEvent.paste('Heat the oven.\nBake.')
+      await userEvent.click(button('Cancel adding steps'))
+
+      expect(button('Add several steps')).toHaveFocus()
+      await openPanel()
+      // Starts empty again
+      expect(
+        within(stepList()).getByRole('textbox', { name: 'One step per line' }),
+      ).toHaveValue('')
+      await userEvent.paste('Bake.')
+      await userEvent.keyboard('{Escape}')
+
+      expect(button('Add several steps')).toHaveFocus()
+      expect(stepRows()).toEqual([''])
+      expect(within(stepList()).getByRole('status')).toBeEmptyDOMElement()
+    })
+
+    it('says what each add did, even when it’s the same again', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      const status = within(ingredientList()).getByRole('status')
+
+      await addSeveral('ingredients', '1 egg\n2 cups flour')
+      const said = status.firstChild
+      expect(status).toHaveTextContent('Added 2 ingredients.')
+      await addSeveral('ingredients', '1 tsp salt\n2 tbsp oil')
+
+      // A live region only speaks when what's in it changes
+      expect(status).toHaveTextContent('Added 2 ingredients.')
+      expect(status.firstChild).not.toBe(said)
+      expect(ingredientRows()).toHaveLength(4)
+    })
+
+    it('adds the lines left in it on saving, rather than losing them', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await userEvent.click(button('Add several steps'))
+      await userEvent.paste('1. Heat the oven.\n2. Bake.')
+      await userEvent.click(button('Add several ingredients'))
+      await userEvent.paste('2 cups flour')
+      await userEvent.click(button('Save recipe'))
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock)).toMatchObject({
+        ingredients: [{ quantity: '2 cups', name: 'flour' }],
+        steps: [{ text: 'Heat the oven.' }, { text: 'Bake.' }],
+      })
+      expect(
+        screen.queryByRole('textbox', { name: 'One step per line' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('names its buttons for the list they’re in', async () => {
+      render(
+        <RecipeForm
+          defaultValues={draft}
+          recipeId={9}
+          onSaved={jest.fn()}
+          onCancel={jest.fn()}
+        />,
+      )
+
+      await userEvent.click(button('Add several ingredients'))
+      await userEvent.click(button('Add several steps'))
+
+      expect(
+        within(ingredientList()).getByRole('button', {
+          name: 'Add ingredients',
+        }),
+      ).toHaveTextContent(/^Add$/)
+      expect(
+        within(ingredientList()).getByRole('button', {
+          name: 'Cancel adding ingredients',
+        }),
+      ).toHaveTextContent(/^Cancel$/)
+      expect(
+        within(stepList()).getByRole('button', { name: 'Add steps' }),
+      ).toBeInTheDocument()
+      expect(
+        within(stepList()).getByRole('button', { name: 'Cancel adding steps' }),
+      ).toBeInTheDocument()
+      // Only the form's own Cancel is just that
+      expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1)
+    })
+
+    it('waits for something to add', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await userEvent.click(button('Add several ingredients'))
+      await userEvent.paste('  \n ')
+
+      expect(button('Add ingredients')).toBeDisabled()
+    })
+  })
+
+  describe('pasting several lines into a row', () => {
+    it('fills an empty row with the first, and adds the rest after it', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await pasteInto('Ingredient 1', '1 cup stock\n2 cloves garlic, crushed')
+
+      expect(ingredientRows()).toEqual([
+        ['1 cup', 'stock'],
+        ['2 cloves', 'garlic, crushed'],
+      ])
+      expect(field('Amount 1')).toHaveFocus()
+      expect(within(ingredientList()).getByRole('status')).toHaveTextContent(
+        'Added 2 ingredients.',
+      )
+    })
+
+    it('keeps the ingredient pasted into, and adds the list after it', async () => {
+      const fetchMock = mockFetch(200, saved)
+      render(
+        <RecipeForm defaultValues={draft} recipeId={9} onSaved={jest.fn()} />,
+      )
+
+      await pasteInto('Ingredient 1', '1 cup stock\n2 cloves garlic, crushed')
+
+      expect(ingredientRows()).toEqual([
+        ['2 lbs', 'tomatoes'],
+        ['1 cup', 'stock'],
+        ['2 cloves', 'garlic, crushed'],
+        ['1 tsp', 'salt'],
+      ])
+      expect(field('Amount 2')).toHaveFocus()
+      expect(within(ingredientList()).getByRole('status')).toHaveTextContent(
+        'Added 2 ingredients.',
+      )
+
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock).ingredients[0]).toEqual({
+        quantity: '2 lbs',
+        name: 'tomatoes',
+      })
+    })
+
+    it('keeps the row’s ingredient when pasting into its amount, in its section', async () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await pasteInto('Amount 2', 'Flaky salt\nTo serve:\n1 lemon')
+
+      expect(ingredientRows()).toEqual([
+        ['2 lbs', 'tomatoes'],
+        ['1 tsp', 'salt'],
+        ['', 'Flaky salt'],
+        ['1', 'lemon'],
+      ])
+      expect(within(ingredientList()).getByText('To finish')).toBeVisible()
+      expect(within(ingredientList()).getByText('To serve')).toBeVisible()
+      expect(field('Amount 3')).toHaveFocus()
+    })
+
+    it('keeps an amount typed when the list is pasted into its ingredient', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await userEvent.type(field('Amount 1'), '2 cups')
+      await pasteInto('Ingredient 1', 'flour\nsugar')
+
+      expect(ingredientRows()).toEqual([
+        ['2 cups', ''],
+        ['', 'flour'],
+        ['', 'sugar'],
+      ])
+    })
+
+    it('fills a row when the paste replaces all that’s in it', async () => {
+      render(
+        <RecipeForm
+          defaultValues={{
+            ...draft,
+            ingredients: [{ quantity: '', name: 'stok' }],
+          }}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await userEvent.tripleClick(field('Ingredient 1'))
+      await userEvent.paste('1 cup stock\n2 cloves garlic')
+
+      expect(ingredientRows()).toEqual([
+        ['1 cup', 'stock'],
+        ['2 cloves', 'garlic'],
+      ])
+    })
+
+    it('pastes one line as usual', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await pasteInto('Ingredient 1', '1 tsp cumin\n')
+
+      expect(ingredientRows()).toEqual([['', '1 tsp cumin']])
+      expect(within(ingredientList()).getByRole('status')).toBeEmptyDOMElement()
+    })
+
+    it('fills an empty step with the first, and adds the rest after it', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await pasteInto('Step 1', '1. Chop the onion.\n2. Fry it.')
+
+      expect(stepRows()).toEqual(['Chop the onion.', 'Fry it.'])
+      expect(field('Step 1')).toHaveFocus()
+      expect(within(stepList()).getByRole('status')).toHaveTextContent(
+        'Added 2 steps.',
+      )
+    })
+
+    it('keeps the step pasted into, and adds the list after it', async () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await pasteInto('Step 2', '1. Chop the onion.\n2. Fry it.')
+
+      expect(stepRows()).toEqual([
+        'Roast the tomatoes.',
+        'Blend.',
+        'Chop the onion.',
+        'Fry it.',
+      ])
+      expect(field('Step 3')).toHaveFocus()
+      expect(within(stepList()).getByRole('status')).toHaveTextContent(
+        'Added 2 steps.',
+      )
+    })
+
+    it('keeps what a step says when more is pasted at its end', async () => {
+      const fetchMock = mockFetch(200, saved)
+      const steps = [{ text: 'Heat the oven to 200C and grease a tin.' }]
+      render(
+        <RecipeForm
+          defaultValues={{ ...draft, steps }}
+          recipeId={9}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await pasteInto('Step 1', ' Then:\nline the tin with paper')
+
+      expect(stepRows()).toEqual([
+        'Heat the oven to 200C and grease a tin.',
+        'Then:',
+        'line the tin with paper',
+      ])
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock).steps[0]).toEqual(steps[0])
+    })
+
+    it('moves the errors found on saving with their rows', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(
+        <RecipeForm
+          defaultValues={{
+            ...draft,
+            ingredients: [
+              { quantity: '', name: 'eggs' },
+              { quantity: '2 cups', name: '' },
+            ],
+          }}
+          onSaved={jest.fn()}
+        />,
+      )
+      await userEvent.click(button('Save recipe'))
+      expect(field('Ingredient 2')).toHaveAttribute('aria-invalid', 'true')
+
+      await pasteInto('Ingredient 1', '3 eggs\n1 tsp salt\n2 tbsp oil')
+
+      expect(ingredientRows()).toEqual([
+        ['', 'eggs'],
+        ['3', 'eggs'],
+        ['1 tsp', 'salt'],
+        ['2 tbsp', 'oil'],
+        ['2 cups', ''],
+      ])
+      for (const row of [1, 2, 3, 4]) {
+        expect(field(`Ingredient ${row}`)).not.toHaveAttribute('aria-invalid')
+      }
+      expect(field('Ingredient 5')).toHaveAttribute('aria-invalid', 'true')
+      expect(field('Ingredient 5')).toHaveAccessibleDescription(
+        'Enter the ingredient',
+      )
+      expect(screen.getAllByText('Enter the ingredient')).toHaveLength(1)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('drops the error of a row the paste fills', async () => {
+      render(
+        <RecipeForm
+          defaultValues={{
+            ...draft,
+            ingredients: [{ quantity: '2 cups', name: '' }],
+          }}
+          onSaved={jest.fn()}
+        />,
+      )
+      await userEvent.click(button('Save recipe'))
+      expect(
+        await screen.findByText('Enter the ingredient'),
+      ).toBeInTheDocument()
+
+      await userEvent.tripleClick(field('Amount 1'))
+      await userEvent.paste('2 cups flour\n1 tsp salt')
+
+      expect(ingredientRows()).toEqual([
+        ['2 cups', 'flour'],
+        ['1 tsp', 'salt'],
+      ])
+      expect(field('Ingredient 1')).not.toHaveAttribute('aria-invalid')
+      expect(screen.queryByText('Enter the ingredient')).not.toBeInTheDocument()
+    })
   })
 
   describe('its photo', () => {

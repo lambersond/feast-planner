@@ -35,6 +35,8 @@ function isDetail(
   return 'ingredients' in recipe && 'steps' in recipe
 }
 
+// Ready to type into: one row each for the first ingredient and step, which
+// are left out on saving if they're still empty
 function emptyRecipe(url: string): RecipeInput {
   return {
     title: '',
@@ -48,8 +50,8 @@ function emptyRecipe(url: string): RecipeInput {
     servings: 0,
     calories: 0,
     tags: [],
-    ingredients: [],
-    steps: [],
+    ingredients: [{ quantity: '', name: '' }],
+    steps: [{ text: '' }],
     public: false,
   }
 }
@@ -158,6 +160,7 @@ export function RecipeModal({
           // A recipe imported elsewhere has nothing here to start over from
           onCancel={imported ? onClose : () => setDraft(undefined)}
           cancelLabel={imported ? 'Cancel' : 'Start over'}
+          focusTitle={draft.manual}
         />
       </Modal>
     )
