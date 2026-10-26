@@ -107,7 +107,7 @@ export function IngredientsField() {
                 aria-label={`Amount ${index + 1}`}
                 placeholder='Amount'
                 hideError
-                width='auto'
+                width='none'
                 // Emptying the amount can settle the row's missing ingredient
                 registerOptions={{ deps: name }}
                 containerClassName='w-24 shrink-0 sm:w-32'

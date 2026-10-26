@@ -23,6 +23,24 @@ describe('components/common/input', () => {
     expect(screen.getByLabelText('label')).not.toHaveClass('border-error')
   })
 
+  it('leaves the width to its container when asked', () => {
+    // A sized width such as w-24 loses to w-auto or w-full, which Tailwind
+    // orders after it, so a field sized by its container needs neither
+    render(
+      <Input
+        name='amount'
+        aria-label='Amount'
+        width='none'
+        containerClassName='w-24'
+      />,
+    )
+
+    const container = screen.getByLabelText('Amount').parentElement
+    expect(container).toHaveClass('w-24')
+    expect(container).not.toHaveClass('w-auto')
+    expect(container).not.toHaveClass('w-full')
+  })
+
   it('should handle register function', () => {
     const Component = () => {
       const { register } = useForm()

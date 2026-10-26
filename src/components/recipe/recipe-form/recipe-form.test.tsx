@@ -287,6 +287,35 @@ describe('components/recipe/recipe-form', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('keeps the amount narrow beside the ingredient on a phone', () => {
+    render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+    // w-auto would win over w-24 in the stylesheet, and the amount would take
+    // the width of its text box, squeezing the ingredient on a phone
+    const amount = screen.getByLabelText('Amount 1').parentElement
+    expect(amount).toHaveClass('w-24')
+    expect(amount).not.toHaveClass('w-auto')
+  })
+
+  it('moves on from the title with Enter, rather than saving', async () => {
+    const fetchMock = mockFetch(201, saved)
+    const onSaved = jest.fn()
+    render(
+      <RecipeForm
+        defaultValues={{ ...draft, title: '' }}
+        onSaved={onSaved}
+        focusTitle
+      />,
+    )
+
+    await userEvent.type(screen.getByLabelText(/^Title/), 'Pancakes{Enter}')
+
+    expect(screen.getByLabelText('Description')).toHaveFocus()
+    expect(screen.getByLabelText(/^Title/)).toHaveValue('Pancakes')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
   it('shows why the server refused to save', async () => {
     mockFetch(409, {
       error: 'PUBLIC_LIMIT_REACHED',

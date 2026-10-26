@@ -11,7 +11,12 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string
   error?: string
   name?: string
-  width?: 'full' | 'auto'
+  /**
+   * How wide the field is: its row's width, its own, or 'none' to leave it
+   * to `containerClassName`, whose width class would otherwise lose to
+   * these, as Tailwind orders w-auto and w-full after sized widths
+   */
+  width?: 'full' | 'auto' | 'none'
   hint?: React.ReactNode
   hideError?: boolean
   containerClassName?: string

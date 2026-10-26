@@ -4,6 +4,7 @@ import { ExternalLink, Save } from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { IngredientsField } from './fields/ingredients-field'
+import { isComposing } from './fields/keys'
 import { NumberField } from './fields/number-field'
 import { addPendingLines, PendingLinesContext } from './fields/pending-lines'
 import { PhotoField } from './fields/photo-field'
@@ -193,6 +194,15 @@ export function RecipeForm({
                 required
                 register={register}
                 error={errors.title?.message}
+                // Enter, or a phone's return key, moves on to the description:
+                // the title is the first thing typed into a new recipe, and
+                // saving it then would save a recipe with nothing else
+                enterKeyHint='next'
+                onKeyDown={event => {
+                  if (event.key !== 'Enter' || isComposing(event)) return
+                  event.preventDefault()
+                  setFocus('description')
+                }}
               />
               <TextArea
                 name='description'
