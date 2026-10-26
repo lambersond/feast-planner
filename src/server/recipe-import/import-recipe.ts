@@ -216,6 +216,8 @@ function withAi(
 function withText(recipe: ExtractedRecipe, read: TextRecipe): ExtractedRecipe {
   return {
     ...recipe,
+    // The dish's name, in place of a headline about it
+    title: read.title ?? recipe.title,
     ingredients:
       recipe.ingredients.length > 0 ? recipe.ingredients : read.ingredients,
     steps: recipe.steps.length > 0 ? recipe.steps : read.steps,
@@ -321,7 +323,7 @@ export async function importRecipe(
         method = 'ai'
         warnings.push(AI_WARNING)
       } else {
-        const fromText = readRecipeFromText(text)
+        const fromText = readRecipeFromText(text, recipe.title)
         if (fromText) {
           recipe = withText(recipe, fromText)
           method = 'text'

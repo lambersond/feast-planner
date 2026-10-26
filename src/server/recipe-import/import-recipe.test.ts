@@ -546,6 +546,22 @@ describe('server/recipe-import/import-recipe', () => {
       expect(cache.save).not.toHaveBeenCalled()
     })
 
+    it('names the dish from its own line, not the headline about it', async () => {
+      const titled = TEXT_PAGE.replace(
+        'The Soup That Got Us Through Winter',
+        'Winter Starts With This Roasted Tomato Soup',
+      ).replace('<main>', '<main><h1>Roasted Tomato Soup</h1>')
+
+      const result = await importFrom('https://blog.example.com/soup', {
+        'https://blog.example.com/soup': titled,
+      })
+
+      expect(result).toMatchObject({
+        found: true,
+        recipe: { title: 'Roasted Tomato Soup', ...READ_FROM_TEXT },
+      })
+    })
+
     it('reads it once AI has found no recipe', async () => {
       const readWithAi = jest.fn().mockResolvedValue({})
 

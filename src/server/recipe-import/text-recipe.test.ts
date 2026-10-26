@@ -141,6 +141,55 @@ describe('server/recipe-import/text-recipe', () => {
     expect(read).toEqual(readRecipeFromText(NEWSLETTER_PAGE))
   })
 
+  describe('the dish’s name', () => {
+    const HEADLINE = 'Nothing Says Fall Like These Brown Butter Apple Blondies'
+
+    it('is the line above the ingredients that the headline is about', () => {
+      expect(readRecipeFromText(NEWSLETTER_PAGE, HEADLINE)).toMatchObject({
+        title: 'Brown Butter Apple Blondies',
+      })
+    })
+
+    it('matches the headline whatever its apostrophes and capitals', () => {
+      const text = ['Grandma’s Tomato Soup', recipe(SOUP, [SIMMER])].join('\n')
+
+      expect(
+        readRecipeFromText(text, "The Best Bowl: GRANDMA'S TOMATO SOUP"),
+      ).toMatchObject({ title: 'Grandma’s Tomato Soup' })
+    })
+
+    it('isn’t given without a headline, or when the headline is the name', () => {
+      expect(readRecipeFromText(NEWSLETTER_PAGE)).not.toHaveProperty('title')
+      expect(
+        readRecipeFromText(NEWSLETTER_PAGE, 'Brown Butter Apple Blondies'),
+      ).not.toHaveProperty('title')
+    })
+
+    it('isn’t a line the headline doesn’t have, or has only inside words', () => {
+      const text = ['Apple Blondies', recipe(SOUP, [SIMMER])].join('\n')
+
+      expect(
+        readRecipeFromText(NEWSLETTER_PAGE, 'Our Favorite Fall Bakes'),
+      ).not.toHaveProperty('title')
+      expect(
+        readRecipeFromText(text, 'Pineapple Blondies for a Crowd'),
+      ).not.toHaveProperty('title')
+    })
+
+    it('isn’t a sentence, a single word or a line after the ingredients', () => {
+      const text = [
+        'Soup tonight.',
+        'Soup',
+        recipe(SOUP, [SIMMER]),
+        'Jane Cook',
+      ].join('\n')
+
+      expect(
+        readRecipeFromText(text, 'Soup tonight. Soup by Jane Cook'),
+      ).not.toHaveProperty('title')
+    })
+  })
+
   describe('ingredients', () => {
     it('turns headings among them into sections', () => {
       const read = readRecipeFromText(

@@ -12,6 +12,12 @@ import type { ExtractedIngredient, ExtractedStep } from './types'
 export type TextRecipe = {
   ingredients: ExtractedIngredient[]
   steps: ExtractedStep[]
+  /**
+   * The dish's name, when a line above the ingredients is part of the
+   * page's headline, as "Spiced Pumpkin Snickerdoodles" is of "Fall Hasn't
+   * Started Until You've Made These Spiced Pumpkin Snickerdoodles".
+   */
+  title?: string
 }
 
 // A line of the page's text, and whether a blank line (or the start) is
@@ -484,6 +490,60 @@ function isAbout(steps: ExtractedStep[], ingredients: ExtractedIngredient[]) {
   return steps.some(({ text }) => wordsOf(text).some(word => words.has(word)))
 }
 
+// How quotes and spaces are compared, as a headline and the page's own text
+// can use different apostrophes
+const comparable = (text: string) =>
+  text
+    .toLocaleLowerCase('en')
+    .replaceAll(/[‘’`]/g, "'")
+    .replaceAll(/[“”]/g, '"')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+
+const isWordCharacter = (character = '') => /[\p{L}\p{N}]/u.test(character)
+
+// Whether a phrase is in a text as whole words, so "Apple Upside" isn't
+// found in "Pineapple Upside-Down Cake"
+function containsWords(text: string, phrase: string) {
+  for (
+    let at = text.indexOf(phrase);
+    at !== -1;
+    at = text.indexOf(phrase, at + 1)
+  ) {
+    const before = text[at - 1]
+    const after = text[at + phrase.length]
+    if (!isWordCharacter(before) && !isWordCharacter(after)) return true
+  }
+  return false
+}
+
+/**
+ * The dish's name in the lines before the ingredients: the longest short
+ * line, two words or more and not a sentence, that the headline contains
+ * but isn't all of. Pages like magazines' give the dish its own line under
+ * a headline that's about it.
+ */
+function dishNameIn(lines: Line[], before: number, headline: string) {
+  const whole = comparable(headline)
+  let name: string | undefined
+  for (const { text } of lines.slice(0, before)) {
+    const line = text.trim()
+    const words = line.split(/\s+/).length
+    const candidate = comparable(line)
+    if (
+      words >= 2 &&
+      line.length <= 80 &&
+      !/[.!?:]$/.test(line) &&
+      candidate !== whole &&
+      containsWords(whole, candidate) &&
+      line.length > (name?.length ?? 0)
+    ) {
+      name = line
+    }
+  }
+  return name
+}
+
 /**
  * Reads a recipe from a page's text, for pages whose markup doesn't have
  * it, without AI: its longest ingredient list, lines that mostly start with
@@ -491,12 +551,16 @@ function isAbout(steps: ExtractedStep[], ingredients: ExtractedIngredient[]) {
  * paragraphs after it. Undefined unless there are at least 3 ingredients
  * and a step that's about them.
  */
-export function readRecipeFromText(text: string): TextRecipe | undefined {
+export function readRecipeFromText(
+  text: string,
+  headline = '',
+): TextRecipe | undefined {
   const lines = linesOf(text)
   const texts = lines.map(line => ingredientLineOf(line.text))
   const kinds = texts.map(line => kindOf(line))
 
   let found: TextRecipe | undefined
+  let start = 0
   for (const run of stretchesOf(lines, texts, kinds)) {
     if (!isIngredientList(texts, kinds, run)) continue
     const ingredients = ingredientsOf(texts, kinds, run)
@@ -505,7 +569,11 @@ export function readRecipeFromText(text: string): TextRecipe | undefined {
     const steps = stepsFrom(lines, run.to + 1)
     if (steps.length > 0 && isAbout(steps, ingredients)) {
       found = { ingredients, steps }
+      start = run.from
     }
   }
-  return found
+  if (!found || !headline.trim()) return found
+
+  const title = dishNameIn(lines, start, headline)
+  return title ? { ...found, title } : found
 }
