@@ -1,4 +1,10 @@
-import { type ClipboardEvent, type FormEvent, useRef, useState } from 'react'
+import {
+  type ClipboardEvent,
+  type FormEvent,
+  useId,
+  useRef,
+  useState,
+} from 'react'
 import { BookmarkPlus, PencilLine } from 'lucide-react'
 import Link from 'next/link'
 import { PhotoImport } from './photo-import'
@@ -10,10 +16,24 @@ import type { ImportedRecipe, RecipeImportProps } from './types'
 // Phones and tablets, which have a camera to take the recipe's photo with
 const TOUCH = '(pointer: coarse)'
 
+function Or() {
+  return (
+    <div
+      aria-hidden
+      className='flex items-center gap-3 text-sm text-text-tertiary'
+    >
+      <span className='h-px flex-1 bg-border-light' />
+      or
+      <span className='h-px flex-1 bg-border-light' />
+    </div>
+  )
+}
+
 /**
- * Step one of adding a recipe: paste a link and read the recipe from it, or
- * read it from photos. On a phone or tablet the photos come first, and the
- * link field waits to be tapped rather than opening the keyboard over them.
+ * Step one of adding a recipe: paste a link and read the recipe from it,
+ * read it from photos, or write it in. On a phone or tablet the photos come
+ * first, and the link field waits to be tapped rather than opening the
+ * keyboard over them. Writing it in comes last either way.
  */
 export function RecipeImport({
   onImported,
@@ -29,6 +49,7 @@ export function RecipeImport({
   const [readingPhotos, setReadingPhotos] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const touch = useMediaQuery(TOUCH)
+  const writeHeadingId = useId()
 
   const fail = (message: string, isRefusal = false) => {
     setError(message)
@@ -177,20 +198,43 @@ export function RecipeImport({
     />
   )
 
+  // With the link typed so far as its source. Not while a link or photos
+  // are read, which would replace what's written when they're done.
+  const fromScratch = (
+    <section
+      key='write'
+      aria-labelledby={writeHeadingId}
+      className='flex flex-col gap-3'
+    >
+      <div>
+        <h3 id={writeHeadingId} className='font-semibold'>
+          Write it yourself
+        </h3>
+        <p className='text-sm text-text-secondary'>
+          Type in a recipe from a card, a book or memory.
+        </p>
+      </div>
+      <Button
+        variant='secondary'
+        icon={PencilLine}
+        disabled={importing || readingPhotos}
+        onClick={() => onManual(url)}
+        className='self-start'
+      >
+        Write a recipe
+      </Button>
+    </section>
+  )
+
   // In this order in the page, not only on screen, so it's read and tabbed
   // through in the order it's seen
   return (
     <div className='flex flex-col gap-6'>
       {touch ? fromPhotos : fromLink}
-      <div
-        aria-hidden
-        className='flex items-center gap-3 text-sm text-text-tertiary'
-      >
-        <span className='h-px flex-1 bg-border-light' />
-        or
-        <span className='h-px flex-1 bg-border-light' />
-      </div>
+      <Or />
       {touch ? fromLink : fromPhotos}
+      <Or />
+      {fromScratch}
     </div>
   )
 }

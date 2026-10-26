@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { RecipeModal } from './recipe-modal'
@@ -51,6 +51,9 @@ const renderModal = () =>
     </RecipesProvider>,
   )
 
+const writeOne = () =>
+  userEvent.click(screen.getByRole('button', { name: 'Write a recipe' }))
+
 const offered = () =>
   screen.queryByRole('list', { name: 'Use one of the photos you read' })
 
@@ -99,6 +102,120 @@ describe('components/modals/recipe-modal', () => {
       screen.getByRole('dialog', { name: 'Add a recipe' }),
     ).toBeInTheDocument()
     expect(screen.getByLabelText('Recipe link')).toBeInTheDocument()
+  })
+
+  describe('writing a recipe yourself', () => {
+    it('opens a new recipe ready to type into', async () => {
+      renderModal()
+
+      await writeOne()
+
+      expect(
+        screen.getByRole('dialog', { name: 'New recipe' }),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: /Title/ })).toHaveFocus()
+      expect(screen.getByLabelText('Amount 1')).toHaveValue('')
+      expect(screen.getByLabelText('Ingredient 1')).toHaveValue('')
+      expect(screen.getByLabelText('Step 1')).toHaveValue('')
+      expect(screen.queryByLabelText('Ingredient 2')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Step 2')).not.toBeInTheDocument()
+      expect(screen.queryByText('No ingredients yet.')).not.toBeInTheDocument()
+      expect(screen.queryByText('No steps yet.')).not.toBeInTheDocument()
+      // Nothing came from anywhere
+      expect(screen.queryByText(/^From/)).not.toBeInTheDocument()
+    })
+
+    it('keeps the link typed as where it’s from', async () => {
+      renderModal()
+
+      await userEvent.type(
+        screen.getByLabelText('Recipe link'),
+        'grandma.example.com/pie',
+      )
+      await writeOne()
+
+      expect(
+        screen.getByRole('dialog', { name: 'New recipe' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('link', { name: 'grandma.example.com' }),
+      ).toHaveAttribute('href', 'https://grandma.example.com/pie')
+    })
+
+    it('saves without the rows left empty', async () => {
+      renderModal()
+      await writeOne()
+      const fetchMock = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 201,
+        json: () => Promise.resolve({ ...recipe, id: 3, authorId: 1 }),
+      })
+      globalThis.fetch = fetchMock
+
+      await userEvent.type(screen.getByLabelText(/Title/), 'Toast')
+      await userEvent.click(screen.getByRole('button', { name: 'Save recipe' }))
+
+      await waitFor(() => expect(closeModal).toHaveBeenCalled())
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+        title: 'Toast',
+        ingredients: [],
+        steps: [],
+      })
+    })
+
+    it('opens the same ready form once an import fails', async () => {
+      renderModal()
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 422,
+        json: () => Promise.resolve({ message: 'That site blocked it.' }),
+      })
+
+      await userEvent.type(
+        screen.getByLabelText('Recipe link'),
+        'https://blocked.example.com/x',
+      )
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Import recipe' }),
+      )
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Fill it in manually' }),
+      )
+
+      expect(
+        screen.getByRole('dialog', { name: 'New recipe' }),
+      ).toBeInTheDocument()
+      expect(screen.getByLabelText('Ingredient 1')).toHaveValue('')
+      expect(screen.getByRole('textbox', { name: /Title/ })).toHaveFocus()
+    })
+
+    it('closes Add several on Escape, keeping the recipe open', async () => {
+      renderModal()
+      await writeOne()
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Add several steps' }),
+      )
+      await userEvent.keyboard('{Escape}')
+
+      expect(
+        screen.queryByRole('textbox', { name: 'One step per line' }),
+      ).not.toBeInTheDocument()
+      expect(closeModal).not.toHaveBeenCalled()
+      expect(
+        screen.getByRole('dialog', { name: 'New recipe' }),
+      ).toBeInTheDocument()
+    })
+
+    it('goes back to adding a recipe on starting over', async () => {
+      renderModal()
+      await writeOne()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Start over' }))
+
+      expect(
+        screen.getByRole('dialog', { name: 'Add a recipe' }),
+      ).toBeInTheDocument()
+    })
   })
 
   it('offers the photos a recipe was read from as its photo', async () => {

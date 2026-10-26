@@ -1,12 +1,7 @@
-import {
-  groupIngredients,
-  normalizeTags,
-  parseCalories,
-  parseServings,
-  resplitSteps,
-} from './fields'
+import { normalizeTags, parseCalories, parseServings } from './fields'
 import { absoluteHttpUrl, cleanText, splitLines, toList } from './text'
 import { parseDuration } from '@/utils/parse-duration'
+import { groupIngredients, resplitSteps } from '@/utils/recipe-lines'
 import type { ExtractedRecipe, ExtractedStep } from './types'
 import type { CheerioAPI } from 'cheerio'
 

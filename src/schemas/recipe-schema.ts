@@ -28,13 +28,11 @@ const minutes = z
 
 const section = z.string().trim().max(LIMITS.section).nullish()
 
+const NO_INGREDIENT = 'Enter the ingredient'
+
 export const ingredientSchema = z.object({
   quantity: z.string().trim().max(LIMITS.quantity),
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Enter the ingredient')
-    .max(LIMITS.ingredientName),
+  name: z.string().trim().min(1, NO_INGREDIENT).max(LIMITS.ingredientName),
   section,
 })
 
@@ -83,6 +81,43 @@ export const recipeSchema = z.object({
 export type RecipeInput = z.input<typeof recipeSchema>
 /** The validated, normalized recipe that gets saved. */
 export type RecipeData = z.output<typeof recipeSchema>
+
+type Ingredient = RecipeInput['ingredients'][number]
+type Step = RecipeInput['steps'][number]
+
+/** An ingredient row with neither an amount nor an ingredient. */
+export function isEmptyIngredient({ quantity, name }: Ingredient) {
+  return !quantity.trim() && !name.trim()
+}
+
+/** A step row with nothing in it. */
+export function isEmptyStep({ text }: Step) {
+  return !text.trim()
+}
+
+/**
+ * What the recipe form saves: what the API accepts, except that rows left
+ * completely empty, like the ones a new recipe starts with, are dropped
+ * rather than refused. Rows are checked where they are first, so a
+ * half-filled row's error stays on that row.
+ */
+export const recipeFormSchema = recipeSchema.extend({
+  ingredients: z
+    .array(
+      ingredientSchema
+        .extend({ name: z.string().trim().max(LIMITS.ingredientName) })
+        .refine(row => row.name || !row.quantity, {
+          path: ['name'],
+          message: NO_INGREDIENT,
+        }),
+    )
+    .transform(rows => rows.filter(row => !isEmptyIngredient(row)))
+    .pipe(recipeSchema.shape.ingredients),
+  steps: z
+    .array(stepSchema.extend({ text: z.string().trim().max(LIMITS.step) }))
+    .transform(steps => steps.filter(step => !isEmptyStep(step)))
+    .pipe(recipeSchema.shape.steps),
+})
 
 export const importRequestSchema = z.object({
   url: z
