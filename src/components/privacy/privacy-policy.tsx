@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 
 /** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 25, 2026'
+export const POLICY_DATE = 'October 26, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 
@@ -84,6 +84,12 @@ export function PrivacyPolicy() {
             it and who owns it, and the invitations it has sent, with the email
             address, who sent it and when; and its meal plan, the meals it’s
             cooked and its shopping list.
+          </li>
+          <li>
+            <b>Notices about your household’s meal plan,</b> when another member
+            plans meals for it: for each, their first name, each dish’s name,
+            day and meal, when, and whether you’ve seen it; and whether you’ve
+            turned them off.
           </li>
           <li>
             <b>When you sent each invitation,</b> without the address, to keep
@@ -266,6 +272,15 @@ export function PrivacyPolicy() {
             own plan.
           </li>
           <li>
+            When someone in the household plans meals for it, everyone else in
+            it is told who planned, by their first name, and what: in Feast
+            Planner’s bell, with each dish’s name, day and meal, and on the
+            devices they turned notifications on for, as Notifications below
+            says. Whoever planned isn’t told, and planning meals of your own
+            tells nobody. Each person can turn this off for themselves on the
+            Household page.
+          </li>
+          <li>
             Nobody outside a household sees it. It isn’t on any public page or
             recipe, or shown to anyone else, except that someone invited sees
             who invited them and the household’s name, when it has one, once
@@ -295,13 +310,25 @@ export function PrivacyPolicy() {
             <Link href='/household' className={LINK}>
               Household
             </Link>{' '}
-            page, and only to that device. Turning them on adds a small script
-            to your browser, Feast Planner’s service worker, which shows them.
+            page, and only to that device. Your browser shows them with Feast
+            Planner’s service worker, which{' '}
+            <a href='#browser' className={LINK}>
+              Cookies and your browser
+            </a>{' '}
+            says more about.
           </li>
           <li>
             They say who invited you to a household, by their first name, and
             the household’s name, or who joined yours. They never include an
             email address.
+          </li>
+          <li>
+            When someone in your household plans meals for it, they say what the
+            bell does: who planned, by their first name, and, for one dish, its
+            name, meal and day, or for more, how many, and the meal, day or days
+            they’re for, encrypted as the others are. Turning these off on the
+            Household page stops them for you, along with new notices about
+            plans in the bell.
           </li>
           <li>
             Your browser’s push service delivers them: Google’s for Chrome and
@@ -347,6 +374,18 @@ export function PrivacyPolicy() {
           choices for you, such as your meal planner settings, how your shopping
           list is grouped, and whether you’re looking at your household’s plan
           or your own; these stay in your browser.
+        </p>
+        <p>
+          Opening Feast Planner adds a small script to your browser, Feast
+          Planner’s service worker. It shows the notifications you turn on, and
+          keeps one page, which it shows when you’re offline. It keeps nothing
+          about you, and sends nothing of its own, except, on a device you’ve
+          turned notifications on for, the new address your browser’s push
+          service gives it, so they keep coming.
+        </p>
+        <p>
+          Installing Feast Planner as an app is done by your browser, and sends
+          Feast Planner nothing.
         </p>
       </Section>
 
@@ -405,6 +444,14 @@ export function PrivacyPolicy() {
           <Email />.
         </p>
         <p>
+          Notices about your household’s meal plan are kept for you: your newest
+          30, for 14 days after dishes were last added to each. Older ones
+          aren’t shown, and are deleted the next time Feast Planner reads or
+          writes your notices, as when you next open it. Leaving the household
+          deletes your notices about it; the others keep theirs about meals you
+          planned, with your first name.
+        </p>
+        <p>
           Leaving a household takes you out of it, and its owner can take anyone
           else out. When the last person leaves, the household is deleted, with
           its invitations, meal plan, cooked meals and shopping list.
@@ -441,7 +488,14 @@ export function PrivacyPolicy() {
           notifications Feast Planner can send to your devices.
         </p>
         <p>
-          {`On ${POLICY_DATE}, households began to share their members’ recipes, and to have a meal plan, cooked meals and shopping list of their own.`}
+          On October 25, 2026, households began to share their members’ recipes,
+          and to have a meal plan, cooked meals and shopping list of their own.
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, Feast Planner began to tell a household’s members when one of them plans meals for it, in the bell and on their devices, and to keep those notices.`}
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, Feast Planner’s service worker began to be added for everyone who opens Feast Planner, keeping a page to show when you’re offline, and this page began to cover installing Feast Planner as an app.`}
         </p>
       </Section>
 

@@ -1,10 +1,14 @@
-import { History, LogOut, UserRound, UsersRound } from 'lucide-react'
+import { Download, History, LogOut, UserRound, UsersRound } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { type Session } from 'next-auth'
 import { signOut } from 'next-auth/react'
 import { Menu, type Option, Popover, usePopover } from '@/components/common'
 import { resetHouseholdState } from '@/components/household/household-state'
+import {
+  installApp,
+  useInstallState,
+} from '@/components/install-app/install-state'
 import { forgetThisDevice } from '@/utils/push-device'
 
 // The longest signing out waits for this device to be forgotten for push
@@ -49,6 +53,7 @@ function Avatar({ user }: Readonly<{ user: Session['user'] }>) {
 function AccountMenu({ user }: Readonly<{ user: Session['user'] }>) {
   const router = useRouter()
   const { setOpen } = usePopover()
+  const canInstall = useInstallState() === 'can-prompt'
 
   const goTo = (href: string) => () => {
     setOpen(false)
@@ -71,6 +76,20 @@ function AccountMenu({ user }: Readonly<{ user: Session['user'] }>) {
       icon: <UserRound className='size-4' />,
       onClick: goTo('/account'),
     },
+    // Only when the browser's own install dialog can be shown, straight
+    // from the tap. The account page says how to install it otherwise.
+    ...(canInstall
+      ? [
+          {
+            label: 'Install app',
+            icon: <Download className='size-4' />,
+            onClick: () => {
+              installApp()
+              setOpen(false)
+            },
+          },
+        ]
+      : []),
     {
       label: 'Log out',
       icon: <LogOut className='size-4' />,

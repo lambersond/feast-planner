@@ -1,13 +1,18 @@
 'use client'
 
 import { useEffect, useSyncExternalStore } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   type LoadedHousehold,
   loadHouseholdState,
   useHouseholdState,
   useLoadedHouseholdState,
 } from '@/components/household/household-state'
-import type { Household, PlanScopeName } from '@/schemas/household-schema'
+import {
+  type Household,
+  type PlanScopeName,
+  planScopeSchema,
+} from '@/schemas/household-schema'
 
 // The plan this device shows, remembered in this browser: the household's
 // unless the person picks their own. Kept here too, for browsers that block
@@ -162,12 +167,55 @@ export type PlanScopeChoice = ReturnType<typeof usePlanToLoad> & {
   household?: Household
 }
 
+// The address's word for the plan to show, as a notice about the
+// household's plan links to it with
+const PLAN_PARAM = 'plan'
+
+/**
+ * Chooses the plan a link's address asks for on this device, with
+ * `plan=household` or `plan=me`, as it's followed, so the page it opens
+ * loads that plan from the start, rather than the one the device showed
+ * before it. The page still drops it from the address.
+ */
+export function choosePlanFor(href: string) {
+  const { searchParams } = new URL(href, globalThis.location.href)
+  const scope = planScopeSchema.safeParse(searchParams.get(PLAN_PARAM))
+  if (scope.success) choosePlanScope(scope.data)
+}
+
+/**
+ * Chooses the plan the address asks for on this device, with `plan=household`
+ * or `plan=me`, so a notice about the household's plan opens it whichever
+ * plan the device shows. The address then drops it, keeping the rest, so
+ * going back or refreshing doesn't choose it again; any other value is
+ * dropped without choosing.
+ */
+function usePlanFromAddress() {
+  const params = useSearchParams()
+  const pathname = usePathname()
+  const router = useRouter()
+  const asked = params.get(PLAN_PARAM)
+
+  useEffect(() => {
+    if (asked === null) return
+    const scope = planScopeSchema.safeParse(asked)
+    if (scope.success) choosePlanScope(scope.data)
+
+    const rest = new URLSearchParams(params.toString())
+    rest.delete(PLAN_PARAM)
+    const query = rest.toString()
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+  }, [asked, params, pathname, router])
+}
+
 /**
  * The plan chosen on this device, how to choose another, and whether to show
  * the switch between them, from the person's household state. For pages
- * shown signed in, as it loads the household state.
+ * shown signed in, as it loads the household state. The address can choose
+ * the plan too, with `plan=household` or `plan=me`.
  */
 export function usePlanScope(): PlanScopeChoice {
+  usePlanFromAddress()
   const loaded = useHouseholdState()
   const plan = usePlanToLoad()
   const hasLeft = useSyncExternalStore(

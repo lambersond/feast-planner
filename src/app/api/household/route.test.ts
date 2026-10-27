@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { GET, PATCH, POST } from './route'
 import { householdService } from '@/server/household'
+import { householdState } from '@/utils/household-fixtures'
 
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 jest.mock('@/server/household', () => ({
@@ -45,8 +46,8 @@ beforeEach(() => signIn(7))
 
 describe('app/api/household', () => {
   describe('GET', () => {
-    it('gives the person’s household and the invitations to them', async () => {
-      const state = { household: HOUSEHOLD, invitations: [] }
+    it('gives the person’s household, the invitations to them and their notices', async () => {
+      const state = householdState({ household: HOUSEHOLD })
       service.getState.mockResolvedValue(state)
 
       const response = await GET(request('GET'), {} as never)

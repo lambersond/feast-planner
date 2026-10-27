@@ -260,7 +260,7 @@ describe('components/push', () => {
   it('turns them on: asks, starts the worker, subscribes with the key and saves the device', async () => {
     await renderSettings()
     expect(screen.getByRole('button', TURN_ON)).toHaveAccessibleDescription(
-      'Get a notification here when someone invites you to a household, or joins yours.',
+      'Get a notification here when someone invites you to a household, joins yours, or plans meals for it.',
     )
 
     await userEvent.click(screen.getByRole('button', TURN_ON))

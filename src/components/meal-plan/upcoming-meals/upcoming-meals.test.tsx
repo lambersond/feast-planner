@@ -9,11 +9,18 @@ import {
   useLoadPlannedMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import { householdState } from '@/utils/household-fixtures'
 import type { HouseholdState } from '@/schemas/household-schema'
 import type { PlannedMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
+// The address has no plan in it, which the plan switch would choose
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/',
+  useRouter: () => ({ replace: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}))
 
 function recipe(id: number, title: string, tags: string[] = []) {
   return {
@@ -38,7 +45,7 @@ const RECIPES = [
   recipe(4, 'Chili'),
 ]
 
-const IN_A_HOUSEHOLD: HouseholdState = {
+const IN_A_HOUSEHOLD = householdState({
   household: {
     id: 7,
     name: 'The Testers',
@@ -48,8 +55,7 @@ const IN_A_HOUSEHOLD: HouseholdState = {
     youOwn: true,
     full: false,
   },
-  invitations: [],
-}
+})
 
 let nextId = 1
 const meal = (
@@ -803,7 +809,7 @@ describe('components/meal-plan/upcoming-meals', () => {
 
     it('has no switch out of a household', async () => {
       renderHome({
-        household: { invitations: [] },
+        household: householdState(),
         fallsBack: true,
         planned: [meal(2, '2026-10-10', 'dinner')],
       })

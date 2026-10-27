@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { NextRequest } from 'next/server'
+import { after, NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { DELETE } from './[id]/route'
 import { GET as COOKED } from './cooked/route'
@@ -7,7 +7,12 @@ import { GET as HISTORY } from './history/route'
 import { GET, PATCH, POST } from './route'
 import { planScopeFor } from '@/server/household/plan-scope'
 import { mealPlanService } from '@/server/meal-plan'
+import { planNoticeService } from '@/server/plan-notice'
 
+jest.mock('next/server', () => ({
+  ...jest.requireActual('next/server'),
+  after: jest.fn(),
+}))
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 jest.mock('@/server/household/plan-scope', () => ({ planScopeFor: jest.fn() }))
 jest.mock('@/server/meal-plan', () => ({
@@ -20,8 +25,12 @@ jest.mock('@/server/meal-plan', () => ({
     setCooked: jest.fn(),
   },
 }))
+jest.mock('@/server/plan-notice', () => ({
+  planNoticeService: { tellHousehold: jest.fn() },
+}))
 
 const service = jest.mocked(mealPlanService)
+const notices = jest.mocked(planNoticeService)
 const scopeFor = jest.mocked(planScopeFor)
 
 // The plans someone gets: their household's, or their own
@@ -41,6 +50,15 @@ function request(method: string, path = '', body?: unknown) {
 const context = (id: string) => ({ params: Promise.resolve({ id }) })
 
 const dinner = { recipeId: 3, date: '2026-10-12', slot: 'dinner' }
+const side = { recipeId: 4, date: '2026-10-12', slot: 'dinner' }
+
+// Runs what was left for after the response, as Next does once it's sent
+const afterResponse = () =>
+  Promise.all(
+    jest
+      .mocked(after)
+      .mock.calls.map(([task]) => (typeof task === 'function' ? task() : task)),
+  )
 const cook = { ids: [4, 5], cooked: true, today: '2026-10-12' }
 
 beforeEach(() => {
@@ -247,6 +265,78 @@ describe('app/api/meal-plan', () => {
       const response = await POST(request('POST', '', { meals: [dinner] }), {})
 
       expect(response.status).toBe(404)
+      expect(after).not.toHaveBeenCalled()
+    })
+
+    describe('telling the household', () => {
+      it('tells its other members what was added to its plan, after the response', async () => {
+        signIn(1)
+        service.planMeals.mockResolvedValue([{ id: 9, ...dinner }] as never)
+
+        const response = await POST(
+          request('POST', '', { meals: [dinner] }),
+          {},
+        )
+
+        expect(response.status).toBe(201)
+        expect(after).toHaveBeenCalledTimes(1)
+        expect(notices.tellHousehold).not.toHaveBeenCalled()
+        await afterResponse()
+        expect(notices.tellHousehold).toHaveBeenCalledWith(HOME, [
+          { id: 9, ...dinner },
+        ])
+      })
+
+      it('tells only of the meals added, not those on the plan already', async () => {
+        signIn(1)
+        // The main was planned already, so only the side was added
+        service.planMeals.mockResolvedValue([{ id: 10, ...side }] as never)
+
+        await POST(request('POST', '', { meals: [dinner, side] }), {})
+        await afterResponse()
+
+        expect(notices.tellHousehold).toHaveBeenCalledWith(HOME, [
+          { id: 10, ...side },
+        ])
+      })
+
+      it('tells nobody when nothing was added', async () => {
+        signIn(1)
+        service.planMeals.mockResolvedValue([])
+
+        const response = await POST(
+          request('POST', '', { meals: [dinner] }),
+          {},
+        )
+
+        expect(response.status).toBe(201)
+        expect(after).not.toHaveBeenCalled()
+      })
+
+      it('tells nobody of meals on the person’s own plan', async () => {
+        signIn(1)
+        scopeFor.mockResolvedValue(ME)
+        service.planMeals.mockResolvedValue([{ id: 9, ...dinner }] as never)
+
+        await POST(request('POST', '', { meals: [dinner], scope: 'me' }), {})
+
+        expect(after).not.toHaveBeenCalled()
+      })
+
+      it('tells nobody when the household’s plan was asked for out of one, which gets their own', async () => {
+        signIn(1)
+        scopeFor.mockResolvedValue(ME)
+        service.planMeals.mockResolvedValue([{ id: 9, ...dinner }] as never)
+
+        const response = await POST(
+          request('POST', '', { meals: [dinner], scope: 'household' }),
+          {},
+        )
+
+        await expect(response.json()).resolves.toMatchObject({ scope: 'me' })
+        expect(after).not.toHaveBeenCalled()
+        expect(notices.tellHousehold).not.toHaveBeenCalled()
+      })
     })
   })
 

@@ -85,6 +85,7 @@ export function InvitationList({
       if (accepting) {
         const household = await acceptInvitation(invitation.id)
         updateHouseholdState(state => ({
+          ...state,
           household,
           invitations: without(state.invitations, invitation.id),
         }))

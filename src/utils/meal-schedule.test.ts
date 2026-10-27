@@ -1,6 +1,7 @@
 import {
   addDays,
   compareMealTimes,
+  dateLabel,
   dayFrom,
   dayLabel,
   dayName,
@@ -191,6 +192,11 @@ describe('utils/meal-schedule', () => {
       expect(dayName('2026-10-12', at(9))).toBe('Monday')
       expect(dayLabel('2026-10-10', at(9))).toBe('Today, Oct 10')
       expect(dayLabel('2026-10-12', at(9))).toBe('Mon, Oct 12')
+    })
+
+    it('names a day by its date, however near it is', () => {
+      expect(dateLabel('2026-10-10')).toBe('Sat, Oct 10')
+      expect(dateLabel('2026-10-28')).toBe('Wed, Oct 28')
     })
 
     it.each([

@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { HouseholdPage } from './household-page'
-import { resetHouseholdState } from './household-state'
+import { resetHouseholdState, useLoadedHouseholdState } from './household-state'
 import { ModalProvider } from '@/hooks/use-modals'
+import { householdState } from '@/utils/household-fixtures'
 import type {
   Household,
   HouseholdInvite,
@@ -84,8 +85,8 @@ const reply = ({ status = 200, body = {} }: Reply) =>
 
 // What the API answers, by method and address
 let replies: Record<string, Reply>
-const shows = (state: HouseholdState) => {
-  replies['GET /api/household'] = { body: state }
+const shows = (state: Partial<HouseholdState>) => {
+  replies['GET /api/household'] = { body: householdState(state) }
 }
 
 beforeEach(() => {
@@ -150,6 +151,12 @@ async function confirm(button: string, title: string, yes: string) {
   )
   return message
 }
+
+// What the notifications setting says it did
+const planNoticesStatus = () =>
+  within(screen.getByRole('region', { name: 'Notifications' })).getByRole(
+    'status',
+  )
 
 describe('components/household', () => {
   it('sends people who are signed out home', () => {
@@ -970,6 +977,129 @@ describe('components/household', () => {
 
       expect(
         await within(dialog).findByText('Something went wrong.'),
+      ).toBeInTheDocument()
+    })
+  })
+
+  describe('being told when someone plans meals', () => {
+    const NOTICES = '/api/household/notices'
+    const NAME = 'Tell me when someone plans meals for the household'
+
+    // What the bell would show, from the household state the page shares
+    function Bell() {
+      const loaded = useLoadedHouseholdState()
+      return loaded.status === 'ready' ? (
+        <p>{`Bell knows ${loaded.state.planNotices ? 'on' : 'off'}`}</p>
+      ) : undefined
+    }
+
+    function renderWithBell() {
+      return render(
+        <ModalProvider>
+          <HouseholdPage />
+          <Bell />
+        </ModalProvider>,
+      )
+    }
+
+    const toggle = () => screen.findByRole('switch', { name: NAME })
+    it('is on at first, with the notifications on this device after it', async () => {
+      shows({ household: household() })
+      renderPage()
+
+      const on = await toggle()
+      expect(on).toBeChecked()
+      expect(on).toHaveAccessibleDescription(
+        'In the bell, and on devices with notifications on.',
+      )
+      expect(
+        screen.getByRole('region', { name: 'Notifications' }),
+      ).toContainElement(on)
+      expect(
+        on.compareDocumentPosition(screen.getByText('Push settings')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      // Big enough to tap
+      expect(on.closest('label')).toHaveClass('min-h-11')
+    })
+
+    it('isn’t there out of a household', async () => {
+      renderPage()
+
+      await screen.findByRole('button', { name: 'Make household' })
+      expect(screen.queryByRole('switch', { name: NAME })).toBeNull()
+    })
+
+    it('saves turning it off at once, saying so', async () => {
+      shows({ household: household() })
+      replies[`PATCH ${NOTICES}`] = { status: 204 }
+      renderWithBell()
+
+      await userEvent.click(await toggle())
+
+      expect(await toggle()).not.toBeChecked()
+      expect(screen.getByText('Bell knows off')).toBeInTheDocument()
+      expect(sentBody('PATCH', NOTICES)).toEqual({ planNotices: false })
+      expect(
+        await within(planNoticesStatus()).findByText('Saved'),
+      ).toBeInTheDocument()
+      expect(await toggle()).toHaveFocus()
+    })
+
+    it('turns it back on', async () => {
+      shows({ household: household(), planNotices: false })
+      replies[`PATCH ${NOTICES}`] = { status: 204 }
+      renderWithBell()
+      expect(await toggle()).not.toBeChecked()
+
+      await userEvent.click(await toggle())
+
+      expect(await toggle()).toBeChecked()
+      expect(sentBody('PATCH', NOTICES)).toEqual({ planNotices: true })
+      expect(
+        await within(planNoticesStatus()).findByText('Saved'),
+      ).toBeInTheDocument()
+      expect(screen.getByText('Bell knows on')).toBeInTheDocument()
+    })
+
+    it('goes back, saying why, when it can’t be saved', async () => {
+      shows({ household: household() })
+      replies[`PATCH ${NOTICES}`] = {
+        status: 500,
+        body: { message: 'That setting couldn’t be saved. Try again.' },
+      }
+      renderWithBell()
+
+      await userEvent.click(await toggle())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That setting couldn’t be saved. Try again.',
+      )
+      expect(await toggle()).toBeChecked()
+      expect(screen.getByText('Bell knows on')).toBeInTheDocument()
+      expect(planNoticesStatus()).toHaveTextContent('')
+    })
+
+    it('saves one change at a time', async () => {
+      shows({ household: household() })
+      renderPage()
+      const on = await toggle()
+      let answer: VoidFunction | undefined
+      jest.mocked(globalThis.fetch).mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            answer = () => resolve({ ok: true, status: 204 } as Response)
+          }),
+      )
+
+      await userEvent.click(on)
+      await userEvent.click(on)
+
+      expect(calls('PATCH', NOTICES)).toHaveLength(1)
+      expect(on).not.toBeChecked()
+      await act(async () => answer?.())
+      expect(
+        await within(planNoticesStatus()).findByText('Saved'),
       ).toBeInTheDocument()
     })
   })

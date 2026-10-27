@@ -337,15 +337,116 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, that households began to share recipes, a plan and a list', () => {
+  it('says when households began to share recipes, a plan and a list', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('October 25, 2026')
-    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
     expect(
       section('Changes').getByText(/households began to share/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, households began to share their members’ recipes, and to have a meal plan, cooked meals and shopping list of their own.`,
+      'On October 25, 2026, households began to share their members’ recipes, and to have a meal plan, cooked meals and shopping list of their own.',
+    )
+  })
+
+  it('says the service worker is added for everyone, keeping one page for when they’re offline and nothing about them', () => {
+    render(<PrivacyPolicy />)
+
+    const notifications = section('Notifications')
+    // It used to be added only once notifications were turned on
+    expect(
+      notifications.queryByText(/Turning them on adds a small script/),
+    ).not.toBeInTheDocument()
+    expect(
+      notifications.getByText(/Your browser shows them with Feast Planner’s/),
+    ).toHaveTextContent(
+      'Your browser shows them with Feast Planner’s service worker, which Cookies and your browser says more about.',
+    )
+    expect(
+      notifications.getByRole('link', { name: 'Cookies and your browser' }),
+    ).toHaveAttribute('href', '#browser')
+    expect(
+      screen.getByRole('heading', { name: 'Cookies and your browser' }),
+    ).toHaveAttribute('id', 'browser')
+
+    const browser = section('Cookies and your browser')
+    expect(
+      browser.getByText(/^Opening Feast Planner adds a small script/),
+    ).toHaveTextContent(
+      'Opening Feast Planner adds a small script to your browser, Feast Planner’s service worker. It shows the notifications you turn on, and keeps one page, which it shows when you’re offline. It keeps nothing about you, and sends nothing of its own, except, on a device you’ve turned notifications on for, the new address your browser’s push service gives it, so they keep coming.',
+    )
+  })
+
+  it('says installing it as an app sends Feast Planner nothing', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Cookies and your browser').getByText(
+        'Installing Feast Planner as an app is done by your browser, and sends Feast Planner nothing.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says, on the day it changed, that a household is told when someone plans meals', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('October 26, 2026')
+    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
+    expect(
+      section('Changes').getByText(/began to tell a household’s members/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, Feast Planner began to tell a household’s members when one of them plans meals for it, in the bell and on their devices, and to keep those notices.`,
+    )
+  })
+
+  it('says the others in a household are told who planned which dishes, and can turn it off', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Households').getByText(
+        /When someone in the household plans meals/,
+      ),
+    ).toHaveTextContent(
+      'When someone in the household plans meals for it, everyone else in it is told who planned, by their first name, and what: in Feast Planner’s bell, with each dish’s name, day and meal, and on the devices they turned notifications on for, as Notifications below says. Whoever planned isn’t told, and planning meals of your own tells nobody. Each person can turn this off for themselves on the Household page.',
+    )
+  })
+
+  it('says what’s kept for each notice about the plan, and for how long', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('What Feast Planner keeps')
+        .getByText(/^Notices about your household’s meal plan,/)
+        .closest('li'),
+    ).toHaveTextContent(
+      'when another member plans meals for it: for each, their first name, each dish’s name, day and meal, when, and whether you’ve seen it; and whether you’ve turned them off.',
+    )
+    expect(
+      section('Keeping and deleting').getByText(
+        /Notices about your household’s meal plan are kept/,
+      ),
+    ).toHaveTextContent(
+      'Notices about your household’s meal plan are kept for you: your newest 30, for 14 days after dishes were last added to each. Older ones aren’t shown, and are deleted the next time Feast Planner reads or writes your notices, as when you next open it. Leaving the household deletes your notices about it; the others keep theirs about meals you planned, with your first name.',
+    )
+  })
+
+  it('says the push about a plan names one dish, or counts more, as the bell does, encrypted as the others are', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Notifications').getByText(
+        /When someone in your household plans meals for it/,
+      ),
+    ).toHaveTextContent(
+      'When someone in your household plans meals for it, they say what the bell does: who planned, by their first name, and, for one dish, its name, meal and day, or for more, how many, and the meal, day or days they’re for, encrypted as the others are. Turning these off on the Household page stops them for you, along with new notices about plans in the bell.',
+    )
+  })
+
+  it('says, on the day it changed, that the service worker began to be added for everyone', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Changes').getByText(/service worker began/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, Feast Planner’s service worker began to be added for everyone who opens Feast Planner, keeping a page to show when you’re offline, and this page began to cover installing Feast Planner as an app.`,
     )
   })
 

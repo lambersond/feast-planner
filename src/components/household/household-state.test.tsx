@@ -6,6 +6,7 @@ import {
   updateHouseholdState,
   useHouseholdState,
 } from './household-state'
+import { householdState } from '@/utils/household-fixtures'
 import type { Household, HouseholdState } from '@/schemas/household-schema'
 
 const HOUSEHOLD: Household = {
@@ -33,7 +34,7 @@ const HOUSEHOLD: Household = {
   full: true,
 }
 
-const STATE: HouseholdState = { household: HOUSEHOLD, invitations: [] }
+const STATE: HouseholdState = householdState({ household: HOUSEHOLD })
 
 // Answers to GET /api/household, each held until it's let go
 let answers: {
@@ -88,7 +89,7 @@ describe('components/household/household-state', () => {
 
     expect(result.current).toEqual({
       status: 'ready',
-      state: { invitations: [] },
+      state: householdState(),
     })
   })
 

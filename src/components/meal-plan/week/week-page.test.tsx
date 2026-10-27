@@ -1,21 +1,31 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { WeekPage } from './week-page'
 import { resetHouseholdState } from '@/components/household/household-state'
-import { forgetPlanScope } from '@/components/plan-scope'
+import { choosePlanFor, forgetPlanScope } from '@/components/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
   useLoadPlannedMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import { householdState } from '@/utils/household-fixtures'
 import type { HouseholdState } from '@/schemas/household-schema'
 import type { PlannedMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
-jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
+// The address has no plan in it unless a test says, as a notice's does
+jest.mock('next/navigation', () => ({
+  redirect: jest.fn(),
+  usePathname: () => '/week',
+  useRouter: () => ({ replace }),
+  useSearchParams: jest.fn(),
+}))
+
+const replace = jest.fn()
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
 
 function recipe(id: number, title: string, calories = 0): RecipeSummary {
@@ -163,6 +173,11 @@ beforeEach(() => {
   resetHouseholdState()
   forgetPlanScope()
   openModal.mockReset()
+  jest
+    .mocked(useSearchParams)
+    .mockReturnValue(
+      new URLSearchParams() as ReturnType<typeof useSearchParams>,
+    )
   screenIs('phone')
   jest.mocked(useSession).mockReturnValue({ status: 'authenticated' } as never)
   jest.mocked(useModals).mockReturnValue({ openModal, closeModal: jest.fn() })
@@ -479,7 +494,7 @@ describe('components/meal-plan/week', () => {
   })
 
   describe('in a household', () => {
-    const IN_A_HOUSEHOLD: HouseholdState = {
+    const IN_A_HOUSEHOLD = householdState({
       household: {
         id: 7,
         name: '',
@@ -489,8 +504,7 @@ describe('components/meal-plan/week', () => {
         youOwn: false,
         full: false,
       },
-      invitations: [],
-    }
+    })
 
     it('shows the household’s week first, saying so under the heading', async () => {
       renderWeek({ ...THIS_WEEK, household: IN_A_HOUSEHOLD })
@@ -529,8 +543,68 @@ describe('components/meal-plan/week', () => {
       ])
     })
 
+    it('shows the household’s week from a notice, on a device set to Just me', async () => {
+      localStorage.setItem('feast-planner:plan-scope', 'me')
+      jest
+        .mocked(useSearchParams)
+        .mockReturnValue(
+          new URLSearchParams('start=2026-10-11&plan=household') as ReturnType<
+            typeof useSearchParams
+          >,
+        )
+
+      renderWeek(
+        {
+          ...THIS_WEEK,
+          household: IN_A_HOUSEHOLD,
+          mine: { planned: [], past: [] },
+        },
+        '2026-10-11',
+      )
+
+      expect(await screen.findByText('3 meals, 1 cooked')).toBeInTheDocument()
+      expect(screen.getByText('For Alex and Sam')).toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: 'Household' })).toBeChecked()
+      expect(replace).toHaveBeenCalledWith('/week?start=2026-10-11', {
+        scroll: false,
+      })
+    })
+
+    it('asks only for the household’s plan for a notice opened from the bell, on a device set to Just me', async () => {
+      localStorage.setItem('feast-planner:plan-scope', 'me')
+      const url = '/week?start=2026-10-11&plan=household'
+      // As the bell does when the notice is tapped
+      choosePlanFor(url)
+      jest
+        .mocked(useSearchParams)
+        .mockReturnValue(
+          new URL(url, 'http://test').searchParams as ReturnType<
+            typeof useSearchParams
+          >,
+        )
+
+      renderWeek(
+        {
+          ...THIS_WEEK,
+          household: IN_A_HOUSEHOLD,
+          mine: { planned: [], past: [] },
+        },
+        '2026-10-11',
+      )
+
+      expect(await screen.findByText('3 meals, 1 cooked')).toBeInTheDocument()
+      const plansAsked = jest
+        .mocked(globalThis.fetch)
+        .mock.calls.map(([asked]) => String(asked))
+        .filter(asked => asked.startsWith('/api/meal-plan'))
+      expect(plansAsked.length).toBeGreaterThan(0)
+      expect(
+        plansAsked.filter(asked => !asked.endsWith('scope=household')),
+      ).toEqual([])
+    })
+
     it('has no switch out of a household', async () => {
-      renderWeek({ ...THIS_WEEK, household: { invitations: [] } })
+      renderWeek({ ...THIS_WEEK, household: householdState() })
 
       await screen.findByText('3 meals, 1 cooked')
       expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull()

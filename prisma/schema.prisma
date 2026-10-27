@@ -29,6 +29,10 @@ model User {
   invitesSent  HouseholdInvite[]
   inviteCounts HouseholdInviteSent[]
   pushDevices  PushDevice[]
+  // Whether they're told when someone plans meals for their household
+  planNotices  Boolean               @default(true)
+  noticesFor   PlanNotice[]          @relation("NoticesFor")
+  noticesMade  PlanNotice[]          @relation("NoticesMade")
 }
 
 model Recipe {
@@ -248,6 +252,7 @@ model Household {
   // The household's own meal plan and shopping list, beside each member's
   plannedMeals PlannedMeal[]
   shoppingList ShoppingList?
+  planNotices  PlanNotice[]
   createdAt    DateTime              @default(now())
   updatedAt    DateTime              @updatedAt
 }
@@ -323,4 +328,33 @@ model PushDevice {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// One entry in someone's bell: the dishes another member of their household
+// added to its meal plan. Each save makes one, or adds to the planner's last
+// one they haven't seen, when it came soon after. Each person keeps their
+// newest few from the last two weeks, and leaving the household deletes
+// theirs about it
+model PlanNotice {
+  id          Int       @id @default(autoincrement())
+  // Who it's for
+  userId      Int
+  user        User      @relation("NoticesFor", fields: [userId], references: [id], onDelete: Cascade)
+  householdId Int
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  // Who planned; empty once their account is deleted
+  actorId     Int?
+  actor       User?     @relation("NoticesMade", fields: [actorId], references: [id], onDelete: SetNull)
+  // Their first name when they planned, which it keeps once they leave
+  actorName   String
+  // The dishes added, each { date, slot, title }, in the order they're eaten
+  meals       Json
+  // When they saw it in the bell
+  seenAt      DateTime?
+  createdAt   DateTime  @default(now())
+  // When dishes were last added to it. Set when they are, not by Prisma, so
+  // seeing it doesn't count as a change
+  updatedAt   DateTime  @default(now())
+
+  @@index([userId, updatedAt])
 }

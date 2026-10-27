@@ -66,18 +66,61 @@ function fakeSubscription(
 // The key the site's notifications are signed with, as a subscription keeps it
 const KEY = new Uint8Array([4, 1, 2, 3]).buffer
 
+// A request the worker makes itself, as a browser has one
+class FakeRequest {
+  url: string
+  cache?: RequestCache
+  constructor(url: string, init: RequestInit = {}) {
+    this.url = url
+    this.cache = init.cache
+  }
+}
+
+// What the browser's caches for the site hold: responses by address, in
+// caches by name
+let kept: Map<string, Map<string, unknown>>
+
+// The browser's caches for the site, as the worker sees them. Adding to one
+// fetches what's added, as a browser does.
+function fakeCaches() {
+  kept = new Map()
+  const named = (name: string) => {
+    const cache = kept.get(name) ?? new Map<string, unknown>()
+    kept.set(name, cache)
+    return cache
+  }
+  return {
+    open: jest.fn(async (name: string) => ({
+      add: async (request: FakeRequest) => {
+        const response = await self.fetch(request)
+        // As a browser's does when what's added doesn't load
+        if (!response.ok) throw new TypeError('Bad response')
+        named(name).set(request.url, response)
+      },
+    })),
+    keys: jest.fn(async () => [...kept.keys()]),
+    delete: jest.fn(async (name: string) => kept.delete(name)),
+    match: jest.fn(async (url: string, { cacheName }: { cacheName: string }) =>
+      kept.get(cacheName)?.get(url),
+    ),
+  }
+}
+
 let on: Record<string, Listener>
 let self: {
   location: { origin: string }
   registration: {
     showNotification: jest.Mock
     pushManager: { subscribe: jest.Mock }
+    navigationPreload?: { enable: jest.Mock }
   }
   clients: { matchAll: jest.Mock; openWindow: jest.Mock; claim: jest.Mock }
+  caches: ReturnType<typeof fakeCaches>
   fetch: jest.Mock
   skipWaiting: jest.Mock
   addEventListener: (type: string, listener: Listener) => void
   URL: typeof URL
+  Request: typeof FakeRequest
 }
 
 // Runs public/sw.js as a browser does, with `self` as its global scope
@@ -93,6 +136,7 @@ function startWorker() {
           fakeSubscription('https://push.example.com/again'),
         ),
       },
+      navigationPreload: { enable: jest.fn(async () => {}) },
     },
     clients: {
       matchAll: jest.fn(async () => []),
@@ -101,12 +145,14 @@ function startWorker() {
       }),
       claim: jest.fn(async () => {}),
     },
+    caches: fakeCaches(),
     fetch: jest.fn(async () => ({ ok: true, status: 201 })),
     skipWaiting: jest.fn(async () => {}),
     addEventListener: (type, listener) => {
       on[type] = listener
     },
     URL,
+    Request: FakeRequest,
   }
   const source = readFileSync(path.resolve('public/sw.js'), 'utf8')
   vm.runInContext(source, vm.createContext(self))
@@ -137,6 +183,28 @@ const INVITATION = {
 function shown() {
   const [title, options] = self.registration.showNotification.mock.calls.at(-1)
   return { title, ...options }
+}
+
+// The offline page, as the network gives it
+const OFFLINE_PAGE = { ok: true, status: 200, page: '/offline.html' }
+
+// A page load, as the browser asks the worker for it
+const navigation = (changes: Record<string, unknown> = {}) => ({
+  url: `${SITE}/week`,
+  mode: 'navigate',
+  method: 'GET',
+  ...changes,
+})
+
+// Asks the worker for a page, as the browser does, and what it answered
+function load(
+  request = navigation(),
+  event: { preloadResponse?: Promise<unknown> } = {},
+) {
+  const respondWith = jest.fn()
+  on.fetch({ request, respondWith, ...event })
+  expect(respondWith).toHaveBeenCalledTimes(1)
+  return respondWith.mock.calls[0][0]
 }
 
 function click(url: unknown) {
@@ -347,12 +415,142 @@ describe('public/sw.js', () => {
     )
   })
 
-  it('takes over as soon as it’s installed, as it keeps nothing', async () => {
+  it('takes over as soon as it’s installed, as it keeps nothing of the last one’s', async () => {
     await dispatch('install')
     expect(self.skipWaiting).toHaveBeenCalled()
 
     await dispatch('activate')
     expect(self.clients.claim).toHaveBeenCalled()
+  })
+
+  it('keeps the offline page when it’s installed, fresh from the network', async () => {
+    self.fetch.mockResolvedValue(OFFLINE_PAGE)
+
+    await dispatch('install')
+
+    expect(self.fetch).toHaveBeenCalledWith({
+      url: '/offline.html',
+      cache: 'reload',
+    })
+    expect([...kept]).toEqual([
+      ['feast-planner-offline-v1', new Map([['/offline.html', OFFLINE_PAGE]])],
+    ])
+  })
+
+  it.each([
+    [
+      'the network fails just then',
+      () => self.fetch.mockRejectedValue(new TypeError('Failed to fetch')),
+    ],
+    [
+      'it isn’t there',
+      () => self.fetch.mockResolvedValue({ ok: false, status: 404 }),
+    ],
+  ])(
+    'still installs when the offline page can’t be kept, as when %s',
+    async (_, offlinePageFails) => {
+      // Without a worker, notifications can't be turned on, and Chrome
+      // doesn't offer to install Feast Planner
+      offlinePageFails()
+
+      await expect(dispatch('install')).resolves.toBeUndefined()
+
+      expect(self.skipWaiting).toHaveBeenCalled()
+      expect(kept.size).toBe(0)
+    },
+  )
+
+  it('deletes the pages earlier versions kept once it takes over', async () => {
+    kept.set('feast-planner-offline-v0', new Map([['/offline.html', 'old']]))
+    self.fetch.mockResolvedValue(OFFLINE_PAGE)
+    await dispatch('install')
+
+    await dispatch('activate')
+
+    expect([...kept.keys()]).toEqual(['feast-planner-offline-v1'])
+  })
+
+  it('has the browser start loading pages as the worker starts, where it can', async () => {
+    await dispatch('activate')
+    expect(self.registration.navigationPreload?.enable).toHaveBeenCalled()
+
+    // As in Safari before 15.4 and Firefox before 99
+    startWorker()
+    delete self.registration.navigationPreload
+    await expect(dispatch('activate')).resolves.toBeUndefined()
+    expect(self.clients.claim).toHaveBeenCalled()
+  })
+
+  describe('when a page loads', () => {
+    const PAGE = { ok: true, status: 200, page: `${SITE}/week` }
+
+    beforeEach(async () => {
+      self.fetch.mockResolvedValue(OFFLINE_PAGE)
+      await dispatch('install')
+      self.fetch.mockReset().mockResolvedValue(PAGE)
+    })
+
+    it('loads it from the network, as it would without the worker', async () => {
+      await expect(load()).resolves.toBe(PAGE)
+
+      expect(self.fetch).toHaveBeenCalledWith(navigation())
+    })
+
+    it('uses the page the browser started loading as the worker started', async () => {
+      const preloaded = { ok: true, status: 200, page: 'preloaded' }
+
+      await expect(
+        load(navigation(), { preloadResponse: Promise.resolve(preloaded) }),
+      ).resolves.toBe(preloaded)
+      expect(self.fetch).not.toHaveBeenCalled()
+
+      // As when the worker was just started, before it had the browser
+      // start loading pages early
+      await expect(
+        load(navigation(), { preloadResponse: Promise.resolve() }),
+      ).resolves.toBe(PAGE)
+    })
+
+    it('shows the offline page only when the network fails', async () => {
+      self.fetch.mockRejectedValue(new TypeError('Failed to fetch'))
+      await expect(load()).resolves.toBe(OFFLINE_PAGE)
+
+      await expect(
+        load(navigation(), {
+          preloadResponse: Promise.reject(new TypeError('Failed to fetch')),
+        }),
+      ).resolves.toBe(OFFLINE_PAGE)
+    })
+
+    it('shows a page that loads with an error as it is', async () => {
+      const failed = { ok: false, status: 500 }
+      self.fetch.mockResolvedValue(failed)
+
+      await expect(load()).resolves.toBe(failed)
+    })
+
+    it('leaves the browser to say it’s offline when the offline page isn’t kept', async () => {
+      // As when the browser's cleared the site's data
+      kept.clear()
+      const offline = new TypeError('Failed to fetch')
+      self.fetch.mockRejectedValue(offline)
+
+      await expect(load()).rejects.toBe(offline)
+    })
+
+    it.each([
+      ['a photo', { mode: 'no-cors', destination: 'image' }],
+      ['the API', { mode: 'cors', url: `${SITE}/api/recipes` }],
+      ['the app’s own data', { mode: 'same-origin' }],
+      ['a form sent as a page', { method: 'POST' }],
+    ])('leaves %s alone', async (_, changes) => {
+      const respondWith = jest.fn()
+
+      on.fetch({ request: navigation(changes), respondWith })
+
+      expect(respondWith).not.toHaveBeenCalled()
+      expect(self.fetch).not.toHaveBeenCalled()
+    })
   })
 
   it('is served fresh, and allowed only this site, as the PWA guide says', async () => {

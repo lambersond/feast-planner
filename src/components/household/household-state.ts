@@ -110,8 +110,9 @@ export function useLoadedHouseholdState(): LoadedHousehold {
 }
 
 /**
- * The person's household and invitations, loaded when it's first shown and
- * again when the tab comes back into view, as after an invitation arrives.
+ * The person's household, invitations and notices, loaded when it's first
+ * shown and again when the tab comes back into view, as after an invitation
+ * arrives or someone plans meals for the household.
  */
 export function useHouseholdState(): LoadedHousehold {
   const current = useLoadedHouseholdState()

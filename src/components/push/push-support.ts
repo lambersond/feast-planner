@@ -4,8 +4,11 @@ export type PushSupport =
 
 type AppleNavigator = Navigator & { standalone?: boolean }
 
-// iPads say they're Macs, but Macs have no touch screen
-function onIphoneOrIpad() {
+/**
+ * Whether this is an iPhone or iPad. iPads say they're Macs, but Macs have
+ * no touch screen.
+ */
+export function onIphoneOrIpad() {
   const { userAgent, maxTouchPoints = 0 } = navigator
   return (
     /iPhone|iPad|iPod/.test(userAgent) ||
@@ -13,9 +16,12 @@ function onIphoneOrIpad() {
   )
 }
 
-// Opened from the Home Screen, which is the only place an iPhone lets a
-// site notify
-function openedAsApp() {
+/**
+ * Whether Feast Planner was opened as an installed app, as from an
+ * iPhone's Home Screen, which is the only place an iPhone lets a site
+ * notify.
+ */
+export function openedAsApp() {
   return (
     globalThis.matchMedia?.('(display-mode: standalone)').matches === true ||
     (navigator as AppleNavigator).standalone === true

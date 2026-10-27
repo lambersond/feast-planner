@@ -11,14 +11,18 @@ import {
   useLoadPlannedMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import { householdState } from '@/utils/household-fixtures'
 import type { HouseholdState } from '@/schemas/household-schema'
 import type { PlannedMeal, RecentMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
+// The address has no plan in it, which the plan switch would choose
 jest.mock('next/navigation', () => ({
   redirect: jest.fn(),
+  usePathname: () => '/plan',
   useRouter: jest.fn(),
+  useSearchParams: () => new URLSearchParams(),
 }))
 
 function recipe(id: number, title: string, tags: string[]): RecipeSummary {
@@ -1083,7 +1087,7 @@ describe('components/plan-meals', () => {
   })
 
   describe('in a household', () => {
-    const IN_A_HOUSEHOLD: HouseholdState = {
+    const IN_A_HOUSEHOLD = householdState({
       household: {
         id: 7,
         name: 'The Testers',
@@ -1093,8 +1097,7 @@ describe('components/plan-meals', () => {
         youOwn: true,
         full: false,
       },
-      invitations: [],
-    }
+    })
     it('plans for the household first, saying so under the heading', async () => {
       const { fetchMock } = renderPage({ household: IN_A_HOUSEHOLD })
 

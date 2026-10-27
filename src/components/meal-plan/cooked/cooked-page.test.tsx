@@ -9,6 +9,7 @@ import {
 import { forgetPlanScope } from '@/components/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import { householdState } from '@/utils/household-fixtures'
 import type { HouseholdState, PlanScopeName } from '@/schemas/household-schema'
 import type {
   CookedMeal,
@@ -18,7 +19,13 @@ import type {
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
-jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
+// The address has no plan in it, which the plan switch would choose
+jest.mock('next/navigation', () => ({
+  redirect: jest.fn(),
+  usePathname: () => '/cooked',
+  useRouter: () => ({ replace: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}))
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
 
 function recipe(
@@ -277,7 +284,7 @@ describe('components/meal-plan/cooked', () => {
   })
 
   describe('in a household', () => {
-    const IN_A_HOUSEHOLD: HouseholdState = {
+    const IN_A_HOUSEHOLD = householdState({
       household: {
         id: 7,
         name: 'The Testers',
@@ -287,8 +294,7 @@ describe('components/meal-plan/cooked', () => {
         youOwn: true,
         full: false,
       },
-      invitations: [],
-    }
+    })
 
     beforeEach(() => {
       household = IN_A_HOUSEHOLD
@@ -343,7 +349,7 @@ describe('components/meal-plan/cooked', () => {
       // Loaded before they left on another device, as the bell loads it
       mockApi()
       await act(() => loadHouseholdState())
-      household = { invitations: [] }
+      household = householdState()
       renderPage()
 
       await userEvent.click(
@@ -359,7 +365,7 @@ describe('components/meal-plan/cooked', () => {
     })
 
     it('has no switch out of a household', async () => {
-      household = { invitations: [] }
+      household = householdState()
       answers = [
         {
           body: {

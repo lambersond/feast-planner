@@ -1,5 +1,6 @@
 'use client'
 import { SessionProvider, useSession } from 'next-auth/react'
+import { AppStart } from './app-start'
 import { ModalProvider } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
@@ -21,6 +22,7 @@ function UserDataLoader(): ReactNode {
 export function Providers({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <SessionProvider>
+      <AppStart />
       <RecipesProvider>
         <PlannedMealsProvider>
           <UserDataLoader />

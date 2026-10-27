@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { after } from 'next/server'
 import * as mealPlanRepository from '../meal-plan/meal-plan-repository'
+import * as planNoticeRepository from '../plan-notice/plan-notice-repository'
 import { libraryRecipeIds, visibleRecipeIds } from '../recipe/recipe-access'
 import * as repository from './household-repository'
 import {
@@ -14,12 +15,19 @@ import {
   renameHousehold,
 } from './household-service'
 import { HOUSEHOLD_LIMITS as LIMITS } from '@/constants'
+import { planNoticeService } from '@/server/plan-notice'
 import { pushService } from '@/server/push'
 
 jest.mock('server-only', () => ({}))
 jest.mock('next/server', () => ({ after: jest.fn() }))
 jest.mock('@/server/push', () => ({
   pushService: { notify: jest.fn(), pushConfigured: jest.fn() },
+}))
+jest.mock('@/server/plan-notice', () => ({
+  planNoticeService: { noticesFor: jest.fn() },
+}))
+jest.mock('../plan-notice/plan-notice-repository', () => ({
+  deleteNoticesOf: jest.fn(),
 }))
 jest.mock('../meal-plan/meal-plan-repository', () => ({
   findUpcomingRecipeIds: jest.fn(),
@@ -58,6 +66,8 @@ jest.mock('./household-repository', () => ({
 const repo = jest.mocked(repository)
 const push = jest.mocked(pushService)
 const mealPlans = jest.mocked(mealPlanRepository)
+const notices = jest.mocked(planNoticeService)
+const noticeRepo = jest.mocked(planNoticeRepository)
 const inLibrary = jest.mocked(libraryRecipeIds)
 const visible = jest.mocked(visibleRecipeIds)
 
@@ -223,6 +233,11 @@ beforeEach(() => {
   push.pushConfigured.mockReturnValue(true)
   push.notify.mockResolvedValue(undefined as never)
   mealPlans.findUpcomingRecipeIds.mockResolvedValue([])
+  notices.noticesFor.mockResolvedValue({
+    notices: [],
+    noticesAt: NOW.toISOString(),
+    planNotices: true,
+  })
   inLibrary.mockResolvedValue(new Set())
   visible.mockResolvedValue(new Set())
 })
@@ -358,6 +373,40 @@ describe('server/household/household-service', () => {
 
       await expect(getState(PAT.id, NOW)).resolves.toEqual({
         invitations: [],
+        notices: [],
+        noticesAt: NOW.toISOString(),
+        planNotices: true,
+      })
+    })
+
+    it('gives the person’s notices about the plan, whether they’re told, and when they were read', async () => {
+      household([ALEX, SAM])
+      const notice = {
+        id: 80,
+        from: 'Sam',
+        meals: [
+          { date: '2026-10-26', slot: 'dinner' as const, title: 'Tacos' },
+        ],
+        url: '/week?start=2026-10-25&plan=household',
+        updatedAt: '2026-10-24T11:00:00.000Z',
+        seen: false,
+      }
+      // Read once changes to the household under way were done
+      const readAt = new Date(NOW.getTime() + 250).toISOString()
+      notices.noticesFor.mockResolvedValue({
+        notices: [notice],
+        noticesAt: readAt,
+        planNotices: false,
+      })
+
+      const state = await getState(ALEX.id, NOW)
+
+      // They're read at the time they're read, not when they were asked for
+      expect(notices.noticesFor).toHaveBeenCalledWith(ALEX.id)
+      expect(state).toMatchObject({
+        notices: [notice],
+        noticesAt: readAt,
+        planNotices: false,
       })
     })
 
@@ -400,6 +449,9 @@ describe('server/household/household-service', () => {
             expiresAt: IN_A_WEEK.toISOString(),
           },
         ],
+        notices: [],
+        noticesAt: NOW.toISOString(),
+        planNotices: true,
       })
     })
 
@@ -579,6 +631,35 @@ describe('server/household/household-service', () => {
         error: 'NOT_FOUND',
       })
       expect(repo.changeHousehold).not.toHaveBeenCalled()
+    })
+
+    it('deletes the leaver’s notices about the household’s plan, in the same change', async () => {
+      household([ALEX, SAM, JO])
+
+      await removeMember(SAM.id, SAM.id)
+
+      // Only theirs: those they made for others stay
+      expect(noticeRepo.deleteNoticesOf.mock.calls).toEqual([
+        [SAM.id, HOUSEHOLD, TX],
+      ])
+    })
+
+    it('deletes the notices of a member the owner removes', async () => {
+      household([ALEX, SAM, JO])
+
+      await removeMember(ALEX.id, JO.id)
+
+      expect(noticeRepo.deleteNoticesOf.mock.calls).toEqual([
+        [JO.id, HOUSEHOLD, TX],
+      ])
+    })
+
+    it('deletes no notices when nobody leaves', async () => {
+      household([ALEX, SAM, JO])
+
+      await removeMember(SAM.id, JO.id)
+
+      expect(noticeRepo.deleteNoticesOf).not.toHaveBeenCalled()
     })
 
     it('decides on the members as they are in turn, after any change meanwhile', async () => {

@@ -49,6 +49,8 @@ export function Switch({
     'after:rounded-full after:shadow-md after:duration-300 group-hover:after:translate-x-1',
     SIZE_CLASSES[size],
     'bg-secondary/15 after:bg-secondary/80 peer-checked:bg-primary peer-checked:after:bg-on-primary',
+    // The checkbox is hidden, and its focus ring with it, so the track shows it
+    'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary',
     disabled && 'opacity-50 cursor-not-allowed',
   )
 
