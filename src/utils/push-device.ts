@@ -1,5 +1,4 @@
-/** Feast Planner's service worker, which shows its notifications. */
-const SERVICE_WORKER = '/sw.js'
+import { registerServiceWorker } from './service-worker'
 
 const DEVICES = '/api/push/devices'
 
@@ -90,10 +89,9 @@ export async function turnOnThisDevice(
   publicKey: string,
 ): Promise<PushSubscription> {
   const subscription = await browserStep(async () => {
-    await navigator.serviceWorker.register(SERVICE_WORKER, {
-      scope: '/',
-      updateViaCache: 'none',
-    })
+    // Started here too, as it's started for everyone only once the page
+    // has loaded, and only in a production build
+    await registerServiceWorker()
     const { pushManager } = await navigator.serviceWorker.ready
     // One made before with another key can't be sent to, so it's replaced,
     // and Feast Planner forgets it, as sending to it would only fail

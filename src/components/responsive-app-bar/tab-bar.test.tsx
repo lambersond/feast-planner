@@ -12,6 +12,7 @@ import { signOut, useSession } from 'next-auth/react'
 import Navigation from './sections/navigation'
 import UserSettings from './sections/user-settings'
 import { TabBar } from './tab-bar'
+import { listenForInstall } from '@/components/install-app/install-state'
 import { forgetThisDevice } from '@/utils/push-device'
 
 jest.mock('next-auth/react', () => ({
@@ -122,9 +123,75 @@ describe('components/responsive-app-bar/navigation', () => {
   })
 })
 
+// What Chrome sends a page it would install, with its dialog
+function offerInstall() {
+  const event = Object.assign(
+    new Event('beforeinstallprompt', { cancelable: true }),
+    {
+      prompt: jest.fn(async () => {}),
+      userChoice: new Promise(() => {}),
+    },
+  )
+  act(() => {
+    globalThis.dispatchEvent(event)
+  })
+  return event
+}
+
+const menuItems = () =>
+  within(screen.getByRole('dialog'))
+    .getAllByRole('button')
+    .map(button => button.textContent)
+
 describe('components/responsive-app-bar/user-settings', () => {
+  let stopListening: VoidFunction
+
   beforeEach(() => {
+    stopListening = listenForInstall()
     render(<UserSettings user={{ name: 'Test User' }} />)
+  })
+
+  afterEach(() => {
+    act(() => stopListening())
+  })
+
+  it('offers to install the app, before logging out, only when the browser can show its dialog', async () => {
+    await openMenu()
+    expect(
+      screen.queryByRole('button', { name: 'Install app' }),
+    ).not.toBeInTheDocument()
+
+    offerInstall()
+
+    expect(menuItems()).toEqual([
+      'Household',
+      'Cooked meals',
+      'My account',
+      'Install app',
+      'Log out',
+    ])
+  })
+
+  it('shows the browser’s install dialog straight from the tap, closing the menu', async () => {
+    const event = offerInstall()
+    await openMenu()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Install app' }))
+
+    expect(event.prompt).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('stops offering to install it once it’s installed', async () => {
+    offerInstall()
+    act(() => {
+      globalThis.dispatchEvent(new Event('appinstalled'))
+    })
+
+    await openMenu()
+
+    expect(menuItems()).not.toContain('Install app')
   })
 
   it('leaves the main pages to the tab bar and navigation', async () => {

@@ -347,6 +347,44 @@ describe('components/privacy', () => {
     )
   })
 
+  it('says the service worker is added for everyone, keeping one page for when they’re offline and nothing about them', () => {
+    render(<PrivacyPolicy />)
+
+    const notifications = section('Notifications')
+    // It used to be added only once notifications were turned on
+    expect(
+      notifications.queryByText(/Turning them on adds a small script/),
+    ).not.toBeInTheDocument()
+    expect(
+      notifications.getByText(/Your browser shows them with Feast Planner’s/),
+    ).toHaveTextContent(
+      'Your browser shows them with Feast Planner’s service worker, which Cookies and your browser says more about.',
+    )
+    expect(
+      notifications.getByRole('link', { name: 'Cookies and your browser' }),
+    ).toHaveAttribute('href', '#browser')
+    expect(
+      screen.getByRole('heading', { name: 'Cookies and your browser' }),
+    ).toHaveAttribute('id', 'browser')
+
+    const browser = section('Cookies and your browser')
+    expect(
+      browser.getByText(/^Opening Feast Planner adds a small script/),
+    ).toHaveTextContent(
+      'Opening Feast Planner adds a small script to your browser, Feast Planner’s service worker. It shows the notifications you turn on, and keeps one page, which it shows when you’re offline. It keeps nothing about you, and sends nothing of its own, except, on a device you’ve turned notifications on for, the new address your browser’s push service gives it, so they keep coming.',
+    )
+  })
+
+  it('says installing it as an app sends Feast Planner nothing', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Cookies and your browser').getByText(
+        'Installing Feast Planner as an app is done by your browser, and sends Feast Planner nothing.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('says, on the day it changed, that a household is told when someone plans meals', () => {
     render(<PrivacyPolicy />)
 
@@ -399,6 +437,16 @@ describe('components/privacy', () => {
       ),
     ).toHaveTextContent(
       'When someone in your household plans meals for it, they say what the bell does: who planned, by their first name, and, for one dish, its name, meal and day, or for more, how many, and the meal, day or days they’re for, encrypted as the others are. Turning these off on the Household page stops them for you, along with new notices about plans in the bell.',
+    )
+  })
+
+  it('says, on the day it changed, that the service worker began to be added for everyone', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Changes').getByText(/service worker began/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, Feast Planner’s service worker began to be added for everyone who opens Feast Planner, keeping a page to show when you’re offline, and this page began to cover installing Feast Planner as an app.`,
     )
   })
 

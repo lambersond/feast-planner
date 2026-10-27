@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
+import { CARD } from './household-section'
 import Account from './page'
 import {
   type LoadedHousehold,
@@ -135,6 +136,24 @@ describe('app/account', () => {
         screen.getByRole('region', { name: 'Save recipes from any site' }),
       ) & following,
     ).toBeTruthy()
+  })
+
+  it('says how to install the app after the household, before saving from other sites', async () => {
+    await renderAccount()
+
+    const app = screen.getByRole('region', { name: 'Feast Planner app' })
+    const following = Node.DOCUMENT_POSITION_FOLLOWING
+    expect(
+      screen
+        .getByRole('region', { name: 'Household' })
+        .compareDocumentPosition(app) & following,
+    ).toBeTruthy()
+    expect(
+      app.compareDocumentPosition(
+        screen.getByRole('region', { name: 'Save recipes from any site' }),
+      ) & following,
+    ).toBeTruthy()
+    expect(app).toHaveClass(CARD)
   })
 
   it('names the household, with each member by first name, the owner and who’s them', async () => {

@@ -1,7 +1,11 @@
-// Feast Planner's service worker. It shows the notifications Feast Planner
-// sends, such as an invitation to a household, and opens the page one is
-// about when it's tapped. It caches nothing, so pages load as they would
-// without it.
+// Feast Planner's service worker, started for everyone who opens it. It
+// shows the notifications Feast Planner sends, such as an invitation to a
+// household, and opens the page one is about when it's tapped. It loads
+// pages from the network, as they'd load without it, and keeps one page of
+// its own, shown in place of one that can't load for want of a connection.
+// It caches nothing else, and answers nothing but page loads, so the app's
+// data, photos and API calls go as they would without it. Answering page
+// loads is also what has Chrome offer to install Feast Planner by itself.
 
 const ICON = '/icons/icon-192.png'
 // Android shows this in the status bar, in one colour from its opacity
@@ -13,6 +17,13 @@ const FALLBACK = { title: 'Feast Planner', body: '', url: '/' }
 
 // Where Feast Planner is told which browsers to notify
 const DEVICES = '/api/push/devices'
+
+// Shown for a page that can't load, as when the phone's offline
+const OFFLINE_PAGE = '/offline.html'
+// Named for its version, so a new version's starts empty, and the old one's
+// deleted. Change it with offline.html.
+const CACHE_PREFIX = 'feast-planner-offline-'
+const CACHE = `${CACHE_PREFIX}v1`
 
 /** A page of this site to open, or its home page for anywhere else. */
 function pageOnThisSite(url) {
@@ -98,10 +109,75 @@ async function subscribeAgain({ oldSubscription, newSubscription }) {
   }
 }
 
-// A new version takes over straight away, as there's nothing to keep
-globalThis.addEventListener('install', () => globalThis.skipWaiting())
+// Keeps the offline page, fresh from the network rather than the
+// browser's cache, so it's there when the network isn't
+async function keepOfflinePage() {
+  const cache = await globalThis.caches.open(CACHE)
+  await cache.add(new Request(OFFLINE_PAGE, { cache: 'reload' }))
+}
+
+// Deletes what earlier versions kept, as only this one's page is shown
+async function deleteOldCaches() {
+  const names = await globalThis.caches.keys()
+  await Promise.all(
+    names
+      .filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE)
+      .map(name => globalThis.caches.delete(name)),
+  )
+}
+
+// Has the browser start loading a page while the worker starts, where it
+// can, so answering page loads doesn't slow them
+async function preloadPages() {
+  await globalThis.registration.navigationPreload?.enable()
+}
+
+/**
+ * A page load, from the network: the browser's own early start on it when
+ * there is one, or a fetch of it. Only when the network fails, as offline,
+ * the offline page, or the browser's own when it isn't kept, as when the
+ * browser's cleared it, or it couldn't be fetched when the worker was
+ * installed. A page that loads with an error is shown as it is.
+ */
+async function loadPage(event) {
+  try {
+    const preloaded = await event.preloadResponse
+    return preloaded ?? (await fetch(event.request))
+  } catch (error) {
+    const offline = await globalThis.caches.match(OFFLINE_PAGE, {
+      cacheName: CACHE,
+    })
+    if (offline) return offline
+    throw error
+  }
+}
+
+// A new version takes over straight away, as there's nothing of the old
+// one's to keep
+globalThis.addEventListener('install', event => {
+  globalThis.skipWaiting()
+  // Installed without the offline page when it can't be fetched, as when
+  // the connection drops just then, rather than not at all, as notifications
+  // and installing Feast Planner need the worker, and the browser shows its
+  // own page in the offline page's place
+  event.waitUntil(keepOfflinePage().catch(() => {}))
+})
 globalThis.addEventListener('activate', event => {
-  event.waitUntil(globalThis.clients.claim())
+  event.waitUntil(
+    Promise.all([
+      globalThis.clients.claim(),
+      deleteOldCaches(),
+      preloadPages(),
+    ]),
+  )
+})
+
+// Only page loads, and not a form sent as one. Everything else isn't
+// answered, so it goes to the network as without a worker.
+globalThis.addEventListener('fetch', event => {
+  const { request } = event
+  if (request.mode !== 'navigate' || request.method !== 'GET') return
+  event.respondWith(loadPage(event))
 })
 
 globalThis.addEventListener('push', event => {

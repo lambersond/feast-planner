@@ -310,8 +310,12 @@ export function PrivacyPolicy() {
             <Link href='/household' className={LINK}>
               Household
             </Link>{' '}
-            page, and only to that device. Turning them on adds a small script
-            to your browser, Feast Planner’s service worker, which shows them.
+            page, and only to that device. Your browser shows them with Feast
+            Planner’s service worker, which{' '}
+            <a href='#browser' className={LINK}>
+              Cookies and your browser
+            </a>{' '}
+            says more about.
           </li>
           <li>
             They say who invited you to a household, by their first name, and
@@ -370,6 +374,18 @@ export function PrivacyPolicy() {
           choices for you, such as your meal planner settings, how your shopping
           list is grouped, and whether you’re looking at your household’s plan
           or your own; these stay in your browser.
+        </p>
+        <p>
+          Opening Feast Planner adds a small script to your browser, Feast
+          Planner’s service worker. It shows the notifications you turn on, and
+          keeps one page, which it shows when you’re offline. It keeps nothing
+          about you, and sends nothing of its own, except, on a device you’ve
+          turned notifications on for, the new address your browser’s push
+          service gives it, so they keep coming.
+        </p>
+        <p>
+          Installing Feast Planner as an app is done by your browser, and sends
+          Feast Planner nothing.
         </p>
       </Section>
 
@@ -477,6 +493,9 @@ export function PrivacyPolicy() {
         </p>
         <p>
           {`On ${POLICY_DATE}, Feast Planner began to tell a household’s members when one of them plans meals for it, in the bell and on their devices, and to keep those notices.`}
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, Feast Planner’s service worker began to be added for everyone who opens Feast Planner, keeping a page to show when you’re offline, and this page began to cover installing Feast Planner as an app.`}
         </p>
       </Section>
 

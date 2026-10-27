@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { Bell, BellOff, Share } from 'lucide-react'
+import { Bell, BellOff } from 'lucide-react'
 import { pushSupport, type PushSupport } from './push-support'
 import { Alert, Button } from '@/components/common'
+import { HomeScreenSteps } from '@/components/install-app/home-screen-steps'
 import {
   findSubscription,
   madeWithKey,
@@ -51,21 +52,7 @@ function AddToHomeScreen() {
         On an iPhone or iPad, Feast Planner can notify you once it’s on your
         Home Screen:
       </p>
-      <ol className='flex list-decimal flex-col gap-1 pl-5'>
-        <li>
-          Tap Share{' '}
-          <Share
-            aria-hidden
-            className='inline size-4 align-text-bottom text-text-primary'
-          />{' '}
-          in Safari.
-        </li>
-        <li>Tap Add to Home Screen.</li>
-        <li>
-          Open Feast Planner from your Home Screen, and turn notifications on
-          here.
-        </li>
-      </ol>
+      <HomeScreenSteps then='Open Feast Planner from your Home Screen, and turn notifications on here.' />
     </div>
   )
 }
