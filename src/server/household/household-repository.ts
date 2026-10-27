@@ -81,6 +81,21 @@ export function changeHousehold<T>(
   })
 }
 
+/**
+ * Runs `read` in one transaction, once any change to the household through
+ * here is done, holding the next one off until it's done too. Reads don't
+ * wait for each other.
+ */
+export function readHousehold<T>(
+  householdId: number,
+  read: (db: Db) => Promise<T>,
+) {
+  return prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(${CHANGE_LOCK}::int, ${householdId}::int)`
+    return read(tx)
+  })
+}
+
 /** The household someone is in, if they're in one. */
 export async function findMembership(userId: number, db: Db = prisma) {
   const member = await db.householdMember.findUnique({

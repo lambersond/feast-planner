@@ -180,25 +180,20 @@ async function invitationsTo(userId: number, now: Date) {
 
 /**
  * Someone's household, if they're in one, the invitations to them, and
- * their notices about its plan, with when they were read: before reading
- * them, so one changed while they were read stays new once they're seen.
+ * their notices about its plan, with when they were read, as the notices
+ * say: in turn with changes to it, so one changed after stays new once
+ * they're seen.
  */
 export async function getState(
   userId: number,
   now = new Date(),
 ): Promise<HouseholdState> {
-  const [household, invitations, { notices, planNotices }] = await Promise.all([
+  const [household, invitations, notices] = await Promise.all([
     householdFor(userId, now),
     invitationsTo(userId, now),
-    planNoticeService.noticesFor(userId, now),
+    planNoticeService.noticesFor(userId),
   ])
-  return {
-    ...(household && { household }),
-    invitations,
-    notices,
-    noticesAt: now.toISOString(),
-    planNotices,
-  }
+  return { ...(household && { household }), invitations, ...notices }
 }
 
 /** Makes a household, which its maker owns, unless they're in one. */

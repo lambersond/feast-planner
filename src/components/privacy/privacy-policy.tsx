@@ -273,11 +273,12 @@ export function PrivacyPolicy() {
           </li>
           <li>
             When someone in the household plans meals for it, everyone else in
-            it is told, in Feast Planner’s bell and on the devices they turned
-            notifications on for: who planned, by their first name, and each
-            dish’s name, day and meal. Whoever planned isn’t told, and planning
-            meals of your own tells nobody. Each person can turn this off for
-            themselves on the Household page.
+            it is told who planned, by their first name, and what: in Feast
+            Planner’s bell, with each dish’s name, day and meal, and on the
+            devices they turned notifications on for, as Notifications below
+            says. Whoever planned isn’t told, and planning meals of your own
+            tells nobody. Each person can turn this off for themselves on the
+            Household page.
           </li>
           <li>
             Nobody outside a household sees it. It isn’t on any public page or
@@ -319,10 +320,11 @@ export function PrivacyPolicy() {
           </li>
           <li>
             When someone in your household plans meals for it, they say what the
-            bell does: who planned, by their first name, and the dishes, with
-            the day and meal of each, encrypted as the others are. Turning these
-            off on the Household page stops them for you, along with new notices
-            about plans in the bell.
+            bell does: who planned, by their first name, and, for one dish, its
+            name, meal and day, or for more, how many, and the meal, day or days
+            they’re for, encrypted as the others are. Turning these off on the
+            Household page stops them for you, along with new notices about
+            plans in the bell.
           </li>
           <li>
             Your browser’s push service delivers them: Google’s for Chrome and
@@ -427,9 +429,11 @@ export function PrivacyPolicy() {
         </p>
         <p>
           Notices about your household’s meal plan are kept for you: your newest
-          30, each for up to 14 days after dishes were last added to it. Leaving
-          the household deletes your notices about it; the others keep theirs
-          about meals you planned, with your first name.
+          30, for 14 days after dishes were last added to each. Older ones
+          aren’t shown, and are deleted the next time Feast Planner reads or
+          writes your notices, as when you next open it. Leaving the household
+          deletes your notices about it; the others keep theirs about meals you
+          planned, with your first name.
         </p>
         <p>
           Leaving a household takes you out of it, and its owner can take anyone

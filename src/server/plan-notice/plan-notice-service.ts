@@ -1,7 +1,11 @@
 import 'server-only'
 import { Prisma } from '@prisma/client'
 import { z } from 'zod'
-import { changeHousehold } from '../household/household-repository'
+import {
+  changeHousehold,
+  findMembership,
+  readHousehold,
+} from '../household/household-repository'
 import { firstName } from '../household/member-name'
 import * as repository from './plan-notice-repository'
 import { PLAN_NOTICE_LIMITS as LIMITS } from '@/constants'
@@ -88,6 +92,30 @@ async function dishesOf(added: PlannedMeal[], db: repository.Db) {
 type Told = { userId: number; from: string; meals: PlanNoticeMeal[] }
 
 /**
+ * Adds dishes to a notice the member hasn't seen, or, when they've seen it
+ * since it was read, makes a new one of them, so none are added to what
+ * was seen. Undefined when the notice already had every dish, so nothing
+ * changed.
+ */
+async function addTo(
+  latest: { id: number; meals: Prisma.JsonValue },
+  notice: repository.NewPlanNotice,
+  now: Date,
+  db: repository.Db,
+): Promise<Told | undefined> {
+  const { userId, actorName, meals } = notice
+  const had = storedMeals(latest.meals)
+  const merged = withDishes(had, meals)
+  if (merged.length === had.length) return undefined
+
+  if (await repository.updateUnseenMeals(latest.id, merged, now, db)) {
+    return { userId, from: actorName, meals: merged }
+  }
+  await repository.createNotice(notice, now, db)
+  return { userId, from: actorName, meals }
+}
+
+/**
  * Tells one member about dishes someone planned: adds them to the
  * planner's newest notice to them, when they haven't seen it and it changed
  * within the hour, or makes a new one. Then deletes the member's oldest
@@ -111,12 +139,7 @@ async function tellMember(
 
   let told: Told | undefined
   if (mergeable) {
-    const had = storedMeals(latest.meals)
-    const merged = withDishes(had, meals)
-    if (merged.length > had.length) {
-      await repository.updateMeals(latest.id, merged, now, db)
-      told = { userId, from: actorName, meals: merged }
-    }
+    told = await addTo(latest, notice, now, db)
   } else {
     await repository.createNotice(notice, now, db)
     told = { userId, from: actorName, meals }
@@ -130,10 +153,17 @@ async function tellMember(
  * for each of its members now but them who are told, in turn with changes
  * to the household, so nobody who has just left is told. Nobody is told
  * when the planner left it meanwhile, as their recipes went with them.
+ *
+ * They're written as changed when the household's turn comes, at `at` or
+ * the database's time then, not before: a bell reads notices in turn too,
+ * with the time it read them by the same clock, so one changed after it
+ * read them is changed after that time, and stays new when what it showed
+ * is marked seen.
  */
-function writeNotices(plan: HouseholdPlan, added: PlannedMeal[], now: Date) {
+function writeNotices(plan: HouseholdPlan, added: PlannedMeal[], at?: Date) {
   const { householdId, userId: actorId } = plan
   return changeHousehold(householdId, async db => {
+    const now = at ?? (await repository.readClock(db))
     const members = await repository.findMembers(householdId, db)
     const planner = members.find(member => member.userId === actorId)
     const others = members.filter(
@@ -174,16 +204,16 @@ function reason(error: unknown) {
  * plan: a notice in each one's bell, unless they've turned that off, and a
  * push notification to their devices saying all their notice now does.
  * Run after the response, so planning never waits on it, and a failure is
- * only logged.
+ * only logged. `at` is the time to write them at, for tests.
  */
 export async function tellHousehold(
   plan: HouseholdPlan,
   added: PlannedMeal[],
-  now = new Date(),
+  at?: Date,
 ) {
   if (added.length === 0) return
   try {
-    const told = await writeNotices(plan, added, now)
+    const told = await writeNotices(plan, added, at)
     if (!pushService.pushConfigured()) return
     // One at a time, each with what that member's notice says
     for (const notice of told) {
@@ -207,26 +237,58 @@ function toView(row: repository.PlanNoticeRow): PlanNoticeView {
 }
 
 /**
- * Someone's notices about the household they're in, newest first, from the
- * last two weeks, and whether they're told. Their older ones are deleted
- * first.
+ * Someone's notices about a household they're in, newest first, from the
+ * last two weeks, after deleting their older ones, and when they were read.
  */
-export async function noticesFor(userId: number, now = new Date()) {
+async function readNotices(
+  userId: number,
+  householdId: number | undefined,
+  now: Date,
+  db?: repository.Db,
+) {
   const since = keptSince(now)
-  await repository.deleteOldNotices(userId, since, LIMITS.kept)
-  const [rows, planNotices] = await Promise.all([
-    repository.findNotices(userId, since, LIMITS.kept),
-    repository.findPlanNotices(userId),
-  ])
+  await repository.deleteOldNotices(userId, since, LIMITS.kept, db)
+  const rows =
+    householdId === undefined
+      ? []
+      : await repository.findNotices(
+          userId,
+          householdId,
+          since,
+          LIMITS.kept,
+          db,
+        )
   const notices = rows
     .map(row => toView(row))
     .filter(notice => notice.meals.length > 0)
-  return { notices, planNotices }
+  return { notices, noticesAt: now.toISOString() }
+}
+
+/**
+ * Someone's notices about the household they're in, newest first, from the
+ * last two weeks, whether they're told, and `noticesAt`, when they were
+ * read, to mark them seen with. They're read in turn with changes to the
+ * household, at `at` or the database's time then, so a notice changed
+ * after them was changed after `noticesAt`, however long each took.
+ */
+export async function noticesFor(userId: number, at?: Date) {
+  const [membership, planNotices] = await Promise.all([
+    findMembership(userId),
+    repository.findPlanNotices(userId),
+  ])
+  const read = membership
+    ? await readHousehold(membership.householdId, async db => {
+        const now = at ?? (await repository.readClock(db))
+        return readNotices(userId, membership.householdId, now, db)
+      })
+    : await readNotices(userId, undefined, at ?? new Date())
+  return { ...read, planNotices }
 }
 
 /**
  * Marks these of someone's notices seen, but those changed since `at`, when
- * they were read: one that more dishes were added to since stays new.
+ * they were read: one that more dishes were added to since stays new. One
+ * changed at that very moment stays new too, as it may have been after.
  */
 export async function markSeen(
   userId: number,

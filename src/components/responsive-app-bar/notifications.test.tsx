@@ -37,11 +37,14 @@ const invitation = (id: number, from: string, name = ''): Invitation => ({
 
 // Monday, October 26, 2026, at noon where the tests run
 const NOW = new Date(2026, 9, 26, 12)
-const AT = NOW.toISOString()
 
 // A minute on the 26th, or another day, where the tests run
 const minute = (hour: number, min: number, day = 26) =>
   new Date(2026, 9, day, hour, min).toISOString()
+
+// When the server read the notices: by its clock, not the device's, which
+// says it's a little later
+const AT = minute(11, 58)
 
 const notice = (
   id: number,
@@ -84,6 +87,7 @@ const shows = (state: Partial<HouseholdState>) => {
 const push = jest.fn()
 
 beforeEach(() => {
+  localStorage.clear()
   resetHouseholdState()
   replies = {}
   shows({ invitations: [] })
@@ -495,6 +499,18 @@ describe('components/responsive-app-bar/notifications', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
+    it('shows the household’s plan on this device as one is opened, before the week loads', async () => {
+      // This device shows the person's own
+      localStorage.setItem('feast-planner:plan-scope', 'me')
+      shows({ notices: [notice(1)], noticesAt: AT })
+      render(<Notifications />)
+      const panel = await openBell()
+
+      await userEvent.click(notices(panel)[0])
+
+      expect(localStorage.getItem('feast-planner:plan-scope')).toBe('household')
+    })
+
     it('marks those it shows seen once it’s opened, and the count drops', async () => {
       shows({
         invitations: [invitation(30, 'Pat Doe', 'The Does')],
@@ -527,18 +543,23 @@ describe('components/responsive-app-bar/notifications', () => {
       expect(seenCalls()).toHaveLength(1)
     })
 
-    it('keeps one added to since they were loaded new, as the API does', async () => {
+    it('keeps one added to since they were read, or as they were, new, as the API does', async () => {
       shows({
-        notices: [notice(1), notice(2, { updatedAt: minute(12, 1) })],
+        notices: [
+          notice(1),
+          // After the server read them, though before the device's now
+          notice(2, { updatedAt: minute(11, 59) }),
+          notice(3, { updatedAt: AT }),
+        ],
         noticesAt: AT,
       })
       render(<Notifications />)
-      await bell('Notifications, 2 new')
+      await bell('Notifications, 3 new')
 
       await openBell()
 
-      expect(await bell('Notifications, 1 new')).toBeInTheDocument()
-      expect(seenBody()).toEqual({ ids: [1, 2], at: AT })
+      expect(await bell('Notifications, 2 new')).toBeInTheDocument()
+      expect(seenBody()).toEqual({ ids: [1, 2, 3], at: AT })
     })
 
     it('leaves them new when that fails, and tries again next time', async () => {

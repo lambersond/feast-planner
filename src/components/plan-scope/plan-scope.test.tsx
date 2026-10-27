@@ -2,6 +2,7 @@ import { act, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
+  choosePlanFor,
   choosePlanScope,
   forgetPlanScope,
   notePlanScope,
@@ -450,6 +451,24 @@ describe('components/plan-scope', () => {
       expect(replace).toHaveBeenCalledWith('/week?start=2026-11-01', {
         scroll: false,
       })
+    })
+
+    it('is chosen as a link with one is followed, so the page it opens loads it from the start', () => {
+      localStorage.setItem('feast-planner:plan-scope', 'me')
+      render(<Loader />)
+      expect(screen.getByText('loads me, changes 0')).toBeInTheDocument()
+
+      act(() => choosePlanFor('/week?start=2026-10-25&plan=household'))
+      expect(screen.getByText('loads household, changes 0')).toBeInTheDocument()
+
+      act(() => choosePlanFor('/shopping-list?plan=me'))
+      expect(screen.getByText('loads me, changes 0')).toBeInTheDocument()
+
+      // Other values, and links without one, leave it as it is
+      act(() => choosePlanFor('/week?plan=everyone'))
+      act(() => choosePlanFor('/recipes/4'))
+      expect(screen.getByText('loads me, changes 0')).toBeInTheDocument()
+      expect(replace).not.toHaveBeenCalled()
     })
 
     it('isn’t read by the plan’s loader, which every page has', () => {

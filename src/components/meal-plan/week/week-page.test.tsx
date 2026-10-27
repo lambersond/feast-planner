@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { WeekPage } from './week-page'
 import { resetHouseholdState } from '@/components/household/household-state'
-import { forgetPlanScope } from '@/components/plan-scope'
+import { choosePlanFor, forgetPlanScope } from '@/components/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
@@ -568,6 +568,39 @@ describe('components/meal-plan/week', () => {
       expect(replace).toHaveBeenCalledWith('/week?start=2026-10-11', {
         scroll: false,
       })
+    })
+
+    it('asks only for the household’s plan for a notice opened from the bell, on a device set to Just me', async () => {
+      localStorage.setItem('feast-planner:plan-scope', 'me')
+      const url = '/week?start=2026-10-11&plan=household'
+      // As the bell does when the notice is tapped
+      choosePlanFor(url)
+      jest
+        .mocked(useSearchParams)
+        .mockReturnValue(
+          new URL(url, 'http://test').searchParams as ReturnType<
+            typeof useSearchParams
+          >,
+        )
+
+      renderWeek(
+        {
+          ...THIS_WEEK,
+          household: IN_A_HOUSEHOLD,
+          mine: { planned: [], past: [] },
+        },
+        '2026-10-11',
+      )
+
+      expect(await screen.findByText('3 meals, 1 cooked')).toBeInTheDocument()
+      const plansAsked = jest
+        .mocked(globalThis.fetch)
+        .mock.calls.map(([asked]) => String(asked))
+        .filter(asked => asked.startsWith('/api/meal-plan'))
+      expect(plansAsked.length).toBeGreaterThan(0)
+      expect(
+        plansAsked.filter(asked => !asked.endsWith('scope=household')),
+      ).toEqual([])
     })
 
     it('has no switch out of a household', async () => {

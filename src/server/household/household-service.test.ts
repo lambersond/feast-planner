@@ -233,7 +233,11 @@ beforeEach(() => {
   push.pushConfigured.mockReturnValue(true)
   push.notify.mockResolvedValue(undefined as never)
   mealPlans.findUpcomingRecipeIds.mockResolvedValue([])
-  notices.noticesFor.mockResolvedValue({ notices: [], planNotices: true })
+  notices.noticesFor.mockResolvedValue({
+    notices: [],
+    noticesAt: NOW.toISOString(),
+    planNotices: true,
+  })
   inLibrary.mockResolvedValue(new Set())
   visible.mockResolvedValue(new Set())
 })
@@ -387,19 +391,21 @@ describe('server/household/household-service', () => {
         updatedAt: '2026-10-24T11:00:00.000Z',
         seen: false,
       }
+      // Read once changes to the household under way were done
+      const readAt = new Date(NOW.getTime() + 250).toISOString()
       notices.noticesFor.mockResolvedValue({
         notices: [notice],
+        noticesAt: readAt,
         planNotices: false,
       })
 
       const state = await getState(ALEX.id, NOW)
 
-      expect(notices.noticesFor).toHaveBeenCalledWith(ALEX.id, NOW)
+      // They're read at the time they're read, not when they were asked for
+      expect(notices.noticesFor).toHaveBeenCalledWith(ALEX.id)
       expect(state).toMatchObject({
         notices: [notice],
-        // When they were asked for, before they were read, so one changed
-        // while they were read stays new
-        noticesAt: NOW.toISOString(),
+        noticesAt: readAt,
         planNotices: false,
       })
     })

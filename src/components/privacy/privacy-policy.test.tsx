@@ -367,7 +367,7 @@ describe('components/privacy', () => {
         /When someone in the household plans meals/,
       ),
     ).toHaveTextContent(
-      'When someone in the household plans meals for it, everyone else in it is told, in Feast Planner’s bell and on the devices they turned notifications on for: who planned, by their first name, and each dish’s name, day and meal. Whoever planned isn’t told, and planning meals of your own tells nobody. Each person can turn this off for themselves on the Household page.',
+      'When someone in the household plans meals for it, everyone else in it is told who planned, by their first name, and what: in Feast Planner’s bell, with each dish’s name, day and meal, and on the devices they turned notifications on for, as Notifications below says. Whoever planned isn’t told, and planning meals of your own tells nobody. Each person can turn this off for themselves on the Household page.',
     )
   })
 
@@ -386,11 +386,11 @@ describe('components/privacy', () => {
         /Notices about your household’s meal plan are kept/,
       ),
     ).toHaveTextContent(
-      'Notices about your household’s meal plan are kept for you: your newest 30, each for up to 14 days after dishes were last added to it. Leaving the household deletes your notices about it; the others keep theirs about meals you planned, with your first name.',
+      'Notices about your household’s meal plan are kept for you: your newest 30, for 14 days after dishes were last added to each. Older ones aren’t shown, and are deleted the next time Feast Planner reads or writes your notices, as when you next open it. Leaving the household deletes your notices about it; the others keep theirs about meals you planned, with your first name.',
     )
   })
 
-  it('says the push about a plan says what the bell does, encrypted as the others are', () => {
+  it('says the push about a plan names one dish, or counts more, as the bell does, encrypted as the others are', () => {
     render(<PrivacyPolicy />)
 
     expect(
@@ -398,7 +398,7 @@ describe('components/privacy', () => {
         /When someone in your household plans meals for it/,
       ),
     ).toHaveTextContent(
-      'When someone in your household plans meals for it, they say what the bell does: who planned, by their first name, and the dishes, with the day and meal of each, encrypted as the others are. Turning these off on the Household page stops them for you, along with new notices about plans in the bell.',
+      'When someone in your household plans meals for it, they say what the bell does: who planned, by their first name, and, for one dish, its name, meal and day, or for more, how many, and the meal, day or days they’re for, encrypted as the others are. Turning these off on the Household page stops them for you, along with new notices about plans in the bell.',
     )
   })
 

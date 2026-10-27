@@ -172,6 +172,18 @@ export type PlanScopeChoice = ReturnType<typeof usePlanToLoad> & {
 const PLAN_PARAM = 'plan'
 
 /**
+ * Chooses the plan a link's address asks for on this device, with
+ * `plan=household` or `plan=me`, as it's followed, so the page it opens
+ * loads that plan from the start, rather than the one the device showed
+ * before it. The page still drops it from the address.
+ */
+export function choosePlanFor(href: string) {
+  const { searchParams } = new URL(href, globalThis.location.href)
+  const scope = planScopeSchema.safeParse(searchParams.get(PLAN_PARAM))
+  if (scope.success) choosePlanScope(scope.data)
+}
+
+/**
  * Chooses the plan the address asks for on this device, with `plan=household`
  * or `plan=me`, so a notice about the household's plan opens it whichever
  * plan the device shows. The address then drops it, keeping the rest, so

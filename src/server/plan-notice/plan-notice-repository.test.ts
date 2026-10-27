@@ -12,8 +12,9 @@ import {
   findPlanNotices,
   findRecipeTitles,
   markSeen,
+  readClock,
   setPlanNotices,
-  updateMeals,
+  updateUnseenMeals,
 } from './plan-notice-repository'
 import prismaClient from '@/lib/prisma'
 import type { PrismaClient } from '@prisma/client'
@@ -32,6 +33,9 @@ const NOW = new Date('2026-10-26T12:00:00.000Z')
 const TWO_WEEKS_AGO = new Date('2026-10-12T12:00:00.000Z')
 const NEWEST_FIRST = [{ updatedAt: 'desc' }, { id: 'desc' }]
 const DINNER = [{ date: '2026-10-26', slot: 'dinner', title: 'Chicken Tacos' }]
+// Not seen yet
+// eslint-disable-next-line unicorn/no-null -- an empty column, to Prisma
+const UNSEEN = { seenAt: null }
 
 // The SQL a raw query ran, with ? for each value, and the values
 function ranSql(raw: { mock: { calls: unknown[][] } }, call = 0) {
@@ -104,14 +108,35 @@ describe('server/plan-notice/plan-notice-repository', () => {
     })
   })
 
-  it('moves a notice on when dishes are added to it', async () => {
-    await updateMeals(5, DINNER as never, NOW, prisma)
+  it('moves a notice on when dishes are added to it, while it’s unseen', async () => {
+    prisma.planNotice.updateMany.mockResolvedValue({ count: 1 })
 
-    expect(prisma.planNotice.update).toHaveBeenCalledWith({
-      where: { id: 5 },
+    await expect(
+      updateUnseenMeals(5, DINNER as never, NOW, prisma),
+    ).resolves.toBe(true)
+
+    expect(prisma.planNotice.updateMany).toHaveBeenCalledWith({
+      where: { id: 5, ...UNSEEN },
       data: { meals: DINNER, updatedAt: NOW },
-      select: { id: true },
     })
+  })
+
+  it('leaves a notice seen since it was read as it was seen', async () => {
+    prisma.planNotice.updateMany.mockResolvedValue({ count: 0 })
+
+    await expect(
+      updateUnseenMeals(5, DINNER as never, NOW, prisma),
+    ).resolves.toBe(false)
+  })
+
+  it('reads the time by the database’s clock, as of when it’s asked', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ now: NOW }])
+
+    await expect(readClock(prisma)).resolves.toBe(NOW)
+
+    const { sql, values } = ranSql(prisma.$queryRaw)
+    expect(sql).toBe('SELECT clock_timestamp() AS now')
+    expect(values).toEqual([])
   })
 
   it('deletes someone’s notices over 14 days old, and past their newest 30', async () => {
@@ -144,14 +169,15 @@ describe('server/plan-notice/plan-notice-repository', () => {
     expect(prisma.planNotice.deleteMany).toHaveBeenCalledTimes(1)
   })
 
-  it('reads only someone’s notices about the household they’re in now', async () => {
+  it('reads only someone’s notices about a household, while they’re in it', async () => {
     prisma.planNotice.findMany.mockResolvedValue([])
 
-    await findNotices(1, TWO_WEEKS_AGO, 30)
+    await findNotices(1, 40, TWO_WEEKS_AGO, 30, prisma)
 
     expect(prisma.planNotice.findMany).toHaveBeenCalledWith({
       where: {
         userId: 1,
+        householdId: 40,
         updatedAt: { gte: TWO_WEEKS_AGO },
         household: { members: { some: { userId: 1 } } },
       },
@@ -167,7 +193,7 @@ describe('server/plan-notice/plan-notice-repository', () => {
     })
   })
 
-  it('marks seen only the person’s notices not seen yet and not changed since they were read', async () => {
+  it('marks seen only the person’s notices not seen yet and changed before they were read', async () => {
     const at = new Date('2026-10-26T11:59:00.000Z')
 
     await markSeen(1, [5, 6], at, NOW)
@@ -176,9 +202,9 @@ describe('server/plan-notice/plan-notice-repository', () => {
       where: {
         id: { in: [5, 6] },
         userId: 1,
-        // eslint-disable-next-line unicorn/no-null -- an empty column, to Prisma
-        seenAt: null,
-        updatedAt: { lte: at },
+        ...UNSEEN,
+        // One changed at the same moment may have changed after
+        updatedAt: { lt: at },
       },
       data: { seenAt: NOW },
     })

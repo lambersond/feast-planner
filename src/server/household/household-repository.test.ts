@@ -15,6 +15,7 @@ import {
   findInvitationTo,
   findInvitationsTo,
   findUserIdsByEmail,
+  readHousehold,
   renewInvite,
 } from './household-repository'
 import prismaClient from '@/lib/prisma'
@@ -67,6 +68,31 @@ describe('server/household/household-repository', () => {
       expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
         change.mock.invocationCallOrder[0],
       )
+    })
+  })
+
+  describe('readHousehold', () => {
+    it('takes the household’s lock, shared with other reads, in its transaction before reading', async () => {
+      const read = jest.fn().mockResolvedValue('read')
+
+      await expect(readHousehold(40, read)).resolves.toBe('read')
+
+      const { sql, values } = ranSql(prisma.$executeRaw)
+      expect(sql).toBe('SELECT pg_advisory_xact_lock_shared(?::int, ?::int)')
+      expect(values).toEqual([expect.any(Number), 40])
+      expect(read).toHaveBeenCalledWith(prisma)
+      expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        read.mock.invocationCallOrder[0],
+      )
+    })
+
+    it('takes the same lock as changes do', async () => {
+      await changeHousehold(40, jest.fn())
+      await readHousehold(40, jest.fn())
+
+      const change = ranSql(prisma.$executeRaw, 0)
+      const read = ranSql(prisma.$executeRaw, 1)
+      expect(read.values).toEqual(change.values)
     })
   })
 

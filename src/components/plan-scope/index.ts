@@ -1,4 +1,5 @@
 export {
+  choosePlanFor,
   choosePlanScope,
   forgetPlanScope,
   notePlanScope,

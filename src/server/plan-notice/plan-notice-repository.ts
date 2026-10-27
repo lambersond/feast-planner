@@ -12,6 +12,10 @@ const NEWEST_FIRST: Prisma.PlanNoticeOrderByWithRelationInput[] = [
   { id: 'desc' },
 ]
 
+// Not seen yet
+// eslint-disable-next-line unicorn/no-null -- how Prisma finds an empty column
+const UNSEEN = { seenAt: null }
+
 const noticeFields = {
   id: true,
   actorName: true,
@@ -30,6 +34,16 @@ export type NewPlanNotice = {
   actorId: number
   actorName: string
   meals: PlanNoticeMeal[]
+}
+
+/**
+ * The time by the database's clock, which every server writing or reading
+ * notices shares, so one's time can be set against another's.
+ */
+export async function readClock(db: Db = prisma) {
+  const [{ now }] = await db.$queryRaw<[{ now: Date }]>`
+    SELECT clock_timestamp() AS now`
+  return now
 }
 
 /**
@@ -84,18 +98,22 @@ export async function createNotice(
   })
 }
 
-/** Gives a notice its dishes, as it is when they were added. */
-export async function updateMeals(
+/**
+ * Gives a notice its dishes, as it is when they were added, unless it's
+ * been seen since it was read: what was seen stays as it was. Whether it
+ * was still unseen.
+ */
+export async function updateUnseenMeals(
   id: number,
   meals: PlanNoticeMeal[],
   now: Date,
   db: Db = prisma,
 ) {
-  await db.planNotice.update({
-    where: { id },
+  const { count } = await db.planNotice.updateMany({
+    where: { id, ...UNSEEN },
     data: { meals, updatedAt: now },
-    select: { id: true },
   })
+  return count > 0
 }
 
 /**
@@ -125,13 +143,20 @@ export async function deleteOldNotices(
 }
 
 /**
- * Someone's newest notices about the household they're in now, changed
- * since `since`.
+ * Someone's newest notices about a household, changed since `since`, while
+ * they're in it.
  */
-export function findNotices(userId: number, since: Date, take: number) {
-  return prisma.planNotice.findMany({
+export function findNotices(
+  userId: number,
+  householdId: number,
+  since: Date,
+  take: number,
+  db: Db = prisma,
+) {
+  return db.planNotice.findMany({
     where: {
       userId,
+      householdId,
       updatedAt: { gte: since },
       household: { members: { some: { userId } } },
     },
@@ -142,8 +167,8 @@ export function findNotices(userId: number, since: Date, take: number) {
 }
 
 /**
- * Marks these of someone's notices seen, of those not seen yet and not
- * changed since `at`.
+ * Marks these of someone's notices seen, of those not seen yet and changed
+ * before `at`: one changed at the same moment may have changed after it.
  */
 export async function markSeen(
   userId: number,
@@ -155,9 +180,8 @@ export async function markSeen(
     where: {
       id: { in: ids },
       userId,
-      // eslint-disable-next-line unicorn/no-null -- how Prisma finds an empty column
-      seenAt: null,
-      updatedAt: { lte: at },
+      ...UNSEEN,
+      updatedAt: { lt: at },
     },
     data: { seenAt: now },
   })

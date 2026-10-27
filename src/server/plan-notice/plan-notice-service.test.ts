@@ -1,6 +1,10 @@
 /** @jest-environment node */
 import { Prisma } from '@prisma/client'
-import { changeHousehold } from '../household/household-repository'
+import {
+  changeHousehold,
+  findMembership,
+  readHousehold,
+} from '../household/household-repository'
 import * as repository from './plan-notice-repository'
 import {
   markSeen,
@@ -19,13 +23,16 @@ jest.mock('@/server/push', () => ({
 }))
 jest.mock('../household/household-repository', () => ({
   changeHousehold: jest.fn(),
+  findMembership: jest.fn(),
+  readHousehold: jest.fn(),
 }))
 jest.mock('./plan-notice-repository', () => ({
+  readClock: jest.fn(),
   findMembers: jest.fn(),
   findRecipeTitles: jest.fn(),
   findLatestFrom: jest.fn(),
   createNotice: jest.fn(),
-  updateMeals: jest.fn(),
+  updateUnseenMeals: jest.fn(),
   deleteOldNotices: jest.fn(),
   findNotices: jest.fn(),
   markSeen: jest.fn(),
@@ -37,9 +44,13 @@ jest.mock('./plan-notice-repository', () => ({
 const repo = jest.mocked(repository)
 const push = jest.mocked(pushService)
 const inTurn = jest.mocked(changeHousehold)
+const readInTurn = jest.mocked(readHousehold)
+const membershipOf = jest.mocked(findMembership)
 
 // The transaction changes to the household are made in, one at a time
 const TX = { transaction: 'household' } as never
+// The transaction a bell reads it in, between changes
+const READ_TX = { transaction: 'household, read' } as never
 const HOUSEHOLD = 40
 // Monday, October 26, 2026
 const NOW = new Date('2026-10-26T12:00:00.000Z')
@@ -116,12 +127,54 @@ const keep = (notice: Omit<Stored, 'id'>) => {
   return kept
 }
 
+// The household's lock, as the database keeps it: each change to the
+// household, and each read of it, waits for those that asked before it
+let lockedUntil: Promise<unknown>
+function inLockOrder<T>(run: () => Promise<T>) {
+  const ran = lockedUntil.then(run)
+  lockedUntil = ran.catch(() => {})
+  return ran
+}
+
+// Holds the household's lock, as another change to it would, until let go
+async function holdLock() {
+  let holding!: VoidFunction
+  let letGo!: VoidFunction
+  const held = new Promise<void>(resolve => (holding = resolve))
+  const done = inLockOrder(() => {
+    holding()
+    return new Promise<void>(resolve => (letGo = resolve))
+  })
+  await held
+  return { done, letGo }
+}
+
+// Lets what's been started run until it waits for the lock
+const untilWaiting = () => new Promise(resolve => setImmediate(resolve))
+
+// The database's clock
+let clock: Date
+
 // The repository as the database would answer, so what's written once is
 // what's read next
 beforeEach(() => {
   stored = []
   members = [ALEX, SAM, JO, KIM]
-  inTurn.mockImplementation(async (_id, change) => change(TX))
+  lockedUntil = Promise.resolve()
+  clock = NOW
+  // A millisecond passes between one look at the clock and the next
+  repo.readClock.mockImplementation(async () => {
+    const now = clock
+    clock = new Date(clock.getTime() + 1)
+    return now
+  })
+  inTurn.mockImplementation((_id, change) => inLockOrder(() => change(TX)))
+  readInTurn.mockImplementation((_id, read) => inLockOrder(() => read(READ_TX)))
+  membershipOf.mockImplementation(async userId =>
+    members.some(member => member.id === userId)
+      ? { householdId: HOUSEHOLD }
+      : undefined,
+  )
   repo.findMembers.mockImplementation((async () =>
     members.map(person => ({
       userId: person.id,
@@ -144,10 +197,12 @@ beforeEach(() => {
     // eslint-disable-next-line unicorn/no-null -- an empty column, as Prisma gives it
     keep({ ...notice, seenAt: null, updatedAt: now })
   })
-  repo.updateMeals.mockImplementation(async (id, meals, now) => {
-    const notice = stored.find(row => row.id === id) as Stored
+  repo.updateUnseenMeals.mockImplementation(async (id, meals, now) => {
+    const notice = stored.find(row => row.id === id && !row.seenAt)
+    if (!notice) return false
     notice.meals = meals
     notice.updatedAt = now
+    return true
   })
   repo.deleteOldNotices.mockImplementation(async (userId, keptAfter, count) => {
     const theirs = newestFirst(stored.filter(row => row.userId === userId))
@@ -161,6 +216,7 @@ beforeEach(() => {
   })
   repo.findNotices.mockImplementation((async (
     userId: number,
+    householdId: number,
     since: Date,
     take: number,
   ) =>
@@ -168,10 +224,21 @@ beforeEach(() => {
       stored.filter(
         row =>
           row.userId === userId &&
+          row.householdId === householdId &&
           row.updatedAt >= since &&
           members.some(member => member.id === userId),
       ),
     ).slice(0, take)) as never)
+  repo.markSeen.mockImplementation(async (userId, ids, at, now) => {
+    for (const row of stored) {
+      const marked =
+        row.userId === userId &&
+        ids.includes(row.id) &&
+        !row.seenAt &&
+        row.updatedAt < at
+      if (marked) row.seenAt = now
+    }
+  })
   repo.findPlanNotices.mockImplementation(
     async userId =>
       members.find(member => member.id === userId)?.planNotices ?? true,
@@ -185,6 +252,24 @@ async function bellOf(person: Person, now = NOW) {
   const { notices } = await noticesFor(person.id, now)
   return notices
 }
+
+// Marks seen those Alex's bell showed new, as it does once it's opened
+async function opened(read: Awaited<ReturnType<typeof noticesFor>>) {
+  const shownNew = read.notices.filter(notice => !notice.seen)
+  await markSeen(
+    ALEX.id,
+    shownNew.map(notice => notice.id),
+    new Date(read.noticesAt),
+    later(30),
+  )
+}
+
+// Whether each of someone's notices has been seen, and its dishes
+const seenOf = (person: Person) =>
+  noticesOf(person).map(({ meals, seenAt }) => ({
+    meals,
+    seen: Boolean(seenAt),
+  }))
 
 // Who was sent which push notifications, in the order they were sent
 const pushes = () =>
@@ -257,6 +342,22 @@ describe('server/plan-notice/plan-notice-service', () => {
       expect(stored.map(notice => notice.userId)).toEqual([ALEX.id])
     })
 
+    it('writes them as changed when it’s the household’s turn, by the database’s clock', async () => {
+      // Another change to the household is under way
+      const lock = await holdLock()
+      const telling = tellHousehold(planOf(SAM), [planned(10)])
+      clock = later(1)
+      lock.letGo()
+      await Promise.all([lock.done, telling])
+
+      expect(repo.readClock).toHaveBeenCalledWith(TX)
+      expect(repo.createNotice).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: ALEX.id }),
+        later(1),
+        TX,
+      )
+    })
+
     it('tells nobody once whoever planned has left, taking their recipes', async () => {
       const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
       members = [ALEX, JO]
@@ -323,7 +424,7 @@ describe('server/plan-notice/plan-notice-service', () => {
           seen: false,
         }),
       ])
-      expect(repo.updateMeals).toHaveBeenCalledWith(
+      expect(repo.updateUnseenMeals).toHaveBeenCalledWith(
         expect.any(Number),
         [dish(10), dish(11)],
         later(10),
@@ -375,6 +476,29 @@ describe('server/plan-notice/plan-notice-service', () => {
       ])
     })
 
+    it('makes a new notice of the dishes when the last one is seen while they’re added', async () => {
+      await tellHousehold(planOf(SAM), [planned(10)], NOW)
+      push.notify.mockClear()
+      const findLatest = repo.findLatestFrom.getMockImplementation()
+      repo.findLatestFrom.mockImplementation(async (userId, ...rest) => {
+        const latest = await findLatest?.(userId, ...rest)
+        const read = latest && { ...latest }
+        // Alex's bell marks it seen once it's been read here, as unseen
+        if (userId === ALEX.id) noticesOf(ALEX)[0].seenAt = later(9)
+        return read
+      })
+
+      await tellHousehold(planOf(SAM), [planned(11)], later(10))
+
+      expect(seenOf(ALEX)).toEqual([
+        { meals: [dish(11)], seen: false },
+        { meals: [dish(10)], seen: true },
+      ])
+      expect(pushes()[0]).toEqual(
+        pushTo(ALEX, 'Sam added Rice to dinner on Mon, Oct 26'),
+      )
+    })
+
     it('makes a new notice for another planner', async () => {
       await tellHousehold(planOf(SAM), [planned(10)], NOW)
       await tellHousehold(planOf(ALEX), [planned(11)], later(10))
@@ -407,7 +531,7 @@ describe('server/plan-notice/plan-notice-service', () => {
 
       await tellHousehold(planOf(SAM), [planned(14)], later(10))
 
-      expect(repo.updateMeals).not.toHaveBeenCalled()
+      expect(repo.updateUnseenMeals).not.toHaveBeenCalled()
       expect(noticesOf(ALEX)).toEqual([
         expect.objectContaining({ updatedAt: NOW }),
       ])
@@ -609,6 +733,7 @@ describe('server/plan-notice/plan-notice-service', () => {
           }),
           expect.objectContaining({ from: 'Sam', seen: true }),
         ],
+        noticesAt: later(10).toISOString(),
         planNotices: true,
       })
     })
@@ -616,6 +741,7 @@ describe('server/plan-notice/plan-notice-service', () => {
     it('says when the person turned them off', async () => {
       await expect(noticesFor(KIM.id, NOW)).resolves.toEqual({
         notices: [],
+        noticesAt: NOW.toISOString(),
         planNotices: false,
       })
     })
@@ -624,10 +750,61 @@ describe('server/plan-notice/plan-notice-service', () => {
       await noticesFor(ALEX.id, NOW)
 
       const since = new Date(NOW.getTime() - 14 * DAY_MS)
-      expect(repo.deleteOldNotices).toHaveBeenCalledWith(ALEX.id, since, 30)
-      expect(repo.findNotices).toHaveBeenCalledWith(ALEX.id, since, 30)
+      expect(repo.deleteOldNotices).toHaveBeenCalledWith(
+        ALEX.id,
+        since,
+        30,
+        READ_TX,
+      )
+      expect(repo.findNotices).toHaveBeenCalledWith(
+        ALEX.id,
+        HOUSEHOLD,
+        since,
+        30,
+        READ_TX,
+      )
       expect(repo.deleteOldNotices.mock.invocationCallOrder[0]).toBeLessThan(
         repo.findNotices.mock.invocationCallOrder[0],
+      )
+    })
+
+    it('reads them, and when, in the household’s turn, by the database’s clock', async () => {
+      // A change to the household is under way
+      const lock = await holdLock()
+      const reading = noticesFor(ALEX.id)
+      await untilWaiting()
+      clock = later(1)
+      lock.letGo()
+      await lock.done
+
+      const { noticesAt } = await reading
+      expect(readInTurn).toHaveBeenCalledWith(HOUSEHOLD, expect.any(Function))
+      expect(repo.readClock).toHaveBeenCalledWith(READ_TX)
+      expect(noticesAt).toBe(later(1).toISOString())
+      expect(repo.findNotices).toHaveBeenCalledWith(
+        ALEX.id,
+        HOUSEHOLD,
+        new Date(later(1).getTime() - 14 * DAY_MS),
+        30,
+        READ_TX,
+      )
+    })
+
+    it('reads none for someone in no household, still deleting their old ones', async () => {
+      members = [SAM, JO]
+
+      await expect(noticesFor(ALEX.id, NOW)).resolves.toEqual({
+        notices: [],
+        noticesAt: NOW.toISOString(),
+        planNotices: true,
+      })
+      expect(readInTurn).not.toHaveBeenCalled()
+      expect(repo.findNotices).not.toHaveBeenCalled()
+      expect(repo.deleteOldNotices).toHaveBeenCalledWith(
+        ALEX.id,
+        new Date(NOW.getTime() - 14 * DAY_MS),
+        30,
+        undefined,
       )
     })
 
@@ -644,6 +821,44 @@ describe('server/plan-notice/plan-notice-service', () => {
       })
 
       await expect(bellOf(ALEX)).resolves.toEqual([])
+    })
+  })
+
+  describe('seen, after a bell read while dishes were being added', () => {
+    it('shows dishes added in a turn before it reads, and marks them seen', async () => {
+      await tellHousehold(planOf(SAM), [planned(10)])
+      const lock = await holdLock()
+      const adding = tellHousehold(planOf(SAM), [planned(11)])
+      const reading = noticesFor(ALEX.id)
+      await untilWaiting()
+      clock = later(1)
+      lock.letGo()
+      await Promise.all([lock.done, adding])
+      const read = await reading
+
+      expect(read.notices.map(notice => notice.meals)).toEqual([
+        [dish(10), dish(11)],
+      ])
+      await opened(read)
+      expect(noticesOf(ALEX)[0].seenAt).toEqual(later(30))
+    })
+
+    it('keeps dishes added in a turn after it reads new, though what it showed is seen', async () => {
+      await tellHousehold(planOf(SAM), [planned(10)])
+      const lock = await holdLock()
+      const reading = noticesFor(ALEX.id)
+      await untilWaiting()
+      const adding = tellHousehold(planOf(SAM), [planned(11)])
+      clock = later(1)
+      lock.letGo()
+      await Promise.all([lock.done, adding])
+      const read = await reading
+
+      expect(read.notices.map(notice => notice.meals)).toEqual([[dish(10)]])
+      await opened(read)
+      expect(seenOf(ALEX)).toEqual([
+        { meals: [dish(10), dish(11)], seen: false },
+      ])
     })
   })
 

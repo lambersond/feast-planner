@@ -12,6 +12,7 @@ import {
   useHouseholdState,
 } from '@/components/household/household-state'
 import { InvitationList } from '@/components/household/invitation-list'
+import { choosePlanFor } from '@/components/plan-scope'
 import { useNow } from '@/hooks/use-now'
 import { markNoticesSeen } from '@/utils/household-api'
 import { noticeWhen, planNoticeText } from '@/utils/plan-notice'
@@ -38,13 +39,13 @@ const newCount = (state?: HouseholdState) =>
     : 0
 
 // Marks these notices seen in what's loaded, but those added to since `at`,
-// as the API does
+// or at that moment, as the API does
 const markSeen =
   (ids: ReadonlySet<number>, at: string) =>
   (state: HouseholdState): HouseholdState => ({
     ...state,
     notices: state.notices.map(notice =>
-      ids.has(notice.id) && Date.parse(notice.updatedAt) <= Date.parse(at)
+      ids.has(notice.id) && Date.parse(notice.updatedAt) < Date.parse(at)
         ? { ...notice, seen: true }
         : notice,
     ),
@@ -109,7 +110,12 @@ function NoticeList({
             <li key={notice.id}>
               <Link
                 href={notice.url}
-                onClick={onOpen}
+                onClick={() => {
+                  // The household's, before the week opens, so it doesn't
+                  // load the plan this device showed first
+                  choosePlanFor(notice.url)
+                  onOpen()
+                }}
                 className='grid grid-cols-[0.5rem_minmax(0,1fr)] gap-x-2.5 rounded-xl px-2 py-2.5 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-primary'
               >
                 {fresh && (
