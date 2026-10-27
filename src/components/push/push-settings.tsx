@@ -65,7 +65,7 @@ const SAYS: Record<Said, string> = {
   unsupported: 'This browser can’t show notifications from Feast Planner.',
   blocked:
     'Notifications from Feast Planner are blocked on this device. To turn them back on, allow them for this site in your browser’s settings, or for Feast Planner in your phone’s settings.',
-  off: 'Get a notification here when someone invites you to a household, or joins yours.',
+  off: 'Get a notification here when someone invites you to a household, joins yours, or plans meals for it.',
   on: 'Notifications are on for this device.',
 }
 
