@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UpcomingMeals } from './upcoming-meals'
 import { resetHouseholdState } from '@/components/household/household-state'
@@ -7,11 +7,12 @@ import { useModals } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
   useLoadPlannedMeals,
+  useMealHistory,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
 import { householdState } from '@/utils/household-fixtures'
 import type { HouseholdState } from '@/schemas/household-schema'
-import type { PlannedMeal } from '@/schemas/meal-plan-schema'
+import type { PlannedMeal, RecentMeal } from '@/schemas/meal-plan-schema'
 import type { RecipeSummary } from '@/schemas/recipe-schema'
 
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
@@ -78,6 +79,12 @@ type Api = {
   planned?: PlannedMeal[]
   /** The person's own plan, when they're in a household. */
   mine?: PlannedMeal[]
+  /** The plan's meals of days before today, asked for by the days they're on. */
+  past?: PlannedMeal[]
+  /** The person's own meals of days before today, when they're in a household. */
+  pastMine?: PlannedMeal[]
+  /** Holds back the days before today until it settles. */
+  pastHeld?: Promise<void>
   planStatus?: number
   removeStatus?: number
   cookStatus?: number
@@ -85,6 +92,8 @@ type Api = {
   household?: HouseholdState
   /** Whether the API gives the person's own plan when asked for the household's. */
   fallsBack?: boolean
+  /** What was had lately, as picking goes by; it fails without. */
+  had?: RecentMeal[]
 }
 
 function mockApi({
@@ -92,18 +101,29 @@ function mockApi({
   recipesStatus = 200,
   planned = [],
   mine,
+  past = [],
+  pastMine,
+  pastHeld = Promise.resolve(),
   planStatus = 200,
   removeStatus = 204,
   cookStatus = 204,
   household,
   fallsBack = false,
+  had,
 }: Api) {
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
     if (url === '/api/user') return reply({ recipes }, recipesStatus)
     if (url === '/api/household' && household) return reply(household)
+    if (url.startsWith('/api/meal-plan/history?') && had) {
+      return reply({ recipes: had })
+    }
     if (url.startsWith('/api/meal-plan?')) {
-      const asked = new URL(url, 'http://test').searchParams.get('scope')
-      const scope = fallsBack ? 'me' : asked
+      const params = new URL(url, 'http://test').searchParams
+      const scope = fallsBack ? 'me' : params.get('scope')
+      if (params.has('to')) {
+        const meals = scope === 'me' && pastMine ? pastMine : past
+        return pastHeld.then(() => reply({ meals, scope }))
+      }
       const meals = scope === 'me' && mine ? mine : planned
       return reply({ meals, scope }, planStatus)
     }
@@ -124,6 +144,12 @@ function Home() {
   useLoadRecipes(true)
   useLoadPlannedMeals(true)
   return <UpcomingMeals />
+}
+
+// The recipes had lately, which picking goes by
+function HadLately() {
+  const had = useMealHistory()
+  return <output aria-label='Had lately'>{[...had.keys()].join(', ')}</output>
 }
 
 function renderHome(api: Api = {}) {
@@ -194,6 +220,17 @@ async function fromMenu(when: string, item: string) {
     within(screen.getByRole('dialog')).getByRole('button', { name: item }),
   )
 }
+
+// The card asking about the meals of the days just gone
+const card = () => screen.queryByRole('region', { name: 'Did you cook these?' })
+const button = (name: string) => screen.findByRole('button', { name })
+
+// Each meal taken off the plan, with the plan it was on
+const removeRequests = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([, init]) => init?.method === 'DELETE')
+    .map(([url, init]) => [url, JSON.parse(String(init?.body)).scope])
 
 const planRequests = () =>
   jest
@@ -575,6 +612,336 @@ describe('components/meal-plan/upcoming-meals', () => {
     })
   })
 
+  describe('asking about the days just gone', () => {
+    it('asks about the meals of the three days before today nobody marked cooked, the latest first', async () => {
+      renderHome({
+        // Breakfast is over by noon, and still on the plan below
+        planned: [
+          meal(1, '2026-10-10', 'breakfast'),
+          meal(2, '2026-10-10', 'dinner'),
+        ],
+        past: [
+          // Further back than it asks
+          meal(3, '2026-10-06', 'dinner'),
+          meal(4, '2026-10-07', 'dinner'),
+          { ...meal(4, '2026-10-08', 'lunch'), cookedOn: '2026-10-08' },
+          // Its recipe has since been deleted
+          meal(99, '2026-10-08', 'dinner'),
+          meal(1, '2026-10-09', 'breakfast'),
+          meal(2, '2026-10-09', 'dinner'),
+          meal(3, '2026-10-09', 'dinner'),
+        ],
+      })
+
+      const asked = within(
+        await screen.findByRole('region', { name: 'Did you cook these?' }),
+      )
+      expect(
+        asked
+          .getAllByRole('button', { name: /^Cooked: / })
+          .map(cooked => cooked.getAttribute('aria-label')),
+      ).toEqual([
+        'Cooked: yesterday’s dinner',
+        'Cooked: yesterday’s breakfast',
+        'Cooked: Wednesday’s dinner',
+      ])
+      const [dinner, , wednesday] = asked.getAllByRole('listitem')
+      expect(dinner).toHaveTextContent(
+        /^YesterdayOct 9DinnerChicken Tikkawith RiceCookedDidn’t cook$/,
+      )
+      expect(
+        within(dinner).getByRole('link', { name: 'Chicken Tikka' }),
+      ).toHaveAttribute('href', '/recipes/2')
+      expect(
+        within(dinner).getByRole('button', {
+          name: 'Didn’t cook yesterday’s dinner',
+        }),
+      ).toBeInTheDocument()
+      expect(wednesday).toHaveTextContent(/^WednesdayOct 7DinnerChili/)
+      // It sits above the next meal
+      expect(
+        screen
+          .getByRole('region', { name: 'Did you cook these?' })
+          .compareDocumentPosition(upNext()),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(planRequests()).toContain(
+        '/api/meal-plan?from=2026-10-07&to=2026-10-09&scope=household',
+      )
+    })
+
+    it('marks every dish of a meal cooked, and can put it back', async () => {
+      renderHome({
+        past: [
+          meal(2, '2026-10-09', 'dinner'),
+          meal(3, '2026-10-09', 'dinner'),
+          meal(4, '2026-10-08', 'dinner'),
+        ],
+      })
+
+      await userEvent.click(await button('Cooked: yesterday’s dinner'))
+
+      expect(
+        await screen.findByText('Marked yesterday’s dinner cooked.'),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Cooked: yesterday’s dinner' }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Rice' }),
+      ).not.toBeInTheDocument()
+      // On to the next meal asked about
+      const thursday = screen.getByRole('button', {
+        name: 'Cooked: Thursday’s dinner',
+      })
+      await waitFor(() => expect(thursday).toHaveFocus())
+      expect(cookRequests()).toEqual([
+        { ids: [1, 2], cooked: true, today: '2026-10-10', scope: 'household' },
+      ])
+
+      await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+      const back = await button('Cooked: yesterday’s dinner')
+      await waitFor(() => expect(back).toHaveFocus())
+      expect(screen.getByRole('link', { name: 'Rice' })).toBeInTheDocument()
+      expect(screen.queryByText(/^Marked/)).not.toBeInTheDocument()
+      expect(cookRequests().at(-1)).toEqual({
+        ids: [1, 2],
+        cooked: false,
+        today: '2026-10-10',
+        scope: 'household',
+      })
+    })
+
+    it('takes every dish of a meal that wasn’t cooked off the plan', async () => {
+      renderHome({
+        past: [
+          meal(2, '2026-10-09', 'dinner'),
+          meal(3, '2026-10-09', 'dinner'),
+          meal(4, '2026-10-08', 'dinner'),
+        ],
+      })
+
+      await userEvent.click(await button('Didn’t cook yesterday’s dinner'))
+
+      expect(
+        await screen.findByText('Took yesterday’s dinner off the plan.'),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /yesterday’s dinner/ }),
+      ).not.toBeInTheDocument()
+      // There's nothing to undo
+      expect(
+        screen.queryByRole('button', { name: 'Undo' }),
+      ).not.toBeInTheDocument()
+      const thursday = screen.getByRole('button', {
+        name: 'Cooked: Thursday’s dinner',
+      })
+      await waitFor(() => expect(thursday).toHaveFocus())
+      expect(removeRequests()).toEqual([
+        ['/api/meal-plan/1', 'household'],
+        ['/api/meal-plan/2', 'household'],
+      ])
+      expect(cookRequests()).toEqual([])
+
+      // The last one goes, and the card with it
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Didn’t cook Thursday’s dinner' }),
+      )
+
+      await waitFor(() => expect(card()).not.toBeInTheDocument())
+      expect(
+        screen.getByText('Took Thursday’s dinner off the plan.'),
+      ).toBeInTheDocument()
+      await waitFor(() =>
+        expect(
+          screen.getByRole('heading', { name: 'Meal plan' }),
+        ).toHaveFocus(),
+      )
+    })
+
+    it('moves focus to the meal before once the last is marked, then to Undo', async () => {
+      renderHome({
+        past: [
+          meal(2, '2026-10-09', 'dinner'),
+          meal(4, '2026-10-08', 'dinner'),
+        ],
+      })
+
+      await userEvent.click(await button('Cooked: Thursday’s dinner'))
+
+      const yesterday = await button('Cooked: yesterday’s dinner')
+      await waitFor(() => expect(yesterday).toHaveFocus())
+
+      await userEvent.click(yesterday)
+
+      await waitFor(() => expect(card()).not.toBeInTheDocument())
+      expect(
+        screen.getByText('Marked yesterday’s dinner cooked.'),
+      ).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus(),
+      )
+    })
+
+    it.each([
+      ['Cooked: yesterday’s dinner', 'That meal couldn’t be marked cooked.'],
+      ['Didn’t cook yesterday’s dinner', 'That meal couldn’t be removed.'],
+    ])('keeps a meal it couldn’t change, with “%s”', async (name, message) => {
+      renderHome({
+        past: [meal(2, '2026-10-09', 'dinner')],
+        cookStatus: 500,
+        removeStatus: 500,
+      })
+
+      await userEvent.click(await button(name))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(message)
+      const again = screen.getByRole('button', { name })
+      expect(again).toBeEnabled()
+      await waitFor(() => expect(again).toHaveFocus())
+      expect(screen.queryByText(/^(Marked|Took)/)).not.toBeInTheDocument()
+    })
+
+    it('asks only once it knows what to ask about', async () => {
+      let release: VoidFunction | undefined
+      renderHome({
+        planned: [meal(2, '2026-10-10', 'dinner')],
+        past: [meal(4, '2026-10-09', 'dinner')],
+        pastHeld: new Promise(resolve => {
+          release = resolve
+        }),
+      })
+
+      await screen.findByRole('region', { name: 'Up next' })
+      expect(card()).not.toBeInTheDocument()
+
+      await act(async () => release?.())
+
+      expect(
+        await screen.findByRole('region', { name: 'Did you cook these?' }),
+      ).toBeInTheDocument()
+    })
+
+    it('asks about the plan chosen, and marks meals on it', async () => {
+      renderHome({
+        household: IN_A_HOUSEHOLD,
+        past: [meal(2, '2026-10-09', 'dinner')],
+        mine: [],
+        pastMine: [meal(4, '2026-10-08', 'lunch')],
+      })
+      expect(await button('Cooked: yesterday’s dinner')).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('radio', { name: 'Just me' }))
+      await userEvent.click(await button('Cooked: Thursday’s lunch'))
+
+      expect(
+        await screen.findByText('Marked Thursday’s lunch cooked.'),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Cooked: yesterday’s dinner' }),
+      ).not.toBeInTheDocument()
+      expect(planRequests().filter(url => url.includes('&to='))).toEqual([
+        '/api/meal-plan?from=2026-10-07&to=2026-10-09&scope=household',
+        '/api/meal-plan?from=2026-10-07&to=2026-10-09&scope=me',
+      ])
+      expect(cookRequests()).toEqual([
+        { ids: [2], cooked: true, today: '2026-10-10', scope: 'me' },
+      ])
+    })
+
+    it('keeps a meal marked while it was asking again', async () => {
+      const dinner = meal(2, '2026-10-09', 'dinner')
+      renderHome({ past: [dinner] })
+      await button('Cooked: yesterday’s dinner')
+
+      // The tab comes back into view, and the meal is marked cooked before
+      // the meals asked about have loaded again
+      let release: VoidFunction | undefined
+      mockApi({
+        past: [dinner],
+        pastHeld: new Promise(resolve => {
+          release = resolve
+        }),
+      })
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await userEvent.click(screen.getByRole('button', { name: /^Cooked/ }))
+      await screen.findByText('Marked yesterday’s dinner cooked.')
+      await act(async () => release?.())
+
+      expect(card()).not.toBeInTheDocument()
+    })
+
+    it('asks again when the tab comes back into view', async () => {
+      renderHome({ past: [meal(2, '2026-10-09', 'dinner')] })
+      await button('Cooked: yesterday’s dinner')
+
+      // Marked cooked on another device meanwhile
+      mockApi({ past: [] })
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+
+      await waitFor(() => expect(card()).not.toBeInTheDocument())
+    })
+
+    it('stops counting a meal that wasn’t cooked as had', async () => {
+      const dinner = meal(2, '2026-10-09', 'dinner')
+      // A meal of a day gone counts as had until it's taken off the plan
+      const had = [{ recipeId: 2, lastHad: '2026-10-09', times: 1 }]
+      mockApi({ past: [dinner], had })
+      render(
+        <RecipesProvider>
+          <PlannedMealsProvider>
+            <Home />
+            <HadLately />
+          </PlannedMealsProvider>
+        </RecipesProvider>,
+      )
+      const hadLately = () => screen.getByRole('status', { name: 'Had lately' })
+      await waitFor(() => expect(hadLately()).toHaveTextContent(/^2$/))
+
+      mockApi({ past: [], had: [] })
+      await userEvent.click(await button('Didn’t cook yesterday’s dinner'))
+
+      await screen.findByText('Took yesterday’s dinner off the plan.')
+      await waitFor(() => expect(hadLately()).toBeEmptyDOMElement())
+    })
+
+    it('puts back a meal marked cooked while it was asking about another plan', async () => {
+      const dinner = meal(2, '2026-10-09', 'dinner')
+      const plans = {
+        household: IN_A_HOUSEHOLD,
+        planned: [meal(4, '2026-10-10', 'dinner')],
+        mine: [],
+        pastMine: [],
+      }
+      renderHome({ ...plans, past: [dinner] })
+      await userEvent.click(await button('Cooked: yesterday’s dinner'))
+      await button('Undo')
+
+      // The household's meals asked about load again on coming back to its
+      // plan, which shows first, with Undo, before they have
+      let release: VoidFunction | undefined
+      mockApi({
+        ...plans,
+        past: [{ ...dinner, cookedOn: '2026-10-09' }],
+        pastHeld: new Promise(resolve => {
+          release = resolve
+        }),
+      })
+      await userEvent.click(screen.getByRole('radio', { name: 'Just me' }))
+      await screen.findByRole('heading', { name: 'Nothing planned yet' })
+      await userEvent.click(screen.getByRole('radio', { name: 'Household' }))
+      await userEvent.click(await button('Undo'))
+      mockApi({ ...plans, past: [dinner] })
+      await act(async () => release?.())
+
+      expect(await button('Cooked: yesterday’s dinner')).toBeInTheDocument()
+    })
+  })
+
   describe('adding a dish', () => {
     it('opens the dish chooser for that meal', async () => {
       renderHome({
@@ -705,6 +1072,8 @@ describe('components/meal-plan/upcoming-meals', () => {
         ).getByText('Dinner tonight'),
       ).toBeInTheDocument()
       expect(planRequests()).toEqual([
+        // The days just gone, to ask about, then from today on
+        '/api/meal-plan?from=2026-10-07&to=2026-10-09&scope=household',
         '/api/meal-plan?from=2026-10-10&scope=household',
       ])
     })

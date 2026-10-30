@@ -10,8 +10,10 @@ import {
   fromDateKey,
   groupByDay,
   isMealOver,
+  mealName,
   mealWhen,
   openMealTimes,
+  recentDayName,
   toDateKey,
 } from './meal-schedule'
 
@@ -207,6 +209,25 @@ describe('utils/meal-schedule', () => {
       [{ date: '2026-10-17', slot: 'dinner' }, 'Dinner on Sat, Oct 17'],
     ] as const)('says when %o is', (meal, when) => {
       expect(mealWhen(meal, at(9))).toBe(when)
+    })
+
+    it('names the days just gone', () => {
+      expect(recentDayName('2026-10-09', at(9))).toBe('Yesterday')
+      expect(recentDayName('2026-10-07', at(9))).toBe('Wednesday')
+      expect(recentDayName('2026-10-10', at(9))).toBe('Today')
+    })
+
+    it.each([
+      [{ date: '2026-10-10', slot: 'dinner' }, 'tonight’s dinner'],
+      [{ date: '2026-10-10', slot: 'breakfast' }, 'today’s breakfast'],
+      [{ date: '2026-10-09', slot: 'dinner' }, 'yesterday’s dinner'],
+      [{ date: '2026-10-06', slot: 'lunch' }, 'Tuesday’s lunch'],
+      [{ date: '2026-10-04', slot: 'dinner' }, 'Sunday’s dinner'],
+      // A week back, Saturday is another one's
+      [{ date: '2026-10-03', slot: 'dinner' }, 'dinner on Sat, Oct 3'],
+      [{ date: '2026-10-12', slot: 'dinner' }, 'dinner on Mon, Oct 12'],
+    ] as const)('names the meal %o in a sentence', (meal, name) => {
+      expect(mealName(meal, at(9))).toBe(name)
     })
   })
 })

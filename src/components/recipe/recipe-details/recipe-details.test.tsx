@@ -97,12 +97,29 @@ async function menuEdit() {
   })
 }
 
+// A browser that can keep the screen on, with the lock it gives
+function canKeepScreenOn() {
+  const lock = Object.assign(new EventTarget(), {
+    released: false,
+    release: jest.fn(async () => {}),
+  })
+  Object.defineProperty(navigator, 'wakeLock', {
+    configurable: true,
+    value: { request: jest.fn(async () => lock) },
+  })
+  return lock
+}
+
 beforeEach(() => {
   jest.mocked(shrinkPhoto).mockResolvedValue({
     type: 'image/jpeg',
     data: '/9j/4A==',
     preview: 'data:image/jpeg;base64,/9j/4A==',
   })
+})
+
+afterEach(() => {
+  delete (navigator as { wakeLock?: unknown }).wakeLock
 })
 
 describe('components/recipe/recipe-details', () => {
@@ -179,5 +196,23 @@ describe('components/recipe/recipe-details', () => {
       'Photos can’t be added right now.',
     )
     expect(button('Edit')).toBeEnabled()
+  })
+
+  it('keeps the screen on in Cooking mode, until another recipe shows', async () => {
+    const lock = canKeepScreenOn()
+    const { pageShows } = renderPage()
+
+    await userEvent.click(button('Cooking mode'))
+    expect(
+      await screen.findByRole('button', {
+        name: 'Cooking mode on',
+        pressed: true,
+      }),
+    ).toBeInTheDocument()
+
+    pageShows({ ...RECIPE, id: 10, title: 'Leek Soup' })
+
+    expect(lock.release).toHaveBeenCalled()
+    expect(button('Cooking mode')).toHaveAttribute('aria-pressed', 'false')
   })
 })

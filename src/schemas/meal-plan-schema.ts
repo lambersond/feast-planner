@@ -35,7 +35,8 @@ export const cookMealsSchema = z.object({
     .min(1, 'Say which meals')
     .max(MAX_MEALS, `Mark up to ${MAX_MEALS} meals at a time`),
   cooked: z.boolean(),
-  // The browser's day, which is when they were cooked
+  // The browser's day, which is when they were cooked, or for meals of
+  // days before it, the day each was planned
   today: dateKeySchema,
 })
 

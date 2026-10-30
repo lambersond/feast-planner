@@ -1,11 +1,11 @@
 import { useId } from 'react'
-import { isSameMeal, type WeekViewProps } from './types'
+import { isSameMeal, type MealActions, type WeekViewProps } from './types'
 import { isOpen, WeekCell } from './week-cell'
 import { MEAL_SLOTS } from '@/constants'
 import { caloriesLabel } from '@/utils/calories'
 import { dayName, shortDate } from '@/utils/meal-schedule'
 
-type WeekDayMealsProps = Pick<WeekViewProps, 'now' | 'next' | 'onAddDish'> & {
+type WeekDayMealsProps = MealActions & {
   date: string
   meals: ReturnType<WeekViewProps['mealsOn']>
 }
@@ -19,7 +19,7 @@ export function WeekDayMeals({
   meals,
   now,
   next,
-  onAddDish,
+  ...actions
 }: Readonly<WeekDayMealsProps>) {
   const headingId = useId()
   const calories = meals && caloriesLabel(meals)
@@ -56,13 +56,13 @@ export function WeekDayMeals({
       )}
       {slots.map(({ time, dishes }) => (
         <WeekCell
+          {...actions}
           key={time.slot}
           variant='day'
           time={time}
           dishes={dishes}
           now={now}
           isNext={isSameMeal(next, time)}
-          onAddDish={onAddDish}
         />
       ))}
     </section>

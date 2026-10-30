@@ -177,6 +177,16 @@ export function dayName(date: string, now: Date) {
   return relativeDay(date, now) ?? weekday.format(fromDateKey(date))
 }
 
+/**
+ * A day of the week just gone: "Yesterday", or as `dayName` has it, such as
+ * "Today" or "Monday".
+ */
+export function recentDayName(date: string, now: Date) {
+  return daysBetween(date, toDateKey(now)) === 1
+    ? 'Yesterday'
+    : dayName(date, now)
+}
+
 /** A day in a list of days, such as "Today, Oct 10" or "Mon, Oct 12". */
 export function dayLabel(date: string, now: Date) {
   const name = relativeDay(date, now)
@@ -206,4 +216,22 @@ export function mealWhen({ date, slot }: MealTime, now: Date) {
     return `${meal} on ${weekday.format(fromDateKey(date))}`
   }
   return `${meal} on ${dayLabel(date, now)}`
+}
+
+/**
+ * A meal of today or a day before, to go in the middle of a sentence:
+ * "tonight’s dinner", "today’s lunch", "yesterday’s dinner", or by the day
+ * of the week within a week, such as "Tuesday’s dinner", then by its date,
+ * such as "dinner on Tue, Oct 6".
+ */
+export function mealName({ date, slot }: MealTime, now: Date) {
+  const meal = SLOT_LABELS[slot].toLowerCase()
+  const ago = daysBetween(date, toDateKey(now))
+
+  if (ago === 0) return `${slot === 'dinner' ? 'tonight' : 'today'}’s ${meal}`
+  if (ago === 1) return `yesterday’s ${meal}`
+  if (ago > 1 && ago < 7) {
+    return `${weekday.format(fromDateKey(date))}’s ${meal}`
+  }
+  return `${meal} on ${dateLabel(date)}`
 }

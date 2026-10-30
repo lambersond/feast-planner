@@ -70,7 +70,10 @@ export const POST = withUser(async (req: NextRequest, _context, user) => {
   )
 })
 
-/** Marks meals cooked, which takes them off the plan, or puts them back on. */
+/**
+ * Marks meals cooked, which takes them off the plan, or puts them back on.
+ * Ones of days before the browser's today count as cooked on their own day.
+ */
 export const PATCH = withUser(async (req: NextRequest, _context, user) => {
   const body = await readJson(req)
   const parsed = cookMealsSchema.safeParse(body)
