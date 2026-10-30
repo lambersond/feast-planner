@@ -1,3 +1,7 @@
+import type {
+  CookMeal,
+  RemoveMeal,
+} from '@/components/meal-plan/upcoming-meals/types'
 import type { UpcomingMeal } from '@/hooks/use-planned-meals'
 import type { MealTime } from '@/utils/meal-schedule'
 
@@ -11,8 +15,22 @@ export type WeekViewProps = {
   now: Date
   /** The next meal on the plan, which may be another week's. */
   next?: MealTime
+  /** Meals being marked cooked right now, by `mealKey`. */
+  cooking: ReadonlySet<string>
+  /** Dishes being taken off the plan right now. */
+  removing: ReadonlySet<number>
   onAddDish: (time: MealTime) => void
+  /** Marks the dishes of a meal that's over cooked. */
+  onCook: CookMeal
+  /** Takes a dish of a meal that's over off the plan. */
+  onRemove: RemoveMeal
 }
+
+/** What each meal of the week shares, from the week's props. */
+export type MealActions = Pick<
+  WeekViewProps,
+  'now' | 'next' | 'cooking' | 'removing' | 'onAddDish' | 'onCook' | 'onRemove'
+>
 
 export const isSameMeal = (a: MealTime | undefined, b: MealTime) =>
   a?.date === b.date && a.slot === b.slot

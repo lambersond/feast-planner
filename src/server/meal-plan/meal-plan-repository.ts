@@ -85,7 +85,7 @@ export async function deletePlannedMeal(scope: PlanScope, id: number) {
   return count
 }
 
-/** The recipe of each of these meals that's on the plan. */
+/** The recipe and day of each of these meals that's on the plan. */
 export function findMealRecipes(
   scope: PlanScope,
   ids: number[],
@@ -93,7 +93,7 @@ export function findMealRecipes(
 ) {
   return db.plannedMeal.findMany({
     where: { id: { in: ids }, ...ownedBy(scope) },
-    select: { id: true, recipeId: true },
+    select: { id: true, recipeId: true, date: true },
   })
 }
 

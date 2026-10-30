@@ -114,31 +114,53 @@ export async function removePlannedMeal(scope: PlanScope, id: number) {
 }
 
 /**
- * Marks the plan's meals cooked on the day `cookedOn`, which takes them off
- * the plan and counts them as had, or back on the plan when there's no day.
- * Only meals made with recipes in the library of the plan's people change,
- * as those are the meals the app shows on it: one cooked with a recipe that
- * went with someone who left stays in the plan's history, by name, rather
- * than going back on the plan, where nobody could see or remove it and the
+ * The meals by the day each counts as cooked when marked cooked on `today`:
+ * the day it was planned, when that's passed, as when someone marks the
+ * meals they forgot to, so it's had when it was; today otherwise, for a
+ * meal cooked on its day or ahead of it.
+ */
+function byCookedDay(meals: { id: number; date: Date }[], today: Date) {
+  const days = new Map<number, number[]>()
+  for (const { id, date } of meals) {
+    const day = Math.min(date.getTime(), today.getTime())
+    days.set(day, [...(days.get(day) ?? []), id])
+  }
+  return [...days].map(([day, ids]) => ({ day: new Date(day), ids }))
+}
+
+/**
+ * Marks the plan's meals cooked, on the day `today` or, for meals of days
+ * before it, on the day each was planned, which takes them off the plan and
+ * counts them as had; or back on the plan when there's no day. Only meals
+ * made with recipes in the library of the plan's people change, as those
+ * are the meals the app shows on it: one cooked with a recipe that went
+ * with someone who left stays in the plan's history, by name, rather than
+ * going back on the plan, where nobody could see or remove it and the
  * shopping list would read it. In turn with changes to their household, as
  * planning is. False when none of them are on the plan, or none can change.
  */
 export async function setCooked(
   scope: PlanScope,
   ids: number[],
-  cookedOn?: string,
+  today?: string,
 ) {
-  const day = cookedOn === undefined ? undefined : toStoredDate(cookedOn)
   const changed = await changePlan(scope, async db => {
     const meals = await repository.findMealRecipes(scope, ids, db)
     const recipeIds = [...new Set(meals.map(meal => meal.recipeId))]
     const had = await libraryRecipeIds(scope.userId, recipeIds, db)
-    const seen = meals
-      .filter(meal => had.has(meal.recipeId))
-      .map(meal => meal.id)
+    const seen = meals.filter(meal => had.has(meal.recipeId))
     if (seen.length === 0) return false
 
-    return (await repository.setCookedOn(scope, seen, day, db)) > 0
+    const groups =
+      today === undefined
+        ? [{ day: undefined, ids: seen.map(meal => meal.id) }]
+        : byCookedDay(seen, toStoredDate(today))
+    // A day at a time, in the same turn as what's checked above
+    let count = 0
+    for (const { day, ids: cooked } of groups) {
+      count += await repository.setCookedOn(scope, cooked, day, db)
+    }
+    return count > 0
   })
   return changed ?? false
 }

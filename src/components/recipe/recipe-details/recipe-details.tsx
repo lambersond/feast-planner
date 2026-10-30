@@ -3,6 +3,7 @@ import { ChevronLeft, ExternalLink, Flag, UserRound } from 'lucide-react'
 import Link from 'next/link'
 import { whose } from '../added-by'
 import { RecipeActions } from '../recipe-actions'
+import { CookingMode } from './cooking-mode'
 import { PhotoBusyProvider } from './photo-busy'
 import { RecipePhoto } from './recipe-photo'
 import { RecipeTabs } from './recipe-tabs'
@@ -163,7 +164,7 @@ type RecipeDetailsProps = {
 
 /**
  * A recipe's photo, details, ingredients and steps, saying whose it is when
- * it's another household member's.
+ * it's another household member's, with Cooking mode to keep the screen on.
  */
 export function RecipeDetails({
   recipe,
@@ -171,89 +172,93 @@ export function RecipeDetails({
   signedIn,
 }: Readonly<RecipeDetailsProps>) {
   return (
-    <article className='flex w-full max-w-6xl flex-col gap-8 pt-4 md:gap-14 md:pt-8'>
-      <div className='flex flex-col gap-4 md:gap-6'>
-        {signedIn && (
-          <Link
-            href='/my-recipes'
-            className='-ml-1 inline-flex min-h-11 items-center gap-1 self-start rounded-lg pr-2 font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
-          >
-            <ChevronLeft aria-hidden className='size-5' />
-            My recipes
-          </Link>
-        )}
-        <PhotoBusyProvider>
-          <header className='flex flex-col gap-5 md:flex-row md:flex-wrap md:gap-10'>
-            <RecipePhoto
-              recipeId={recipe.id}
-              imageUrl={recipe.imageUrl}
-              isAuthor={isAuthor}
-            />
-            <div className='flex min-w-0 flex-col gap-3 md:flex-[999_1_26rem] md:gap-4.5'>
-              <h1 className='font-display text-[2rem] leading-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.04]'>
-                {recipe.title}
-              </h1>
-              {recipe.addedBy && (
-                // Another household member's, which only they can change
-                <p className='-mt-1 flex items-center gap-1.5 font-semibold text-text-secondary md:-mt-2'>
-                  <UserRound aria-hidden className='size-4 shrink-0' />
-                  {`${whose(recipe.addedBy)} recipe`}
-                </p>
-              )}
-              {recipe.sourceUrl && (
-                <p className='text-text-secondary'>
-                  From{' '}
-                  <a
-                    href={recipe.sourceUrl}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className='inline-flex items-center gap-1 font-semibold text-primary hover:underline'
-                  >
-                    {recipe.sourceName || siteOf(recipe.sourceUrl)}
-                    <ExternalLink aria-hidden className='size-3.5' />
-                  </a>
-                </p>
-              )}
-              {recipe.description && (
-                <p className='max-w-[60ch] leading-relaxed text-text-primary/90 md:text-lg'>
-                  {recipe.description}
-                </p>
-              )}
-              <Facts recipe={recipe} />
-              {recipe.tags.length > 0 && (
-                <ul className='flex flex-wrap gap-2' aria-label='Tags'>
-                  {recipe.tags.map(tag => (
-                    <li
-                      key={tag}
-                      className='rounded-full bg-tertiary px-3 py-1 text-sm text-text-primary/90'
+    <>
+      <article className='flex w-full max-w-6xl flex-col gap-8 pt-4 md:gap-14 md:pt-8'>
+        <div className='flex flex-col gap-4 md:gap-6'>
+          {signedIn && (
+            <Link
+              href='/my-recipes'
+              className='-ml-1 inline-flex min-h-11 items-center gap-1 self-start rounded-lg pr-2 font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
+            >
+              <ChevronLeft aria-hidden className='size-5' />
+              My recipes
+            </Link>
+          )}
+          <PhotoBusyProvider>
+            <header className='flex flex-col gap-5 md:flex-row md:flex-wrap md:gap-10'>
+              <RecipePhoto
+                recipeId={recipe.id}
+                imageUrl={recipe.imageUrl}
+                isAuthor={isAuthor}
+              />
+              <div className='flex min-w-0 flex-col gap-3 md:flex-[999_1_26rem] md:gap-4.5'>
+                <h1 className='font-display text-[2rem] leading-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.04]'>
+                  {recipe.title}
+                </h1>
+                {recipe.addedBy && (
+                  // Another household member's, which only they can change
+                  <p className='-mt-1 flex items-center gap-1.5 font-semibold text-text-secondary md:-mt-2'>
+                    <UserRound aria-hidden className='size-4 shrink-0' />
+                    {`${whose(recipe.addedBy)} recipe`}
+                  </p>
+                )}
+                {recipe.sourceUrl && (
+                  <p className='text-text-secondary'>
+                    From{' '}
+                    <a
+                      href={recipe.sourceUrl}
+                      target='_blank'
+                      rel='noopener noreferrer'
+                      className='inline-flex items-center gap-1 font-semibold text-primary hover:underline'
                     >
-                      {tag}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <RecipeActions recipe={recipe} isAuthor={isAuthor} />
-            </div>
-          </header>
-        </PhotoBusyProvider>
-      </div>
+                      {recipe.sourceName || siteOf(recipe.sourceUrl)}
+                      <ExternalLink aria-hidden className='size-3.5' />
+                    </a>
+                  </p>
+                )}
+                {recipe.description && (
+                  <p className='max-w-[60ch] leading-relaxed text-text-primary/90 md:text-lg'>
+                    {recipe.description}
+                  </p>
+                )}
+                <Facts recipe={recipe} />
+                {recipe.tags.length > 0 && (
+                  <ul className='flex flex-wrap gap-2' aria-label='Tags'>
+                    {recipe.tags.map(tag => (
+                      <li
+                        key={tag}
+                        className='rounded-full bg-tertiary px-3 py-1 text-sm text-text-primary/90'
+                      >
+                        {tag}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <RecipeActions recipe={recipe} isAuthor={isAuthor} />
+              </div>
+            </header>
+          </PhotoBusyProvider>
+        </div>
 
-      <RecipeTabs
-        ingredients={<Ingredients recipe={recipe} />}
-        steps={<Steps recipe={recipe} />}
-        ingredientCount={recipe.ingredients.length}
-        stepCount={recipe.steps.length}
-      />
+        <RecipeTabs
+          ingredients={<Ingredients recipe={recipe} />}
+          steps={<Steps recipe={recipe} />}
+          ingredientCount={recipe.ingredients.length}
+          stepCount={recipe.steps.length}
+        />
 
-      {recipe.public && !isAuthor && (
-        <a
-          href={reportLink(recipe)}
-          className='-ml-1 inline-flex min-h-11 items-center gap-1.5 self-start rounded-lg pr-2 text-sm font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
-        >
-          <Flag aria-hidden className='size-4' />
-          Report this recipe
-        </a>
-      )}
-    </article>
+        {recipe.public && !isAuthor && (
+          <a
+            href={reportLink(recipe)}
+            className='-ml-1 inline-flex min-h-11 items-center gap-1.5 self-start rounded-lg pr-2 text-sm font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
+          >
+            <Flag aria-hidden className='size-4' />
+            Report this recipe
+          </a>
+        )}
+      </article>
+      {/* A new recipe starts with it off, letting the screen go off again */}
+      <CookingMode key={recipe.id} signedIn={signedIn} />
+    </>
   )
 }

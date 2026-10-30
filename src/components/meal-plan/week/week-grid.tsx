@@ -20,7 +20,7 @@ export function WeekGrid({
   today,
   now,
   next,
-  onAddDish,
+  ...actions
 }: Readonly<WeekViewProps>) {
   return (
     <table className='w-full table-fixed border-separate border-spacing-0'>
@@ -84,12 +84,12 @@ export function WeekGrid({
                 >
                   {meals ? (
                     <WeekCell
+                      {...actions}
                       variant='grid'
                       time={time}
                       dishes={meals.filter(meal => meal.slot === slot)}
                       now={now}
                       isNext={isSameMeal(next, time)}
-                      onAddDish={onAddDish}
                     />
                   ) : (
                     <span className='text-sm text-text-tertiary'>Loading…</span>

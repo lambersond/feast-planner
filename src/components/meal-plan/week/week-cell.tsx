@@ -2,12 +2,16 @@ import { useId } from 'react'
 import clsx from 'clsx'
 import { Check, Plus } from 'lucide-react'
 import Link from 'next/link'
+import { MealActionsMenu } from '@/components/meal-plan/upcoming-meals/meal-actions-menu'
+import { mealKey } from '@/components/meal-plan/upcoming-meals/types'
 import {
   isMealOver,
+  mealName,
   type MealTime,
   mealWhen,
   SLOT_LABELS,
 } from '@/utils/meal-schedule'
+import type { MealActions } from './types'
 import type { UpcomingMeal } from '@/hooks/use-planned-meals'
 
 /**
@@ -18,13 +22,11 @@ export function isOpen(time: MealTime, dishes: UpcomingMeal[], now: Date) {
   return !isMealOver(time, now) && !dishes.some(dish => dish.cookedOn)
 }
 
-type WeekCellProps = {
+type WeekCellProps = Omit<MealActions, 'next'> & {
   time: MealTime
   dishes: UpcomingMeal[]
-  now: Date
   /** Whether it's the next meal on the plan. */
   isNext: boolean
-  onAddDish: (time: MealTime) => void
   /**
    * `grid` for a cell of the week's grid, under its day and beside its meal.
    * `day` for a meal in a list of a day's meals, with its name.
@@ -73,6 +75,38 @@ function Dishes({
   )
 }
 
+type OverMealMenuProps = Omit<WeekCellProps, 'isNext' | 'variant'> & {
+  className: string
+}
+
+/**
+ * A meal that's over with a dish not marked cooked gets a More menu, as on
+ * the meal plan, to mark those dishes cooked or take one off the plan. A
+ * dish cooked already is part of what was had, so it stays.
+ */
+function OverMealMenu({
+  time,
+  dishes,
+  now,
+  cooking,
+  className,
+  ...actions
+}: Readonly<OverMealMenuProps>) {
+  const toCook = dishes.filter(dish => !dish.cookedOn)
+  if (!isMealOver(time, now) || toCook.length === 0) return
+
+  return (
+    <MealActionsMenu
+      {...actions}
+      group={{ ...time, meals: toCook }}
+      when={mealName(time, now)}
+      over
+      cooking={cooking.has(mealKey(time))}
+      className={className}
+    />
+  )
+}
+
 const upNext = {
   grid: 'self-start rounded-full border border-primary px-2 text-xs leading-5 font-bold text-primary',
   day: 'rounded-full bg-primary px-2 text-xs leading-5.5 font-bold text-on-primary',
@@ -84,26 +118,33 @@ const upNext = {
  * a dashed Add box, a filled one a small Add button.
  */
 export function WeekCell({
-  time,
-  dishes,
-  now,
   isNext,
-  onAddDish,
   variant,
+  ...meal
 }: Readonly<WeekCellProps>) {
+  const { time, dishes, now, cooking, removing, onAddDish } = meal
   const headingId = useId()
   const open = isOpen(time, dishes, now)
   const addLabel = `Add a dish to ${mealWhen(time, now)}`
   const add = () => onAddDish(time)
   const label = SLOT_LABELS[time.slot]
+  // Dimmed while it's being marked cooked, or a dish taken off
+  const busy =
+    cooking.has(mealKey(time)) || dishes.some(dish => removing.has(dish.id))
 
   if (variant === 'grid') {
     return (
-      <div className='flex h-full flex-col gap-2'>
+      <div
+        className={clsx(
+          'flex h-full flex-col gap-2 transition-opacity',
+          busy && 'opacity-60',
+        )}
+      >
         {isNext && <span className={upNext.grid}>Up next</span>}
         {dishes.length > 0 && (
           <Dishes dishes={dishes} open={open} variant={variant} />
         )}
+        <OverMealMenu {...meal} className='-my-1 -ml-3 self-start' />
         {open && dishes.length > 0 && (
           <button
             type='button'
@@ -153,7 +194,10 @@ export function WeekCell({
   return (
     <section
       aria-labelledby={headingId}
-      className='flex flex-col gap-1 rounded-2xl bg-card px-4 pt-3.5 pb-2'
+      className={clsx(
+        'flex flex-col gap-1 rounded-2xl bg-card px-4 pt-3.5 pb-2 transition-opacity',
+        busy && 'opacity-60',
+      )}
     >
       <div className='flex min-h-6 items-center justify-between gap-2'>
         <h3
@@ -163,6 +207,8 @@ export function WeekCell({
           {label}
         </h3>
         {isNext && <span className={upNext.day}>Up next</span>}
+        {/* Beside the meal's name, without making its row taller */}
+        <OverMealMenu {...meal} className='-my-2.5 -mr-2.5' />
       </div>
       <Dishes dishes={dishes} open={open} variant={variant} />
       {open && (

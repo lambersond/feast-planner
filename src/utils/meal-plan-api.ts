@@ -146,8 +146,9 @@ export async function deletePlannedMeal(scope: PlanScopeName, id: number) {
 }
 
 /**
- * Marks planned meals cooked on the day `today`, which takes them off the
- * plan, or puts them back on it.
+ * Marks planned meals cooked on the day `today`, or on their own day for
+ * ones of days before it, which takes them off the plan, or puts them back
+ * on it.
  */
 export async function patchCookedMeals(
   scope: PlanScopeName,

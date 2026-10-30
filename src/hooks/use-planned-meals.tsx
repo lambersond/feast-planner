@@ -172,8 +172,8 @@ export function useLoadPlannedMeals(enabled: boolean) {
 const byTime = (a: PlannedMeal, b: PlannedMeal) =>
   compareMealTimes(a, b) || a.id - b.id
 
-// The meal, cooked on the day `cookedOn`, or not cooked without one
-function cookedOnDay(meal: PlannedMeal, cookedOn?: string): PlannedMeal {
+/** The meal, cooked on the day `cookedOn`, or not cooked without one. */
+export function cookedOnDay(meal: PlannedMeal, cookedOn?: string): PlannedMeal {
   const { id, recipeId, date, slot } = meal
   return cookedOn
     ? { id, recipeId, date, slot, cookedOn }
@@ -221,6 +221,14 @@ export function useMealPlanApis() {
   }
 
   /**
+   * Loads what was had again, once it's changed, so picking catches up.
+   * Without it, the next load does.
+   */
+  const refreshHistory = () => {
+    fetchMealHistory(scope, toDateKey(new Date())).then(setHistory, () => {})
+  }
+
+  /**
    * Marks meals cooked today, which takes them off the plan and counts them
    * as had, or puts them back on the plan.
    */
@@ -236,12 +244,10 @@ export function useMealPlanApis() {
           : meal,
       ),
     )
-    // What they've had changed, so picking catches up. Without it, the
-    // next load does.
-    fetchMealHistory(scope, today).then(setHistory, () => {})
+    refreshHistory()
   }
 
-  return { planMeals, removeMeal, setCooked }
+  return { planMeals, removeMeal, setCooked, refreshHistory }
 }
 
 /**

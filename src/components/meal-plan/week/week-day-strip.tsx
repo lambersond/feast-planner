@@ -20,8 +20,7 @@ export function WeekDayStrip({
   mealsOn,
   today,
   now,
-  next,
-  onAddDish,
+  ...actions
 }: Readonly<WeekViewProps>) {
   const [chosen, setChosen] = useState(() =>
     days.includes(today) ? today : days[0],
@@ -72,11 +71,10 @@ export function WeekDayStrip({
         })}
       </div>
       <WeekDayMeals
+        {...actions}
         date={chosen}
         meals={mealsOn(chosen)}
         now={now}
-        next={next}
-        onAddDish={onAddDish}
       />
     </div>
   )

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
@@ -9,6 +9,7 @@ import { useModals } from '@/hooks/use-modals'
 import {
   PlannedMealsProvider,
   useLoadPlannedMeals,
+  useUpcomingMeals,
 } from '@/hooks/use-planned-meals'
 import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
 import { householdState } from '@/utils/household-fixtures'
@@ -83,6 +84,8 @@ type Api = {
   mine?: { planned: PlannedMeal[]; past: PlannedMeal[] }
   /** What GET /api/household gives; it fails without. */
   household?: HouseholdState
+  cookStatus?: number
+  removeStatus?: number
 }
 
 function mockApi({
@@ -91,8 +94,12 @@ function mockApi({
   pastStatus = 200,
   mine,
   household,
+  cookStatus = 204,
+  removeStatus = 204,
 }: Api) {
-  globalThis.fetch = jest.fn((url: string) => {
+  globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') return json({}, cookStatus)
+    if (init?.method === 'DELETE') return json({}, removeStatus)
     if (url === '/api/user') return json({ recipes: RECIPES })
     if (url === '/api/household' && household) return json(household)
     if (url.startsWith('/api/meal-plan/history?')) return json({ recipes: [] })
@@ -110,10 +117,26 @@ function mockApi({
   }) as never
 }
 
+// What the meal plan holds from today on, not cooked, as the home page
+// shows it
+function OnThePlan() {
+  const meals = useUpcomingMeals()
+  return (
+    <output aria-label='On the plan'>
+      {meals.map(meal => meal.recipe.title).join(', ')}
+    </output>
+  )
+}
+
 function Loaded({ start }: Readonly<{ start?: string }>) {
   useLoadRecipes(true)
   useLoadPlannedMeals(true)
-  return <WeekPage start={start} />
+  return (
+    <>
+      <WeekPage start={start} />
+      <OnThePlan />
+    </>
+  )
 }
 
 function renderWeek(api: Api = {}, start?: string) {
@@ -156,6 +179,49 @@ function cell(meal: string | RegExp, day: number) {
 }
 
 const region = (name: string) => within(screen.getByRole('region', { name }))
+const onThePlan = () => screen.getByRole('status', { name: 'On the plan' })
+
+// What was sent each time meals were marked cooked or put back
+const cookRequests = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([, init]) => init?.method === 'PATCH')
+    .map(([, init]) => JSON.parse(String(init?.body)))
+
+// Each meal taken off the plan, with the plan it was on
+const removeRequests = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([, init]) => init?.method === 'DELETE')
+    .map(([url, init]) => [url, JSON.parse(String(init?.body)).scope])
+
+// What a meal's More menu offers, once open
+async function openMenu(button: HTMLElement) {
+  await userEvent.click(button)
+  return within(screen.getByRole('dialog'))
+    .getAllByRole('button')
+    .map(item => item.textContent)
+}
+
+const fromMenu = (item: string) =>
+  userEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: item }),
+  )
+
+// Meals over by noon on Wednesday that nobody marked cooked: Monday's
+// dinner, with a side, and today's breakfast; and ones cooked or to come
+const OVER = {
+  past: [
+    meal(1, '2026-10-11', 'dinner', '2026-10-11'),
+    meal(3, '2026-10-12', 'lunch', '2026-10-12'),
+    meal(4, '2026-10-12', 'dinner'),
+    meal(2, '2026-10-12', 'dinner'),
+  ],
+  planned: [
+    meal(3, '2026-10-14', 'breakfast'),
+    meal(1, '2026-10-14', 'dinner'),
+  ],
+}
 const dayButton = (name: RegExp) => screen.getByRole('button', { name })
 
 const THIS_WEEK = {
@@ -304,6 +370,252 @@ describe('components/meal-plan/week', () => {
       expect(cell('Dinner', 3).getByText('Cooked:')).toBeInTheDocument()
       expect(cell('Dinner', 3).queryByRole('button')).toBeNull()
       expect(cell('Dinner', 3).queryByText('Up next')).toBeNull()
+    })
+  })
+
+  describe('meals that are over', () => {
+    const MONDAY = OVER.past.slice(2).map(dish => dish.id)
+    const BREAKFAST = OVER.planned[0].id
+
+    beforeEach(() => {
+      screenIs('laptop')
+    })
+
+    it('get a More menu while a dish isn’t marked cooked', async () => {
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+
+      const monday = cell('Dinner', 1).getByRole('button', {
+        name: 'More for Monday’s dinner',
+      })
+      expect(
+        cell('Breakfast', 3).getByRole('button', {
+          name: 'More for today’s breakfast',
+        }),
+      ).toBeInTheDocument()
+      // Cooked, or still to come
+      expect(cell('Dinner', 0).queryByRole('button')).toBeNull()
+      expect(cell('Lunch', 1).queryByRole('button')).toBeNull()
+      expect(
+        cell('Dinner', 3)
+          .getAllByRole('button')
+          .map(button => button.getAttribute('aria-label')),
+      ).toEqual(['Add a dish to Dinner tonight'])
+
+      expect(await openMenu(monday)).toEqual([
+        'Mark cooked',
+        'Remove Tacos',
+        'Remove Cornbread',
+      ])
+    })
+
+    it('marks a meal of a day gone cooked, on its own day, and puts it back', async () => {
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+
+      await openMenu(
+        cell('Dinner', 1).getByRole('button', {
+          name: 'More for Monday’s dinner',
+        }),
+      )
+      await fromMenu('Mark cooked')
+
+      expect(
+        await screen.findByText('Marked Monday’s dinner cooked.'),
+      ).toBeInTheDocument()
+      expect(cell('Dinner', 1).getAllByText('Cooked:')).toHaveLength(2)
+      expect(cell('Dinner', 1).queryByRole('button')).toBeNull()
+      expect(screen.getByText('5 meals, 3 cooked')).toBeInTheDocument()
+      const undo = screen.getByRole('button', { name: 'Undo' })
+      await waitFor(() => expect(undo).toHaveFocus())
+      expect(cookRequests()).toEqual([
+        {
+          ids: MONDAY,
+          cooked: true,
+          today: '2026-10-14',
+          scope: 'household',
+        },
+      ])
+
+      await userEvent.click(undo)
+
+      const back = await cell('Dinner', 1).findByRole('button', {
+        name: 'More for Monday’s dinner',
+      })
+      await waitFor(() => expect(back).toHaveFocus())
+      expect(cell('Dinner', 1).queryByText('Cooked:')).toBeNull()
+      expect(screen.queryByText(/^Marked/)).toBeNull()
+      expect(cookRequests().at(-1)).toEqual({
+        ids: MONDAY,
+        cooked: false,
+        today: '2026-10-14',
+        scope: 'household',
+      })
+    })
+
+    it('marks today’s meal cooked on the meal plan too', async () => {
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+      expect(onThePlan()).toHaveTextContent('Pancakes, Chili')
+
+      await openMenu(
+        cell('Breakfast', 3).getByRole('button', {
+          name: 'More for today’s breakfast',
+        }),
+      )
+      await fromMenu('Mark cooked')
+
+      expect(
+        await screen.findByText('Marked today’s breakfast cooked.'),
+      ).toBeInTheDocument()
+      expect(cell('Breakfast', 3).getByText('Cooked:')).toBeInTheDocument()
+      expect(onThePlan()).toHaveTextContent(/^Chili$/)
+      expect(cookRequests()).toEqual([
+        {
+          ids: [BREAKFAST],
+          cooked: true,
+          today: '2026-10-14',
+          scope: 'household',
+        },
+      ])
+
+      await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+      await waitFor(() =>
+        expect(onThePlan()).toHaveTextContent('Pancakes, Chili'),
+      )
+    })
+
+    it('leaves a dish cooked already out of its menu', async () => {
+      const side = meal(2, '2026-10-12', 'dinner')
+      renderWeek({
+        past: [meal(4, '2026-10-12', 'dinner', '2026-10-12'), side],
+      })
+      await screen.findByText('1 meal, 1 cooked')
+
+      expect(
+        await openMenu(
+          cell('Dinner', 1).getByRole('button', {
+            name: 'More for Monday’s dinner',
+          }),
+        ),
+      ).toEqual(['Mark cooked', 'Remove from plan'])
+      await fromMenu('Mark cooked')
+
+      await screen.findByText('Marked Monday’s dinner cooked.')
+      expect(cookRequests()).toEqual([
+        {
+          ids: [side.id],
+          cooked: true,
+          today: '2026-10-14',
+          scope: 'household',
+        },
+      ])
+    })
+
+    it('says when a meal couldn’t be marked cooked', async () => {
+      renderWeek({ ...OVER, cookStatus: 500 })
+      await screen.findByText('5 meals, 2 cooked')
+
+      await openMenu(
+        cell('Dinner', 1).getByRole('button', {
+          name: 'More for Monday’s dinner',
+        }),
+      )
+      await fromMenu('Mark cooked')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That meal couldn’t be marked cooked. Try again.',
+      )
+      expect(cell('Dinner', 1).queryByText('Cooked:')).toBeNull()
+    })
+
+    it('offers Undo only in the week of the meal', async () => {
+      const { rerender } = renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+      await openMenu(
+        cell('Dinner', 1).getByRole('button', {
+          name: 'More for Monday’s dinner',
+        }),
+      )
+      await fromMenu('Mark cooked')
+      await screen.findByRole('button', { name: 'Undo' })
+
+      // The week before, on the same plan, with days gone too
+      mockApi({ ...OVER, past: [] })
+      rerender(
+        <RecipesProvider>
+          <PlannedMealsProvider>
+            <Loaded start='2026-10-07' />
+          </PlannedMealsProvider>
+        </RecipesProvider>,
+      )
+
+      await screen.findByRole('heading', { name: 'Week of Oct 4', level: 1 })
+      await screen.findByText('Nothing planned')
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    })
+
+    describe('on a phone', () => {
+      beforeEach(() => {
+        screenIs('phone')
+      })
+
+      it('takes a dish of a meal of a day gone off the plan', async () => {
+        renderWeek(OVER)
+        await screen.findByText('5 meals, 2 cooked')
+        await userEvent.click(dayButton(/^Monday/))
+
+        const dinner = within(
+          region('Monday, Oct 12').getByRole('region', { name: 'Dinner' }),
+        )
+        await openMenu(
+          dinner.getByRole('button', { name: 'More for Monday’s dinner' }),
+        )
+        await fromMenu('Remove Cornbread')
+
+        await waitFor(() =>
+          expect(dinner.queryByRole('link', { name: 'Cornbread' })).toBeNull(),
+        )
+        expect(dinner.getByRole('link', { name: 'Tacos' })).toBeInTheDocument()
+        // Tacos is still to mark, so focus stays on the meal
+        const more = dinner.getByRole('button', {
+          name: 'More for Monday’s dinner',
+        })
+        await waitFor(() => expect(more).toHaveFocus())
+        expect(removeRequests()).toEqual([
+          [`/api/meal-plan/${MONDAY[1]}`, 'household'],
+        ])
+      })
+
+      it('takes today’s meal off the meal plan too', async () => {
+        renderWeek(OVER)
+        await screen.findByText('5 meals, 2 cooked')
+
+        const breakfast = within(
+          region('Today, Oct 14').getByRole('region', { name: 'Breakfast' }),
+        )
+        await openMenu(
+          breakfast.getByRole('button', {
+            name: 'More for today’s breakfast',
+          }),
+        )
+        await fromMenu('Remove from plan')
+
+        await waitFor(() => expect(onThePlan()).toHaveTextContent(/^Chili$/))
+        expect(
+          region('Today, Oct 14').queryByRole('region', { name: 'Breakfast' }),
+        ).toBeNull()
+        // Nothing's left to mark, so focus goes to the page's heading
+        await waitFor(() =>
+          expect(
+            screen.getByRole('heading', { name: 'This week', level: 1 }),
+          ).toHaveFocus(),
+        )
+        expect(removeRequests()).toEqual([
+          [`/api/meal-plan/${BREAKFAST}`, 'household'],
+        ])
+      })
     })
   })
 
@@ -541,6 +853,34 @@ describe('components/meal-plan/week', () => {
         '/api/meal-plan?from=2026-10-11&to=2026-10-13&scope=household',
         '/api/meal-plan?from=2026-10-11&to=2026-10-13&scope=me',
       ])
+    })
+
+    it('offers to undo a meal of a day gone only while its plan shows', async () => {
+      screenIs('laptop')
+      renderWeek({
+        ...OVER,
+        household: IN_A_HOUSEHOLD,
+        mine: { planned: [], past: [] },
+      })
+      await screen.findByText('5 meals, 2 cooked')
+      await openMenu(
+        cell('Dinner', 1).getByRole('button', {
+          name: 'More for Monday’s dinner',
+        }),
+      )
+      await fromMenu('Mark cooked')
+      await screen.findByRole('button', { name: 'Undo' })
+
+      await userEvent.click(screen.getByRole('radio', { name: 'Just me' }))
+
+      await screen.findByText('Nothing planned')
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+
+      await userEvent.click(screen.getByRole('radio', { name: 'Household' }))
+
+      expect(
+        await screen.findByRole('button', { name: 'Undo' }),
+      ).toBeInTheDocument()
     })
 
     it('shows the household’s week from a notice, on a device set to Just me', async () => {

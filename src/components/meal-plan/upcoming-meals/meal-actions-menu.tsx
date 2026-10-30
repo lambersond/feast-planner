@@ -1,8 +1,17 @@
+import clsx from 'clsx'
 import { CalendarX, Check, Ellipsis, Plus } from 'lucide-react'
 import { type AddDish, type CookMeal, mealKey, type RemoveMeal } from './types'
 import { Menu, type Option, Popover, usePopover } from '@/components/common'
 import type { UpcomingMeal } from '@/hooks/use-planned-meals'
 import type { MealGroup } from '@/utils/meal-schedule'
+
+/** Each meal's More button, which carries the meal's key. */
+export const MORE_BUTTONS = 'button[data-meal]'
+
+/** The buttons in an element that match a selector, in order. */
+export const buttonsIn = (element: HTMLElement | null, selector: string) => [
+  ...(element?.querySelectorAll<HTMLButtonElement>(selector) ?? []),
+]
 
 type MealActionsMenuProps = {
   group: MealGroup<UpcomingMeal>
@@ -17,6 +26,8 @@ type MealActionsMenuProps = {
   onCook: CookMeal
   onAddDish: AddDish
   onRemove: RemoveMeal
+  /** Layout classes for the button, such as margins. */
+  className?: string
 }
 
 function Actions({
@@ -27,7 +38,7 @@ function Actions({
   onCook,
   onAddDish,
   onRemove,
-}: Readonly<Omit<MealActionsMenuProps, 'when'>>) {
+}: Readonly<Omit<MealActionsMenuProps, 'when' | 'className'>>) {
   const { setOpen } = usePopover()
 
   // The menu closes first, and focus goes back to its button
@@ -79,6 +90,7 @@ function Actions({
  */
 export function MealActionsMenu({
   when,
+  className,
   ...props
 }: Readonly<MealActionsMenuProps>) {
   return (
@@ -87,7 +99,10 @@ export function MealActionsMenu({
         type='button'
         aria-label={`More for ${when}`}
         data-meal={mealKey(props.group)}
-        className='grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-text-secondary transition-colors hover:bg-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=open]:bg-hover'
+        className={clsx(
+          'grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-text-secondary transition-colors hover:bg-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=open]:bg-hover',
+          className,
+        )}
       >
         <Ellipsis aria-hidden className='size-5' />
       </button>
