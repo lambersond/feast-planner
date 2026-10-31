@@ -17,13 +17,25 @@ export type PageFetchErrorCode =
   | 'TOO_MANY_REDIRECTS'
   | 'FETCH_FAILED'
 
+type PageFetchErrorOptions = {
+  /**
+   * Whether the person's browser may still get the page, as when the site
+   * was slow or turned the server away, so it can be saved from there.
+   */
+  browserMayReach?: boolean
+}
+
 export class PageFetchError extends Error {
+  readonly browserMayReach: boolean
+
   constructor(
     readonly code: PageFetchErrorCode,
     message: string,
+    { browserMayReach = false }: PageFetchErrorOptions = {},
   ) {
     super(message)
     this.name = 'PageFetchError'
+    this.browserMayReach = browserMayReach
   }
 }
 
@@ -46,6 +58,15 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308])
 // Sites refusing the import. 402 is how some turn away apps and crawlers that
 // haven't paid.
 const REFUSALS = new Set([401, 402, 403])
+
+// A site that turns the server away, limits it, or is down or slow for it
+// (as with Cloudflare's 52x errors) may still show a browser the page. A
+// page that's missing, or a request it won't take, fails there too.
+const browserMayGet = (status: number) =>
+  REFUSALS.has(status) || status === 429 || status >= 500
+
+// A browser may get what was too slow, too big or redirected too often here
+const BROWSER_MAY_REACH = { browserMayReach: true }
 
 const HEADERS = {
   'User-Agent': `Mozilla/5.0 (compatible; FeastPlanner/1.0; +${SITE_URL})`,
@@ -145,6 +166,7 @@ function toFetchError(error: unknown, signal: AbortSignal, url: URL) {
     return new PageFetchError(
       'TIMEOUT',
       `${url.hostname} took too long to respond. Try again in a moment.`,
+      BROWSER_MAY_REACH,
     )
   }
 
@@ -152,6 +174,7 @@ function toFetchError(error: unknown, signal: AbortSignal, url: URL) {
   if (cause instanceof BlockedAddressError || cause?.code === 'EBLOCKED') {
     return new PageFetchError('BLOCKED_ADDRESS', BLOCKED_MESSAGE)
   }
+  // A browser can't find a host that doesn't exist either
   if (cause?.code === 'ENOTFOUND') {
     return new PageFetchError(
       'FETCH_FAILED',
@@ -161,6 +184,9 @@ function toFetchError(error: unknown, signal: AbortSignal, url: URL) {
   return new PageFetchError(
     'FETCH_FAILED',
     `We couldn't reach ${url.hostname}. Check the link and try again.`,
+    // Nor one whose name couldn't be looked up. Anything else, such as a
+    // site dropping connections from servers, may still load in a browser.
+    { browserMayReach: cause?.code !== 'EAI_AGAIN' },
   )
 }
 
@@ -175,6 +201,7 @@ async function readText(response: Response, maxBytes: number) {
         throw new PageFetchError(
           'TOO_LARGE',
           'That page is too large to import.',
+          BROWSER_MAY_REACH,
         )
       }
       chunks.push(chunk)
@@ -241,6 +268,7 @@ export function createPageFetcher({
           throw new PageFetchError(
             'TOO_MANY_REDIRECTS',
             'That link redirects too many times to import.',
+            BROWSER_MAY_REACH,
           )
         }
         url = parseUrl(new URL(location, url).href, allowedPorts)
@@ -252,6 +280,7 @@ export function createPageFetcher({
           throw new PageFetchError(
             REFUSALS.has(response.status) ? 'REFUSED' : 'HTTP_ERROR',
             messageForStatus(response.status, url),
+            { browserMayReach: browserMayGet(response.status) },
           )
         }
 
@@ -266,6 +295,7 @@ export function createPageFetcher({
           throw new PageFetchError(
             'TOO_LARGE',
             'That page is too large to import.',
+            BROWSER_MAY_REACH,
           )
         }
 

@@ -9,8 +9,14 @@ type AuthenticatedHandler<T> = (
   user: AuthUser,
 ) => Promise<Response>
 
-export function errorResponse(error: string, message: string, status: number) {
-  return NextResponse.json({ error, message }, { status })
+/** An error's code and what to tell the person, with any details of it. */
+export function errorResponse(
+  error: string,
+  message: string,
+  status: number,
+  details?: Record<string, unknown>,
+) {
+  return NextResponse.json({ error, message, ...details }, { status })
 }
 
 /** Wraps a route handler so it only runs for a signed-in user. */

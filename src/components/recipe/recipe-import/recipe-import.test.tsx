@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RecipeImport } from './recipe-import'
 
@@ -31,6 +31,68 @@ function screenIsTouch(touch: boolean) {
   )
 }
 
+const STORE = 'https://chromewebstore.google.com/detail/feast-planner/abc'
+const KROGER = 'https://www.kroger.com/r/apple-cider-chicken'
+const TOO_SLOW = {
+  error: 'TIMEOUT',
+  message: 'www.kroger.com took too long to respond. Try again in a moment.',
+  browserMayReach: true,
+}
+
+// Chrome or Edge on a computer, where the extension can be added
+function chromeOnComputer() {
+  Object.defineProperty(navigator, 'userAgentData', {
+    configurable: true,
+    value: { brands: [{ brand: 'Chromium' }], mobile: false },
+  })
+  process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL = STORE
+}
+
+// The extension's script answering that it's installed
+function extensionAnswers() {
+  act(() => {
+    globalThis.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'feast-planner:extension', version: '1.0.0' },
+        source: globalThis.window,
+      }),
+    )
+  })
+}
+
+// An import still being read
+function neverAnswers() {
+  globalThis.fetch = jest.fn(() => new Promise(() => {})) as never
+}
+
+// An import that fails when the returned function is called
+function failsWhenTold() {
+  let answer: ((response: unknown) => void) | undefined
+  globalThis.fetch = jest.fn(
+    () => new Promise(resolve => (answer = resolve)),
+  ) as never
+  return () =>
+    act(async () =>
+      answer?.({
+        ok: false,
+        status: 422,
+        json: () => Promise.resolve(TOO_SLOW),
+      }),
+    )
+}
+
+// Long enough for the extension to have answered, were it installed
+const waitForTheExtension = () =>
+  act(() => new Promise(resolve => setTimeout(resolve, 600)))
+
+async function importLink(
+  user: ReturnType<typeof userEvent.setup>,
+  link: string,
+) {
+  await user.type(screen.getByLabelText('Recipe link'), link)
+  await user.click(screen.getByRole('button', { name: 'Import recipe' }))
+}
+
 // Whether the first element comes before the second in the page
 const isBefore = (first: Element, second: Element) =>
   Boolean(
@@ -38,7 +100,12 @@ const isBefore = (first: Element, second: Element) =>
   )
 
 describe('components/recipe/recipe-import', () => {
-  afterEach(() => screenIsTouch(false))
+  afterEach(() => {
+    screenIsTouch(false)
+    jest.useRealTimers()
+    delete (navigator as { userAgentData?: unknown }).userAgentData
+    delete process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL
+  })
 
   it('puts the link first on a computer, ready to paste into', () => {
     screenIsTouch(false)
@@ -277,6 +344,354 @@ describe('components/recipe/recipe-import', () => {
     expect(link).toHaveAttribute('href', '/save')
     await userEvent.click(link)
     expect(onLeave).toHaveBeenCalled()
+  })
+
+  describe('when a browser may still get the page', () => {
+    it('says to open it and click the extension, when it’s installed', async () => {
+      chromeOnComputer()
+      mockFetch(422, TOO_SLOW)
+      const user = userEvent.setup()
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      extensionAnswers()
+
+      await importLink(user, KROGER)
+
+      expect(await screen.findByText(TOO_SLOW.message)).toBeInTheDocument()
+      expect(
+        screen.getByText(
+          'Your browser can still read it: open the recipe and click Feast Planner in your toolbar.',
+        ),
+      ).toBeInTheDocument()
+      const open = screen.getByRole('link', { name: 'Open the recipe' })
+      expect(open).toHaveAttribute('href', KROGER)
+      expect(open).toHaveAttribute('target', '_blank')
+      expect(open).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(
+        screen.queryByRole('link', { name: 'Add to Chrome' }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Save it from your browser' }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Fill it in manually' }),
+      ).toBeInTheDocument()
+    })
+
+    it('offers to add the extension in Chrome on a computer, and the bookmark', async () => {
+      chromeOnComputer()
+      mockFetch(422, TOO_SLOW)
+      const user = userEvent.setup()
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, KROGER)
+
+      const add = await screen.findByRole('link', { name: 'Add to Chrome' })
+      expect(add).toHaveAttribute('href', STORE)
+      expect(add).toHaveAttribute('target', '_blank')
+      expect(add).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(
+        screen.getByText(
+          'The Feast Planner extension can read it straight from your browser.',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText('Or use Save to Feast Planner in your bookmarks.'),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('link', { name: 'Save it from your browser' }),
+      ).toHaveAttribute('href', '/save')
+      expect(
+        screen.queryByRole('link', { name: 'Open the recipe' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('points to the bookmark until the extension has had a moment to answer', async () => {
+      jest.useFakeTimers()
+      chromeOnComputer()
+      mockFetch(422, TOO_SLOW)
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, KROGER)
+
+      expect(
+        await screen.findByText(/Your browser can still send the recipe/),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Add to Chrome' }),
+      ).not.toBeInTheDocument()
+
+      act(() => jest.advanceTimersByTime(500))
+
+      expect(
+        screen.getByRole('link', { name: 'Add to Chrome' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByText(/Your browser can still send the recipe/),
+      ).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['on a phone', { brands: [{ brand: 'Chromium' }], mobile: true }],
+      ['in a browser that can’t add the extension', undefined],
+    ])('points to the bookmark %s', async (_where, userAgentData) => {
+      Object.defineProperty(navigator, 'userAgentData', {
+        configurable: true,
+        value: userAgentData,
+      })
+      process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL = STORE
+      mockFetch(422, TOO_SLOW)
+      const user = userEvent.setup()
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, KROGER)
+
+      expect(
+        await screen.findByText(
+          'Your browser can still send the recipe to Feast Planner, with Save to Feast Planner in your bookmarks.',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('link', { name: 'Save it from your browser' }),
+      ).toHaveAttribute('href', '/save')
+      await waitForTheExtension()
+      expect(
+        screen.queryByRole('link', { name: 'Add to Chrome' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('points to the bookmark in Chrome until the extension is published', async () => {
+      Object.defineProperty(navigator, 'userAgentData', {
+        configurable: true,
+        value: { brands: [{ brand: 'Chromium' }], mobile: false },
+      })
+      mockFetch(422, TOO_SLOW)
+      const user = userEvent.setup()
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, KROGER)
+
+      expect(
+        await screen.findByText(/Your browser can still send the recipe/),
+      ).toBeInTheDocument()
+      await waitForTheExtension()
+      expect(
+        screen.queryByRole('link', { name: 'Add to Chrome' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('says so when the import was cut off without an answer', async () => {
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 504,
+        json: () => Promise.reject(new SyntaxError('Unexpected token A')),
+      })
+      const user = userEvent.setup()
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, KROGER)
+
+      expect(
+        await screen.findByText(
+          'The page took too long to read. Try again in a moment.',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(/Your browser can still send the recipe/),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('link', { name: 'Save it from your browser' }),
+      ).toBeInTheDocument()
+    })
+
+    it('doesn’t take any other answer without a body for a slow page', async () => {
+      // As when the server itself fails, which a browser's page would meet too
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        json: () => Promise.reject(new SyntaxError('Unexpected end of JSON')),
+      })
+      const user = userEvent.setup()
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, KROGER)
+
+      expect(
+        await screen.findByText("That link couldn't be imported."),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByText(/took too long|Your browser can still/),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Save it from your browser' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('says nothing of the browser when the server says it can’t get it either', async () => {
+      // A pin the site turned away, which a browser would send back to it
+      mockFetch(422, {
+        error: 'REFUSED',
+        message: 'www.pinterest.com blocked the import (HTTP 403).',
+        browserMayReach: false,
+      })
+      const user = userEvent.setup()
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, 'https://www.pinterest.com/pin/1/')
+
+      expect(
+        await screen.findByText(
+          'www.pinterest.com blocked the import (HTTP 403).',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByText(/Your browser can still/),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Save it from your browser' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('says nothing of the browser for a page that isn’t there', async () => {
+      mockFetch(422, {
+        error: 'HTTP_ERROR',
+        message: "That page wasn't found on soup.example.com (HTTP 404).",
+        browserMayReach: false,
+      })
+      const user = userEvent.setup()
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, 'https://soup.example.com/gone')
+
+      expect(
+        await screen.findByText(
+          "That page wasn't found on soup.example.com (HTTP 404).",
+        ),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByText(/Your browser can still/),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Save it from your browser' }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('while a slow page is read', () => {
+    it('says after 8 seconds that the bookmark can read it', async () => {
+      jest.useFakeTimers()
+      neverAnswers()
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, KROGER)
+      const link = screen.getByLabelText('Recipe link')
+      expect(link).toHaveAccessibleDescription(
+        'Reading the page. This can take a few seconds.',
+      )
+
+      act(() => jest.advanceTimersByTime(7900))
+      expect(link).toHaveAccessibleDescription(
+        'Reading the page. This can take a few seconds.',
+      )
+
+      act(() => jest.advanceTimersByTime(100))
+      expect(link).toHaveAccessibleDescription(
+        'Still reading. If this site is slow, the Save to Feast Planner bookmark can read it straight from your browser.',
+      )
+      // It's only a hint: the import goes on
+      expect(
+        screen.queryByRole('link', { name: 'Save it from your browser' }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Reading recipe…' }),
+      ).toBeDisabled()
+    })
+
+    it('names the extension too where it can be added', async () => {
+      jest.useFakeTimers()
+      chromeOnComputer()
+      neverAnswers()
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, KROGER)
+      act(() => jest.advanceTimersByTime(8000))
+
+      expect(screen.getByLabelText('Recipe link')).toHaveAccessibleDescription(
+        'Still reading. If this site is slow, the Feast Planner extension or the Save to Feast Planner bookmark can read it straight from your browser.',
+      )
+    })
+
+    it('names the extension where it’s installed', async () => {
+      jest.useFakeTimers()
+      chromeOnComputer()
+      neverAnswers()
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      extensionAnswers()
+
+      await importLink(user, KROGER)
+      act(() => jest.advanceTimersByTime(8000))
+
+      expect(screen.getByLabelText('Recipe link')).toHaveAccessibleDescription(
+        'Still reading. If this site is slow, the Feast Planner extension or the Save to Feast Planner bookmark can read it straight from your browser.',
+      )
+    })
+
+    it('stops saying it once the import is done', async () => {
+      jest.useFakeTimers()
+      const fail = failsWhenTold()
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      await importLink(user, KROGER)
+      act(() => jest.advanceTimersByTime(8000))
+
+      await fail()
+      await screen.findByText(TOO_SLOW.message)
+
+      expect(
+        screen.getByLabelText('Recipe link'),
+      ).not.toHaveAccessibleDescription(/Still reading/)
+    })
+
+    it('starts over for the next link', async () => {
+      jest.useFakeTimers()
+      const fail = failsWhenTold()
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      await importLink(user, KROGER)
+      act(() => jest.advanceTimersByTime(8000))
+      await fail()
+      await screen.findByText(TOO_SLOW.message)
+
+      neverAnswers()
+      await user.click(screen.getByRole('button', { name: 'Import recipe' }))
+
+      expect(screen.getByLabelText('Recipe link')).toHaveAccessibleDescription(
+        'Reading the page. This can take a few seconds.',
+      )
+    })
+
+    it('counts 8 seconds from the start of the next link', async () => {
+      jest.useFakeTimers()
+      const fail = failsWhenTold()
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      await importLink(user, KROGER)
+      act(() => jest.advanceTimersByTime(3000))
+      await fail()
+      await screen.findByText(TOO_SLOW.message)
+
+      neverAnswers()
+      await user.click(screen.getByRole('button', { name: 'Import recipe' }))
+      // 8 seconds from the first link, but only 5 from this one
+      act(() => jest.advanceTimersByTime(5000))
+
+      expect(screen.getByLabelText('Recipe link')).toHaveAccessibleDescription(
+        'Reading the page. This can take a few seconds.',
+      )
+    })
   })
 
   it('waits for a link before importing', () => {

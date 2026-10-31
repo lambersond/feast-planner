@@ -1,20 +1,55 @@
 import {
   type ClipboardEvent,
   type FormEvent,
+  useEffect,
   useId,
   useRef,
   useState,
 } from 'react'
-import { BookmarkPlus, PencilLine } from 'lucide-react'
-import Link from 'next/link'
+import { PencilLine } from 'lucide-react'
+import {
+  BrowserHintLinks,
+  BrowserHintText,
+  stillReadingHint,
+  useBrowserWay,
+} from './browser-hint'
 import { PhotoImport } from './photo-import'
-import { Alert, Button, buttonStyles, Form, Input } from '@/components/common'
+import { Alert, Button, Form, Input } from '@/components/common'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { findLink } from '@/utils/find-link'
 import type { ImportedRecipe, RecipeImportProps } from './types'
 
 // Phones and tablets, which have a camera to take the recipe's photo with
 const TOUCH = '(pointer: coarse)'
+
+// How long a page is read before saying the browser can read a slow one
+const SLOW_MS = 8000
+
+// When the hosting platform cut a slow import off, it answers 504 with a
+// page of its own rather than Feast Planner's JSON. Any other answer that
+// isn't JSON is a failure of Feast Planner's own, which a browser's page
+// would meet too.
+const GATEWAY_TIMEOUT = 504
+const TOO_SLOW = 'The page took too long to read. Try again in a moment.'
+const NOT_IMPORTED = "That link couldn't be imported."
+
+type Failure = {
+  message: string
+  /**
+   * The link that couldn't be read, when the person's browser may still get
+   * its page, as when the site was slow or turned Feast Planner away.
+   */
+  browserLink?: string
+}
+
+// The import's answer, or undefined when it isn't JSON
+async function bodyOf(response: Response) {
+  try {
+    return (await response.json()) as Record<string, unknown>
+  } catch {
+    return
+  }
+}
 
 function Or() {
   return (
@@ -41,19 +76,25 @@ export function RecipeImport({
   onLeave,
 }: RecipeImportProps) {
   const [url, setUrl] = useState('')
-  const [error, setError] = useState<string>()
-  // The site turned Feast Planner away, but would show the page to a browser
-  const [refused, setRefused] = useState(false)
+  const [failure, setFailure] = useState<Failure>()
   const [importing, setImporting] = useState(false)
+  // Still importing after a while, as with a slow site
+  const [slow, setSlow] = useState(false)
   // Photos being read, so the link waits
   const [readingPhotos, setReadingPhotos] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const touch = useMediaQuery(TOUCH)
+  const way = useBrowserWay()
   const writeHeadingId = useId()
 
-  const fail = (message: string, isRefusal = false) => {
-    setError(message)
-    setRefused(isRefusal)
+  useEffect(() => {
+    if (!importing) return
+    const timer = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => clearTimeout(timer)
+  }, [importing])
+
+  const fail = (message: string, browserLink?: string) => {
+    setFailure({ message, browserLink })
     inputRef.current?.focus()
   }
 
@@ -70,7 +111,8 @@ export function RecipeImport({
 
     setUrl(link)
     setImporting(true)
-    setError(undefined)
+    setSlow(false)
+    setFailure(undefined)
     try {
       const response = await fetch('/api/recipe/import', {
         method: 'POST',
@@ -78,14 +120,22 @@ export function RecipeImport({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ url: link }),
       })
-      const body = await response.json().catch(() => ({}))
+      const body = await bodyOf(response)
       setImporting(false)
-      if (response.ok) {
+      if (!body) {
+        if (response.status === GATEWAY_TIMEOUT) fail(TOO_SLOW, link)
+        else fail(NOT_IMPORTED)
+      } else if (response.ok) {
         onImported(body as ImportedRecipe)
       } else {
+        // An older server only said when the site turned the import away
+        const browserMayReach =
+          typeof body.browserMayReach === 'boolean'
+            ? body.browserMayReach
+            : body.error === 'REFUSED'
         fail(
-          body.message ?? "That link couldn't be imported.",
-          body.error === 'REFUSED',
+          typeof body.message === 'string' ? body.message : NOT_IMPORTED,
+          browserMayReach ? link : undefined,
         )
       }
     } catch {
@@ -105,6 +155,13 @@ export function RecipeImport({
     if (!findLink(pasted)) return
     event.preventDefault()
     runImport(pasted)
+  }
+
+  let importHint: string | undefined
+  if (importing) {
+    importHint = slow
+      ? stillReadingHint(way)
+      : 'Reading the page. This can take a few seconds.'
   }
 
   // Keyed so they move rather than start again if the screen changes, such as
@@ -131,48 +188,34 @@ export function RecipeImport({
           onChange={event => setUrl(event.target.value)}
           onPaste={onPaste}
           hideError
-          hint={
-            importing
-              ? 'Reading the page. This can take a few seconds.'
-              : undefined
-          }
+          hint={importHint}
         />
-        {error && (
+        {failure && (
           <Alert
             tone='warning'
             action={
               <div className='flex flex-wrap gap-2'>
-                {refused && (
-                  <Link
-                    href='/save'
-                    onClick={onLeave}
-                    className={buttonStyles({
-                      variant: 'secondary',
-                      size: 'sm',
-                    })}
-                  >
-                    <BookmarkPlus className='size-4' />
-                    Save it from your browser
-                  </Link>
+                {failure.browserLink && (
+                  <BrowserHintLinks
+                    way={way}
+                    link={failure.browserLink}
+                    onLeave={onLeave}
+                  />
                 )}
                 <Button
                   variant='secondary'
                   size='sm'
                   icon={PencilLine}
                   onClick={() => onManual(url)}
+                  className='min-h-11'
                 >
                   Fill it in manually
                 </Button>
               </div>
             }
           >
-            <p>{error}</p>
-            {refused && (
-              <p>
-                Your browser can still send the recipe to Feast Planner, with
-                Save to Feast Planner in your bookmarks.
-              </p>
-            )}
+            <p>{failure.message}</p>
+            {failure.browserLink && <BrowserHintText way={way} />}
           </Alert>
         )}
         <Button

@@ -141,6 +141,39 @@ const keptSoup = (method: CachedImport['method'] = 'markup'): CachedImport => ({
   method,
 })
 
+// Apple Cider Chicken's method, which its page gives as one step
+const METHOD = [
+  'Heat oil and 1 tablespoon butter in a skillet over medium-high heat.',
+  'Season the chicken breasts with salt and pepper, add to pan and sear until golden, about 4 minutes each side.',
+  'Remove chicken from pan, and set aside.',
+  'Add remaining butter and onion, apple, garlic, thyme and bay leaves.',
+  'Saute until apple begins to get color and onions soften, about 6 minutes.',
+  'Add flour and stir 2 to 3 minutes.',
+  'Nestle chicken back into pan, add cider, bring to a boil, reduce to a simmer and cover.',
+  'Cook until chicken is cooked through, about 12 minutes.',
+].join(' ')
+const STEPS = [
+  'Heat oil and 1 tablespoon butter in a skillet over medium-high heat. Season the chicken breasts with salt and pepper, add to pan and sear until golden, about 4 minutes each side. Remove chicken from pan, and set aside.',
+  'Add remaining butter and onion, apple, garlic, thyme and bay leaves. Saute until apple begins to get color and onions soften, about 6 minutes. Add flour and stir 2 to 3 minutes.',
+  'Nestle chicken back into pan, add cider, bring to a boil, reduce to a simmer and cover. Cook until chicken is cooked through, about 12 minutes.',
+]
+const SPLIT_WARNING =
+  'The method was one paragraph, so it was split into steps. Check them.'
+const CIDER_URL = 'https://cider.example.com/chicken'
+
+// A page whose recipe markup gives its method as one step
+const ciderPage = (method: string) => `<html><head>
+  <script type="application/ld+json">${JSON.stringify({
+    '@type': 'Recipe',
+    name: 'Apple Cider Chicken',
+    recipeIngredient: ['2 chicken breasts', '1 cup apple cider'],
+    recipeInstructions: [{ '@type': 'HowToStep', text: method }],
+  })}</script>
+</head></html>`
+
+const stepTexts = (result: Awaited<ReturnType<typeof importRecipe>>) =>
+  result.ok ? result.recipe.steps.map(step => step.text) : []
+
 describe('server/recipe-import/import-recipe', () => {
   it('turns a recipe page into an editable draft', async () => {
     const result = await importFrom('https://soup.example.com/tomato', {
@@ -217,24 +250,57 @@ describe('server/recipe-import/import-recipe', () => {
     expect(readText).not.toHaveBeenCalled()
   })
 
-  it('points to the bookmarklet when the pin’s site turns the import away', async () => {
-    const fetchPage = jest.fn(async (url: string) => {
-      if (url !== 'https://www.pinterest.com/pin/1/') {
-        throw new PageFetchError(
-          'REFUSED',
-          'soup.example.com blocked the import (HTTP 402).',
-        )
-      }
+  // The pin's recipe page failing to load as it would for the server
+  const pinLeadsTo = (failure: PageFetchError) =>
+    jest.fn(async (url: string) => {
+      if (url !== 'https://www.pinterest.com/pin/1/') throw failure
       return { html: PIN_PAGE, url: new URL(url) }
     })
 
+  it.each([
+    [
+      'turns the import away',
+      new PageFetchError(
+        'REFUSED',
+        'soup.example.com blocked the import (HTTP 402).',
+        { browserMayReach: true },
+      ),
+    ],
+    [
+      'is too slow for the server',
+      new PageFetchError(
+        'TIMEOUT',
+        'soup.example.com took too long to respond. Try again in a moment.',
+        { browserMayReach: true },
+      ),
+    ],
+  ])(
+    'points to the extension and the bookmark when the pin’s site %s',
+    async (_why, failure) => {
+      const result = await importRecipe('https://www.pinterest.com/pin/1/', {
+        fetchPage: pinLeadsTo(failure),
+      })
+
+      expect(result.ok && result.warnings).toEqual([
+        `This pin links to soup.example.com, but that page couldn't be read. ${failure.message}`,
+        "Open the recipe's own page and save it from there, with the Feast Planner extension or the Save to Feast Planner bookmark.",
+        "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
+      ])
+    },
+  )
+
+  it('doesn’t point to a browser for a pin’s page that’s gone', async () => {
     const result = await importRecipe('https://www.pinterest.com/pin/1/', {
-      fetchPage,
+      fetchPage: pinLeadsTo(
+        new PageFetchError(
+          'HTTP_ERROR',
+          "That page wasn't found on soup.example.com (HTTP 404).",
+        ),
+      ),
     })
 
     expect(result.ok && result.warnings).toEqual([
-      "This pin links to soup.example.com, but that page couldn't be read. soup.example.com blocked the import (HTTP 402).",
-      'To get its ingredients and steps, open the recipe on soup.example.com and use Save to Feast Planner in your bookmarks.',
+      "This pin links to soup.example.com, but that page couldn't be read. That page wasn't found on soup.example.com (HTTP 404).",
       "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
     ])
   })
@@ -278,8 +344,53 @@ describe('server/recipe-import/import-recipe', () => {
       ok: false,
       error: 'HTTP_ERROR',
       message: 'No https://down.example.com/',
+      browserMayReach: false,
     })
   })
+
+  it('says when a browser may still get the page the server couldn’t', async () => {
+    const result = await importRecipe('https://slow.example.com/soup', {
+      fetchPage: async () => {
+        throw new PageFetchError(
+          'TIMEOUT',
+          'slow.example.com took too long to respond. Try again in a moment.',
+          { browserMayReach: true },
+        )
+      },
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      error: 'TIMEOUT',
+      message:
+        'slow.example.com took too long to respond. Try again in a moment.',
+      browserMayReach: true,
+    })
+  })
+
+  // A pin sent from a browser is fetched again by the server, to follow it
+  it.each([
+    ['is too slow', 'TIMEOUT'],
+    ['turns the server away', 'REFUSED'],
+  ] as const)(
+    'doesn’t point to a browser when Pinterest %s',
+    async (_why, code) => {
+      const result = await importRecipe('https://www.pinterest.com/pin/1/', {
+        fetchPage: async () => {
+          throw new PageFetchError(code, 'Pinterest couldn’t be read.', {
+            browserMayReach: true,
+          })
+        },
+      })
+
+      expect(result).toEqual({
+        ok: false,
+        error: code,
+        message: 'Pinterest couldn’t be read.',
+        browserMayReach: false,
+      })
+    },
+  )
 
   describe('with pages imported before', () => {
     it('reuses one, without reading the page again', async () => {
@@ -726,6 +837,126 @@ describe('server/recipe-import/import-recipe', () => {
       expect(result.ok && result.warnings).toContain(
         "We couldn't find the steps in the photo. Add them below.",
       )
+    })
+  })
+
+  describe('a method that came as one paragraph', () => {
+    it('splits it into steps, and says to check them', async () => {
+      const result = await importFrom(CIDER_URL, {
+        [CIDER_URL]: ciderPage(METHOD),
+      })
+
+      expect(stepTexts(result)).toEqual(STEPS)
+      expect(result.ok && result.warnings).toEqual([SPLIT_WARNING])
+    })
+
+    it('splits it before a step’s length is limited, so none is lost', async () => {
+      const long = Array.from({ length: 8 }, () => METHOD).join(' ')
+      expect(long.length).toBeGreaterThan(4000)
+
+      const result = await importFrom(CIDER_URL, {
+        [CIDER_URL]: ciderPage(long),
+      })
+
+      expect(stepTexts(result).join(' ')).toBe(long)
+    })
+
+    it('doesn’t warn about one split on its own numbering', async () => {
+      const readWithAi = jest.fn().mockResolvedValue({
+        recipe: {
+          ...AI_CHILI,
+          steps: [{ text: '1. Brown the beef. 2) Add the beans and simmer.' }],
+        },
+      })
+
+      const result = await importFrom(
+        'https://chili.example.com/grandma',
+        { 'https://chili.example.com/grandma': BLOG_PAGE },
+        { readWithAi },
+      )
+
+      expect(stepTexts(result)).toEqual([
+        'Brown the beef.',
+        'Add the beans and simmer.',
+      ])
+      expect(result.ok && result.warnings).toEqual([AI_WARNING])
+    })
+
+    it('keeps it as the page had it for the next person', async () => {
+      const cache = fakeCache()
+
+      await importFrom(CIDER_URL, { [CIDER_URL]: ciderPage(METHOD) }, { cache })
+
+      expect(cache.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipe: expect.objectContaining({
+            steps: [{ text: METHOD, section: undefined }],
+          }),
+        }),
+      )
+    })
+
+    it('keeps one too long for a step as it was split, so none is lost', async () => {
+      const long = Array.from({ length: 8 }, () => METHOD).join(' ')
+      const kept: CachedImport[] = []
+      const cache = {
+        ...fakeCache(kept),
+        save: jest.fn(async (entry: Omit<CachedImport, 'id'>) => {
+          kept.push({ id: 5, ...entry })
+        }),
+      }
+
+      const first = await importFrom(
+        CIDER_URL,
+        { [CIDER_URL]: ciderPage(long) },
+        { cache },
+      )
+      const again = await importFrom(CIDER_URL, {}, { cache })
+
+      expect(stepTexts(first).join(' ')).toBe(long)
+      expect(stepTexts(again)).toEqual(stepTexts(first))
+    })
+
+    it('splits it in an import kept before, and says to check them', async () => {
+      const kept = (method: CachedImport['method']): CachedImport => ({
+        id: 4,
+        urls: [CIDER_URL],
+        recipe: { ...SOUP_DRAFT, steps: [{ text: METHOD, section: 'Main' }] },
+        method,
+      })
+
+      const result = await importRecipe(CIDER_URL, {
+        fetchPage: fakeFetch({}),
+        cache: fakeCache([kept('markup')]),
+      })
+      const byAi = await importRecipe(CIDER_URL, {
+        fetchPage: fakeFetch({}),
+        cache: fakeCache([kept('ai')]),
+      })
+
+      expect(result).toEqual({
+        ok: true,
+        found: true,
+        recipe: {
+          ...SOUP_DRAFT,
+          steps: STEPS.map(text => ({ text, section: 'Main' })),
+        },
+        warnings: [SPLIT_WARNING],
+      })
+      expect(byAi.ok && byAi.warnings).toEqual([AI_WARNING, SPLIT_WARNING])
+    })
+
+    it('splits one read from photos', () => {
+      const result = photoImport({
+        ...AI_CHILI,
+        steps: [{ text: METHOD }],
+      })
+
+      expect(stepTexts(result)).toEqual(STEPS)
+      expect(result.ok && result.warnings).toEqual([
+        'This recipe was read from your photo by AI. Check the ingredients and steps before you save it.',
+        SPLIT_WARNING,
+      ])
     })
   })
 })

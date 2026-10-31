@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import dns from 'node:dns'
 import { createServer, type Server } from 'node:http'
 import { createPageFetcher, type FetchPage, PageFetchError } from './fetch-page'
 import type { AddressInfo } from 'node:net'
@@ -11,6 +12,12 @@ const url = (path: string) => `http://localhost:${port}${path}`
 beforeAll(async () => {
   server = createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname
+    const status = /^\/status\/(\d{3})$/.exec(path)?.[1]
+    if (status) {
+      res.writeHead(Number(status), { 'Content-Type': 'text/html' })
+      res.end('nope')
+      return
+    }
     switch (path) {
       case '/recipe': {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
@@ -47,6 +54,15 @@ beforeAll(async () => {
         res.end('x'.repeat(2048))
         break
       }
+      // Saying how big it is, so it's found too big before it's read
+      case '/big-declared': {
+        res.writeHead(200, {
+          'Content-Type': 'text/html',
+          'Content-Length': '2048',
+        })
+        res.end('x'.repeat(2048))
+        break
+      }
       case '/slow': {
         setTimeout(() => res.end('<p>late</p>'), 1000)
         break
@@ -80,7 +96,40 @@ async function codeOf(promise: Promise<unknown>) {
   }
 }
 
+// Whether the person's browser may still get a page that couldn't be read
+async function browserMayReach(promise: Promise<unknown>) {
+  try {
+    await promise
+  } catch (error) {
+    if (error instanceof PageFetchError) return error.browserMayReach
+    throw error
+  }
+  throw new Error('The page was read')
+}
+
+// A port nothing listens on, so connecting to it is refused
+async function closedPort() {
+  const closed = createServer()
+  await new Promise<void>(resolve => closed.listen(0, '127.0.0.1', resolve))
+  const { port: free } = closed.address() as AddressInfo
+  await new Promise(resolve => closed.close(resolve))
+  return String(free)
+}
+
+// The DNS lookup failing as it does for a host it can't find
+function lookupFails(code: string) {
+  jest.spyOn(dns, 'lookup').mockImplementation(((
+    _hostname: string,
+    _options: unknown,
+    callback: (error: Error) => void,
+  ) => {
+    callback(Object.assign(new Error(`getaddrinfo ${code}`), { code }))
+  }) as never)
+}
+
 describe('server/recipe-import/fetch-page', () => {
+  afterEach(() => jest.restoreAllMocks())
+
   describe('with the production guards', () => {
     const fetchPage = createPageFetcher()
 
@@ -112,6 +161,29 @@ describe('server/recipe-import/fetch-page', () => {
         'BLOCKED_ADDRESS',
       )
     })
+
+    it.each([
+      'not a url',
+      'https://example.com:8443/recipe',
+      'http://127.0.0.1/',
+    ])(
+      'doesn’t point a browser to %s, which it can’t get either',
+      async url => {
+        expect(await browserMayReach(fetchPage(url))).toBe(false)
+      },
+    )
+
+    it.each(['ENOTFOUND', 'EAI_AGAIN'])(
+      'doesn’t point a browser to a host it can’t find (%s)',
+      async code => {
+        lookupFails(code)
+
+        const failure = fetchPage('https://no-such-recipes.example/soup')
+
+        await expect(failure).rejects.toMatchObject({ code: 'FETCH_FAILED' })
+        expect(await browserMayReach(failure)).toBe(false)
+      },
+    )
   })
 
   describe('against a local test server', () => {
@@ -175,6 +247,58 @@ describe('server/recipe-import/fetch-page', () => {
         code: 'HTTP_ERROR',
         message: "That page wasn't found on localhost (HTTP 404).",
       })
+    })
+
+    it.each([
+      [429, true],
+      [500, true],
+      [503, true],
+      [520, true],
+      [522, true],
+      [401, true],
+      [402, true],
+      [403, true],
+      [404, false],
+      [410, false],
+      [400, false],
+      [418, false],
+    ])(
+      'after HTTP %i, says whether a browser may still get the page: %s',
+      async (status, mayReach) => {
+        expect(await browserMayReach(fetchPage(url(`/status/${status}`)))).toBe(
+          mayReach,
+        )
+      },
+    )
+
+    it.each([
+      ['too slow for the server', '/slow'],
+      ['found too large as it’s read', '/big'],
+      ['that says it’s too large', '/big-declared'],
+      ['that redirects too often', '/loop'],
+    ])('says a browser may still get a page %s', async (_why, path) => {
+      expect(await browserMayReach(fetchPage(url(path)))).toBe(true)
+    })
+
+    it('doesn’t point a browser to a link that isn’t a web page', async () => {
+      expect(await browserMayReach(fetchPage(url('/pdf')))).toBe(false)
+    })
+
+    it('says a browser may still get a site that wouldn’t connect', async () => {
+      const closed = await closedPort()
+      const anyPort = createPageFetcher({
+        isAllowedAddress: address => address === '127.0.0.1',
+        allowedPorts: [closed],
+      })
+
+      const failure = anyPort(`http://127.0.0.1:${closed}/recipe`)
+
+      await expect(failure).rejects.toMatchObject({ code: 'FETCH_FAILED' })
+      expect(await browserMayReach(failure)).toBe(true)
+    })
+
+    it('doesn’t point a browser to a redirect to a private address', async () => {
+      expect(await browserMayReach(fetchPage(url('/to-metadata')))).toBe(false)
     })
 
     it('treats payment required as the site blocking the import', async () => {
