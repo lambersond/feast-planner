@@ -215,6 +215,14 @@ describe('server/recipe-import/ai-reader', () => {
       )
     })
 
+    it('puts each way to cook the recipe in its own section, named for it', async () => {
+      const instructions = await pageInstructions()
+
+      expect(instructions).toContain(
+        'When the recipe gives more than one way to cook it, such as Instant Pot and stovetop, put each way\'s steps in their own section named for it ("Instant Pot", "Stovetop"), with steps shared by every way before or after them and no section of theirs.',
+      )
+    })
+
     it('reads steps however they’re numbered, one for each paragraph', async () => {
       const instructions = await pageInstructions()
 
@@ -351,6 +359,10 @@ describe('server/recipe-import/ai-reader', () => {
       )
       expect(call.instructions).toContain(
         'The titles of the lists themselves ("Ingredients", "Instructions", "Directions", "Method", "Steps") are not sections: leave them out.',
+      )
+      // A cookbook page can give two ways to cook it, too
+      expect(call.instructions).toContain(
+        'When the recipe gives more than one way to cook it, such as Instant Pot and stovetop, put each way\'s steps in their own section named for it ("Instant Pot", "Stovetop")',
       )
       expect(call.instructions).toContain(
         'Return each step once, without its number ("1.", "Step 1:") or bullet, joining lines broken in the middle of a sentence or across pages.',

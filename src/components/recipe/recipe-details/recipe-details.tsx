@@ -4,11 +4,18 @@ import Link from 'next/link'
 import { whose } from '../added-by'
 import { RecipeActions } from '../recipe-actions'
 import { CookingMode } from './cooking-mode'
+import { MethodSteps, ShownStepCount } from './method-steps'
 import { PhotoBusyProvider } from './photo-busy'
 import { RecipePhoto } from './recipe-photo'
 import { RecipeTabs } from './recipe-tabs'
+import { GroupHeading, type Step, StepList } from './step-list'
 import { PRIVACY_CONTACT } from '@/components/privacy'
 import { SITE_URL } from '@/constants'
+import {
+  methodInTitle,
+  methodsOf,
+  type RecipeMethods,
+} from '@/utils/cooking-methods'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
 import { groupBySection } from '@/utils/group-by-section'
 import type { RecipeDetail } from '@/schemas/recipe-schema'
@@ -56,12 +63,6 @@ function Facts({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
   )
 }
 
-function GroupHeading({ children }: Readonly<{ children: string }>) {
-  return (
-    <h3 className='text-sm font-semibold text-text-secondary'>{children}</h3>
-  )
-}
-
 // On phones the tabs name each part, so the headings are for screen readers
 const PART_HEADING = 'font-display text-[1.75rem] max-md:sr-only'
 
@@ -104,11 +105,37 @@ function Ingredients({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
   )
 }
 
-function Steps({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
-  const groups = groupBySection(
-    recipe.steps.map((step, index) => ({ ...step, number: index + 1 })),
-  )
+type MethodChoice = {
+  methods: RecipeMethods<Step>
+  /** The one the recipe's title names, or else its first. */
+  defaultMethod: string
+}
 
+// The ways to cook a recipe that gives more than one, such as Instant Pot
+// and stovetop, worked out from its steps' sections as it's shown, so
+// recipes saved before get them too
+function methodChoiceOf(recipe: RecipeDetail): MethodChoice | undefined {
+  const methods = methodsOf(recipe.steps)
+  if (!methods) return
+
+  const { name } =
+    methodInTitle(recipe.title, methods.methods) ?? methods.methods[0]
+  return { methods, defaultMethod: name }
+}
+
+// How many steps show with each of the ways, for the steps' tab
+function countsOf({ methods: { before, methods, after } }: MethodChoice) {
+  return methods.map(({ name, steps }) => ({
+    name,
+    count: before.length + steps.length + after.length,
+  }))
+}
+
+type StepsProps = { recipe: RecipeDetail; choice?: MethodChoice }
+
+// Only a recipe with ways to choose between has steps that change in the
+// browser; the rest are the server's alone
+function Steps({ recipe, choice }: Readonly<StepsProps>) {
   return (
     <section
       aria-labelledby='steps-heading'
@@ -120,29 +147,15 @@ function Steps({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
       {recipe.steps.length === 0 && (
         <p className='text-text-secondary italic'>No steps yet.</p>
       )}
-      {groups.map(({ section, items }, index) => (
-        <div key={`${section}-${index}`} className='flex flex-col gap-1'>
-          {section && <GroupHeading>{section}</GroupHeading>}
-          <ol className='flex flex-col'>
-            {items.map(step => (
-              <li
-                key={step.number}
-                className='flex max-w-[64ch] gap-4 border-b border-border-light py-3.5 last:border-b-0 md:gap-5 md:border-b-0'
-              >
-                <span
-                  aria-hidden
-                  className='w-7 shrink-0 font-display text-[1.625rem] leading-none text-primary md:w-9 md:text-3xl'
-                >
-                  {step.number}
-                </span>
-                <p className='text-lg leading-relaxed text-text-primary/90'>
-                  {step.text}
-                </p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      ))}
+      {choice ? (
+        <MethodSteps
+          recipeId={recipe.id}
+          methods={choice.methods}
+          defaultMethod={choice.defaultMethod}
+        />
+      ) : (
+        <StepList steps={recipe.steps} />
+      )}
     </section>
   )
 }
@@ -171,6 +184,8 @@ export function RecipeDetails({
   isAuthor,
   signedIn,
 }: Readonly<RecipeDetailsProps>) {
+  const choice = methodChoiceOf(recipe)
+
   return (
     <>
       <article className='flex w-full max-w-6xl flex-col gap-8 pt-4 md:gap-14 md:pt-8'>
@@ -242,9 +257,19 @@ export function RecipeDetails({
 
         <RecipeTabs
           ingredients={<Ingredients recipe={recipe} />}
-          steps={<Steps recipe={recipe} />}
+          steps={<Steps recipe={recipe} choice={choice} />}
           ingredientCount={recipe.ingredients.length}
-          stepCount={recipe.steps.length}
+          stepCount={
+            choice ? (
+              <ShownStepCount
+                recipeId={recipe.id}
+                counts={countsOf(choice)}
+                defaultMethod={choice.defaultMethod}
+              />
+            ) : (
+              recipe.steps.length
+            )
+          }
         />
 
         {recipe.public && !isAuthor && (

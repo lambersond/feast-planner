@@ -1,5 +1,6 @@
 import { normalizeTags, parseCalories, parseServings } from './fields'
 import { absoluteHttpUrl, cleanText, splitLines, toList } from './text'
+import { isMethodHeading } from '@/utils/cooking-methods'
 import { parseDuration } from '@/utils/parse-duration'
 import { groupIngredients, splitNumberedMethod } from '@/utils/recipe-lines'
 import type { ExtractedRecipe, ExtractedStep } from './types'
@@ -151,9 +152,17 @@ function stepsOf(
   const node = resolve(value)
   if (!isObject(node) || hasType(node, 'HowToTip')) return []
 
+  // A section within a way to cook, as "Sauce" within "Instant Pot", is
+  // part of that way, so its steps stay in the way's section
   if (hasType(node, 'HowToSection')) {
     const name = cleanText(node.name).replace(/:$/, '')
-    return stepsOf(node.itemListElement, resolve, name || section, depth + 1)
+    const inMethod = section !== undefined && isMethodHeading(section)
+    return stepsOf(
+      node.itemListElement,
+      resolve,
+      inMethod ? section : name || section,
+      depth + 1,
+    )
   }
 
   if (node.itemListElement) {

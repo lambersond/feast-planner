@@ -22,6 +22,54 @@ const OPEN_GRAPH = `
   <link rel="canonical" href="https://www.example-recipes.com/lemon-pasta/">
 `
 
+// A made-up recipe's steps, read from JSON-LD instructions
+const howToSection = (name: string, ...items: unknown[]) => ({
+  '@type': 'HowToSection',
+  name,
+  itemListElement: items,
+})
+const howToStep = (text: string) => ({ '@type': 'HowToStep', text })
+const jsonLdSteps = (...instructions: unknown[]) =>
+  extractRecipe(
+    page(
+      jsonLd({
+        '@type': 'Recipe',
+        name: 'Lentil soup',
+        recipeIngredient: ['1 cup lentils'],
+        recipeInstructions: instructions,
+      }),
+    ),
+    PAGE,
+  ).recipe.steps
+
+// The same in microdata, with its instructions as given
+const microdataSteps = (instructions: string) =>
+  extractRecipe(
+    page(
+      '',
+      `<div itemscope itemtype="https://schema.org/Recipe">
+        <h1 itemprop="name">Lentil soup</h1>
+        <ul><li itemprop="recipeIngredient">1 cup lentils</li></ul>
+        ${instructions}
+      </div>`,
+    ),
+    PAGE,
+  ).recipe.steps
+// A step's text with a name of its own, in a HowToStep or a list's item,
+// and the HowToSection they're in
+const HOW_TO_STEP =
+  'itemprop="itemListElement" itemscope itemtype="https://schema.org/HowToStep"'
+const stepItem = (tag: string, item: string) => (name: string, text: string) =>
+  `<${tag} ${item}>
+    <span itemprop="name">${name}</span>
+    <div itemprop="text">${text}</div>
+  </${tag}>`
+const sectionItem = (name: string, ...steps: string[]) =>
+  `<div itemprop="recipeInstructions" itemscope itemtype="https://schema.org/HowToSection">
+    <h3 itemprop="name">${name}</h3>
+    <ol>${steps.join('')}</ol>
+  </div>`
+
 describe('server/recipe-import/extract-recipe', () => {
   it('reads a Recipe from a Yoast-style @graph and resolves @id references', () => {
     const html = page(
@@ -102,6 +150,46 @@ describe('server/recipe-import/extract-recipe', () => {
         { text: 'Melt the butter.', section: 'Make the sauce' },
         { text: 'Toss with lemon & pasta.', section: 'Make the sauce' },
       ],
+    })
+  })
+
+  describe('JSON-LD sections within sections', () => {
+    it('keep the way to cook the outer one names, not the part the inner one does', () => {
+      expect(
+        jsonLdSteps(
+          howToSection(
+            'Instant Pot Instructions:',
+            howToStep('Pressure cook for 10 minutes.'),
+            howToSection('Sauce', howToStep('Whisk the sauce.')),
+          ),
+          howToSection('Stovetop', howToStep('Simmer for 40 minutes.')),
+        ),
+      ).toEqual([
+        {
+          text: 'Pressure cook for 10 minutes.',
+          section: 'Instant Pot Instructions',
+        },
+        { text: 'Whisk the sauce.', section: 'Instant Pot Instructions' },
+        { text: 'Simmer for 40 minutes.', section: 'Stovetop' },
+      ])
+    })
+
+    it('take the inner one’s name within one that names no way to cook', () => {
+      expect(
+        jsonLdSteps(
+          howToSection(
+            'Directions',
+            howToSection(
+              'Instant Pot',
+              howToStep('Pressure cook for 10 minutes.'),
+            ),
+            howToSection('Stovetop', howToStep('Simmer for 40 minutes.')),
+          ),
+        ),
+      ).toEqual([
+        { text: 'Pressure cook for 10 minutes.', section: 'Instant Pot' },
+        { text: 'Simmer for 40 minutes.', section: 'Stovetop' },
+      ])
     })
   })
 
@@ -271,6 +359,104 @@ describe('server/recipe-import/extract-recipe', () => {
       servings: 12,
       ingredients: [{ text: '2 cups flour' }, { text: '1 cup sugar' }],
       steps: [{ text: 'Mix.' }, { text: 'Bake.' }],
+    })
+  })
+
+  describe('microdata headings between groups of steps', () => {
+    const TWO_WAYS = [
+      { text: 'Pressure cook for 10 minutes.', section: 'Instant Pot' },
+      { text: 'Let the pressure release.', section: 'Instant Pot' },
+      { text: 'Simmer for 40 minutes.', section: 'Stovetop' },
+    ]
+
+    it('make the section of the lists of steps after them', () => {
+      expect(
+        microdataSteps(`<div itemprop="recipeInstructions">
+          <h3>Instructions</h3>
+          <h4>Instant Pot</h4>
+          <ol>
+            <li>Pressure cook for 10 minutes.</li>
+            <li>Let the pressure release.</li>
+          </ol>
+          <p><strong>Stovetop:</strong></p>
+          <ol><li>Simmer for 40 minutes.</li></ol>
+        </div>`),
+      ).toEqual(TWO_WAYS)
+    })
+
+    it.each([
+      ['a HowToStep in a list', 'li', HOW_TO_STEP],
+      ['a HowToStep', 'div', HOW_TO_STEP],
+      ['a list’s item', 'li', ''],
+    ])(
+      'make the section of steps after them, as a HowToSection’s name, not a step’s, in %s',
+      (_, tag, item) => {
+        const step = stepItem(tag, item)
+
+        expect(
+          microdataSteps(
+            sectionItem(
+              'Instant Pot',
+              step('Cook', 'Pressure cook for 10 minutes.'),
+              step('Release', 'Let the pressure release.'),
+            ) +
+              sectionItem('Stovetop', step('Simmer', 'Simmer for 40 minutes.')),
+          ),
+        ).toEqual(TWO_WAYS)
+      },
+    )
+
+    it('make the section of steps marked one by one after them', () => {
+      expect(
+        microdataSteps(`<ol>
+          <li class="separator">Instant Pot</li>
+          <li itemprop="recipeInstructions">Pressure cook for 10 minutes.</li>
+          <li itemprop="recipeInstructions">Let the pressure release.</li>
+          <li class="separator">Stovetop</li>
+          <li itemprop="recipeInstructions">Simmer for 40 minutes.</li>
+        </ol>`),
+      ).toEqual(TWO_WAYS)
+    })
+
+    it('make the section of the lines after them in a block of text', () => {
+      expect(
+        microdataSteps(`<div itemprop="recipeInstructions">
+          <h4>Instant Pot</h4>
+          Pressure cook for 10 minutes.<br>Let the pressure release.
+          <div><h4>Stovetop</h4><p>Simmer for 40 minutes.</p></div>
+        </div>`),
+      ).toEqual(TWO_WAYS)
+    })
+
+    it.each(['p', 'div'])(
+      'aren’t the recipe’s own name, with each step a <%s> beside it',
+      tag => {
+        expect(
+          microdataSteps(`
+            <${tag} itemprop="recipeInstructions">Rinse the lentils.</${tag}>
+            <${tag} itemprop="recipeInstructions">Simmer for 40 minutes.</${tag}>
+          `),
+        ).toEqual([
+          { text: 'Rinse the lentils.' },
+          { text: 'Simmer for 40 minutes.' },
+        ])
+      },
+    )
+
+    it('aren’t sentences, numbers or the recipe’s other parts', () => {
+      expect(
+        microdataSteps(`<div>
+          <p>Directions:</p>
+          <ol><li itemprop="recipeInstructions">Rinse the lentils.</li></ol>
+          <p>Then carry on as below.</p>
+          <p>2</p>
+          <p itemprop="recipeYield">Four bowls</p>
+          <ol><li itemprop="recipeInstructions">Simmer for 40 minutes.</li></ol>
+        </div>`),
+      ).toEqual([
+        { text: 'Rinse the lentils.' },
+        { text: 'Simmer for 40 minutes.' },
+      ])
     })
   })
 

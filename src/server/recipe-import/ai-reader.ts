@@ -61,6 +61,8 @@ const SECTIONS = [
   'They are never ingredients: put each in the section of the lines under it, in sentence case ("For the cookies"). A heading among the steps ("For the glaze") is their section too.',
   "When the whole recipe is written in capitals, capitals don't mark headings: lines with amounts are still ingredients.",
   'The titles of the lists themselves ("Ingredients", "Instructions", "Directions", "Method", "Steps") are not sections: leave them out. Notes, tips, storage and nutrition after the steps are not steps.',
+  // So the recipe page can offer each way on its own
+  'When the recipe gives more than one way to cook it, such as Instant Pot and stovetop, put each way\'s steps in their own section named for it ("Instant Pot", "Stovetop"), with steps shared by every way before or after them and no section of theirs.',
 ].join(' ')
 
 const PAGE_INSTRUCTIONS = `You read the text of web pages and return the recipe on them.

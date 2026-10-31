@@ -700,6 +700,34 @@ describe('components/recipe/recipe-form', () => {
       )
     })
 
+    it('makes a heading the section of the steps after it, as for each way to cook', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+
+      await addSeveral(
+        'steps',
+        'Instant Pot:\nPressure cook 10 minutes.\nStovetop:\nSimmer 40 minutes.',
+      )
+
+      expect(stepRows()).toEqual([
+        'Roast the tomatoes.',
+        'Blend.',
+        'Pressure cook 10 minutes.',
+        'Simmer 40 minutes.',
+      ])
+      expect(within(stepList()).getByText('Instant Pot')).toBeInTheDocument()
+      expect(within(stepList()).getByText('Stovetop')).toBeInTheDocument()
+      expect(within(stepList()).getByRole('status')).toHaveTextContent(
+        'Added 2 steps.',
+      )
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock).steps.slice(2)).toEqual([
+        { text: 'Pressure cook 10 minutes.', section: 'Instant Pot' },
+        { text: 'Simmer 40 minutes.', section: 'Stovetop' },
+      ])
+    })
+
     it('splits one long paragraph into steps', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
 
@@ -941,6 +969,22 @@ describe('components/recipe/recipe-form', () => {
       )
     })
 
+    it('makes a heading pasted into a step the section of the steps after it', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await pasteInto(
+        'Step 1',
+        'Instant Pot\nPressure cook 10 minutes.\nStovetop\nSimmer 40 minutes.',
+      )
+
+      expect(stepRows()).toEqual([
+        'Pressure cook 10 minutes.',
+        'Simmer 40 minutes.',
+      ])
+      expect(within(stepList()).getByText('Instant Pot')).toBeInTheDocument()
+      expect(within(stepList()).getByText('Stovetop')).toBeInTheDocument()
+    })
+
     it('keeps what a step says when more is pasted at its end', async () => {
       const fetchMock = mockFetch(200, saved)
       const steps = [{ text: 'Heat the oven to 200C and grease a tin.' }]
@@ -952,11 +996,11 @@ describe('components/recipe/recipe-form', () => {
         />,
       )
 
-      await pasteInto('Step 1', ' Then:\nline the tin with paper')
+      await pasteInto('Step 1', ' Then flour it.\nline the tin with paper')
 
       expect(stepRows()).toEqual([
         'Heat the oven to 200C and grease a tin.',
-        'Then:',
+        'Then flour it.',
         'line the tin with paper',
       ])
       await userEvent.click(button('Save recipe'))
