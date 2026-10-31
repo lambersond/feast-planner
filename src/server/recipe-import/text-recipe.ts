@@ -1,4 +1,5 @@
 import { RECIPE_LIMITS as LIMITS } from '@/constants'
+import { isMethodHeading, isOnlyMethodHeading } from '@/utils/cooking-methods'
 import { AMOUNT, parseIngredient } from '@/utils/parse-ingredient'
 import {
   ingredientLineOf,
@@ -280,12 +281,16 @@ function pastPageLines(texts: string[], kinds: Kind[], { from, to }: Run) {
 /**
  * Whether an ingredient list can end on a line: an ingredient, not a step's
  * start broken off in the middle of a sentence that the next line goes on
- * with, in lower case or after a short line like "Preheat the oven to".
+ * with, in lower case or after a short line like "Preheat the oven to", nor
+ * the heading of a way to cook that starts the steps, like "Stovetop
+ * Method". One that names a dish too, like "Grilled chicken", is more
+ * likely the list's last ingredient.
  */
 function canEndList(lines: Line[], kinds: Kind[], line: number) {
   const next = lines[line + 1]
   return (
     isIngredient(kinds[line]) &&
+    !isOnlyMethodHeading(lines[line].text) &&
     !runsOn(lines[line], next) &&
     !(
       kinds[line] === 'item' &&
@@ -411,21 +416,37 @@ function goesOnIn(text: string, next?: Line) {
 }
 
 /**
+ * Whether a line is a way to cook's heading, with or without a colon:
+ * "Stovetop Method", "INSTANT POT", "Slow Cooker Version". Before the steps
+ * start, one that names a dish too starts them, as "Slow Cooker Tomato
+ * Soup" does, unless it reads as a step, as "Line a baking sheet with foil
+ * (or a mat)" does. Once they've started, one that names a dish too more
+ * likely starts what comes after the recipe, as "How to Store Instant Pot
+ * Chicken" or "More Instant Pot Recipes" does, and so does a step with a
+ * way's label, like "Slow cooker: cook on low".
+ */
+const isMethodTitle = (text: string, started: boolean) =>
+  isOnlyMethodHeading(text) ||
+  (!started && !isStep(text) && isMethodHeading(text))
+
+/**
  * The section a heading among the steps starts, like "For the glaze". Once
  * the steps have started, a heading in capitals more likely starts what
- * comes after the recipe, so only "For the …" and "Make the glaze:" do.
+ * comes after the recipe, so only "For the …" and "Make the glaze:" do, and
+ * a way to cook's heading, which starts its own steps wherever it is.
  */
 function stepSectionOf(text: string, started: boolean) {
   const name = text.replace(/:$/, '')
+  const method = isMethodTitle(text, started)
   if (
-    !isIngredientHeading(text) ||
+    !(method || isIngredientHeading(text)) ||
     AFTER_STEPS.test(name) ||
     COMMENT_BYLINE.test(name) ||
     TO_THE_READER.test(name)
   ) {
     return
   }
-  if (started && !/^(?:for|to)\s|:$/i.test(text)) return
+  if (started && !method && !/^(?:for|to)\s|:$/i.test(text)) return
   return sectionName(text)
 }
 

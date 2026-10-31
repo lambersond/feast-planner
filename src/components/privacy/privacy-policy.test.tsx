@@ -317,7 +317,7 @@ describe('components/privacy', () => {
     // Which of them this browser shows is a choice it remembers
     expect(
       section('Cookies and your browser').getByText(
-        /whether you’re looking at your household’s plan or your own; these stay in your browser/,
+        /whether you’re looking at your household’s plan or your own,/,
       ),
     ).toBeInTheDocument()
     expect(
@@ -385,15 +385,13 @@ describe('components/privacy', () => {
     ).toBeInTheDocument()
   })
 
-  it('says, on the day it changed, that a household is told when someone plans meals', () => {
+  it('says when a household began to be told when someone plans meals', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('October 26, 2026')
-    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
     expect(
       section('Changes').getByText(/began to tell a household’s members/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, Feast Planner began to tell a household’s members when one of them plans meals for it, in the bell and on their devices, and to keep those notices.`,
+      'On October 26, 2026, Feast Planner began to tell a household’s members when one of them plans meals for it, in the bell and on their devices, and to keep those notices.',
     )
   })
 
@@ -440,13 +438,32 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, that the service worker began to be added for everyone', () => {
+  it('says when the service worker began to be added for everyone', () => {
     render(<PrivacyPolicy />)
 
     expect(
       section('Changes').getByText(/service worker began/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, Feast Planner’s service worker began to be added for everyone who opens Feast Planner, keeping a page to show when you’re offline, and this page began to cover installing Feast Planner as an app.`,
+      'On October 26, 2026, Feast Planner’s service worker began to be added for everyone who opens Feast Planner, keeping a page to show when you’re offline, and this page began to cover installing Feast Planner as an app.',
+    )
+  })
+
+  it('says, on the day it changed, that the browser remembers which way to cook a recipe', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('October 31, 2026')
+    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
+    expect(
+      section('Cookies and your browser').getByText(
+        /Your browser also remembers a few choices/,
+      ),
+    ).toHaveTextContent(
+      'Your browser also remembers a few choices for you, such as your meal planner settings, how your shopping list is grouped, whether you’re looking at your household’s plan or your own, and which way to cook a recipe that gives more than one; these stay in your browser.',
+    )
+    expect(
+      section('Changes').getByText(/began to remember which way/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, your browser began to remember which way you chose to cook a recipe that gives more than one, such as in an Instant Pot or on the stovetop.`,
     )
   })
 

@@ -6,6 +6,7 @@ import {
   PageFetchError,
   type PageFetchErrorCode,
 } from './fetch-page'
+import { methodSteps } from './method-steps'
 import { pageText } from './page-text'
 import { findPinSourceUrl, isPinterestUrl } from './pinterest'
 import { truncate } from './text'
@@ -13,7 +14,6 @@ import { readRecipeFromText, type TextRecipe } from './text-recipe'
 import { urlKey } from './url-key'
 import { RECIPE_LIMITS as LIMITS } from '@/constants'
 import { parseIngredient } from '@/utils/parse-ingredient'
-import { splitMethod } from '@/utils/recipe-lines'
 import type { AiRecipe } from './ai-reader'
 import type { CachedImport, ReadMethod } from './import-cache'
 import type { ExtractedRecipe, RecipeSource } from './types'
@@ -157,12 +157,14 @@ type Draft = { recipe: RecipeInput; warnings: string[] }
 
 /**
  * Shapes extracted data into a draft that fits the recipe schema's limits.
- * A method that came as one paragraph is split into steps first, before the
- * limit on a step's length could cut it short. Where those steps end is a
- * guess, unless they were numbered, so a warning says to check them.
+ * Ways to cook it that its steps label in their text go in sections of
+ * their own, and a method that came as one paragraph, or a way to cook it
+ * that did, is split into steps first, before the limit on a step's length
+ * could cut it short. Where those steps end is a guess, unless they were
+ * numbered, so a warning says to check them.
  */
 function toDraft(recipe: ExtractedRecipe): Draft {
-  const { steps, guessed } = splitMethod(recipe.steps)
+  const { steps, guessed } = methodSteps(recipe.steps)
   return {
     recipe: fitLimits({ ...recipe, steps }),
     warnings: guessed ? [SPLIT_WARNING] : [],
@@ -295,8 +297,9 @@ export async function importRecipe(
     if (!found) return
     await cache?.addUrls(found, keys)
     // Mostly kept as the page had it, so a method that was one paragraph is
-    // split as it is for anyone who reads the page, and warned about
-    const { steps, guessed } = splitMethod(found.recipe.steps)
+    // split as it is for anyone who reads the page, and warned about, and
+    // its ways to cook it are put in their sections in the same way
+    const { steps, guessed } = methodSteps(found.recipe.steps)
     return {
       ok: true,
       recipe: { ...found.recipe, steps },

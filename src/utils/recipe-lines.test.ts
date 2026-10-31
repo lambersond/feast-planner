@@ -40,6 +40,9 @@ const BROWN =
 // The steps a paragraph of these sentences splits into
 const stepsOf = (...sentences: string[]) => splitStep(sentences.join(' ')).parts
 
+// A line without Markdown's bold around it
+const unbold = (line: string) => line.replace(/^\*\*(.*)\*\*$/, '$1')
+
 describe('utils/recipe-lines', () => {
   describe('ingredientsFromText', () => {
     it('splits each line into its amount and ingredient', () => {
@@ -268,6 +271,103 @@ describe('utils/recipe-lines', () => {
         { text: 'Heat the oven.' },
         { text: 'Bake.' },
       ])
+    })
+
+    describe('with headings', () => {
+      it('makes a way to cook the section of the steps after it', () => {
+        expect(
+          stepsFromText(
+            'Instant Pot:\nPressure cook 10 minutes.\nStovetop:\nSimmer 40 minutes.',
+          ),
+        ).toEqual([
+          { text: 'Pressure cook 10 minutes.', section: 'Instant Pot' },
+          { text: 'Simmer 40 minutes.', section: 'Stovetop' },
+        ])
+      })
+
+      it('takes a way to cook without a colon for one', () => {
+        expect(
+          stepsFromText(
+            'Stovetop method\nSimmer gently.\nSlow Cooker Version\nCook on low.',
+          ),
+        ).toEqual([
+          { text: 'Simmer gently.', section: 'Stovetop method' },
+          { text: 'Cook on low.', section: 'Slow Cooker Version' },
+        ])
+      })
+
+      it('takes the headings ingredients have, in capitals or Markdown', () => {
+        expect(
+          stepsFromText(
+            '- For the glaze:\nWhisk the sugar.\nSAUCE\nSimmer the cream.\n## Topping\nScatter the nuts.',
+          ),
+        ).toEqual([
+          { text: 'Whisk the sugar.', section: 'For the glaze' },
+          { text: 'Simmer the cream.', section: 'SAUCE' },
+          { text: 'Scatter the nuts.', section: 'Topping' },
+        ])
+      })
+
+      it('puts the steps before any heading in the section they’re added to', () => {
+        expect(
+          stepsFromText(
+            'Rinse the lentils.\nInstant Pot:\nPressure cook.',
+            'Prep',
+          ),
+        ).toEqual([
+          { text: 'Rinse the lentils.', section: 'Prep' },
+          { text: 'Pressure cook.', section: 'Instant Pot' },
+        ])
+      })
+
+      it.each([
+        ['a sentence in capitals', 'STIR WELL.'],
+        ['a sentence in bold', '**Do not overmix.**'],
+        ['a sentence starting "To"', 'To serve, top with herbs'],
+        ['a step with a way’s label', 'Instant Pot: pressure cook on high'],
+      ])('leaves %s as a step', (_, line) => {
+        expect(stepsFromText(`${line}\nServe.`)).toEqual([
+          { text: unbold(line) },
+          { text: 'Serve.' },
+        ])
+      })
+
+      it('leaves steps typed without a full stop that mention a way to cook as steps', () => {
+        const steps = [
+          'Line a baking sheet with parchment',
+          'Roast the vegetables for 25 minutes',
+          'Remove from the oven',
+          'Grill chicken until cooked through',
+          'Serve.',
+        ]
+
+        expect(stepsFromText(steps.join('\n'))).toEqual(
+          steps.map(text => ({ text })),
+        )
+      })
+
+      it('takes none in capitals in steps typed all in capitals', () => {
+        expect(
+          stepsFromText('HEAT THE OVEN\nBAKE UNTIL GOLDEN, ABOUT 20 MINUTES.'),
+        ).toEqual([
+          { text: 'HEAT THE OVEN' },
+          { text: 'BAKE UNTIL GOLDEN, ABOUT 20 MINUTES.' },
+        ])
+      })
+
+      it('leaves a heading no step follows as a step', () => {
+        expect(stepsFromText('Simmer.\nInstant Pot:')).toEqual([
+          { text: 'Simmer.' },
+          { text: 'Instant Pot:' },
+        ])
+      })
+
+      it('splits a long paragraph under one heading into steps in its section', () => {
+        const steps = stepsFromText(`Stovetop:\n${APPLE_CIDER_CHICKEN}`)
+
+        expect(steps).toHaveLength(3)
+        expect(steps.every(({ section }) => section === 'Stovetop')).toBe(true)
+      })
     })
 
     it('puts the steps in the section they’re added to', () => {

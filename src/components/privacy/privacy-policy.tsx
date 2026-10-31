@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 
 /** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 26, 2026'
+export const POLICY_DATE = 'October 31, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 
@@ -372,8 +372,9 @@ export function PrivacyPolicy() {
           A cookie keeps you signed in. Feast Planner has no advertising or
           tracking cookies, and no analytics. Your browser also remembers a few
           choices for you, such as your meal planner settings, how your shopping
-          list is grouped, and whether you’re looking at your household’s plan
-          or your own; these stay in your browser.
+          list is grouped, whether you’re looking at your household’s plan or
+          your own, and which way to cook a recipe that gives more than one;
+          these stay in your browser.
         </p>
         <p>
           Opening Feast Planner adds a small script to your browser, Feast
@@ -492,10 +493,18 @@ export function PrivacyPolicy() {
           and to have a meal plan, cooked meals and shopping list of their own.
         </p>
         <p>
-          {`On ${POLICY_DATE}, Feast Planner began to tell a household’s members when one of them plans meals for it, in the bell and on their devices, and to keep those notices.`}
+          On October 26, 2026, Feast Planner began to tell a household’s members
+          when one of them plans meals for it, in the bell and on their devices,
+          and to keep those notices.
         </p>
         <p>
-          {`On ${POLICY_DATE}, Feast Planner’s service worker began to be added for everyone who opens Feast Planner, keeping a page to show when you’re offline, and this page began to cover installing Feast Planner as an app.`}
+          On October 26, 2026, Feast Planner’s service worker began to be added
+          for everyone who opens Feast Planner, keeping a page to show when
+          you’re offline, and this page began to cover installing Feast Planner
+          as an app.
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, your browser began to remember which way you chose to cook a recipe that gives more than one, such as in an Instant Pot or on the stovetop.`}
         </p>
       </Section>
 

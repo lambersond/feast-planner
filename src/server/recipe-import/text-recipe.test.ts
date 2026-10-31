@@ -541,6 +541,100 @@ describe('server/recipe-import/text-recipe', () => {
       ])
     })
 
+    describe('with more than one way to cook them', () => {
+      const PRESSURE_COOK =
+        'Pressure cook everything on high for 10 minutes, then blend.'
+
+      it.each([
+        [
+          'Stovetop Method',
+          'Instant Pot Instructions',
+          'Instant Pot Instructions',
+        ],
+        ['STOVETOP', 'INSTANT POT', 'Instant pot'],
+        ['Stovetop Version', 'Slow Cooker Version', 'Slow Cooker Version'],
+      ])(
+        'start a section at each one’s heading without a colon, %p and %p',
+        (first, second, section) => {
+          const read = readRecipeFromText(
+            recipe(SOUP, [first, SIMMER, second, PRESSURE_COOK]),
+          )
+
+          expect(read?.ingredients.map(({ text }) => text)).toEqual(SOUP)
+          expect(read?.steps).toEqual([
+            { text: SIMMER, section: expect.stringMatching(/^Stovetop/) },
+            { text: PRESSURE_COOK, section },
+          ])
+        },
+      )
+
+      it('start a section at one’s heading right after the ingredients, not take it for one', () => {
+        const read = readRecipeFromText(
+          [...SOUP, 'Stovetop Method', SIMMER].join('\n'),
+        )
+
+        expect(read?.ingredients.map(({ text }) => text)).toEqual(SOUP)
+        expect(read?.steps).toEqual([
+          { text: SIMMER, section: 'Stovetop Method' },
+        ])
+      })
+
+      it('leave the last ingredient that names a dish made a way, not only a way', () => {
+        const read = readRecipeFromText(
+          [...SOUP, 'Grilled bread', SIMMER].join('\n'),
+        )
+
+        expect(read?.ingredients.at(-1)).toEqual({ text: 'Grilled bread' })
+        expect(read?.steps).toEqual([{ text: SIMMER }])
+      })
+
+      it('start a section at the heading of one that names the dish too, before them', () => {
+        const read = readRecipeFromText(
+          recipe(SOUP, ['Instructions', 'Slow Cooker Tomato Soup', SIMMER]),
+        )
+
+        expect(read?.steps).toEqual([
+          { text: SIMMER, section: 'Slow Cooker Tomato Soup' },
+        ])
+      })
+
+      it('don’t take a first step that mentions one for a heading', () => {
+        const LINE =
+          'Line a baking sheet with parchment paper (or a silicone mat)'
+
+        expect(readRecipeFromText(recipe(SOUP, [LINE, SIMMER]))?.steps).toEqual(
+          [{ text: LINE }, { text: SIMMER }],
+        )
+      })
+
+      it.each(['More Instant Pot Recipes', 'How to Store Instant Pot Soup'])(
+        'stop at a heading that names a dish too once they’ve started, %p',
+        heading => {
+          const read = readRecipeFromText(
+            recipe(SOUP, [
+              SIMMER,
+              heading,
+              'Keep the soup in the fridge for up to three days, or freeze it.',
+            ]),
+          )
+
+          expect(read?.steps).toEqual([{ text: SIMMER }])
+        },
+      )
+
+      it('don’t take a step that starts with one’s label for a heading', () => {
+        const read = readRecipeFromText(
+          recipe(SOUP, [
+            SIMMER,
+            'Instant Pot: pressure cook on high',
+            'Serve the soup hot, with crusty bread.',
+          ]),
+        )
+
+        expect(read?.steps).toEqual([{ text: SIMMER }])
+      })
+    })
+
     it.each([
       ['a name', 'Jane Cook'],
       ['a link to buy the book', 'Buy It'],

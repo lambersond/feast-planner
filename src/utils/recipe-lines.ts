@@ -1,3 +1,4 @@
+import { isOnlyMethodHeading, methodLabelOf } from './cooking-methods'
 import { parseIngredient } from './parse-ingredient'
 
 /** A line of a recipe's list, with the group it's in, like "For the sauce". */
@@ -476,23 +477,63 @@ export function ingredientsFromText(
 }
 
 /**
+ * Whether a line among steps is a heading for the steps after it: one as
+ * ingredients have ("For the glaze:", "SAUCE", "## Sauce"), or only a way
+ * to cook the recipe ("Instant Pot", "Stovetop method"). Not a sentence, as
+ * "Stir well." is, nor one that says more than a way, as "Remove from the
+ * oven" typed without its full stop does, nor one "For" or "To" starts ("To
+ * serve, top with herbs"), nor a step with a way's label ("Slow cooker:
+ * cook on low").
+ */
+function isStepHeading(line: string, marked: boolean, capitals: boolean) {
+  if (/[.!?…]$/.test(line)) return false
+  if (marked) return true
+  if (isOnlyMethodHeading(line)) return !methodLabelOf(line)
+  return (
+    isIngredientHeading(line, capitals) &&
+    (line.endsWith(':') || !line.includes(','))
+  )
+}
+
+/**
  * Reads steps typed or pasted one a line, without their own numbers or
- * bullets, or the list's own title. A method pasted as a single paragraph
- * is split into steps, on its numbers if it's numbered as it goes ("1. Heat
- * the oven. 2. Mix…"), or else into groups of its sentences if it's long.
+ * bullets, or the list's own title. Headings such as "For the glaze:" or
+ * "Instant Pot" make the section of the lines after them, and lines before
+ * any heading go in `section`, the group they're added to. A method pasted
+ * as a single paragraph is split into steps, on its numbers if it's
+ * numbered as it goes ("1. Heat the oven. 2. Mix…"), or else into groups of
+ * its sentences if it's long.
  */
 export function stepsFromText(
   text: string,
   section?: string | null,
 ): StepRow[] {
   const lines = linesOf(text)
-    .map(line => unmarked(line))
-    .filter(line => line && !LIST_TITLE.test(line))
+    .map(line => ({ text: unmarked(line), marked: isMarkdownHeading(line) }))
+    .filter(line => line.text && !LIST_TITLE.test(line.text))
+  // Steps typed all in capitals have no headings in capitals
+  const capitals = lines.some(line => /\p{Ll}/u.test(line.text))
+  const grouped = sectionsOf(
+    lines.map(line => {
+      const bare = unbulleted(line.text, STEP_MARK)
+      const heading = isStepHeading(bare, line.marked, capitals)
+      return { text: heading ? bare : line.text, heading }
+    }),
+    true,
+  )
   // Split before the numbers go, as they're what it's split on
-  const parts = lines.length === 1 ? splitStep(lines[0]).parts : lines
+  const parts =
+    grouped.length === 1
+      ? splitStep(grouped[0].text).parts.map(part => ({
+          ...grouped[0],
+          text: part,
+        }))
+      : grouped
 
   return parts
-    .map(part => unbulleted(part, STEP_MARK))
-    .filter(Boolean)
-    .map(step => ({ text: step, section }))
+    .map(part => ({
+      text: unbulleted(part.text, STEP_MARK),
+      section: part.section ?? section,
+    }))
+    .filter(step => step.text)
 }

@@ -20,7 +20,11 @@ type RecipeTabsProps = {
   ingredients: ReactNode
   steps: ReactNode
   ingredientCount: number
-  stepCount: number
+  /**
+   * How many steps there are, or what says how many show, when that depends
+   * on a choice made in the browser, as a recipe's way to cook it is.
+   */
+  stepCount: ReactNode
 }
 
 /**
@@ -40,9 +44,9 @@ export function RecipeTabs({
   const wide = useMediaQuery(WIDE)
   const [tab, setTab] = useState<Tab>('ingredients')
   const tabs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
-  const labels: Record<Tab, string> = {
+  const labels: Record<Tab, ReactNode> = {
     ingredients: `Ingredients (${ingredientCount})`,
-    steps: `Steps (${stepCount})`,
+    steps: <>Steps ({stepCount})</>,
   }
   const panels: Record<Tab, ReactNode> = { ingredients, steps }
 

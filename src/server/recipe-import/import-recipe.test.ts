@@ -174,6 +174,20 @@ const ciderPage = (method: string) => `<html><head>
 const stepTexts = (result: Awaited<ReturnType<typeof importRecipe>>) =>
   result.ok ? result.recipe.steps.map(step => step.text) : []
 
+const LENTIL_URL = 'https://lentils.example.com/soup'
+// A made-up lentil soup's methods, the Instant Pot's as one paragraph
+const PRESSURE_COOKED =
+  'Heat the oil in the inner pot on the Sauté setting and soften the onion, about 5 minutes. Add the lentils, the stock and the tomatoes, and stir well. Lock the lid and pressure cook on high for 12 minutes. Let the pressure release naturally for 10 minutes, then release the rest. Stir in the spinach until it wilts, and season to taste.'
+const lentilPage = (instructions: unknown[]) => `<html><head>
+    <script type="application/ld+json">${JSON.stringify({
+      '@type': 'Recipe',
+      name: 'Lentil Soup',
+      recipeIngredient: ['1 cup lentils', '4 cups stock'],
+      recipeInstructions: instructions,
+    })}</script>
+  </head></html>`
+const howToStep = (text: string) => ({ '@type': 'HowToStep', text })
+
 describe('server/recipe-import/import-recipe', () => {
   it('turns a recipe page into an editable draft', async () => {
     const result = await importFrom('https://soup.example.com/tomato', {
@@ -957,6 +971,123 @@ describe('server/recipe-import/import-recipe', () => {
         'This recipe was read from your photo by AI. Check the ingredients and steps before you save it.',
         SPLIT_WARNING,
       ])
+    })
+  })
+
+  describe('a recipe with more than one way to cook it', () => {
+    const LABELLED = [
+      howToStep('Rinse the lentils.'),
+      howToStep('Instant Pot: Pressure cook for 12 minutes.'),
+      howToStep('Stovetop: Simmer for 40 minutes.'),
+    ]
+    const SECTIONED = [
+      { text: 'Rinse the lentils.', section: undefined },
+      { text: 'Pressure cook for 12 minutes.', section: 'Instant Pot' },
+      { text: 'Simmer for 40 minutes.', section: 'Stovetop' },
+    ]
+
+    it('puts steps labelled with each way in its section', async () => {
+      const result = await importFrom(LENTIL_URL, {
+        [LENTIL_URL]: lentilPage(LABELLED),
+      })
+
+      expect(result.ok && result.recipe.steps).toEqual(SECTIONED)
+      expect(result.ok && result.warnings).toEqual([])
+    })
+
+    it('splits a way that came as one paragraph, and says to check it', async () => {
+      const result = await importFrom(LENTIL_URL, {
+        [LENTIL_URL]: lentilPage([
+          {
+            '@type': 'HowToSection',
+            name: 'Instant Pot Instructions:',
+            itemListElement: [howToStep(PRESSURE_COOKED)],
+          },
+          {
+            '@type': 'HowToSection',
+            name: 'Stove Top Instructions:',
+            itemListElement: [howToStep('Simmer for 40 minutes.')],
+          },
+        ]),
+      })
+
+      const steps = result.ok ? result.recipe.steps : []
+      expect(steps.length).toBeGreaterThan(2)
+      expect(
+        steps
+          .slice(0, -1)
+          .map(({ text }) => text)
+          .join(' '),
+      ).toBe(PRESSURE_COOKED)
+      expect(steps.map(({ section }) => section)).toEqual([
+        ...steps.slice(0, -1).map(() => 'Instant Pot Instructions'),
+        'Stove Top Instructions',
+      ])
+      expect(result.ok && result.warnings).toEqual([SPLIT_WARNING])
+    })
+
+    it('does the same in an import kept before', async () => {
+      const kept: CachedImport = {
+        id: 6,
+        urls: [LENTIL_URL],
+        recipe: {
+          ...SOUP_DRAFT,
+          steps: [
+            { text: 'Instant Pot: Pressure cook for 12 minutes.' },
+            { text: `Stovetop: ${PRESSURE_COOKED}` },
+          ],
+        },
+        method: 'markup',
+      }
+
+      const result = await importRecipe(LENTIL_URL, {
+        fetchPage: fakeFetch({}),
+        cache: fakeCache([kept]),
+      })
+
+      const steps = result.ok ? result.recipe.steps : []
+      expect(steps[0]).toEqual({
+        text: 'Pressure cook for 12 minutes.',
+        section: 'Instant Pot',
+      })
+      expect(
+        steps
+          .slice(1)
+          .map(({ text }) => text)
+          .join(' '),
+      ).toBe(PRESSURE_COOKED)
+      expect(
+        steps.slice(1).every(({ section }) => section === 'Stovetop'),
+      ).toBe(true)
+      expect(steps.length).toBeGreaterThan(2)
+      expect(result.ok && result.warnings).toEqual([SPLIT_WARNING])
+    })
+
+    it('keeps the steps as the page had them for the next person', async () => {
+      const cache = fakeCache()
+
+      await importFrom(
+        LENTIL_URL,
+        { [LENTIL_URL]: lentilPage(LABELLED) },
+        { cache },
+      )
+
+      expect(cache.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipe: expect.objectContaining({
+            steps: LABELLED.map(({ text }) => ({ text, section: undefined })),
+          }),
+        }),
+      )
+    })
+
+    it('does the same for one read from photos', () => {
+      const result = photoImport({
+        ...AI_CHILI,
+        steps: LABELLED.map(({ text }) => ({ text })),
+      })
+
+      expect(result.ok && result.recipe.steps).toEqual(SECTIONED)
     })
   })
 })
