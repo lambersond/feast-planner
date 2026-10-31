@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { type FetchPage, PageFetchError } from './fetch-page'
 import { type ImportOptions, importRecipe, photoImport } from './import-recipe'
+import { methodsOf } from '@/utils/cooking-methods'
 import type { AiRecipe } from './ai-reader'
 import type { CachedImport } from './import-cache'
 
@@ -187,6 +188,72 @@ const lentilPage = (instructions: unknown[]) => `<html><head>
     })}</script>
   </head></html>`
 const howToStep = (text: string) => ({ '@type': 'HowToStep', text })
+
+const CURRY_URL = 'https://curry.example.com/squash-curry'
+// A made-up curry with two ways to cook it, whose markup gives their
+// steps as one list, as Mediavine Create's does
+const STOVE_TOP = [
+  'Roast the squash until soft, about 20 minutes',
+  'Fry the onion and spices in a large pan',
+  'Simmer with the coconut milk for 30 minutes',
+  'Serve with rice',
+]
+const INSTANT_POT = [
+  'Roast the squash until soft, about 20 minutes',
+  'Fry the onion and spices on the Sauté setting',
+  'Pressure cook on high for 8 minutes',
+  'Serve with rice',
+]
+const curryHead = (instructions: unknown[]) => `<title>Squash Curry</title>
+  <script type="application/ld+json">${JSON.stringify({
+    '@type': 'Recipe',
+    name: 'Squash Curry',
+    recipeIngredient: ['1 butternut squash', '1 can coconut milk'],
+    recipeInstructions: instructions,
+  })}</script>`
+const CURRY_HEAD = curryHead(
+  [...STOVE_TOP, ...INSTANT_POT].map((text, index) => ({
+    '@type': 'HowToStep',
+    text,
+    url: `${CURRY_URL}#mv_create_9_${index + 1}`,
+  })),
+)
+const listOf = (steps: string[], from: number) =>
+  `<ol>${steps.map((text, index) => `<li id="mv_create_9_${from + index}">${text}</li>`).join('')}</ol>`
+// The page as the server downloads it, with the card the markup leaves
+// its headings out of
+const curryPage = (head: string) => `<html><head>${head}</head><body><article>
+  <p>${'A curry we make every week, on the stove or in the Instant Pot. '.repeat(10)}</p>
+  <div class="mv-create-instructions"><h3>Instructions</h3>
+    <p><strong>Stove Top:</strong></p>${listOf(STOVE_TOP, 1)}
+    <p><strong>Instant Pot:</strong></p>${listOf(INSTANT_POT, 5)}
+  </div>
+  <h3>Notes</h3><p>Keeps for three days in the fridge.</p>
+</article></body></html>`
+// The text a browser sends with the page, which has only its markup
+const SHOWN_TEXT = [
+  'Squash Curry',
+  'Instructions',
+  '',
+  'Stove Top:',
+  '',
+  ...STOVE_TOP,
+  '',
+  'Instant Pot:',
+  '',
+  ...INSTANT_POT,
+  'Notes',
+  'Keeps for three days in the fridge.',
+].join('\n')
+const SECTIONED = [
+  ...STOVE_TOP.map(text => ({ text, section: 'Stove Top' })),
+  ...INSTANT_POT.map(text => ({ text, section: 'Instant Pot' })),
+]
+
+const methodNames = (result: Awaited<ReturnType<typeof importRecipe>>) =>
+  result.ok
+    ? methodsOf(result.recipe.steps)?.methods.map(({ name }) => name)
+    : undefined
 
 describe('server/recipe-import/import-recipe', () => {
   it('turns a recipe page into an editable draft', async () => {
@@ -796,16 +863,21 @@ describe('server/recipe-import/import-recipe', () => {
       })
     })
 
-    it('isn’t read when the markup has the whole recipe', async () => {
+    it('isn’t read for the recipe when the markup has the whole recipe', async () => {
       const readText = jest.fn(() => TEXT_RECIPE)
 
-      await importFrom(
+      const result = await importFrom(
         'https://soup.example.com/tomato',
         { 'https://soup.example.com/tomato': RECIPE_PAGE },
         { readText },
       )
 
-      expect(readText).not.toHaveBeenCalled()
+      expect(result).toMatchObject({
+        ok: true,
+        found: true,
+        recipe: SOUP_DRAFT,
+      })
+      expect(result.ok && result.warnings).toEqual([])
     })
   })
 
@@ -1087,6 +1159,92 @@ describe('server/recipe-import/import-recipe', () => {
         steps: LABELLED.map(({ text }) => ({ text })),
       })
 
+      expect(result.ok && result.recipe.steps).toEqual(SECTIONED)
+    })
+  })
+
+  describe('headings a recipe card shows between its steps', () => {
+    it('puts the steps under the headings the page’s card shows', async () => {
+      const result = await importFrom(CURRY_URL, {
+        [CURRY_URL]: curryPage(CURRY_HEAD),
+      })
+
+      expect(result.ok && result.recipe.steps).toEqual(SECTIONED)
+      expect(methodNames(result)).toEqual(['Stovetop', 'Instant Pot'])
+      expect(result.ok && result.warnings).toEqual([])
+    })
+
+    it('does the same from the text a browser sends with the page’s markup', async () => {
+      const result = await importRecipe(CURRY_URL, {
+        fetchPage: async () => ({ html: CURRY_HEAD, url: new URL(CURRY_URL) }),
+        readText: () => SHOWN_TEXT,
+      })
+
+      expect(result.ok && result.recipe.steps).toEqual(SECTIONED)
+      expect(methodNames(result)).toEqual(['Stovetop', 'Instant Pot'])
+    })
+
+    it('keeps the steps in their sections for the next person', async () => {
+      const cache = fakeCache()
+
+      await importFrom(
+        CURRY_URL,
+        { [CURRY_URL]: curryPage(CURRY_HEAD) },
+        { cache },
+      )
+
+      expect(cache.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipe: expect.objectContaining({ steps: SECTIONED }),
+        }),
+      )
+    })
+
+    it('leaves steps the markup puts in sections as they are, without reading the text', async () => {
+      const readText = jest.fn(() => SHOWN_TEXT)
+      const head = curryHead([
+        {
+          '@type': 'HowToSection',
+          name: 'On the stove',
+          itemListElement: STOVE_TOP.map(text => howToStep(text)),
+        },
+        {
+          '@type': 'HowToSection',
+          name: 'In the Instant Pot',
+          itemListElement: INSTANT_POT.map(text => howToStep(text)),
+        },
+      ])
+
+      const result = await importFrom(
+        CURRY_URL,
+        { [CURRY_URL]: curryPage(head) },
+        { readText },
+      )
+
+      expect(result.ok && result.recipe.steps).toEqual([
+        ...STOVE_TOP.map(text => ({ text, section: 'On the stove' })),
+        ...INSTANT_POT.map(text => ({ text, section: 'In the Instant Pot' })),
+      ])
+      expect(readText).not.toHaveBeenCalled()
+    })
+
+    it('reads the page’s text once, for its headings and for AI', async () => {
+      const readText = jest.fn(() => SHOWN_TEXT)
+      const readWithAi = jest.fn().mockResolvedValue({})
+      // Without ingredients, so AI is asked for them
+      const head = CURRY_HEAD.replace(
+        /"recipeIngredient":\[[^\]]*\]/,
+        '"recipeIngredient":[]',
+      )
+
+      const result = await importRecipe(CURRY_URL, {
+        fetchPage: async () => ({ html: head, url: new URL(CURRY_URL) }),
+        readText,
+        readWithAi,
+      })
+
+      expect(readText).toHaveBeenCalledTimes(1)
+      expect(readWithAi).toHaveBeenCalledWith(SHOWN_TEXT, new URL(CURRY_URL))
       expect(result.ok && result.recipe.steps).toEqual(SECTIONED)
     })
   })

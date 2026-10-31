@@ -8,6 +8,20 @@ const DAY_MS = 86_400_000
 // Recipe pages rarely change, so a page read once is good for months
 const FRESH_FOR_DAYS = 90
 
+// What the importer knows how to read, kept with each page it reads, so a
+// page read before it learned something is read again rather than reused.
+// Raise it when the importer learns something that changes what it reads
+// from a page. 2: the headings a recipe card shows between its steps.
+const READER_VERSION = 2
+
+// The version of the importer that read a kept page, if it says
+function readerOf(recipe: Prisma.JsonValue) {
+  if (typeof recipe !== 'object' || recipe === null || Array.isArray(recipe)) {
+    return
+  }
+  return typeof recipe.reader === 'number' ? recipe.reader : undefined
+}
+
 /** How the recipe was read from its page. */
 export type ReadMethod = 'markup' | 'ai'
 
@@ -30,7 +44,10 @@ const toJson = (recipe: RecipeInput) =>
 
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])]
 
-/** The latest import of a page any of these links lead to, if still fresh. */
+/**
+ * The latest import of a page any of these links lead to, if still fresh
+ * and read as the importer reads pages now.
+ */
 export async function findImport(
   urls: string[],
   now = new Date(),
@@ -45,7 +62,8 @@ export async function findImport(
     orderBy: { readAt: 'desc' },
     select: { id: true, urls: true, recipe: true, method: true },
   })
-  if (!row) return
+  // Read before the importer learned what it reads now: read it again
+  if (!row || (readerOf(row.recipe) ?? 1) < READER_VERSION) return
 
   // Saved by an older version and no longer a valid recipe: read it again
   const parsed = recipeSchema.safeParse(row.recipe)
@@ -69,7 +87,7 @@ export async function saveImport(entry: {
   method: ReadMethod
 }) {
   const data = {
-    recipe: toJson(entry.recipe),
+    recipe: { ...toJson(entry.recipe), reader: READER_VERSION },
     method: toStored(entry.method),
     readAt: new Date(),
   }
