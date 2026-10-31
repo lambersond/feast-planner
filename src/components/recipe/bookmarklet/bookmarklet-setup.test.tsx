@@ -20,6 +20,16 @@ describe('components/recipe/bookmarklet', () => {
     ).toHaveAttribute('href', BOOKMARKLET)
   })
 
+  it('says it’s for sites that turn Feast Planner away or are too slow', () => {
+    render(<BookmarkletSetup />)
+
+    expect(
+      screen.getByText(
+        /Some recipe sites turn Feast Planner away or are too slow for it/,
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('leads to what the extension and bookmark read', () => {
     render(<BookmarkletSetup />)
 

@@ -13,6 +13,7 @@ import { readRecipeFromText, type TextRecipe } from './text-recipe'
 import { urlKey } from './url-key'
 import { RECIPE_LIMITS as LIMITS } from '@/constants'
 import { parseIngredient } from '@/utils/parse-ingredient'
+import { splitMethod } from '@/utils/recipe-lines'
 import type { AiRecipe } from './ai-reader'
 import type { CachedImport, ReadMethod } from './import-cache'
 import type { ExtractedRecipe, RecipeSource } from './types'
@@ -42,7 +43,17 @@ export type ImportResult =
        */
       aiProblem?: { error: AiProblemCode; message: string }
     }
-  | { ok: false; error: PageFetchErrorCode | ReadErrorCode; message: string }
+  | {
+      ok: false
+      error: PageFetchErrorCode | ReadErrorCode
+      message: string
+      /**
+       * Whether the person's browser may still get the page the server
+       * couldn't, as when the site was slow or turned it away, so it can be
+       * saved from there. Only for a page that couldn't be fetched.
+       */
+      browserMayReach?: boolean
+    }
 
 /** Recipes read from pages before, for anyone who imports them again. */
 export type ImportCache = {
@@ -86,9 +97,15 @@ const AI_WARNING =
 const TEXT_WARNING =
   'Read from the page’s text, so check the ingredients and steps.'
 
+const SPLIT_WARNING =
+  'The method was one paragraph, so it was split into steps. Check them.'
+
 function siteOf(url: string | URL) {
   return new URL(url).hostname.replace(/^www\./, '')
 }
+
+const isPinLink = (url: string) =>
+  URL.canParse(url) && isPinterestUrl(new URL(url))
 
 function fitsUrl(url: string) {
   return url.length <= LIMITS.url ? url : ''
@@ -103,8 +120,8 @@ function servingCalories(calories = 0) {
   return calories <= LIMITS.calories ? calories : 0
 }
 
-/** Shapes extracted data into a draft that fits the recipe schema's limits. */
-function toDraft(recipe: ExtractedRecipe): RecipeInput {
+/** Shapes extracted data to fit the recipe schema's limits. */
+function fitLimits(recipe: ExtractedRecipe): RecipeInput {
   return {
     title: truncate(recipe.title, LIMITS.title),
     description: truncate(recipe.description, LIMITS.description),
@@ -135,6 +152,33 @@ function toDraft(recipe: ExtractedRecipe): RecipeInput {
   }
 }
 
+/** A draft of a recipe, and what to warn about in it. */
+type Draft = { recipe: RecipeInput; warnings: string[] }
+
+/**
+ * Shapes extracted data into a draft that fits the recipe schema's limits.
+ * A method that came as one paragraph is split into steps first, before the
+ * limit on a step's length could cut it short. Where those steps end is a
+ * guess, unless they were numbered, so a warning says to check them.
+ */
+function toDraft(recipe: ExtractedRecipe): Draft {
+  const { steps, guessed } = splitMethod(recipe.steps)
+  return {
+    recipe: fitLimits({ ...recipe, steps }),
+    warnings: guessed ? [SPLIT_WARNING] : [],
+  }
+}
+
+/**
+ * What's kept of a recipe for the next person to import it: its method as
+ * the page had it, so they're told when it's split too. A step too long to
+ * keep whole is kept as it was split instead, so none of it is cut off.
+ */
+function toKeep(recipe: ExtractedRecipe, draft: Draft): RecipeInput {
+  const fits = recipe.steps.every(step => step.text.length <= LIMITS.step)
+  return fits ? fitLimits(recipe) : draft.recipe
+}
+
 const PHOTO_WARNING =
   'This recipe was read from your photo by AI. Check the ingredients and steps before you save it.'
 
@@ -153,15 +197,16 @@ export function photoImport(recipe: AiRecipe): ImportResult {
     warnings.push("We couldn't find the steps in the photo. Add them below.")
   }
 
+  const draft = toDraft({
+    ...recipe,
+    imageUrl: '',
+    sourceName: '',
+    canonicalUrl: '',
+  })
   return {
     ok: true,
-    recipe: toDraft({
-      ...recipe,
-      imageUrl: '',
-      sourceName: '',
-      canonicalUrl: '',
-    }),
-    warnings,
+    recipe: draft.recipe,
+    warnings: [...warnings, ...draft.warnings],
     found: true,
   }
 }
@@ -249,10 +294,17 @@ export async function importRecipe(
     const found = await cache?.lookup(keys)
     if (!found) return
     await cache?.addUrls(found, keys)
+    // Mostly kept as the page had it, so a method that was one paragraph is
+    // split as it is for anyone who reads the page, and warned about
+    const { steps, guessed } = splitMethod(found.recipe.steps)
     return {
       ok: true,
-      recipe: found.recipe,
-      warnings: found.method === 'ai' ? [...warnings, AI_WARNING] : warnings,
+      recipe: { ...found.recipe, steps },
+      warnings: [
+        ...warnings,
+        ...(found.method === 'ai' ? [AI_WARNING] : []),
+        ...(guessed ? [SPLIT_WARNING] : []),
+      ],
       found: true,
     }
   }
@@ -289,10 +341,11 @@ export async function importRecipe(
           warnings.push(
             `This pin links to ${site}, but that page couldn't be read. ${error.message}`,
           )
-          // A browser can still read it, from the recipe page itself
-          if (error.code === 'REFUSED') {
+          // A browser may still read it, from the recipe page itself. Worded
+          // for someone already using the extension, too.
+          if (error.browserMayReach) {
             warnings.push(
-              `To get its ingredients and steps, open the recipe on ${site} and use Save to Feast Planner in your bookmarks.`,
+              "Open the recipe's own page and save it from there, with the Feast Planner extension or the Save to Feast Planner bookmark.",
             )
           }
         }
@@ -354,23 +407,35 @@ export async function importRecipe(
     }
 
     const draft = toDraft(recipe)
+    warnings.push(...draft.warnings)
     // Only whole recipes are kept, so a page missing a part is read again.
     // What's read from a page's text is the reader's best guess, so it's
     // left for the next person to read again, by AI if they can.
     if ((method === 'markup' || method === 'ai') && isComplete(recipe)) {
-      await cache?.save({ urls: [...new Set(keys)], recipe: draft, method })
+      await cache?.save({
+        urls: [...new Set(keys)],
+        recipe: toKeep(recipe, draft),
+        method,
+      })
     }
 
     return {
       ok: true,
-      recipe: draft,
+      recipe: draft.recipe,
       warnings,
       found: method !== undefined,
       ...(aiProblem && { aiProblem }),
     }
   } catch (error) {
     if (error instanceof PageFetchError) {
-      return { ok: false, error: error.code, message: error.message }
+      return {
+        ok: false,
+        error: error.code,
+        message: error.message,
+        // A pin sent from a browser is fetched again here, to follow it to
+        // its recipe, so a browser can't get one the server couldn't
+        browserMayReach: error.browserMayReach && !isPinLink(url),
+      }
     }
     throw error
   }

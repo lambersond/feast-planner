@@ -14,7 +14,7 @@ const STEPS = 'flex list-decimal flex-col gap-2 pl-5 text-text-secondary'
 
 /**
  * How to add Save to Feast Planner to the browser's bookmarks, which saves
- * recipes from sites that turn Feast Planner away.
+ * recipes from sites that turn Feast Planner away or are too slow for it.
  */
 export function BookmarkletSetup({
   headingLevel = 2,
@@ -42,9 +42,9 @@ export function BookmarkletSetup({
   return (
     <div className='flex flex-col gap-8'>
       <p className='text-text-secondary'>
-        Some recipe sites turn Feast Planner away, so their links can’t be
-        imported. With Save to Feast Planner in your browser, it sends Feast
-        Planner the recipe you’re looking at instead.
+        Some recipe sites turn Feast Planner away or are too slow for it, so
+        their links can’t be imported. With Save to Feast Planner in your
+        browser, it sends Feast Planner the recipe you’re looking at instead.
       </p>
 
       {(installed || extensionUrl) && (

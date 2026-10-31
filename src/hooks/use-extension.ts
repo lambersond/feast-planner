@@ -35,6 +35,28 @@ export function useExtensionInstalled() {
   return installed
 }
 
+// The extension's script answers as soon as it's asked, so a moment without
+// an answer means it isn't installed
+const ANSWER_MS = 500
+
+/**
+ * Whether the Save to Feast Planner extension is installed, or undefined
+ * while it may still be about to answer, for what's only right once it's
+ * known, such as offering to add it.
+ */
+export function useExtensionCheck() {
+  const installed = useExtensionInstalled()
+  const [waited, setWaited] = useState(false)
+
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), ANSWER_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  if (installed) return true
+  return waited ? false : undefined
+}
+
 /**
  * The extension's Chrome Web Store page when this browser can add it, as
  * Chrome on a computer can, and it's published.

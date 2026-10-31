@@ -147,6 +147,40 @@ describe('server/recipe-import/extract-recipe', () => {
     ])
   })
 
+  // Splitting it is a guess, which the import makes and says to check
+  const ONE_PARAGRAPH =
+    'Heat oil and 1 tablespoon butter in a skillet over medium-high heat. Season the chicken breasts with salt and pepper, add to pan and sear until golden, about 4 minutes each side. Remove chicken from pan, and set aside. Add remaining butter and onion, apple, garlic, thyme and bay leaves. Saute until apple begins to get color and onions soften, about 6 minutes.'
+
+  it.each([
+    [
+      'JSON-LD',
+      page(
+        jsonLd({
+          '@type': 'Recipe',
+          name: 'Apple Cider Chicken',
+          recipeInstructions: [{ '@type': 'HowToStep', text: ONE_PARAGRAPH }],
+        }),
+      ),
+    ],
+    [
+      'microdata',
+      page(
+        '',
+        `<div itemscope itemtype="https://schema.org/Recipe">
+          <h1 itemprop="name">Apple Cider Chicken</h1>
+          <div itemprop="recipeInstructions">${ONE_PARAGRAPH}</div>
+        </div>`,
+      ),
+    ],
+  ])(
+    'leaves a long method in %s that isn’t numbered as one step',
+    (_, html) => {
+      expect(extractRecipe(html, PAGE).recipe.steps).toEqual([
+        { text: ONE_PARAGRAPH },
+      ])
+    },
+  )
+
   it('reads JSON-LD with raw line breaks inside strings', () => {
     const html = page(`<script type="application/ld+json">
       {"@type": "Recipe", "name": "Soup", "recipeIngredient": ["1 onion

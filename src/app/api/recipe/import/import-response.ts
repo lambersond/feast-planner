@@ -8,7 +8,13 @@ import type { ImportResult } from '@/server/recipe-import'
  * they already saved the recipe.
  */
 export async function importResponse(userId: number, result: ImportResult) {
-  if (!result.ok) return errorResponse(result.error, result.message, 422)
+  if (!result.ok) {
+    // For a page that couldn't be fetched, so the importer can offer to
+    // save it from the browser instead
+    return errorResponse(result.error, result.message, 422, {
+      browserMayReach: result.browserMayReach,
+    })
+  }
 
   const saved = await recipeService.findSavedFromSource(
     userId,

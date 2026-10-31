@@ -48,6 +48,14 @@ const draft: RecipeInput = {
 
 const saved = { ...draft, id: 9, authorId: 1 } as RecipeDetail
 
+// A method some sites give as one paragraph, and the steps it reads as
+const ONE_PARAGRAPH_STEPS = [
+  'Heat oil and 1 tablespoon butter in a skillet over medium-high heat. Season the chicken breasts with salt and pepper, add to pan and sear until golden, about 4 minutes each side. Remove chicken from pan, and set aside.',
+  'Add remaining butter and onion, apple, garlic, thyme and bay leaves. Saute until apple begins to get color and onions soften, about 6 minutes. Add flour and stir 2 to 3 minutes.',
+  'Nestle chicken back into pan, add cider, bring to a boil, reduce to a simmer and cover. Cook until chicken is cooked through, about 12 minutes.',
+]
+const ONE_PARAGRAPH = ONE_PARAGRAPH_STEPS.join(' ')
+
 const reply = (status: number, body: unknown) => ({
   ok: status < 400,
   status,
@@ -140,6 +148,11 @@ const ingredientRows = () =>
       (amount as HTMLInputElement).value,
       (field(`Ingredient ${index + 1}`) as HTMLInputElement).value,
     ])
+
+const splitButton = (step: number) =>
+  within(stepList()).queryByRole('button', {
+    name: `Split step ${step} into steps`,
+  })
 
 const stepRows = () =>
   within(stepList())
@@ -687,6 +700,17 @@ describe('components/recipe/recipe-form', () => {
       )
     })
 
+    it('splits one long paragraph into steps', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+
+      await addSeveral('steps', ONE_PARAGRAPH)
+
+      expect(stepRows()).toEqual(ONE_PARAGRAPH_STEPS)
+      expect(within(stepList()).getByRole('status')).toHaveTextContent(
+        'Added 3 steps.',
+      )
+    })
+
     it('closes without adding anything on Cancel or Escape', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
       const openPanel = () => userEvent.click(button('Add several steps'))
@@ -1001,6 +1025,113 @@ describe('components/recipe/recipe-form', () => {
       ])
       expect(field('Ingredient 1')).not.toHaveAttribute('aria-invalid')
       expect(screen.queryByText('Enter the ingredient')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('splitting a step', () => {
+    it.each([
+      ['reviewing an import', undefined],
+      ['editing a saved recipe', 9],
+    ])('offers it only for a step that reads as several, %s', (_, recipeId) => {
+      render(
+        <RecipeForm
+          defaultValues={{
+            ...draft,
+            steps: [{ text: 'Roast the tomatoes.' }, { text: ONE_PARAGRAPH }],
+          }}
+          recipeId={recipeId}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      expect(splitButton(1)).not.toBeInTheDocument()
+      expect(splitButton(2)).toHaveTextContent('Split into steps')
+      // Tall enough to tap, as the form's own buttons are
+      expect(splitButton(2)).toHaveClass('min-h-11')
+    })
+
+    it('offers it once a step reads as several, as when one is pasted', async () => {
+      render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      expect(splitButton(1)).not.toBeInTheDocument()
+
+      await pasteInto('Step 1', ONE_PARAGRAPH)
+
+      expect(stepRows()).toEqual([ONE_PARAGRAPH])
+      expect(splitButton(1)).toBeInTheDocument()
+    })
+
+    it('puts the steps in its place, in its section', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(
+        <RecipeForm
+          defaultValues={{
+            ...draft,
+            steps: [
+              { text: 'Pat the chicken dry.' },
+              { text: ONE_PARAGRAPH, section: 'Chicken' },
+              { text: 'Serve with rice.', section: 'Chicken' },
+            ],
+          }}
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await userEvent.click(splitButton(2) as HTMLElement)
+
+      expect(stepRows()).toEqual([
+        'Pat the chicken dry.',
+        ...ONE_PARAGRAPH_STEPS,
+        'Serve with rice.',
+      ])
+      expect(field('Step 2')).toHaveFocus()
+      expect(within(stepList()).getByRole('status')).toHaveTextContent(
+        'Split into 3 steps.',
+      )
+      expect(splitButton(2)).not.toBeInTheDocument()
+
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock).steps).toEqual([
+        { text: 'Pat the chicken dry.' },
+        ...ONE_PARAGRAPH_STEPS.map(text => ({ text, section: 'Chicken' })),
+        { text: 'Serve with rice.', section: 'Chicken' },
+      ])
+    })
+
+    it('leaves it whole when its steps wouldn’t all fit', async () => {
+      const steps = [
+        ...Array.from({ length: 98 }, (_, i) => ({ text: `Stir ${i + 1}.` })),
+        { text: ONE_PARAGRAPH },
+      ]
+      render(
+        <RecipeForm defaultValues={{ ...draft, steps }} onSaved={jest.fn()} />,
+      )
+
+      await userEvent.click(splitButton(99) as HTMLElement)
+
+      expect(stepRows()).toHaveLength(99)
+      expect(stepRows().at(-1)).toBe(ONE_PARAGRAPH)
+      expect(within(stepList()).getByRole('status')).toHaveTextContent(
+        "Step 99 wasn't split, as a recipe can have up to 100 steps.",
+      )
+    })
+
+    it('splits it when its steps just fit', async () => {
+      const steps = [
+        ...Array.from({ length: 97 }, (_, i) => ({ text: `Stir ${i + 1}.` })),
+        { text: ONE_PARAGRAPH },
+      ]
+      render(
+        <RecipeForm defaultValues={{ ...draft, steps }} onSaved={jest.fn()} />,
+      )
+
+      await userEvent.click(splitButton(98) as HTMLElement)
+
+      expect(stepRows()).toHaveLength(100)
+      expect(stepRows().slice(-3)).toEqual(ONE_PARAGRAPH_STEPS)
+      expect(within(stepList()).getByRole('status')).toHaveTextContent(
+        'Split into 3 steps.',
+      )
     })
   })
 

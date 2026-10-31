@@ -1,18 +1,44 @@
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useId } from 'react'
-import { X } from 'lucide-react'
-import { useFieldArray } from 'react-hook-form'
+import { Scissors, X } from 'lucide-react'
+import { useFieldArray, useWatch } from 'react-hook-form'
 import { isComposing } from './keys'
 import { ListActions } from './list-actions'
 import { SectionHeading } from './section-heading'
 import { textKept, useListRows } from './use-list-rows'
 import { useRecipeForm } from './use-recipe-form'
-import { IconButton } from '@/components/common/button'
+import { Button, IconButton } from '@/components/common/button'
 import { TextArea } from '@/components/common/textarea'
 import { RECIPE_LIMITS } from '@/constants'
 import { isEmptyStep } from '@/schemas/recipe-schema'
-import { hasSeveralLines, stepsFromText } from '@/utils/recipe-lines'
+import { hasSeveralLines, splitStep, stepsFromText } from '@/utils/recipe-lines'
 
 const STEP = { one: 'step', many: 'steps' }
+
+type SplitStepProps = {
+  index: number
+  onSplit: VoidFunction
+}
+
+// Offers to split a step that reads as several, as a method imported or
+// saved as one paragraph does, into those steps
+function SplitStep({ index, onSplit }: Readonly<SplitStepProps>) {
+  const { control } = useRecipeForm()
+  const text = useWatch({ control, name: `steps.${index}.text` })
+  if (splitStep(text ?? '').parts.length < 2) return
+
+  return (
+    <Button
+      variant='ghost'
+      size='sm'
+      icon={Scissors}
+      aria-label={`Split step ${index + 1} into steps`}
+      className='-ml-3 min-h-11'
+      onClick={onSplit}
+    >
+      Split into steps
+    </Button>
+  )
+}
 
 export function StepsField() {
   const headingId = useId()
@@ -62,6 +88,20 @@ export function StepsField() {
       rows.addFrom(index, stepsFromText(text, sectionOf(index)), leftEmpty)
     }
 
+  // The steps a step reads as go in its place, in its section
+  const split = (index: number) => {
+    const { parts } = splitStep(getValues(`steps.${index}.text`))
+    const section = sectionOf(index)
+    rows.replace(
+      index,
+      parts.map(text => ({ text, section })),
+      {
+        done: `Split into ${parts.length} steps.`,
+        kept: `Step ${index + 1} wasn't split`,
+      },
+    )
+  }
+
   return (
     <section aria-labelledby={headingId} className='flex flex-col gap-2'>
       <h3 id={headingId} className='text-lg font-bold text-text-primary'>
@@ -97,6 +137,7 @@ export function StepsField() {
                   onKeyDown={onKeyDown(index)}
                   onPaste={onPaste(index)}
                 />
+                <SplitStep index={index} onSplit={() => split(index)} />
               </div>
               <IconButton
                 icon={X}

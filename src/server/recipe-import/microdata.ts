@@ -1,7 +1,7 @@
 import { normalizeTags, parseCalories, parseServings } from './fields'
 import { absoluteHttpUrl, cleanText, splitLines } from './text'
 import { parseDuration } from '@/utils/parse-duration'
-import { groupIngredients, resplitSteps } from '@/utils/recipe-lines'
+import { groupIngredients, splitNumberedMethod } from '@/utils/recipe-lines'
 import type { ExtractedRecipe, ExtractedStep } from './types'
 import type { CheerioAPI } from 'cheerio'
 
@@ -108,6 +108,6 @@ export function recipeFromMicrodata(
         .map(line => cleanText(line))
         .filter(Boolean),
     ),
-    steps: resplitSteps(steps),
+    steps: splitNumberedMethod(steps),
   }
 }

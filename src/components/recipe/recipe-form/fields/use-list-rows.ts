@@ -33,6 +33,9 @@ type ListRowsOptions<R extends Row> = {
 const countOf = (count: number, { one, many }: ListNoun) =>
   `${count} ${count === 1 ? one : many}`
 
+const limitOf = (limit: number, noun: ListNoun) =>
+  `a recipe can have up to ${limit} ${noun.many}`
+
 /** What adding rows did, for the list's status. */
 function addedMessage(
   added: number,
@@ -41,7 +44,7 @@ function addedMessage(
   limit: number,
 ) {
   if (added === 0 && leftOut === 0) return `No ${noun.many} to add.`
-  const limited = `a recipe can have up to ${limit} ${noun.many}`
+  const limited = limitOf(limit, noun)
   if (added === 0) return `No ${noun.many} were added, as ${limited}.`
   const message = `Added ${countOf(added, noun)}.`
   if (leftOut === 0) return message
@@ -60,7 +63,8 @@ const range = (start: number, count: number) =>
 
 /**
  * Adds several rows to an ingredient or step list at once, as many as fit,
- * moving focus to the first one added and saying what was added.
+ * or puts them in place of one, moving focus to the first one added and
+ * saying what was added.
  */
 export function useListRows<R extends Row>({
   rows,
@@ -72,20 +76,17 @@ export function useListRows<R extends Row>({
   noun,
 }: ListRowsOptions<R>) {
   const [status, setStatus] = useState<ListStatus>({ message: '', key: 0 })
+  const say = (message: string) =>
+    setStatus(({ key }) => ({ message, key: key + 1 }))
+  // How many rows fit in place of `replacing` rows
+  const roomFor = (replacing: number) =>
+    Math.max(limit - (rows().length - replacing), 0)
 
   // Puts the rows in place of `replacing` rows from `start`. Returns how
   // many were added.
   const place = (items: R[], start: number, replacing: number) => {
-    const current = rows()
-    const room = Math.max(limit - (current.length - replacing), 0)
-    const added = items.slice(0, room)
-    const message = addedMessage(
-      added.length,
-      items.length - added.length,
-      noun,
-      limit,
-    )
-    setStatus(({ key }) => ({ message, key: key + 1 }))
+    const added = items.slice(0, roomFor(replacing))
+    say(addedMessage(added.length, items.length - added.length, noun, limit))
     if (added.length === 0) return 0
 
     if (replacing > 0) remove(range(start, replacing))
@@ -113,6 +114,25 @@ export function useListRows<R extends Row>({
      */
     addFrom: (index: number, items: R[], rowLeftEmpty: boolean) =>
       rowLeftEmpty ? place(items, index, 1) : place(items, index + 1, 0),
+    /**
+     * Puts rows in place of the one at `index`, as when a step is split
+     * into steps, only if they all fit, so none of what it said is lost.
+     * Says `done` once they're in, or else `kept` and why.
+     */
+    replace: (
+      index: number,
+      items: R[],
+      { done, kept }: { done: string; kept: string },
+    ) => {
+      if (items.length > roomFor(1)) {
+        say(`${kept}, as ${limitOf(limit, noun)}.`)
+        return false
+      }
+      say(done)
+      remove([index])
+      insert(index, items, { focusName: firstField(index) })
+      return true
+    },
   }
 }
 
