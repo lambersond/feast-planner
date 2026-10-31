@@ -50,10 +50,10 @@ describe('server/recipe-import/import-cache', () => {
       prisma.recipeImport.findFirst.mockResolvedValue({
         id: 3,
         urls: [URL_A],
-        recipe: SOUP,
+        recipe: { ...SOUP, reader: 2 },
         method: 'AI',
       } as never)
-      const now = new Date('2026-10-10T12:00:00Z')
+      const now = new Date('2027-04-10T12:00:00Z')
 
       await expect(findImport([URL_A, URL_B], now)).resolves.toEqual({
         id: 3,
@@ -66,18 +66,45 @@ describe('server/recipe-import/import-cache', () => {
         expect.objectContaining({
           where: {
             urls: { hasSome: [URL_A, URL_B] },
-            readAt: { gte: new Date('2026-07-12T12:00:00Z') },
+            readAt: { gte: new Date('2027-01-10T12:00:00Z') },
           },
           orderBy: { readAt: 'desc' },
         }),
       )
     })
 
+    it.each([
+      ['an importer that didn’t say which it was', SOUP],
+      ['an older importer', { ...SOUP, reader: 1 }],
+    ])('reads the page again when it was read by %s', async (_by, recipe) => {
+      prisma.recipeImport.findFirst.mockResolvedValue({
+        id: 3,
+        urls: [URL_A],
+        recipe,
+        method: 'MARKUP',
+      } as never)
+
+      await expect(findImport([URL_A])).resolves.toBeUndefined()
+    })
+
+    it('reuses a page read by a newer importer', async () => {
+      prisma.recipeImport.findFirst.mockResolvedValue({
+        id: 3,
+        urls: [URL_A],
+        recipe: { ...SOUP, reader: 3 },
+        method: 'MARKUP',
+      } as never)
+
+      await expect(findImport([URL_A])).resolves.toMatchObject({
+        recipe: { title: 'Tomato Soup' },
+      })
+    })
+
     it('reads the page again when what was kept isn’t a recipe', async () => {
       prisma.recipeImport.findFirst.mockResolvedValue({
         id: 3,
         urls: [URL_A],
-        recipe: { title: '' },
+        recipe: { title: '', reader: 2 },
         method: 'MARKUP',
       } as never)
 
@@ -100,7 +127,8 @@ describe('server/recipe-import/import-cache', () => {
       expect(prisma.recipeImport.create).toHaveBeenCalledWith({
         data: {
           urls: [URL_A],
-          recipe: SOUP,
+          // Saying which importer read it, so a later one can read it again
+          recipe: { ...SOUP, reader: 2 },
           method: 'MARKUP',
           readAt: expect.any(Date),
         },
@@ -119,7 +147,7 @@ describe('server/recipe-import/import-cache', () => {
         where: { id: 3 },
         data: {
           urls: [URL_B, URL_A],
-          recipe: SOUP,
+          recipe: { ...SOUP, reader: 2 },
           method: 'AI',
           readAt: expect.any(Date),
         },

@@ -2,6 +2,7 @@ import {
   groupIngredients,
   hasSeveralLines,
   ingredientsFromText,
+  isStepHeadingLine,
   sentencesOf,
   splitMethod,
   splitNumberedMethod,
@@ -386,6 +387,22 @@ describe('utils/recipe-lines', () => {
   ])('says whether %s has several lines', (_, text, several) => {
     expect(hasSeveralLines(text)).toBe(several)
   })
+
+  it.each([
+    ['For the glaze:', true],
+    ['TO SERVE', true],
+    ['SPICE PASTE', true],
+    ['Stovetop method', true],
+    ['Stir well.', false],
+    ['Remove from the oven', false],
+    ['To serve, top with herbs', false],
+    ['Slow cooker: cook on low', false],
+  ])(
+    'says whether a line among steps, “%s”, is their heading',
+    (line, heading) => {
+      expect(isStepHeadingLine(line)).toBe(heading)
+    },
+  )
 
   describe('splitStep', () => {
     it('splits a paragraph on its own numbering, with “.” or “)”', () => {

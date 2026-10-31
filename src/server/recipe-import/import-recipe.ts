@@ -9,6 +9,7 @@ import {
 import { methodSteps } from './method-steps'
 import { pageText } from './page-text'
 import { findPinSourceUrl, isPinterestUrl } from './pinterest'
+import { headingsFromText } from './step-headings'
 import { truncate } from './text'
 import { readRecipeFromText, type TextRecipe } from './text-recipe'
 import { urlKey } from './url-key'
@@ -364,6 +365,21 @@ export async function importRecipe(
       source === 'none' ? undefined : 'markup'
     let aiProblem: Extract<ImportResult, { ok: true }>['aiProblem']
 
+    // The page's text, read once, for headings and for what the markup lacks
+    let pageTextRead: string | undefined
+    const textOfPage = () => (pageTextRead ??= readText(page.html))
+
+    // Headings a recipe card shows between its steps but leaves out of its
+    // markup, such as each way to cook it
+    const unsectioned =
+      recipe.steps.length > 0 && recipe.steps.every(step => !step.section)
+    if (method === 'markup' && unsectioned) {
+      recipe = {
+        ...recipe,
+        steps: headingsFromText(recipe.steps, textOfPage()),
+      }
+    }
+
     if (!isComplete(recipe)) {
       // Someone may have imported this page through another link
       const reusedPage = await reuse([...new Set(keys)], warnings)
@@ -372,7 +388,7 @@ export async function importRecipe(
 
     // A pin whose page couldn't be read has nothing to read the recipe from
     if (!isComplete(recipe) && !isPinterestUrl(page.url)) {
-      const text = readText(page.html)
+      const text = textOfPage()
       const read = await readWithAi?.(text, page.url)
       if (read && 'recipe' in read) {
         recipe = withAi(recipe, read.recipe, source)

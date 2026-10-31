@@ -496,6 +496,14 @@ function isStepHeading(line: string, marked: boolean, capitals: boolean) {
 }
 
 /**
+ * Whether a line on its own among a page's steps is a heading for the
+ * steps after it, read as Add several reads one: "For the glaze:", "TO
+ * SERVE" or "Stovetop method", and not "Stir well."
+ */
+export const isStepHeadingLine = (line: string) =>
+  isStepHeading(line, false, true)
+
+/**
  * Reads steps typed or pasted one a line, without their own numbers or
  * bullets, or the list's own title. Headings such as "For the glaze:" or
  * "Instant Pot" make the section of the lines after them, and lines before
