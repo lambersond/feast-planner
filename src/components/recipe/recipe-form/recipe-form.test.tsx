@@ -46,6 +46,11 @@ const draft: RecipeInput = {
 
 const saved = { ...draft, id: 9, authorId: 1 } as RecipeDetail
 
+// Written by hand, so its maker can make it public
+const handWritten: RecipeInput = { ...draft, sourceUrl: '', sourceName: '' }
+
+const STAYS_PRIVATE = 'Imported from a site, so it stays private.'
+
 // A method some sites give as one paragraph, and the steps it reads as
 const ONE_PARAGRAPH_STEPS = [
   'Heat oil and 1 tablespoon butter in a skillet over medium-high heat. Season the chicken breasts with salt and pepper, add to pan and sear until golden, about 4 minutes each side. Remove chicken from pan, and set aside.',
@@ -342,7 +347,7 @@ describe('components/recipe/recipe-form', () => {
   it('turns off making the recipe public once three are public', () => {
     render(
       <WithRecipes publicCount={3}>
-        <RecipeForm defaultValues={draft} onSaved={jest.fn()} />
+        <RecipeForm defaultValues={handWritten} onSaved={jest.fn()} />
       </WithRecipes>,
     )
 
@@ -356,8 +361,9 @@ describe('components/recipe/recipe-form', () => {
     render(
       <WithRecipes publicCount={3}>
         <RecipeForm
-          defaultValues={{ ...draft, public: true }}
+          defaultValues={{ ...handWritten, public: true }}
           recipeId={100}
+          editAs='maker'
           onSaved={jest.fn()}
         />
       </WithRecipes>,
@@ -367,6 +373,66 @@ describe('components/recipe/recipe-form', () => {
     expect(toggle).toBeEnabled()
     expect(toggle).toBeChecked()
     expect(within(document.body).getByText(/up to 3/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['being reviewed from its site', {}],
+    [
+      'saved, once its link is cleared',
+      {
+        defaultValues: handWritten,
+        recipeId: 9,
+        editAs: 'maker' as const,
+        imported: true,
+      },
+    ],
+  ])(
+    'says a recipe imported from a site stays private, in place of the switch, when it’s %s',
+    (_, props) => {
+      render(
+        <RecipeForm defaultValues={draft} onSaved={jest.fn()} {...props} />,
+      )
+
+      expect(screen.getByText(STAYS_PRIVATE)).toBeInTheDocument()
+      expect(
+        screen.queryByRole('switch', { name: 'Public' }),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it('tells the maker of a copy someone shared that it stays private', () => {
+    render(
+      <RecipeForm
+        defaultValues={handWritten}
+        recipeId={9}
+        editAs='maker'
+        sharedBy='Sam'
+        onSaved={jest.fn()}
+      />,
+    )
+
+    expect(
+      screen.getByText('Shared with you, so it stays private.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('switch', { name: 'Public' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('leaves whether another member’s recipe is public to them', () => {
+    render(
+      <RecipeForm
+        defaultValues={{ ...handWritten, public: true }}
+        recipeId={9}
+        editAs='member'
+        onSaved={jest.fn()}
+      />,
+    )
+
+    expect(
+      screen.queryByRole('switch', { name: 'Public' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(STAYS_PRIVATE)).not.toBeInTheDocument()
   })
 
   describe('rows left empty', () => {

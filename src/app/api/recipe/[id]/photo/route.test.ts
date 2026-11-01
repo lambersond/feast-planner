@@ -103,6 +103,18 @@ describe('PUT /api/recipe/[id]/photo', () => {
     expect(response.status).toBe(404)
   })
 
+  it('says a recipe someone can see but can’t change is forbidden', async () => {
+    service.setRecipePhoto.mockResolvedValue({
+      error: 'NOT_ALLOWED',
+      message:
+        'Only whoever made this recipe, or someone in their household, can change it.',
+    })
+
+    const response = await put({ url: PHOTO })
+
+    expect(response.status).toBe(403)
+  })
+
   it('says why a photo that can’t go on the recipe was turned away', async () => {
     const refused = {
       error: 'PHOTO_REFUSED' as const,

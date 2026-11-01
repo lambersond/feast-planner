@@ -165,25 +165,40 @@ describe('app/api/recipe', () => {
     })
   })
 
-  it("returns 404 when updating someone else's recipe", async () => {
+  it.each([
+    ['a recipe they can’t see as not found', 'NOT_FOUND', 404],
+    ['one they can see but can’t change as forbidden', 'NOT_ALLOWED', 403],
+    ['a recipe from a site made public as a conflict', 'STAYS_PRIVATE', 409],
+  ] as const)('answers a change to %s', async (_, error, status) => {
     signIn(2)
-    service.updateRecipe.mockResolvedValue({
-      error: 'NOT_FOUND',
-      message: 'Nope',
-    })
+    service.updateRecipe.mockResolvedValue({ error, message: 'Nope' })
 
     const response = await PUT(request('PUT', recipe), context('5'))
 
-    expect(response.status).toBe(404)
+    expect(response.status).toBe(status)
+    await expect(response.json()).resolves.toEqual({ error, message: 'Nope' })
   })
 
   it('deletes a recipe', async () => {
     signIn(1)
-    service.deleteRecipe.mockResolvedValue(true)
+    service.deleteRecipe.mockImplementation(async () => {})
 
     const response = await DELETE(request('DELETE'), context('5'))
 
     expect(response.status).toBe(204)
+    expect(service.deleteRecipe).toHaveBeenCalledWith(1, 5)
+  })
+
+  it.each([
+    ['a recipe they can’t see as not found', 'NOT_FOUND', 404],
+    ['another member’s recipe as forbidden', 'NOT_ALLOWED', 403],
+  ] as const)('answers deleting %s', async (_, error, status) => {
+    signIn(2)
+    service.deleteRecipe.mockResolvedValue({ error, message: 'Nope' })
+
+    const response = await DELETE(request('DELETE'), context('5'))
+
+    expect(response.status).toBe(status)
   })
 
   describe('import', () => {

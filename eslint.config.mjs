@@ -65,7 +65,13 @@ export default [
       'react/prop-types': 0,
       'react/react-in-jsx-scope': 'off',
       'unicorn/no-lonely-if': 'error',
-      'unicorn/filename-case': ['error', { case: 'kebabCase' }],
+      'unicorn/filename-case': [
+        'error',
+        // Integration tests go in __tests__ directories, as CLAUDE.md says.
+        // The pattern skips the case check for the files in them too, which
+        // are named for what they test
+        { case: 'kebabCase', ignore: ['^__tests__$'] },
+      ],
       'unicorn/prevent-abbreviations': 'off',
       'import/no-unresolved': 'off',
       'import/no-duplicates': ['error', { considerQueryString: true }],

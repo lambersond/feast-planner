@@ -132,7 +132,72 @@ export type RecipeDetail = RecipeInput & {
    * for the person's own.
    */
   addedBy?: string
+  /**
+   * How the person asking can change it: as its `maker`, who can do
+   * anything with it, or as a `member` of its maker's household, who can
+   * edit it and change its photo but not delete it or make it public or
+   * private. Absent when they can't change it, as with a recipe they, or a
+   * member, only saved.
+   */
+  editAs?: 'maker' | 'member'
+  /**
+   * Imported from a site, so it stays private. Marked when it's saved with a
+   * link to a site, and kept once the link is cleared.
+   */
+  imported?: boolean
+  /**
+   * Who shared it, by their first name, when it's a copy someone added from
+   * a link they shared. A copy stays private.
+   */
+  sharedBy?: string
 }
+
+/**
+ * A recipe as a share link gives it: as it was when the link was made, with
+ * who shared it, by their first name.
+ */
+export type SharedRecipe = Pick<
+  RecipeDetail,
+  | 'title'
+  | 'description'
+  | 'sourceUrl'
+  | 'sourceName'
+  | 'imageUrl'
+  | 'prepTime'
+  | 'cookTime'
+  | 'totalTime'
+  | 'servings'
+  | 'calories'
+  | 'tags'
+  | 'ingredients'
+  | 'steps'
+> & { sharedBy: string }
+
+/** Who's opened a share link, as its page answers them. */
+export type ShareViewer =
+  /** Signed out, so asked to sign in to add it. */
+  | { is: 'signed-out' }
+  /** Whoever made the link, who can't add a copy of their own. */
+  | { is: 'sharer' }
+  /** Signed in, and yet to add it. */
+  | { is: 'new' }
+  /** Added a copy from it already, which is theirs to open. */
+  | { is: 'added'; copyId: number }
+
+/**
+ * What a share link's page shows: the recipe and what the person can do
+ * with it, or that it's gone, the same whether it ended, was stopped or
+ * never was.
+ */
+export type ShareView =
+  | { status: 'open'; recipe: SharedRecipe; viewer: ShareViewer }
+  | { status: 'gone' }
+
+/**
+ * A link someone made to share a copy of a recipe, as they see it: its path
+ * on Feast Planner, and when it stops working.
+ */
+export type ShareLink = { path: string; expiresAt: string }
 
 /** The fields recipe lists and cards need. */
 export type RecipeSummary = Pick<
@@ -150,6 +215,7 @@ export type RecipeSummary = Pick<
   | 'totalTime'
   | 'calories'
   | 'addedBy'
+  | 'editAs'
 >
 
 /** One thing to buy, as the API returns it. */

@@ -1,26 +1,20 @@
 'use client'
 
 import { AuthorsPhoto } from './authors-photo'
-import { PHOTO_FRAME } from './constants'
-import { PagePhoto } from './page-photo'
+import { ShownPhoto } from './shown-photo'
 import type { RecipePhotoProps } from './types'
 
 /**
- * A recipe's photo at the top of its page. Its author, when it has none, can
- * add one right there, such as of the dish just cooked, without going
- * through Edit. Changing or removing a photo is for the edit form.
+ * A recipe's photo at the top of its page. Its author, or anyone in their
+ * household, can add one right there when it has none, such as of the dish
+ * just cooked, without going through Edit. Changing or removing a photo is
+ * for the edit form.
  */
 export function RecipePhoto({
   recipeId,
   imageUrl,
-  isAuthor,
+  canEdit,
 }: Readonly<RecipePhotoProps>) {
-  if (isAuthor) return <AuthorsPhoto recipeId={recipeId} imageUrl={imageUrl} />
-  if (!imageUrl) return
-
-  return (
-    <div className={PHOTO_FRAME}>
-      <PagePhoto src={imageUrl} />
-    </div>
-  )
+  if (canEdit) return <AuthorsPhoto recipeId={recipeId} imageUrl={imageUrl} />
+  return <ShownPhoto src={imageUrl} />
 }

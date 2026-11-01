@@ -22,6 +22,7 @@ describe('components/privacy', () => {
       'your-photos',
       'extension',
       'public-recipes',
+      'sharing',
       'households',
       'notifications',
       'voice',
@@ -290,7 +291,7 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says members see each other’s recipes, private ones too, and only who made one changes it', () => {
+  it('says members see each other’s recipes, private ones too, and change those they made, which only who made one deletes', () => {
     render(<PrivacyPolicy />)
 
     const households = section('Households')
@@ -299,13 +300,48 @@ describe('components/privacy', () => {
       households.queryByText(/that’s all being in one shares/),
     ).not.toBeInTheDocument()
     expect(households.getByText(/see each other’s recipes/)).toHaveTextContent(
-      'They see each other’s recipes, private ones included, and the public recipes each of them has saved, and can plan meals with them. Each one says whose it is, by their first name. Only whoever made a recipe can change or delete it, change its photo, or make it public or private.',
+      'They see each other’s recipes, private ones included, and the public recipes each of them has saved, and can plan meals with them. Each one says whose it is, by their first name.',
     )
+    expect(
+      households.getByText(/can change a recipe one of them made/),
+    ).toHaveTextContent(
+      'Anyone in the household can change a recipe one of them made, and its photo. Only whoever made it can delete it, or make it public or private. A public recipe a member saved from someone outside the household stays that person’s to change.',
+    )
+    expect(households.getByText(/your recipes go with you/)).toHaveTextContent(
+      /Changes made to a recipe while you were in the household stay with it, whoever made them\.$/,
+    )
+    const photos = section('Photos you add to a recipe')
+    expect(
+      photos.getByText(/anyone in it can remove or replace the photo/),
+    ).toBeInTheDocument()
+    expect(
+      photos.getByText(/stays with that recipe, even after you leave/),
+    ).toBeInTheDocument()
     expect(
       section('Public recipes').getByText(
         /Only you, and the people in your household, see your recipes unless you make them public/,
       ),
     ).toBeInTheDocument()
+  })
+
+  it('says recipes imported from a site stay private, marked as they’re saved', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Public recipes').getByText(/Recipes imported from a site/),
+    ).toHaveTextContent(
+      'Recipes imported from a site stay private, so nobody can pass a site’s recipe off as their own. A recipe saved with a link to the page it came from is marked as imported, and stays marked if the link is removed.',
+    )
+    expect(
+      section('What Feast Planner keeps').getByText(
+        /whether each was imported from a site/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      section('Changes').getByText(/change each other’s recipes/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, the people in a household began to be able to change each other’s recipes and their photos, and recipes imported from a site began to stay private: those that were public became private.`,
+    )
   })
 
   it('says a household has its own plan, cooked meals and list, and each person keeps theirs', () => {
@@ -450,11 +486,9 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, that the browser remembers which way to cook a recipe', () => {
+  it('says when the browser began to remember which way to cook a recipe', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('October 31, 2026')
-    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
     expect(
       section('Cookies and your browser').getByText(
         /Your browser also remembers a few choices/,
@@ -465,7 +499,92 @@ describe('components/privacy', () => {
     expect(
       section('Changes').getByText(/began to remember which way/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, your browser began to remember which way you chose to cook a recipe that gives more than one, such as in an Instant Pot or on the stovetop.`,
+      'On October 31, 2026, your browser began to remember which way you chose to cook a recipe that gives more than one, such as in an Instant Pot or on the stovetop.',
+    )
+  })
+
+  it('says, on the day it changed, that recipes read from pages a browser sends are kept with who sent them, for others only when their page matches', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('November 1, 2026')
+    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
+    const otherSites = section('Reading recipes from other sites')
+    expect(
+      otherSites.getByText(/keeps the recipe it found there/),
+    ).toHaveTextContent(
+      'Feast Planner keeps the recipe it found there, without who asked, so anyone who imports the same page in the next 90 days gets it straight away.',
+    )
+    expect(
+      otherSites.getByText(/When you save a recipe with the extension/),
+    ).toHaveTextContent(
+      'When you save a recipe with the extension or the bookmark, Feast Planner keeps the recipe it read from the page your browser sent too, and that you sent it, so you can import that page again straight away. The page itself isn’t kept. Someone else who imports the page in the next 90 days gets that recipe only when the page their own browser sends, or Feast Planner’s server opens for them, shows the same recipe, so a page changed to say something else can’t pass it on. They aren’t told who sent it.',
+    )
+    expect(otherSites.getByText(/That you sent a page/)).toHaveTextContent(
+      'That you sent a page is kept with its recipe until a newer reading of the page takes its place, or your account is deleted.',
+    )
+    expect(
+      section('The extension and the bookmark').getByText(
+        /What they send is used only/,
+      ),
+    ).toHaveTextContent(
+      'What they send is used only to read that recipe. The page isn’t kept, but the recipe read from it is, with who sent it, for you and for others whose own page shows the same recipe, as Reading recipes from other sites says. It’s never sold, or used for anything else.',
+    )
+    expect(
+      section('What Feast Planner keeps').getByRole('link', {
+        name: 'Reading recipes from other sites',
+      }),
+    ).toHaveAttribute('href', '#other-sites')
+    expect(
+      section('Changes').getByText(/began to keep the recipes it reads/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, Feast Planner began to keep the recipes it reads from the pages the extension and the bookmark send, with who sent them, for them to import again and for others whose own page shows the same recipe.`,
+    )
+  })
+
+  it('says what a share link gives, to whom, for how long, and what’s kept of it', () => {
+    render(<PrivacyPolicy />)
+
+    const sharing = section('Sharing a copy of a recipe')
+    expect(
+      sharing.getByText(/keeps a copy of the recipe as it is then/),
+    ).toHaveTextContent(/doesn’t change what the link gives/)
+    expect(
+      sharing.getByText(/Anyone who has the link can see/),
+    ).toHaveTextContent(
+      'Anyone who has the link can see that copy of the recipe and your first name, even when they aren’t signed in, and apps you send it with may show its name. Anyone signed in who opens it can add a copy to their own recipes. Feast Planner doesn’t tell you who opened it or added it.',
+    )
+    expect(
+      sharing.getByText(/A copy someone adds is their own private recipe/),
+    ).toHaveTextContent(/can’t be made public/)
+    expect(sharing.getByText(/The link works for 30 days/)).toHaveTextContent(
+      /You can make up to 20 links a day/,
+    )
+    expect(sharing.getByText(/doesn’t keep the link itself/)).toHaveTextContent(
+      /deleted, with its copy of the recipe, within three days/,
+    )
+    expect(
+      section('Public recipes').getByText(/Copies of recipes someone shared/),
+    ).toBeInTheDocument()
+    expect(
+      section('Public recipes').getByText(/Anyone who saved one of your/),
+    ).toHaveTextContent(
+      /for up to 30 days, even if you make the recipe private or delete it/,
+    )
+    expect(sharing.getByText(/The link works for 30 days/)).toHaveTextContent(
+      /from the link’s own page/,
+    )
+    expect(
+      section('What Feast Planner keeps').getByRole('link', {
+        name: 'Sharing a copy of a recipe',
+      }),
+    ).toHaveAttribute('href', '#sharing')
+    expect(
+      section('Keeping and deleting').getByText(/The links you make/),
+    ).toHaveTextContent(/Copies people added from them stay theirs/)
+    expect(
+      section('Changes').getByText(/share a copy of a recipe with a link/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, you began to be able to share a copy of a recipe with a link, which keeps a copy of the recipe for anyone signed in who opens it to add to their own recipes, privately. Anyone who saved a public recipe can share it too.`,
     )
   })
 

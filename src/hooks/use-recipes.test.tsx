@@ -164,9 +164,21 @@ describe('hooks/use-recipes useDataApis', () => {
     )
   })
 
-  it('keeps whose another member’s recipe is, as the library has it', () => {
-    act(() => apis.addRecipe({ ...DETAIL, authorId: 2, addedBy: 'Sam' }))
-    expect(recipes[0]).toMatchObject({ id: 1, addedBy: 'Sam' })
+  it('keeps whose another member’s recipe is, and how the person can change it, as the library has it', () => {
+    // As a member's edit of Sam's recipe comes back
+    act(() =>
+      apis.addRecipe({
+        ...DETAIL,
+        authorId: 2,
+        addedBy: 'Sam',
+        editAs: 'member',
+      }),
+    )
+    expect(recipes[0]).toMatchObject({
+      id: 1,
+      addedBy: 'Sam',
+      editAs: 'member',
+    })
 
     act(() => apis.replaceRecipe({ ...DETAIL, title: 'Soup', addedBy: '' }))
     expect(recipes[0]).toMatchObject({ id: 1, title: 'Soup' })

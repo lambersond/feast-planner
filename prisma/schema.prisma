@@ -35,6 +35,10 @@ model User {
   planNotices  Boolean               @default(true)
   noticesFor   PlanNotice[]          @relation("NoticesFor")
   noticesMade  PlanNotice[]          @relation("NoticesMade")
+  // Pages they sent from their browser whose recipe is kept
+  sentImports  RecipeImport[]
+  // Links they made to give others a copy of a recipe
+  recipeShares RecipeShare[]
 }
 
 model Recipe {
@@ -51,6 +55,19 @@ model Recipe {
   // Calories per serving, 0 when not known
   calories     Int?          @default(0)
   public       Boolean?      @default(false)
+  // Imported from a site: saved with a link to the page it came from. It
+  // stays marked when the link is changed or cleared, and a recipe marked
+  // can't be public, as the migration that added it checks, so nobody can
+  // claim a site's recipe as their own
+  imported     Boolean       @default(false)
+  // A copy someone added from a link another person shared: that person's
+  // first name, which marks it a shared copy, so it can't be public, as the
+  // migration that added it checks
+  sharedBy     String        @default("")
+  // The link it was added from, so adding from it again finds this copy.
+  // Emptied once the link is deleted; the mark above stays
+  sharedFromId Int?
+  sharedFrom   RecipeShare?  @relation("SharedCopies", fields: [sharedFromId], references: [id], onDelete: SetNull)
   tags         String[]      @default([])
   ingredients  Ingredient[]
   steps        Step[]
@@ -58,11 +75,16 @@ model Recipe {
   author       User          @relation(fields: [authorId], references: [id])
   savedBy      User[]        @relation("SavedRecipes")
   plannedMeals PlannedMeal[]
-  // The photo its author added, if any. imageUrl is then its address
+  // The photo on it, if any, added by its maker or someone in their
+  // household. imageUrl is then its address
   image        RecipeImage?
+  // The links made to share a copy of it, which give it as it was then
+  shares       RecipeShare[] @relation("SharedRecipe")
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
+  // One copy a person adds from each link. Recipes from no link never clash
+  @@unique([sharedFromId, authorId])
   // Someone's own recipes: how many they've made public, one from a page
   // they've saved before, and the ones their household can see
   @@index([authorId])
@@ -136,17 +158,64 @@ enum ImportMethod {
 // gets it without the page being read again. It holds what the page said,
 // never anyone's edits, so it can be shared between people.
 model RecipeImport {
-  id        Int          @id @default(autoincrement())
+  id          Int          @id @default(autoincrement())
   // Every link known to lead to the page, normalized: the link pasted, where
   // it redirected, its canonical link and any pin that pointed to it
-  urls      String[]
-  recipe    Json
-  method    ImportMethod
+  urls        String[]
+  recipe      Json
+  method      ImportMethod
   // When the page was last read. Older imports are read again.
-  readAt    DateTime     @default(now())
-  createdAt DateTime     @default(now())
+  readAt      DateTime     @default(now())
+  createdAt   DateTime     @default(now())
+  // Whether someone's browser sent the page, as the extension and the
+  // bookmark do, rather than the server reading it. Its HTML came from that
+  // person and could say anything, so it's reused for anyone else only when
+  // their own page shows the same recipe
+  fromBrowser Boolean      @default(false)
+  // Who sent it, so they can import it again straight away
+  sentById    Int?
+  sentBy      User?        @relation(fields: [sentById], references: [id], onDelete: SetNull)
 
   @@index([urls], type: Gin)
+  @@index([sentById])
+}
+
+// A link someone made so anyone signed in who opens it can add a copy of a
+// recipe to their own recipes. It gives the recipe as it was when the link
+// was made, whatever happens to the recipe after. Each person has one link
+// that works per recipe. Links that have ended are deleted by the daily
+// cleanup once they're a day old, as they count toward the daily limit
+// until then
+model RecipeShare {
+  id        Int      @id @default(autoincrement())
+  // The SHA-256 of the link's token, which is how a link is found. The
+  // token itself isn't kept: it's made again from `seed` and the server's
+  // secret, for its sharer to see the same link again
+  tokenHash String   @unique
+  seed      String
+  // Emptied when the recipe is deleted, which the link outlives
+  recipeId  Int?
+  recipe    Recipe?  @relation("SharedRecipe", fields: [recipeId], references: [id], onDelete: SetNull)
+  sharerId  Int
+  sharer    User     @relation(fields: [sharerId], references: [id], onDelete: Cascade)
+  // The recipe as it was, as recipeSchema takes it, but its photo and
+  // whether it was public
+  snapshot  Json
+  // Its photo then, if it had one
+  imageUrl  String   @default("")
+  // Whether it was imported from a site, which its copies are too
+  imported  Boolean  @default(false)
+  // When it stops working: 30 days after it's made, or when it's stopped
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  copies    Recipe[] @relation("SharedCopies")
+
+  // The link that works for a recipe, for its sharer
+  @@index([recipeId, sharerId])
+  // How many links someone made today
+  @@index([sharerId, createdAt])
+  // The ones that have ended, for the cleanup
+  @@index([expiresAt])
 }
 
 // A recipe that couldn't be saved as it was imported, such as one the

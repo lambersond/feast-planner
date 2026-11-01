@@ -1,11 +1,21 @@
 'use client'
 
 import { useState } from 'react'
-import { CalendarPlus, Copy, Globe, Lock, Pencil, Trash2 } from 'lucide-react'
+import {
+  CalendarPlus,
+  Copy,
+  Globe,
+  Lock,
+  Pencil,
+  Share2,
+  Trash2,
+} from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useDeleteRecipe } from '../hooks/use-delete-recipe'
 import { usePhotoBusy } from '../hooks/use-photo-busy'
+import { StaysPrivate } from '../stays-private'
+import { canEdit, canShare, whyPrivate } from '../utils/recipe-access'
 import { MoreMenu } from './more-menu'
 import { useCopyLink } from './use-copy-link'
 import { copyPageLink } from './utils'
@@ -18,8 +28,11 @@ import type { RecipeDetail } from '@/schemas/types'
 import type { MealTime } from '@/utils/types'
 
 /**
- * Planning it, visibility, and the author's edit, delete and share actions.
- * On phones, all but Add to plan go in a More menu.
+ * Planning it, visibility, and what can be done with it: copying its link
+ * when it's public, sharing a copy of it for its author, or anyone who
+ * saved it public, editing it for its author and their household, and
+ * deleting it for its author. On phones, all but Add to plan go in a More
+ * menu.
  */
 export function RecipeActions({
   recipe,
@@ -37,6 +50,10 @@ export function RecipeActions({
   // Only recipes in someone's library, theirs and their household's, can
   // go on a plan
   const saved = recipes.some(own => own.id === recipe.id)
+  const editable = canEdit(recipe)
+  const shareable = canShare(recipe, saved)
+  // Where its author would see whether it's public
+  const staysPrivate = whyPrivate(recipe)
 
   const onPlan = () => {
     setPlanned(undefined)
@@ -44,6 +61,10 @@ export function RecipeActions({
       recipe: { id: recipe.id, title: recipe.title, tags: recipe.tags },
       onAdded: setPlanned,
     })
+  }
+
+  const onShare = () => {
+    openModal('ShareModal', { recipe: { id: recipe.id, title: recipe.title } })
   }
 
   const onEdit = () => {
@@ -68,7 +89,8 @@ export function RecipeActions({
           </Button>
         )}
         <div className='hidden md:contents'>
-          {isAuthor && (
+          {isAuthor && staysPrivate && <StaysPrivate reason={staysPrivate} />}
+          {isAuthor && !staysPrivate && (
             // A status, so a chip rather than something to press
             <span className='inline-flex h-9 items-center gap-1.5 rounded-full bg-tertiary px-3.5 text-sm font-semibold text-text-secondary'>
               {recipe.public ? (
@@ -92,35 +114,44 @@ export function RecipeActions({
               Copy link
             </LoadingButton>
           )}
+          {shareable && (
+            <Button variant='ghost' size='lg' icon={Share2} onClick={onShare}>
+              Share a copy
+            </Button>
+          )}
+          {editable && (
+            <Button
+              variant='ghost'
+              size='lg'
+              icon={Pencil}
+              disabled={photoBusy}
+              onClick={onEdit}
+            >
+              Edit
+            </Button>
+          )}
           {isAuthor && (
-            <>
-              <Button
-                variant='ghost'
-                size='lg'
-                icon={Pencil}
-                disabled={photoBusy}
-                onClick={onEdit}
-              >
-                Edit
-              </Button>
-              <Button
-                variant='danger-ghost'
-                size='lg'
-                icon={Trash2}
-                onClick={onDelete}
-              >
-                Delete
-              </Button>
-            </>
+            <Button
+              variant='danger-ghost'
+              size='lg'
+              icon={Trash2}
+              onClick={onDelete}
+            >
+              Delete
+            </Button>
           )}
         </div>
-        {(isAuthor || recipe.public) && (
+        {(editable || shareable || recipe.public) && (
           <div className='md:hidden'>
             <MoreMenu
               recipe={recipe}
               isAuthor={isAuthor}
+              canEdit={editable}
+              canShare={shareable}
+              staysPrivate={staysPrivate}
               editDisabled={photoBusy}
               onCopy={onCopy}
+              onShare={onShare}
               onEdit={onEdit}
               onDelete={onDelete}
             />

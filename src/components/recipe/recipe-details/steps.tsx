@@ -5,7 +5,7 @@ import type { StepsProps } from './types'
 
 // Only a recipe with ways to choose between has steps that change in the
 // browser; the rest are the server's alone
-export function Steps({ recipe, choice }: Readonly<StepsProps>) {
+export function Steps({ steps, methods }: Readonly<StepsProps>) {
   return (
     <section
       aria-labelledby='steps-heading'
@@ -14,18 +14,10 @@ export function Steps({ recipe, choice }: Readonly<StepsProps>) {
       <h2 id='steps-heading' className={PART_HEADING}>
         Steps
       </h2>
-      {recipe.steps.length === 0 && (
+      {steps.length === 0 && (
         <p className='text-text-secondary italic'>No steps yet.</p>
       )}
-      {choice ? (
-        <MethodSteps
-          recipeId={recipe.id}
-          methods={choice.methods}
-          defaultMethod={choice.defaultMethod}
-        />
-      ) : (
-        <StepList steps={recipe.steps} />
-      )}
+      {methods ? <MethodSteps {...methods} /> : <StepList steps={steps} />}
     </section>
   )
 }

@@ -74,11 +74,20 @@ export async function sumKeptBytes(db: Db = prisma) {
   return Number(bytes)
 }
 
-/** The photo at an address: whose it is, its recipe and if it's deleted. */
+/**
+ * The photo at an address: whose it is, its recipe, its size and if it's
+ * deleted.
+ */
 export async function findByUrl(url: string) {
   const image = await prisma.recipeImage.findUnique({
     where: { url },
-    select: { id: true, userId: true, recipeId: true, deletedAt: true },
+    select: {
+      id: true,
+      userId: true,
+      recipeId: true,
+      bytes: true,
+      deletedAt: true,
+    },
   })
   return image ?? undefined
 }

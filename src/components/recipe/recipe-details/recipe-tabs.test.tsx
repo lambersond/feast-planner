@@ -196,7 +196,13 @@ describe('components/recipe/recipe-details', () => {
   })
 
   it('offers the author a photo of the dish where a recipe without one has it', () => {
-    render(<RecipeDetails recipe={RECIPE} isAuthor signedIn />)
+    render(
+      <RecipeDetails
+        recipe={{ ...RECIPE, editAs: 'maker' }}
+        isAuthor
+        signedIn
+      />,
+    )
 
     const photo = screen.getByRole('group', { name: 'Photo' })
     expect(photo).toHaveTextContent('Add a photo of your dish')

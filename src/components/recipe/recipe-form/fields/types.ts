@@ -1,3 +1,4 @@
+import type { RecipeDetail } from '@/schemas/types'
 import type { ShrunkPhoto } from '@/utils/types'
 
 /** What a list holds, like "ingredient" and "ingredients". */
@@ -45,7 +46,7 @@ export type NumberFieldProps = {
 export type PublicFieldProps = {
   /** Set when editing a saved recipe, so it isn't counted among the others. */
   recipeId?: number
-}
+} & Pick<RecipeDetail, 'editAs' | 'imported' | 'sharedBy'>
 
 export type PhotosReadProps = {
   /** The photos the recipe was read from, in the order they were read. */

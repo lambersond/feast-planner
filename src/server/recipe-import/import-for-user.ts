@@ -22,29 +22,43 @@ import type {
 
 const DAY_MS = 86_400_000
 
-// The cache only saves work, so when it fails the page is just read again
-const cache: ImportCache = {
-  lookup: async urls => {
-    try {
-      return await findImport(urls)
-    } catch (error) {
-      console.error('Looking up an earlier import failed', error)
-    }
-  },
-  addUrls: async (found, urls) => {
-    try {
-      await addImportUrls(found, urls)
-    } catch (error) {
-      console.error('Adding links to an earlier import failed', error)
-    }
-  },
-  save: async entry => {
-    try {
-      await saveImport(entry)
-    } catch (error) {
-      console.error('Keeping an import failed', error)
-    }
-  },
+/**
+ * The pages read before, for this person. What the server reads is kept
+ * for anyone who imports the page next, and what their browser sends is
+ * kept too, saying they sent it, for them, and for anyone else whose own
+ * page shows the same recipe. The cache only saves work, so when it fails
+ * the page is just read again.
+ */
+function cacheFor(
+  userId: number,
+  { fromBrowser }: { fromBrowser: boolean },
+): ImportCache {
+  return {
+    lookup: async urls => {
+      try {
+        return await findImport(urls, userId)
+      } catch (error) {
+        console.error('Looking up an earlier import failed', error)
+      }
+    },
+    addUrls: async (found, urls) => {
+      // A browser can send a page under any link, which mustn't lead to
+      // what the server read for another page
+      if (fromBrowser) return
+      try {
+        await addImportUrls(found, urls)
+      } catch (error) {
+        console.error('Adding links to an earlier import failed', error)
+      }
+    },
+    save: async entry => {
+      try {
+        await saveImport(entry, fromBrowser ? userId : undefined)
+      } catch (error) {
+        console.error('Keeping an import failed', error)
+      }
+    },
+  }
 }
 
 /**
@@ -108,27 +122,23 @@ function aiReaderFor(userId: number): ReadWithAi | undefined {
 }
 
 /**
- * Imports a recipe for someone. A page anyone imported before comes from
- * what was read then; otherwise the page is read, by AI too when its markup
- * doesn't have the whole recipe, and from its text when AI doesn't.
+ * Imports a recipe for someone. A page imported before comes from what was
+ * read then, as `cacheFor` says; otherwise the page is read, by AI too when
+ * its markup doesn't have the whole recipe, and from its text when AI
+ * doesn't.
  */
 export function importRecipeFor(userId: number, url: string) {
-  return importRecipe(url, { cache, readWithAi: aiReaderFor(userId) })
-}
-
-// Pages sent from a browser can be anything, so they may reuse what the
-// server read, but are never kept for others or tied to their links
-const lookupOnly: ImportCache = {
-  lookup: cache.lookup,
-  addUrls: async () => {},
-  save: async () => {},
+  return importRecipe(url, {
+    cache: cacheFor(userId, { fromBrowser: false }),
+    readWithAi: aiReaderFor(userId),
+  })
 }
 
 /**
  * Imports a recipe from a page someone's browser sent, for sites that turn
  * the server away. It's read like a downloaded page, by AI too when its
  * markup doesn't have the whole recipe, and from the text the browser sent
- * when AI doesn't.
+ * when AI doesn't, and what's read is kept saying who sent it.
  */
 export function importPageFor(userId: number, page: BrowserPage) {
   const pageUrl = new URL(page.url)
@@ -140,7 +150,7 @@ export function importPageFor(userId: number, page: BrowserPage) {
 
   return importRecipe(page.url, {
     fetchPage: async () => ({ html: page.html, url: pageUrl }),
-    cache: lookupOnly,
+    cache: cacheFor(userId, { fromBrowser: true }),
     readText: html => text ?? pageText(html),
     readWithAi: aiReaderFor(userId),
   })

@@ -1,9 +1,13 @@
 import { ChevronLeft, Flag } from 'lucide-react'
 import Link from 'next/link'
+import { RecipeActions } from '../recipe-actions'
+import { canEdit } from '../utils/recipe-access'
+import { RECIPE_PAGE } from './constants'
 import { CookingMode } from './cooking-mode'
 import { Ingredients } from './ingredients'
 import { PhotoBusyProvider } from './photo-busy-provider'
 import { RecipeHeader } from './recipe-header'
+import { RecipePhoto } from './recipe-photo'
 import { RecipeTabs } from './recipe-tabs'
 import { ShownStepCount } from './shown-step-count'
 import { Steps } from './steps'
@@ -12,7 +16,8 @@ import type { RecipeDetailsProps } from './types'
 
 /**
  * A recipe's photo, details, ingredients and steps, saying whose it is when
- * it's another household member's, with Cooking mode to keep the screen on.
+ * it's another household member's, or who shared it when it's a copy, with
+ * Cooking mode to keep the screen on.
  */
 export function RecipeDetails({
   recipe,
@@ -20,6 +25,8 @@ export function RecipeDetails({
   signedIn,
 }: Readonly<RecipeDetailsProps>) {
   const choice = methodChoiceOf(recipe)
+  // The way chosen is remembered on this device, by the recipe
+  const methods = choice && { recipeId: recipe.id, ...choice }
   const stepCount = choice ? (
     <ShownStepCount
       recipeId={recipe.id}
@@ -32,7 +39,7 @@ export function RecipeDetails({
 
   return (
     <>
-      <article className='flex w-full max-w-6xl flex-col gap-8 pt-4 md:gap-14 md:pt-8'>
+      <article className={RECIPE_PAGE}>
         <div className='flex flex-col gap-4 md:gap-6'>
           {signedIn && (
             <Link
@@ -44,13 +51,24 @@ export function RecipeDetails({
             </Link>
           )}
           <PhotoBusyProvider>
-            <RecipeHeader recipe={recipe} isAuthor={isAuthor} />
+            <RecipeHeader
+              recipe={recipe}
+              photo={
+                <RecipePhoto
+                  recipeId={recipe.id}
+                  imageUrl={recipe.imageUrl}
+                  canEdit={canEdit(recipe)}
+                />
+              }
+            >
+              <RecipeActions recipe={recipe} isAuthor={isAuthor} />
+            </RecipeHeader>
           </PhotoBusyProvider>
         </div>
 
         <RecipeTabs
           ingredients={<Ingredients recipe={recipe} />}
-          steps={<Steps recipe={recipe} choice={choice} />}
+          steps={<Steps steps={recipe.steps} methods={methods} />}
           ingredientCount={recipe.ingredients.length}
           stepCount={stepCount}
         />

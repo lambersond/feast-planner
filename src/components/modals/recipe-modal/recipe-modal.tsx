@@ -59,6 +59,9 @@ export function RecipeModal({
           <RecipeForm
             defaultValues={editing.detail}
             recipeId={editing.detail.id}
+            editAs={editing.detail.editAs}
+            imported={editing.detail.imported}
+            sharedBy={editing.detail.sharedBy}
             onSaved={handleSaved}
             onCancel={onClose}
           />

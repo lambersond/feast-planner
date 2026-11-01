@@ -1,11 +1,11 @@
 import { PRIVACY_CONTACT, SITE_URL } from '@/constants'
 import { methodInTitle, methodsOf } from '@/utils/cooking-methods'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
-import type { RecipeMethodChoice } from './types'
+import type { FactsRecipe, RecipeMethodChoice } from './types'
 import type { RecipeDetail } from '@/schemas/types'
 
 /** The facts a recipe gives, by label, leaving out those it doesn't. */
-export function factsOf(recipe: RecipeDetail) {
+export function factsOf(recipe: FactsRecipe) {
   return [
     ['Prep', formatMinutes(recipe.prepTime)],
     ['Cook', formatMinutes(recipe.cookTime)],

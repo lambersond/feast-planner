@@ -1,18 +1,24 @@
 /** @jest-environment node */
-import { del, put } from '@vercel/blob'
+import { copy, del, put } from '@vercel/blob'
 import { dangerouslyDeleteBySrcImage } from '@vercel/functions'
 import sharp from 'sharp'
 import * as repository from './image-repository'
 import {
   addPhoto,
+  copyPhoto,
   deletePhotos,
   deleteUnusedPhotos,
   pictureFor,
+  stillThere,
 } from './image-service'
 import { RECIPE_PHOTO_LIMITS as LIMITS } from '@/constants'
 
 jest.mock('server-only', () => ({}))
-jest.mock('@vercel/blob', () => ({ put: jest.fn(), del: jest.fn() }))
+jest.mock('@vercel/blob', () => ({
+  put: jest.fn(),
+  del: jest.fn(),
+  copy: jest.fn(),
+}))
 jest.mock('@vercel/functions', () => ({
   dangerouslyDeleteBySrcImage: jest.fn(),
 }))
@@ -612,5 +618,151 @@ describe('server/recipe-image/image-service', () => {
       await expect(pictureFor(7, imageUrl)).resolves.toEqual({ imageUrl })
       expect(repo.findByUrl).not.toHaveBeenCalled()
     })
+
+    // Someone in the recipe's household, editing it, keeps the photo on it
+    it('keeps the photo already on the recipe, whoever added it', async () => {
+      repo.findByUrl.mockResolvedValueOnce({
+        id: 5,
+        userId: 8,
+        recipeId: 3,
+      } as never)
+
+      await expect(pictureFor(7, STORED, 3)).resolves.toEqual({
+        imageUrl: STORED,
+        imageId: 5,
+      })
+    })
+
+    it.each([
+      ['someone else’s waiting photo', { id: 5, userId: 8 }, 3],
+      ['a photo on another recipe', { id: 5, userId: 7, recipeId: 4 }, 3],
+      [
+        'someone else’s photo, for a new recipe',
+        { id: 5, userId: 8 },
+        undefined,
+      ],
+      [
+        'a deleted photo, even on this recipe',
+        { id: 5, userId: 7, recipeId: 3, deletedAt: new Date() },
+        3,
+      ],
+    ])('drops %s', async (_, image, recipeId) => {
+      repo.findByUrl.mockResolvedValueOnce(image as never)
+
+      await expect(pictureFor(7, STORED, recipeId)).resolves.toEqual({
+        imageUrl: '',
+      })
+    })
+  })
+
+  describe('copyPhoto', () => {
+    // A photo on the recipe a share link gives, as Blob keeps it
+    const SHARED =
+      'https://abc123.public.blob.vercel-storage.com/recipe-photos/photo-Ab1Cd2.jpg'
+
+    beforeEach(() => {
+      repo.findByUrl.mockReset()
+      repo.findByUrl.mockResolvedValue({
+        id: 5,
+        userId: 8,
+        recipeId: 3,
+        bytes: 120_000,
+      } as never)
+      jest.mocked(copy).mockResolvedValue({ url: STORED } as never)
+    })
+
+    it('copies a kept photo to a file of its own, counted as the person’s, waiting for the copy', async () => {
+      await expect(copyPhoto(7, SHARED)).resolves.toEqual({
+        imageUrl: STORED,
+        imageId: RESERVED,
+      })
+
+      expect(copy).toHaveBeenCalledWith(SHARED, 'recipe-photos/photo.jpg', {
+        access: 'public',
+        addRandomSuffix: true,
+        contentType: 'image/jpeg',
+        abortSignal: expect.any(AbortSignal),
+      })
+      expect(repo.reserveImage).toHaveBeenCalledWith(
+        7,
+        120_000,
+        expect.any(Function),
+      )
+      expect(repo.countUploads).toHaveBeenCalledWith(7, expect.any(Date), TX)
+      expect(repo.recordStored).toHaveBeenCalledWith(RESERVED, STORED, 120_000)
+    })
+
+    it('keeps another site’s photo as it is, copying nothing', async () => {
+      const imageUrl = 'https://soup.example.com/tomato.jpg'
+
+      await expect(copyPhoto(7, imageUrl)).resolves.toEqual({ imageUrl })
+      expect(copy).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['gone from Feast Planner', undefined],
+      ['deleted', { id: 5, userId: 8, bytes: 9, deletedAt: new Date() }],
+    ])('gives no photo for one that’s %s', async (_, image) => {
+      repo.findByUrl.mockResolvedValue(image as never)
+
+      await expect(copyPhoto(7, SHARED)).resolves.toEqual({ imageUrl: '' })
+      expect(repo.reserveImage).not.toHaveBeenCalled()
+      expect(copy).not.toHaveBeenCalled()
+    })
+
+    it('gives no photo once the person has added as many as they may today', async () => {
+      repo.countUploads.mockResolvedValue(LIMITS.perDay)
+
+      await expect(copyPhoto(7, SHARED)).resolves.toEqual({ imageUrl: '' })
+      expect(copy).not.toHaveBeenCalled()
+    })
+
+    it('gives no photo when its file is gone or Blob fails, counting the try', async () => {
+      jest.mocked(copy).mockRejectedValue(new Error('BlobNotFoundError'))
+
+      await expect(copyPhoto(7, SHARED)).resolves.toEqual({ imageUrl: '' })
+      expect(repo.markDeleted).toHaveBeenCalledWith(RESERVED)
+      expect(repo.recordStored).not.toHaveBeenCalled()
+    })
+
+    it('gives no photo without a Blob store', async () => {
+      delete process.env.BLOB_STORE_ID
+
+      await expect(copyPhoto(7, SHARED)).resolves.toEqual({ imageUrl: '' })
+      expect(copy).not.toHaveBeenCalled()
+    })
+
+    it('deletes the copied file again when it can’t be recorded', async () => {
+      repo.recordStored.mockRejectedValueOnce(new Error('database down'))
+
+      await expect(copyPhoto(7, SHARED)).rejects.toThrow('database down')
+      expect(del).toHaveBeenCalledWith(STORED, expect.anything())
+    })
+  })
+
+  describe('stillThere', () => {
+    beforeEach(() => {
+      repo.findByUrl.mockReset()
+    })
+
+    it('shows another site’s photo as it is', async () => {
+      const imageUrl = 'https://soup.example.com/tomato.jpg'
+
+      await expect(stillThere(imageUrl)).resolves.toBe(imageUrl)
+      expect(repo.findByUrl).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['still kept', { id: 5 }, STORED],
+      ['deleted', { id: 5, deletedAt: new Date() }, ''],
+      ['gone', undefined, ''],
+    ])(
+      'shows a photo of Feast Planner’s only while it’s there: %s',
+      async (_, image, shown) => {
+        repo.findByUrl.mockResolvedValue(image as never)
+
+        await expect(stillThere(STORED)).resolves.toBe(shown)
+      },
+    )
   })
 })

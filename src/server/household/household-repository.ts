@@ -1,8 +1,9 @@
 import 'server-only'
-import { Prisma } from '@prisma/client'
+import { isUniqueViolation } from '../db-errors'
 import prisma from '@/lib/prisma'
 import type { Db } from '../types'
 import type { NewInvite } from './types'
+import type { Prisma } from '@prisma/client'
 
 // Changes to a household's members and invitations take this lock, with its
 // id, in turn, so two people accepting at once can't both take its last
@@ -52,11 +53,6 @@ const answerable = (now: Date) => ({
   // eslint-disable-next-line unicorn/no-null -- how Prisma finds an empty column
   declinedAt: null,
 })
-
-// A person's membership is the only row these writes add that must be unique
-const isUniqueViolation = (error: unknown) =>
-  error instanceof Prisma.PrismaClientKnownRequestError &&
-  error.code === 'P2002'
 
 /**
  * Runs `change` in one transaction, after any other change to the

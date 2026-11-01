@@ -2,13 +2,14 @@ import 'server-only'
 import { extractRecipe } from './extract-recipe'
 import { fetchPage as defaultFetchPage, PageFetchError } from './fetch-page'
 import { methodSteps } from './method-steps'
+import { pageMatches } from './page-matches'
 import { pageText } from './page-text'
 import { findPinSourceUrl, isPinterestUrl } from './pinterest'
 import { headingsFromText } from './step-headings'
 import { truncate } from './text'
 import { readRecipeFromText } from './text-recipe'
 import { urlKey } from './url-key'
-import { RECIPE_LIMITS as LIMITS } from '@/constants'
+import { RECIPE_LIMITS as LIMITS, SITE_URL } from '@/constants'
 import { parseIngredient } from '@/utils/parse-ingredient'
 import type {
   AiRecipe,
@@ -32,6 +33,25 @@ const SPLIT_WARNING =
 
 function siteOf(url: string | URL) {
   return new URL(url).hostname.replace(/^www\./, '')
+}
+
+// Feast Planner's own site, whose share links aren't recipe pages to read
+const OWN_SITE = siteOf(SITE_URL)
+
+/**
+ * Turns away a Feast Planner share link, which adds its recipe from its own
+ * page. Reading it would keep the link, and what it gives, in the pages
+ * kept for the next person, still working once it was turned off.
+ */
+function refuseShareLink(link: string | URL) {
+  if (!URL.canParse(link)) return
+  const url = new URL(link)
+  if (siteOf(url) === OWN_SITE && url.pathname.startsWith('/share/')) {
+    throw new PageFetchError(
+      'SHARE_LINK',
+      'That’s a link to a recipe someone shared on Feast Planner. Open it and choose Add to my recipes.',
+    )
+  }
 }
 
 const isPinLink = (url: string) =>
@@ -201,12 +221,31 @@ function withText(recipe: ExtractedRecipe, read: TextRecipe): ExtractedRecipe {
   }
 }
 
+/** A page as it was got for an import, and what was read from it. */
+type OwnPage = { recipe: ExtractedRecipe; text: () => string }
+
+/**
+ * What's reused of a recipe someone else's browser sent, when this page
+ * shows the whole of it: its title, ingredients and steps, which the page
+ * was checked for. The rest, which a page could be changed to say, such as
+ * its photo or description, is as this page has it.
+ */
+function shownOn(page: OwnPage, sent: RecipeInput): RecipeInput | undefined {
+  if (!pageMatches(sent, page.text())) return
+  const { title, ingredients, steps } = sent
+  return { ...fitLimits(page.recipe), title, ingredients, steps }
+}
+
 /**
  * Reads a recipe from a link into an editable draft. Pinterest pins are
  * followed to the page they link to, since pins rarely carry the recipe.
+ * Feast Planner's own share links are turned away, before anything is
+ * looked up, got or kept.
  *
  * With a cache, a page someone imported before isn't read again: the draft
- * comes from what was read then. Pages whose markup leaves out the
+ * comes from what was read then. What someone else's browser sent is used
+ * only once this page has been got and shows the same recipe; otherwise the
+ * page is read as if nothing were kept. Pages whose markup leaves out the
  * ingredients or steps are read by AI, when `readWithAi` is given, and
  * otherwise from their text, which isn't kept: it's checked by hand.
  */
@@ -219,20 +258,27 @@ export async function importRecipe(
     readWithAi,
   }: ImportOptions = {},
 ): Promise<ImportResult> {
+  // `page` is the page as got here, once it has been, to check what
+  // someone else's browser sent against
   const reuse = async (
     keys: string[],
     warnings: string[] = [],
+    page?: OwnPage,
   ): Promise<ImportResult | undefined> => {
     const found = await cache?.lookup(keys)
     if (!found) return
+    const kept = found.trusted
+      ? found.recipe
+      : page && shownOn(page, found.recipe)
+    if (!kept) return
     await cache?.addUrls(found, keys)
     // Mostly kept as the page had it, so a method that was one paragraph is
     // split as it is for anyone who reads the page, and warned about, and
     // its ways to cook it are put in their sections in the same way
-    const { steps, guessed } = methodSteps(found.recipe.steps)
+    const { steps, guessed } = methodSteps(kept.steps)
     return {
       ok: true,
-      recipe: { ...found.recipe, steps },
+      recipe: { ...kept, steps },
       warnings: [
         ...warnings,
         ...(found.method === 'ai' ? [AI_WARNING] : []),
@@ -243,10 +289,14 @@ export async function importRecipe(
   }
 
   try {
+    refuseShareLink(url)
+    // Before the page is got, only what can be reused as it is
     const reused = await reuse(keysOf(url))
     if (reused) return reused
 
     let page = await fetchPage(url)
+    // As a link to elsewhere can lead to one
+    refuseShareLink(page.url)
     const keys = keysOf(url, page.url)
     let { recipe, source } = extractRecipe(page.html, page.url)
     const warnings: string[] = []
@@ -255,6 +305,7 @@ export async function importRecipe(
       const pinTarget = findPinSourceUrl(page.html)
 
       if (pinTarget) {
+        refuseShareLink(pinTarget)
         const fromPin = (link: string | URL) =>
           `Imported from the original recipe on ${siteOf(link)}, which this pin links to.`
         const reusedPin = await reuse(
@@ -289,7 +340,17 @@ export async function importRecipe(
       }
     }
 
+    // A page sent from a browser can claim another page's canonical link,
+    // and what's read from it is kept under that link too. That's harmless:
+    // what one person's browser sent is reused for anyone else only when
+    // their own page shows the same recipe
     keys.push(...keysOf(recipe.canonicalUrl))
+    // A link too long to keep would leave the recipe saying no site it's
+    // from, so it wouldn't be marked imported: the page's own link, or the
+    // one imported, which always fits, is kept instead
+    if (!fitsUrl(recipe.canonicalUrl)) {
+      recipe = { ...recipe, canonicalUrl: fitsUrl(page.url.href) || url }
+    }
     let method: ReadMethod | 'text' | undefined =
       source === 'none' ? undefined : 'markup'
     let aiProblem: Extract<ImportResult, { ok: true }>['aiProblem']
@@ -311,7 +372,10 @@ export async function importRecipe(
 
     if (!isComplete(recipe)) {
       // Someone may have imported this page through another link
-      const reusedPage = await reuse([...new Set(keys)], warnings)
+      const reusedPage = await reuse([...new Set(keys)], warnings, {
+        recipe,
+        text: textOfPage,
+      })
       if (reusedPage) return reusedPage
     }
 

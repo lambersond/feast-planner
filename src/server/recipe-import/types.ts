@@ -76,6 +76,8 @@ export type PageFetchErrorCode =
   | 'TOO_LARGE'
   | 'TOO_MANY_REDIRECTS'
   | 'FETCH_FAILED'
+  /** A Feast Planner share link, whose page adds its recipe instead. */
+  | 'SHARE_LINK'
 
 export type FetchedPage = { html: string; url: URL }
 
@@ -86,6 +88,21 @@ export type ReadMethod = 'markup' | 'ai'
 
 export type CachedImport = {
   id: number
+  /** Every link known to lead to the page. */
+  urls: string[]
+  recipe: RecipeInput
+  method: ReadMethod
+  /**
+   * Whether it can be reused as it is: the server read the page, or the
+   * person importing it sent it from their browser. Otherwise someone
+   * else's browser sent it, and it could say anything, so it's reused only
+   * when the person's own page shows the same recipe.
+   */
+  trusted: boolean
+}
+
+/** A recipe read from a page, to keep for whoever imports the page next. */
+export type ImportEntry = {
   /** Every link known to lead to the page. */
   urls: string[]
   recipe: RecipeInput
@@ -133,11 +150,7 @@ export type ImportCache = {
   lookup: (urls: string[]) => Promise<CachedImport | undefined>
   /** Adds links that also lead to a page already kept. */
   addUrls: (found: CachedImport, urls: string[]) => Promise<void>
-  save: (entry: {
-    urls: string[]
-    recipe: RecipeInput
-    method: ReadMethod
-  }) => Promise<void>
+  save: (entry: ImportEntry) => Promise<void>
 }
 
 /** What came of asking AI to read a page. */
