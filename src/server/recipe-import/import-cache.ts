@@ -1,7 +1,7 @@
 import 'server-only'
 import prisma from '@/lib/prisma'
 import { type RecipeInput, recipeSchema } from '@/schemas/recipe-schema'
-import type { CachedImport, ReadMethod } from './types'
+import type { CachedImport, ImportEntry, ReadMethod } from './types'
 import type { ImportMethod, Prisma } from '@prisma/client'
 
 const DAY_MS = 86_400_000
@@ -23,6 +23,17 @@ function readerOf(recipe: Prisma.JsonValue) {
   return typeof recipe.reader === 'number' ? recipe.reader : undefined
 }
 
+// Read before the importer learned what it reads now: to be read again
+const readByOlderImporter = (recipe: Prisma.JsonValue) =>
+  (readerOf(recipe) ?? 1) < READER_VERSION
+
+const freshSince = (now: Date) =>
+  new Date(now.getTime() - FRESH_FOR_DAYS * DAY_MS)
+
+// What a page said that's still reused for whoever imports it next
+const inUse = (row: { readAt: Date; recipe: Prisma.JsonValue }, now: Date) =>
+  row.readAt >= freshSince(now) && !readByOlderImporter(row.recipe)
+
 const fromStored = (method: ImportMethod): ReadMethod =>
   method === 'AI' ? 'ai' : 'markup'
 const toStored = (method: ReadMethod): ImportMethod =>
@@ -36,24 +47,39 @@ const union = (a: string[], b: string[]) => [...new Set([...a, ...b])]
 
 /**
  * The latest import of a page any of these links lead to, if still fresh
- * and read as the importer reads pages now.
+ * and read as the importer reads pages now, for this person: trusted when
+ * the server read it, or they sent it from their browser. One that's
+ * trusted comes first, so what someone else's browser sent later under one
+ * of its links doesn't hide it.
  */
 export async function findImport(
   urls: string[],
+  userId: number,
   now = new Date(),
 ): Promise<CachedImport | undefined> {
   if (urls.length === 0) return
 
-  const row = await prisma.recipeImport.findFirst({
-    where: {
-      urls: { hasSome: urls },
-      readAt: { gte: new Date(now.getTime() - FRESH_FOR_DAYS * DAY_MS) },
-    },
-    orderBy: { readAt: 'desc' },
-    select: { id: true, urls: true, recipe: true, method: true },
-  })
-  // Read before the importer learned what it reads now: read it again
-  if (!row || (readerOf(row.recipe) ?? 1) < READER_VERSION) return
+  const latest = (where: Prisma.RecipeImportWhereInput) =>
+    prisma.recipeImport.findFirst({
+      where: {
+        urls: { hasSome: urls },
+        readAt: { gte: freshSince(now) },
+        ...where,
+      },
+      orderBy: { readAt: 'desc' },
+      select: {
+        id: true,
+        urls: true,
+        recipe: true,
+        method: true,
+        fromBrowser: true,
+        sentById: true,
+      },
+    })
+  const row =
+    (await latest({ OR: [{ fromBrowser: false }, { sentById: userId }] })) ??
+    (await latest({}))
+  if (!row || readByOlderImporter(row.recipe)) return
 
   // Saved by an older version and no longer a valid recipe: read it again
   const parsed = recipeSchema.safeParse(row.recipe)
@@ -64,38 +90,65 @@ export async function findImport(
     urls: row.urls,
     recipe: parsed.data,
     method: fromStored(row.method),
+    trusted: !row.fromBrowser || row.sentById === userId,
   }
 }
 
 /**
- * Keeps what a page said for whoever imports it next. An earlier import of
- * the same page is brought up to date instead of kept alongside.
+ * Whether the server read a page any of these links lead to that's still in
+ * use. Its latest read is the one: a read after it is fresher, and by the
+ * same importer or a newer one.
  */
-export async function saveImport(entry: {
-  urls: string[]
-  recipe: RecipeInput
-  method: ReadMethod
-}) {
-  const data = {
-    recipe: { ...toJson(entry.recipe), reader: READER_VERSION },
-    method: toStored(entry.method),
-    readAt: new Date(),
-  }
+async function serverReadInUse(urls: string[], now: Date) {
+  const read = await prisma.recipeImport.findFirst({
+    where: { urls: { hasSome: urls }, fromBrowser: false },
+    orderBy: { readAt: 'desc' },
+    select: { readAt: true, recipe: true },
+  })
+  return read ? inUse(read, now) : false
+}
+
+/**
+ * Keeps what a page said for whoever imports it next. An earlier import of
+ * the same page is brought up to date instead of kept alongside, except
+ * that a page sent from someone's browser, `sentBy` saying whose, isn't
+ * kept while the server's read of any of its links is still in use, in its
+ * place or ahead of it: the server's is reused for anyone, and the
+ * browser's could say anything.
+ */
+export async function saveImport(entry: ImportEntry, sentBy?: number) {
+  const now = new Date()
+  const fromBrowser = sentBy !== undefined
+  if (fromBrowser && (await serverReadInUse(entry.urls, now))) return
+
   const earlier = await prisma.recipeImport.findFirst({
     where: { urls: { hasSome: entry.urls } },
     orderBy: { readAt: 'desc' },
     select: { id: true, urls: true },
   })
 
+  const data = {
+    recipe: { ...toJson(entry.recipe), reader: READER_VERSION },
+    method: toStored(entry.method),
+    readAt: now,
+    fromBrowser,
+  }
+  const sender = sentBy === undefined ? undefined : { connect: { id: sentBy } }
+
   // Nothing is read back, so only the id, not the recipe just written
   await (earlier
     ? prisma.recipeImport.update({
         where: { id: earlier.id },
-        data: { ...data, urls: union(earlier.urls, entry.urls) },
+        data: {
+          ...data,
+          urls: union(earlier.urls, entry.urls),
+          // Whoever sent the earlier one, if anyone, no longer did
+          sentBy: sender ?? { disconnect: true },
+        },
         select: { id: true },
       })
     : prisma.recipeImport.create({
-        data: { ...data, urls: entry.urls },
+        data: { ...data, urls: entry.urls, sentBy: sender },
         select: { id: true },
       }))
 }

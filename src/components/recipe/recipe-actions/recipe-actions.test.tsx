@@ -26,6 +26,14 @@ const RECIPE: RecipeDetail = {
   ingredients: [],
   steps: [],
   public: true,
+  editAs: 'maker',
+}
+
+// Someone else's public recipe, outside the household, as they see it
+const SOMEONE_ELSES: RecipeDetail = {
+  ...RECIPE,
+  authorId: 3,
+  editAs: undefined,
 }
 
 const openModal = jest.fn()
@@ -130,8 +138,13 @@ describe('components/recipe/recipe-actions', () => {
     ).toHaveAttribute('href', '/')
   })
 
-  it('plans another member’s recipe, from the household’s library, without its author’s actions', async () => {
-    renderPage(true, false, { ...RECIPE, authorId: 2, addedBy: 'Sam' })
+  it('lets a member plan and edit a recipe someone in their household made, without its maker’s Delete or whether it’s public', async () => {
+    renderPage(true, false, {
+      ...RECIPE,
+      authorId: 2,
+      addedBy: 'Sam',
+      editAs: 'member',
+    })
 
     await userEvent.click(
       await screen.findByRole('button', { name: 'Add to plan' }),
@@ -142,6 +155,29 @@ describe('components/recipe/recipe-actions', () => {
         recipe: { id: 7, title: 'Cornbread', tags: ['side'] },
       }),
     )
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(openModal).toHaveBeenLastCalledWith(
+      'RecipeModal',
+      expect.objectContaining({ recipe: expect.objectContaining({ id: 7 }) }),
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Delete' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Public')).not.toBeInTheDocument()
+    const menu = await openMenu()
+    expect(menu.queryByText('Public')).not.toBeInTheDocument()
+    expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual([
+      'Copy link',
+      'Edit',
+    ])
+  })
+
+  it('plans a recipe a member only saved, leaving it its outside maker’s to change', async () => {
+    renderPage(true, false, { ...SOMEONE_ELSES, addedBy: 'Sam' })
+
+    expect(
+      await screen.findByRole('button', { name: 'Add to plan' }),
+    ).toBeInTheDocument()
     for (const action of ['Edit', 'Delete']) {
       expect(
         screen.queryByRole('button', { name: action }),
@@ -149,14 +185,63 @@ describe('components/recipe/recipe-actions', () => {
     }
     // A public one's link is still theirs to share
     const menu = await openMenu()
-    expect(menu.queryByText('Public')).not.toBeInTheDocument()
     expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual([
       'Copy link',
     ])
   })
 
+  it('tells the maker an imported recipe stays private, where they’d see whether it’s public', async () => {
+    renderPage(true, true, { ...RECIPE, public: false, imported: true })
+
+    expect(
+      await screen.findByText('Imported from a site, so it stays private.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Private')).not.toBeInTheDocument()
+    const menu = await openMenu()
+    expect(
+      menu.getByText('Imported from a site, so it stays private.'),
+    ).toBeInTheDocument()
+    expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual([
+      'Share a copy',
+      'Edit',
+      'Delete',
+    ])
+  })
+
+  it('shares a copy of the maker’s recipe, from the page', async () => {
+    renderPage(true, true, { ...RECIPE, public: false })
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Share a copy' }),
+    )
+
+    expect(openModal).toHaveBeenCalledWith('ShareModal', {
+      recipe: { id: 7, title: 'Cornbread' },
+    })
+  })
+
+  it('shares a copy of a public recipe the person saved, made by someone else', async () => {
+    renderPage(true, false, SOMEONE_ELSES)
+
+    expect(
+      await screen.findByRole('button', { name: 'Share a copy' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Edit' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('tells the maker of a copy someone shared that it stays private', async () => {
+    renderPage(true, true, { ...RECIPE, public: false, sharedBy: 'Sam' })
+
+    expect(
+      await screen.findByText('Shared with you, so it stays private.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Private')).not.toBeInTheDocument()
+  })
+
   it('isn’t offered for someone else’s recipe they haven’t saved', async () => {
-    renderPage(false, false)
+    renderPage(false, false, SOMEONE_ELSES)
 
     // Once their recipes have loaded
     await act(() => new Promise(resolve => setTimeout(resolve, 0)))
@@ -182,7 +267,7 @@ describe('components/recipe/recipe-actions', () => {
       const menu = await openMenu()
       expect(menu.getByText('Public')).toBeInTheDocument()
       expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
-        ['Copy link', 'Edit', 'Delete'],
+        ['Copy link', 'Share a copy', 'Edit', 'Delete'],
       )
 
       await userEvent.click(menu.getByRole('button', { name: 'Edit' }))
@@ -238,12 +323,12 @@ describe('components/recipe/recipe-actions', () => {
       const menu = await openMenu()
       expect(menu.getByText('Private')).toBeInTheDocument()
       expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
-        ['Edit', 'Delete'],
+        ['Share a copy', 'Edit', 'Delete'],
       )
     })
 
     it('offers only the link on someone else’s recipe', async () => {
-      renderPage(false, false)
+      renderPage(false, false, SOMEONE_ELSES)
 
       const menu = await openMenu()
       expect(menu.queryByText('Public')).not.toBeInTheDocument()

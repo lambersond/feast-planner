@@ -1,5 +1,5 @@
 import 'server-only'
-import { del, put } from '@vercel/blob'
+import { copy, del, put } from '@vercel/blob'
 import { dangerouslyDeleteBySrcImage } from '@vercel/functions'
 import * as repository from './image-repository'
 import { RECIPE_PHOTO_LIMITS as LIMITS } from '@/constants'
@@ -132,18 +132,56 @@ async function freshCopy(photo: Uint8Array) {
   }
 }
 
-/** Puts a photo in the Blob store, under a name that says nothing about it. */
-async function store(copy: Buffer) {
+// Where a photo goes in the Blob store, under a name that says nothing
+// about it, as everyone can open it
+const PHOTO_PATH = 'recipe-photos/photo.jpg'
+const AS_PHOTO = {
+  access: 'public',
+  addRandomSuffix: true,
+  contentType: 'image/jpeg',
+} as const
+
+/** Puts a photo in the Blob store, and gives its address. */
+async function store(photo: Buffer) {
   try {
-    const { url } = await put('recipe-photos/photo.jpg', copy, {
-      access: 'public',
-      addRandomSuffix: true,
-      contentType: 'image/jpeg',
+    const { url } = await put(PHOTO_PATH, photo, {
+      ...AS_PHOTO,
       abortSignal: giveUpAfter(15_000),
     })
     return url
   } catch (error) {
     console.error('Keeping a recipe photo in Vercel Blob failed', error)
+  }
+}
+
+/** Copies a photo in the Blob store to a file of its own, and gives its address. */
+async function storeCopy(url: string) {
+  try {
+    const copied = await copy(url, PHOTO_PATH, {
+      ...AS_PHOTO,
+      abortSignal: giveUpAfter(15_000),
+    })
+    return copied.url
+  } catch (error) {
+    // Its file may be gone, though its row isn't yet
+    console.error('Copying a recipe photo in Vercel Blob failed', error)
+  }
+}
+
+/**
+ * Gives a reserved photo its address and size once its file is stored.
+ * Without its address on the row, nothing would ever delete the file, so
+ * the file is deleted when that fails, and the row left for the daily
+ * cleanup.
+ */
+async function recordFile(id: number, url: string, bytes: number) {
+  try {
+    await repository.recordStored(id, url, bytes)
+  } catch (error) {
+    await del(url, { abortSignal: giveUpAfter(10_000) }).catch(deleteError =>
+      console.error('Deleting a recipe photo failed', deleteError),
+    )
+    throw error
   }
 }
 
@@ -169,38 +207,78 @@ export async function addPhoto(
   if ('refused' in reserved) return reserved.refused
 
   // Counted from here on, even when it's not a photo or Blob fails
-  const copy = await freshCopy(photo)
-  if (!copy) {
+  const fresh = await freshCopy(photo)
+  if (!fresh) {
     await repository.markDeleted(reserved.id)
     return INVALID_PHOTO
   }
 
-  const url = await store(copy)
+  const url = await store(fresh)
   if (!url) {
     await repository.markDeleted(reserved.id)
     return UNAVAILABLE
   }
 
-  try {
-    await repository.recordStored(reserved.id, url, copy.length)
-  } catch (error) {
-    // Without its address on the row, nothing would ever delete the file.
-    // The row is left for the daily cleanup
-    await del(url, { abortSignal: giveUpAfter(10_000) }).catch(deleteError =>
-      console.error('Deleting a recipe photo failed', deleteError),
-    )
-    throw error
-  }
+  await recordFile(reserved.id, url, fresh.length)
   return { url }
+}
+
+// What a recipe shows when it has no photo
+const NO_PHOTO = { imageUrl: '' } as const
+
+/**
+ * A photo for a copy of a recipe someone adds from a share link. Another
+ * site's photo stays as it is. One kept in Feast Planner is copied to a
+ * file of its own, so each photo has one recipe, which waits, on no
+ * recipe, until the copy is saved with it. It counts as one of the
+ * person's photos, as if they'd added it, so it's kept to the same limits.
+ * The copy has no photo when its photo has been deleted, the limits are
+ * reached or Blob fails: the recipe matters more than its photo.
+ */
+export async function copyPhoto(
+  userId: number,
+  imageUrl: string,
+): Promise<{ imageUrl: string; imageId?: number }> {
+  if (!isBlobUrl(imageUrl)) return { imageUrl }
+  if (!blobConfigured()) return NO_PHOTO
+
+  const image = await repository.findByUrl(imageUrl)
+  if (!image || image.deletedAt) return NO_PHOTO
+
+  // Counted one at a time with uploads, as addPhoto counts them
+  const reserved = await repository.reserveImage(userId, image.bytes, db =>
+    refusal(userId, db),
+  )
+  if ('refused' in reserved) return NO_PHOTO
+
+  const url = await storeCopy(imageUrl)
+  if (!url) {
+    await repository.markDeleted(reserved.id)
+    return NO_PHOTO
+  }
+  await recordFile(reserved.id, url, image.bytes)
+  return { imageUrl: url, imageId: reserved.id }
+}
+
+/**
+ * A photo as a share link shows it, as the recipe it was on may have
+ * dropped it since: another site's as it is, and one kept in Feast Planner
+ * only while it is.
+ */
+export async function stillThere(imageUrl: string) {
+  if (!isBlobUrl(imageUrl)) return imageUrl
+  const image = await repository.findByUrl(imageUrl)
+  return image && !image.deletedAt ? imageUrl : ''
 }
 
 /**
  * What a recipe being saved can show as its picture. Links to other sites
  * stay as they are. A photo in Feast Planner's Blob store stays only when
- * it's the person's own, not deleted, and waiting or already on this
- * recipe, so each photo has one owner and one recipe, and deleting it never
- * takes away someone else's. Any other Blob address is dropped, however
- * it's written.
+ * it's not deleted and either already on this recipe, whoever in its
+ * household added it, or the person's own, waiting for a recipe. So each
+ * photo has one recipe, and deleting it never takes away another recipe's.
+ * Any other Blob address is dropped, however it's written. `recipeId` is a
+ * recipe the person may edit.
  */
 export async function pictureFor(
   userId: number,
@@ -210,11 +288,13 @@ export async function pictureFor(
   if (!isBlobUrl(imageUrl)) return { imageUrl }
 
   const image = await repository.findByUrl(imageUrl)
-  const usable =
-    image?.userId === userId &&
-    !image.deletedAt &&
-    (!image.recipeId || image.recipeId === recipeId)
-  return usable ? { imageUrl, imageId: image.id } : { imageUrl: '' }
+  if (!image || image.deletedAt) return { imageUrl: '' }
+
+  const onThisRecipe = recipeId !== undefined && image.recipeId === recipeId
+  const waitingForThem = image.userId === userId && !image.recipeId
+  return onThisRecipe || waitingForThem
+    ? { imageUrl, imageId: image.id }
+    : { imageUrl: '' }
 }
 
 /** The photo on a recipe, if it has one. */

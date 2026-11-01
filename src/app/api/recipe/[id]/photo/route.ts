@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { recipeNotFound } from '../recipe-response'
+import { recipeNotFound, refusalStatus } from '../recipe-response'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { recipePhotoRequestSchema } from '@/schemas/recipe-schema'
 import { recipeService } from '@/server/recipe'
@@ -8,8 +8,9 @@ import { parseId } from '@/utils/parse-id'
 import type { IdContext } from '@/app/api/types'
 
 /**
- * Puts a photo just added on the author's recipe, from the recipe's page,
- * so the page needn't send the whole recipe to change its photo.
+ * Puts a photo just added on a recipe, from the recipe's page, for its
+ * maker or someone in their household, so the page needn't send the whole
+ * recipe to change its photo.
  */
 export const PUT = withUser<IdContext>(async (req, { params }, user) => {
   const { id: rawId } = await params
@@ -27,8 +28,7 @@ export const PUT = withUser<IdContext>(async (req, { params }, user) => {
     parsed.data.url,
   )
   if ('error' in result) {
-    const status = result.error === 'NOT_FOUND' ? 404 : 422
-    return NextResponse.json(result, { status })
+    return NextResponse.json(result, { status: refusalStatus(result, 422) })
   }
 
   return NextResponse.json(result)

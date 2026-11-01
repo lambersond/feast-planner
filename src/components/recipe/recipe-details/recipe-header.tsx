@@ -1,36 +1,42 @@
-import { ExternalLink, UserRound } from 'lucide-react'
+import { ExternalLink, Share2, UserRound } from 'lucide-react'
 import { whose } from '../added-by'
-import { RecipeActions } from '../recipe-actions'
 import { siteOf } from '../utils/source-site'
 import { Facts } from './facts'
-import { RecipePhoto } from './recipe-photo'
 import type { RecipeHeaderProps } from './types'
+
+// A line under the title saying whose a recipe is
+const BYLINE =
+  '-mt-1 flex items-center gap-1.5 font-semibold text-text-secondary md:-mt-2'
 
 /**
  * The top of a recipe's page: its photo, title, whose it is when it's
- * another household member's, where it's from, its details and tags, and
- * what can be done with it.
+ * another household member's, who shared it when it's a copy someone
+ * shared, where it's from, its details and tags, and what can be done
+ * with it.
  */
 export function RecipeHeader({
   recipe,
-  isAuthor,
+  photo,
+  children,
 }: Readonly<RecipeHeaderProps>) {
   return (
     <header className='flex flex-col gap-5 md:flex-row md:flex-wrap md:gap-10'>
-      <RecipePhoto
-        recipeId={recipe.id}
-        imageUrl={recipe.imageUrl}
-        isAuthor={isAuthor}
-      />
+      {photo}
       <div className='flex min-w-0 flex-col gap-3 md:flex-[999_1_26rem] md:gap-4.5'>
         <h1 className='font-display text-[2rem] leading-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.04]'>
           {recipe.title}
         </h1>
         {recipe.addedBy && (
-          // Another household member's, which only they can change
-          <p className='-mt-1 flex items-center gap-1.5 font-semibold text-text-secondary md:-mt-2'>
+          // Another household member's
+          <p className={BYLINE}>
             <UserRound aria-hidden className='size-4 shrink-0' />
             {`${whose(recipe.addedBy)} recipe`}
+          </p>
+        )}
+        {recipe.sharedBy && (
+          <p className={BYLINE}>
+            <Share2 aria-hidden className='size-4 shrink-0' />
+            {`Shared by ${recipe.sharedBy}`}
           </p>
         )}
         {recipe.sourceUrl && (
@@ -65,7 +71,7 @@ export function RecipeHeader({
             ))}
           </ul>
         )}
-        <RecipeActions recipe={recipe} isAuthor={isAuthor} />
+        {children}
       </div>
     </header>
   )

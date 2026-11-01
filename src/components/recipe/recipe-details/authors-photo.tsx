@@ -16,8 +16,9 @@ const STATUS: Partial<Record<Adding['step'], string>> = {
 }
 
 /**
- * The recipe's photo as its author sees it: with none, a place to add one,
- * saved as soon as it's picked, changing nothing else about the recipe.
+ * The recipe's photo as its author, or anyone in their household, sees it:
+ * with none, a place to add one, saved as soon as it's picked, changing
+ * nothing else about the recipe.
  */
 export function AuthorsPhoto({
   recipeId,

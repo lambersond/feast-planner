@@ -3,10 +3,11 @@ import prisma from '@/lib/prisma'
 import {
   findMembers,
   findMembership,
+  readHousehold,
 } from '@/server/household/household-repository'
 import { firstName } from '@/server/household/member-name'
 import type { Db } from '../types'
-import type { Person } from './types'
+import type { EditAs, Person } from './types'
 import type { Prisma } from '@prisma/client'
 
 /**
@@ -121,4 +122,51 @@ export function whoseRecipe(
   const maker = people.find(person => person.userId === authorId)
   const saver = people.find(person => saverIds.includes(person.userId))
   return (maker ?? saver)?.firstName
+}
+
+/**
+ * How someone can change a recipe, as they see it through their household
+ * (`people`, from householdOf): as its maker, who can do anything with it;
+ * as a member of its maker's household, who can edit it and change its
+ * photo; or, undefined, not at all, as with a recipe they or a member only
+ * saved, whose maker is someone else.
+ */
+export function editingAs(
+  userId: number,
+  people: Person[],
+  authorId: number,
+): EditAs | undefined {
+  if (authorId === userId) return 'maker'
+  return people.some(person => person.userId === authorId)
+    ? 'member'
+    : undefined
+}
+
+/**
+ * Runs `change` to a recipe made by `authorId` in one transaction, as long
+ * as the person may edit it: its maker, or anyone in a household with them.
+ * A member's change runs in turn with changes to the household's members,
+ * so neither of them leaves it between what's checked and what's written.
+ * Undefined when they may not, as when one of them left the household while
+ * this waited its turn.
+ */
+export async function asEditor<T>(
+  userId: number,
+  authorId: number,
+  change: (db: Db) => Promise<T>,
+): Promise<T | undefined> {
+  if (authorId === userId) return prisma.$transaction(tx => change(tx))
+
+  const membership = await findMembership(userId)
+  if (!membership) return
+  const { householdId } = membership
+
+  return readHousehold(householdId, async db => {
+    // Read again in turn, as either of them may have left it meanwhile
+    const household = await findMembers(householdId, db)
+    const ids = household?.members.map(member => member.userId) ?? []
+    return ids.includes(userId) && ids.includes(authorId)
+      ? change(db)
+      : undefined
+  })
 }

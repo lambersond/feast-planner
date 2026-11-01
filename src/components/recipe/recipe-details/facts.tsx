@@ -1,8 +1,8 @@
 import clsx from 'clsx'
 import { factsOf } from './utils'
-import type { RecipeDetail } from '@/schemas/types'
+import type { FactsRecipe } from './types'
 
-export function Facts({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
+export function Facts({ recipe }: Readonly<{ recipe: FactsRecipe }>) {
   const facts = factsOf(recipe)
 
   if (facts.length === 0) return

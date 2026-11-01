@@ -1,13 +1,36 @@
-import { Copy, Ellipsis, Globe, Lock, Pencil, Trash2 } from 'lucide-react'
+import {
+  Copy,
+  Ellipsis,
+  Globe,
+  Lock,
+  Pencil,
+  Share2,
+  Trash2,
+} from 'lucide-react'
 import { Menu, type Option, Popover, usePopover } from '@/components/common'
 import type { MoreMenuProps } from './types'
+
+// The menu's heading for the recipe's author: whether it's public, or why
+// it stays private
+function statusOf(recipe: MoreMenuProps['recipe'], staysPrivate?: string) {
+  if (staysPrivate) {
+    return { label: staysPrivate, icon: <Lock className='size-4' /> }
+  }
+  return recipe.public
+    ? { label: 'Public', icon: <Globe className='size-4' /> }
+    : { label: 'Private', icon: <Lock className='size-4' /> }
+}
 
 // On phones, everything but Add to plan, under whether the recipe is public
 function MoreOptions({
   recipe,
   isAuthor,
+  canEdit,
+  canShare,
+  staysPrivate,
   editDisabled,
   onCopy,
+  onShare,
   onEdit,
   onDelete,
 }: Readonly<MoreMenuProps>) {
@@ -29,7 +52,16 @@ function MoreOptions({
           },
         ]
       : []),
-    ...(isAuthor
+    ...(canShare
+      ? [
+          {
+            label: 'Share a copy',
+            icon: <Share2 className='size-4' />,
+            onClick: then(onShare),
+          },
+        ]
+      : []),
+    ...(canEdit
       ? [
           {
             label: 'Edit',
@@ -37,6 +69,10 @@ function MoreOptions({
             disabled: editDisabled,
             onClick: then(onEdit),
           },
+        ]
+      : []),
+    ...(isAuthor
+      ? [
           {
             label: 'Delete',
             icon: <Trash2 className='size-4' />,
@@ -48,7 +84,8 @@ function MoreOptions({
       : []),
   ]
 
-  // Its author sees whether it's public; anyone else can only copy the link
+  // Its author sees whether it's public; anyone else can only copy the link,
+  // share a copy of one they saved, or edit it when it's their household's
   if (!isAuthor) return <Menu options={options} />
 
   return (
@@ -56,12 +93,7 @@ function MoreOptions({
       options={[
         {
           key: 'recipe',
-          label: recipe.public ? 'Public' : 'Private',
-          icon: recipe.public ? (
-            <Globe className='size-4' />
-          ) : (
-            <Lock className='size-4' />
-          ),
+          ...statusOf(recipe, staysPrivate),
           showHeader: true,
           options,
         },

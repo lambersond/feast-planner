@@ -92,6 +92,14 @@ export const PLAN_NOTICE_LIMITS = {
   dishes: 100,
 } as const
 
+/** How links to share a copy of a recipe work, and how many can be made. */
+export const SHARE_LIMITS = {
+  /** How long a link works, in days. */
+  days: 30,
+  /** Links one person can make in a day, however many they stop. */
+  perDay: 20,
+} as const
+
 /** How many drafts each person keeps. Past this, the oldest go. */
 export const MAX_DRAFTS = 50
 

@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { Prisma, type PrismaClient } from '@prisma/client'
 import { del } from '@vercel/blob'
 import { dangerouslyDeleteBySrcImage } from '@vercel/functions'
 import { mockDeep, mockReset } from 'jest-mock-extended'
@@ -8,9 +9,9 @@ import prismaClient from '@/lib/prisma'
 import {
   findMembers,
   findMembership,
+  readHousehold,
 } from '@/server/household/household-repository'
 import type { RecipeData } from '@/schemas/recipe-schema'
-import type { PrismaClient } from '@prisma/client'
 
 jest.mock('@/lib/prisma', () => ({
   __esModule: true,
@@ -24,6 +25,7 @@ jest.mock('next/server', () => ({ after: jest.fn() }))
 jest.mock('@/server/household/household-repository', () => ({
   findMembership: jest.fn(),
   findMembers: jest.fn(),
+  readHousehold: jest.fn(),
 }))
 
 const prisma = prismaClient as unknown as ReturnType<
@@ -36,17 +38,22 @@ const OTHER = 8
 const MEMBER = 9
 const HOUSEHOLD = 3
 
+// A household's members, as the database has them
+const members = (...people: { userId: number; name: string }[]) => ({
+  name: '',
+  members: people.map(({ userId, name }) => ({
+    userId,
+    user: { name, email: '' },
+  })),
+})
+
+const ALEX = { userId: AUTHOR, name: 'Alex Jones' }
+const SAM = { userId: MEMBER, name: 'Sam Smith' }
+
 // The household the author, the member and `others` are in, in that order
 function sharedHousehold(...others: { userId: number; name: string }[]) {
   jest.mocked(findMembership).mockResolvedValue({ householdId: HOUSEHOLD })
-  jest.mocked(findMembers).mockResolvedValue({
-    name: '',
-    members: [
-      { userId: AUTHOR, name: 'Alex Jones' },
-      { userId: MEMBER, name: 'Sam Smith' },
-      ...others,
-    ].map(({ userId, name }) => ({ userId, user: { name, email: '' } })),
-  })
+  jest.mocked(findMembers).mockResolvedValue(members(ALEX, SAM, ...others))
 }
 
 // Who, of those asked about, saved the recipe
@@ -73,6 +80,9 @@ const data: RecipeData = {
   public: false,
 }
 
+// Written by hand, with no link to a site
+const handWritten: RecipeData = { ...data, sourceUrl: '', sourceName: '' }
+
 function storedRecipe(overrides: Record<string, unknown> = {}) {
   return {
     id: 1,
@@ -87,6 +97,8 @@ function storedRecipe(overrides: Record<string, unknown> = {}) {
     totalTime: 40,
     servings: 4,
     public: false,
+    imported: false,
+    sharedBy: '',
     tags: ['soup'],
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -189,6 +201,11 @@ beforeEach(() => {
   // In no household until a test says otherwise
   jest.mocked(findMembership).mockReset()
   jest.mocked(findMembers).mockReset()
+  // A member's change runs in turn with changes to the household
+  jest
+    .mocked(readHousehold)
+    .mockReset()
+    .mockImplementation((_householdId, read) => read(prisma))
   savedBy()
   prisma.$transaction.mockImplementation((async (
     write: (tx: typeof prisma) => unknown,
@@ -216,9 +233,11 @@ describe('server/recipe/recipe-service', () => {
         servings: 4,
         calories: 0,
         public: false,
+        imported: false,
         tags: ['soup'],
         ingredients: [{ quantity: '2 lbs', name: 'tomatoes' }],
         steps: [{ text: 'Roast.' }],
+        editAs: 'maker',
       })
     })
 
@@ -229,13 +248,13 @@ describe('server/recipe/recipe-service', () => {
       await expect(recipeService.getRecipe(1)).resolves.toBeUndefined()
     })
 
-    it('shows public recipes to anyone', async () => {
+    it('shows public recipes to anyone, who can’t change them', async () => {
       prisma.recipe.findUnique.mockResolvedValue(storedRecipe({ public: true }))
 
-      await expect(recipeService.getRecipe(1)).resolves.toMatchObject({
-        id: 1,
-        public: true,
-      })
+      const recipe = await recipeService.getRecipe(1)
+
+      expect(recipe).toMatchObject({ id: 1, public: true })
+      expect(recipe).not.toHaveProperty('editAs')
     })
 
     it('shows a member the private recipe someone in their household made, saying whose', async () => {
@@ -246,6 +265,7 @@ describe('server/recipe/recipe-service', () => {
         id: 1,
         authorId: AUTHOR,
         addedBy: 'Alex',
+        editAs: 'member',
       })
       // Asked which of the household saved it
       expect(prisma.user.findMany).toHaveBeenCalledWith({
@@ -261,9 +281,11 @@ describe('server/recipe/recipe-service', () => {
       )
       savedBy(10, AUTHOR)
 
-      await expect(recipeService.getRecipe(1, MEMBER)).resolves.toMatchObject({
-        addedBy: 'Alex',
-      })
+      const recipe = await recipeService.getRecipe(1, MEMBER)
+
+      expect(recipe).toMatchObject({ addedBy: 'Alex' })
+      // Only saved by the household, so its outside maker's to change
+      expect(recipe).not.toHaveProperty('editAs')
     })
 
     it('says nothing of whose it is when the person saved it too', async () => {
@@ -289,6 +311,7 @@ describe('server/recipe/recipe-service', () => {
 
       expect(recipe).toMatchObject({ id: 1, authorId: OTHER })
       expect(recipe).not.toHaveProperty('addedBy')
+      expect(recipe).not.toHaveProperty('editAs')
     })
 
     it('hides a private recipe nobody in the household made or saved', async () => {
@@ -348,6 +371,7 @@ describe('server/recipe/recipe-service', () => {
           cookTime: 0,
           totalTime: 0,
           calories: 0,
+          editAs: 'maker',
         },
       ])
       expect(prisma.recipe.findMany).toHaveBeenCalledWith({
@@ -371,7 +395,7 @@ describe('server/recipe/recipe-service', () => {
       })
     })
 
-    it('lists every recipe anyone in the household saved, saying whose', async () => {
+    it('lists every recipe anyone in the household saved, saying whose and how they can change it', async () => {
       sharedHousehold({ userId: 10, name: 'Jo' })
       prisma.recipe.findMany.mockResolvedValue([
         listed(1, AUTHOR, [AUTHOR]),
@@ -382,11 +406,14 @@ describe('server/recipe/recipe-service', () => {
 
       const library = await recipeService.getLibrary(AUTHOR)
 
-      expect(library.map(recipe => [recipe.id, recipe.addedBy])).toEqual([
-        [1, undefined],
-        [2, 'Sam'],
-        [3, 'Jo'],
-        [4, undefined],
+      expect(
+        library.map(recipe => [recipe.id, recipe.addedBy, recipe.editAs]),
+      ).toEqual([
+        [1, undefined, 'maker'],
+        [2, 'Sam', 'member'],
+        // Jo only saved it: its maker isn't in the household
+        [3, 'Jo', undefined],
+        [4, undefined, 'member'],
       ])
       expect(library[0]).not.toHaveProperty('addedBy')
       // Each once, however many of them saved it
@@ -413,6 +440,7 @@ describe('server/recipe/recipe-service', () => {
       expect(prisma.recipe.create).toHaveBeenCalledWith({
         data: {
           ...columns,
+          imported: true,
           author: { connect: { id: AUTHOR } },
           savedBy: { connect: { id: AUTHOR } },
           ingredients: {
@@ -432,11 +460,41 @@ describe('server/recipe/recipe-service', () => {
       })
     })
 
+    it.each([
+      [
+        'a link to the site it came from',
+        'https://soup.example.com/tomato',
+        true,
+      ],
+      ['no link, as one read from photos or written by hand', '', false],
+    ])(
+      'marks a recipe saved with %s as imported or not',
+      async (_, sourceUrl, imported) => {
+        prisma.recipe.create.mockResolvedValue(storedRecipe({ imported }))
+
+        await expect(
+          recipeService.createRecipe(AUTHOR, { ...data, sourceUrl }),
+        ).resolves.toMatchObject({ imported, editAs: 'maker' })
+        expect(created()).toMatchObject({ sourceUrl, imported })
+      },
+    )
+
+    it('refuses to make a recipe imported from a site public', async () => {
+      await expect(
+        recipeService.createRecipe(AUTHOR, { ...data, public: true }),
+      ).resolves.toEqual({
+        error: 'STAYS_PRIVATE',
+        message: "Recipes imported from a site can't be made public.",
+      })
+      expect(prisma.recipe.count).not.toHaveBeenCalled()
+      expect(prisma.recipe.create).not.toHaveBeenCalled()
+    })
+
     it('refuses a public recipe once the limit is reached', async () => {
       prisma.recipe.count.mockResolvedValue(3)
 
       await expect(
-        recipeService.createRecipe(AUTHOR, { ...data, public: true }),
+        recipeService.createRecipe(AUTHOR, { ...handWritten, public: true }),
       ).resolves.toMatchObject({ error: 'PUBLIC_LIMIT_REACHED' })
       expect(prisma.recipe.create).not.toHaveBeenCalled()
     })
@@ -446,13 +504,14 @@ describe('server/recipe/recipe-service', () => {
       prisma.recipe.create.mockResolvedValue(storedRecipe({ public: true }))
 
       await expect(
-        recipeService.createRecipe(AUTHOR, { ...data, public: true }),
+        recipeService.createRecipe(AUTHOR, { ...handWritten, public: true }),
       ).resolves.toMatchObject({ public: true })
+      expect(created()).toMatchObject({ public: true, imported: false })
     })
   })
 
   describe('updateRecipe', () => {
-    it("refuses to change someone else's recipe", async () => {
+    it("treats someone else's recipe they can't see as not found", async () => {
       prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
 
       await expect(
@@ -461,40 +520,13 @@ describe('server/recipe/recipe-service', () => {
       expect(prisma.recipe.update).not.toHaveBeenCalled()
     })
 
-    it.each([
-      ['edit', false],
-      ['make public', true],
-    ])(
-      'refuses to let a member %s a recipe they can see but didn’t make',
-      async (_, makePublic) => {
-        sharedHousehold()
-        prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
-
-        await expect(
-          recipeService.updateRecipe(MEMBER, 1, {
-            ...data,
-            public: makePublic,
-          }),
-        ).resolves.toMatchObject({ error: 'NOT_FOUND' })
-        expect(prisma.recipe.update).not.toHaveBeenCalled()
-      },
-    )
-
-    it('refuses to let a member make another’s public recipe private', async () => {
-      sharedHousehold()
-      prisma.recipe.findUnique.mockResolvedValue(storedRecipe({ public: true }))
-
-      await expect(
-        recipeService.updateRecipe(MEMBER, 1, { ...data, public: false }),
-      ).resolves.toMatchObject({ error: 'NOT_FOUND' })
-      expect(prisma.recipe.update).not.toHaveBeenCalled()
-    })
-
-    it('replaces ingredients and steps', async () => {
+    it('replaces ingredients and steps for its maker, without looking up a household', async () => {
       prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
       prisma.recipe.update.mockResolvedValue(storedRecipe())
 
-      await recipeService.updateRecipe(AUTHOR, 1, data)
+      await expect(
+        recipeService.updateRecipe(AUTHOR, 1, data),
+      ).resolves.toMatchObject({ id: 1, editAs: 'maker' })
 
       expect(prisma.recipe.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -505,6 +537,221 @@ describe('server/recipe/recipe-service', () => {
           }),
         }),
       )
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1)
+      expect(findMembership).not.toHaveBeenCalled()
+    })
+
+    it('lets a member edit a recipe someone in their household made, in turn with changes to the household', async () => {
+      sharedHousehold()
+      prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
+      prisma.recipe.update.mockResolvedValue(
+        storedRecipe({ title: 'Roast Tomato Soup' }),
+      )
+
+      await expect(
+        recipeService.updateRecipe(MEMBER, 1, {
+          ...data,
+          title: 'Roast Tomato Soup',
+        }),
+      ).resolves.toMatchObject({
+        title: 'Roast Tomato Soup',
+        addedBy: 'Alex',
+        editAs: 'member',
+      })
+
+      expect(updated()).toMatchObject({ title: 'Roast Tomato Soup' })
+      expect(readHousehold).toHaveBeenCalledWith(
+        HOUSEHOLD,
+        expect.any(Function),
+      )
+      // Its members read again in turn, in the transaction the save is in
+      expect(findMembers).toHaveBeenLastCalledWith(HOUSEHOLD, prisma)
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['private', false, true],
+      ['public', true, false],
+    ])(
+      'keeps a member’s save from making a %s recipe public or private',
+      async (_, wasPublic, asked) => {
+        sharedHousehold()
+        prisma.recipe.findUnique.mockResolvedValue(
+          storedRecipe({ public: wasPublic }),
+        )
+        prisma.recipe.update.mockResolvedValue(
+          storedRecipe({ public: wasPublic }),
+        )
+
+        await expect(
+          recipeService.updateRecipe(MEMBER, 1, {
+            ...handWritten,
+            public: asked,
+          }),
+        ).resolves.toMatchObject({ public: wasPublic })
+
+        // Not written at all, so it stays as its maker last saved it, even
+        // when they changed it while this save waited its turn
+        expect(updated()).not.toHaveProperty('public')
+        expect(prisma.recipe.count).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each([
+      [
+        'a recipe a member only saved, whose maker is outside the household',
+        () => {
+          sharedHousehold()
+          savedBy(AUTHOR)
+          return storedRecipe({ authorId: OTHER })
+        },
+      ],
+      [
+        "someone else's public recipe",
+        () => storedRecipe({ authorId: OTHER, public: true }),
+      ],
+    ])(
+      'refuses to let anyone else change %s, which they can see',
+      async (_, stored) => {
+        prisma.recipe.findUnique.mockResolvedValue(stored())
+
+        await expect(
+          recipeService.updateRecipe(MEMBER, 1, data),
+        ).resolves.toEqual({
+          error: 'NOT_ALLOWED',
+          message:
+            'Only whoever made this recipe, or someone in their household, can change it.',
+        })
+        expect(readHousehold).not.toHaveBeenCalled()
+        expect(prisma.recipe.update).not.toHaveBeenCalled()
+      },
+    )
+
+    it('treats a recipe as not found for someone who left the household it’s in', async () => {
+      prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
+
+      await expect(
+        recipeService.updateRecipe(MEMBER, 1, data),
+      ).resolves.toMatchObject({ error: 'NOT_FOUND' })
+      expect(prisma.recipe.update).not.toHaveBeenCalled()
+    })
+
+    it('changes nothing for a member who left while the save waited its turn', async () => {
+      prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
+      jest
+        .mocked(findMembership)
+        .mockResolvedValueOnce({ householdId: HOUSEHOLD })
+        .mockResolvedValueOnce({ householdId: HOUSEHOLD })
+      jest
+        .mocked(findMembers)
+        .mockResolvedValueOnce(members(ALEX, SAM))
+        .mockResolvedValueOnce(members(ALEX))
+
+      await expect(
+        recipeService.updateRecipe(MEMBER, 1, data),
+      ).resolves.toMatchObject({ error: 'NOT_FOUND' })
+      expect(readHousehold).toHaveBeenCalledWith(
+        HOUSEHOLD,
+        expect.any(Function),
+      )
+      expect(prisma.recipe.update).not.toHaveBeenCalled()
+    })
+
+    it('marks a recipe imported once it’s saved with a link to a site', async () => {
+      prisma.recipe.findUnique.mockResolvedValue(
+        storedRecipe({ sourceUrl: '' }),
+      )
+      prisma.recipe.update.mockResolvedValue(storedRecipe({ imported: true }))
+
+      await recipeService.updateRecipe(AUTHOR, 1, data)
+
+      expect(updated()).toMatchObject({
+        sourceUrl: 'https://soup.example.com/tomato',
+        imported: true,
+      })
+    })
+
+    it('keeps a recipe marked imported when its link is cleared', async () => {
+      prisma.recipe.findUnique.mockResolvedValue(
+        storedRecipe({ imported: true }),
+      )
+      prisma.recipe.update.mockResolvedValue(
+        storedRecipe({ sourceUrl: '', imported: true }),
+      )
+
+      await expect(
+        recipeService.updateRecipe(AUTHOR, 1, handWritten),
+      ).resolves.toMatchObject({ sourceUrl: '', imported: true })
+
+      expect(updated()).toMatchObject({ sourceUrl: '' })
+      // Never written as false, so a save can't clear it
+      expect(updated()).not.toHaveProperty('imported')
+    })
+
+    it.each([
+      ['with its link', data],
+      ['once its link is cleared', handWritten],
+    ])(
+      'refuses to make a recipe imported from a site public, %s',
+      async (_, saving) => {
+        prisma.recipe.findUnique.mockResolvedValue(
+          storedRecipe({ imported: true }),
+        )
+
+        await expect(
+          recipeService.updateRecipe(AUTHOR, 1, { ...saving, public: true }),
+        ).resolves.toEqual({
+          error: 'STAYS_PRIVATE',
+          message: "Recipes imported from a site can't be made public.",
+        })
+        expect(prisma.recipe.update).not.toHaveBeenCalled()
+      },
+    )
+
+    it('refuses, changing nothing, when another save marked it imported after it was checked', async () => {
+      prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
+      prisma.recipe.update.mockRejectedValue(
+        new Prisma.PrismaClientUnknownRequestError(
+          'new row for relation "Recipe" violates check constraint "Recipe_imported_not_public"',
+          { clientVersion: '6' },
+        ),
+      )
+
+      await expect(
+        recipeService.updateRecipe(AUTHOR, 1, { ...handWritten, public: true }),
+      ).resolves.toEqual({
+        error: 'STAYS_PRIVATE',
+        message: "Recipes imported from a site can't be made public.",
+      })
+    })
+
+    it('refuses to make a copy someone shared public, and keeps who shared it', async () => {
+      prisma.recipe.findUnique.mockResolvedValue(
+        storedRecipe({ sourceUrl: '', sharedBy: 'Sam' }),
+      )
+
+      await expect(
+        recipeService.updateRecipe(AUTHOR, 1, { ...handWritten, public: true }),
+      ).resolves.toEqual({
+        error: 'STAYS_PRIVATE',
+        message: "Copies shared with you can't be made public.",
+      })
+      expect(prisma.recipe.update).not.toHaveBeenCalled()
+    })
+
+    it('saves other changes to a copy someone shared, still saying who', async () => {
+      prisma.recipe.findUnique.mockResolvedValue(
+        storedRecipe({ sourceUrl: '', sharedBy: 'Sam' }),
+      )
+      prisma.recipe.update.mockResolvedValue(
+        storedRecipe({ sourceUrl: '', sharedBy: 'Sam' }),
+      )
+
+      await expect(
+        recipeService.updateRecipe(AUTHOR, 1, handWritten),
+      ).resolves.toMatchObject({ sharedBy: 'Sam', public: false })
+      // Never written by a save, so a save can't clear it
+      expect(updated()).not.toHaveProperty('sharedBy')
     })
 
     it('refuses to make a recipe public once the limit is reached', async () => {
@@ -512,7 +759,7 @@ describe('server/recipe/recipe-service', () => {
       prisma.recipe.count.mockResolvedValue(3)
 
       await expect(
-        recipeService.updateRecipe(AUTHOR, 1, { ...data, public: true }),
+        recipeService.updateRecipe(AUTHOR, 1, { ...handWritten, public: true }),
       ).resolves.toMatchObject({ error: 'PUBLIC_LIMIT_REACHED' })
       expect(prisma.recipe.count).toHaveBeenCalledWith({
         where: { authorId: AUTHOR, public: true, id: { not: 1 } },
@@ -525,7 +772,7 @@ describe('server/recipe/recipe-service', () => {
       prisma.recipe.count.mockResolvedValue(5)
 
       await expect(
-        recipeService.updateRecipe(AUTHOR, 1, { ...data, public: true }),
+        recipeService.updateRecipe(AUTHOR, 1, { ...handWritten, public: true }),
       ).resolves.toMatchObject({ public: true })
       expect(prisma.recipe.count).not.toHaveBeenCalled()
     })
@@ -535,25 +782,32 @@ describe('server/recipe/recipe-service', () => {
     it('deletes the author’s recipe', async () => {
       prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
 
-      await expect(recipeService.deleteRecipe(AUTHOR, 1)).resolves.toBe(true)
+      await expect(
+        recipeService.deleteRecipe(AUTHOR, 1),
+      ).resolves.toBeUndefined()
       expect(prisma.recipe.delete).toHaveBeenCalledWith({
         where: { id: 1 },
         select: { id: true },
       })
     })
 
-    it("refuses to delete someone else's recipe", async () => {
+    it("treats someone else's recipe they can't see as not found", async () => {
       prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
 
-      await expect(recipeService.deleteRecipe(OTHER, 1)).resolves.toBe(false)
+      await expect(recipeService.deleteRecipe(OTHER, 1)).resolves.toMatchObject(
+        { error: 'NOT_FOUND' },
+      )
       expect(prisma.recipe.delete).not.toHaveBeenCalled()
     })
 
-    it('refuses to let a member delete a recipe they can see but didn’t make', async () => {
+    it('refuses to let a member delete a recipe they can edit but didn’t make', async () => {
       sharedHousehold()
       prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
 
-      await expect(recipeService.deleteRecipe(MEMBER, 1)).resolves.toBe(false)
+      await expect(recipeService.deleteRecipe(MEMBER, 1)).resolves.toEqual({
+        error: 'NOT_ALLOWED',
+        message: 'Only whoever made this recipe can delete it.',
+      })
       expect(prisma.recipe.delete).not.toHaveBeenCalled()
     })
   })
@@ -578,15 +832,16 @@ describe('server/recipe/recipe-service', () => {
       expect(prisma.recipe.update).not.toHaveBeenCalled()
     })
 
-    it('puts a photo on only while it’s still the author’s, kept and on no other recipe', async () => {
+    it('puts a photo on only while it’s kept and still waiting for the person, or on this recipe', async () => {
       keep({ id: 5, url: PHOTO, userId: AUTHOR })
 
       await recipeService.createRecipe(AUTHOR, { ...data, imageUrl: PHOTO })
 
       const [{ sql }] = attaching()
-      expect(sql).toContain('"id" = ? AND "userId" = ?')
-      expect(sql).toContain('"deletedAt" IS NULL')
-      expect(sql).toContain('("recipeId" IS NULL OR "recipeId" = ?)')
+      expect(sql).toContain('"id" = ? AND "deletedAt" IS NULL')
+      expect(sql).toContain(
+        '(("userId" = ? AND "recipeId" IS NULL) OR "recipeId" = ?)',
+      )
     })
 
     it('saves the new recipe without the photo when another save took it first', async () => {
@@ -714,9 +969,10 @@ describe('server/recipe/recipe-service', () => {
       await recipeService.updateRecipe(AUTHOR, 1, { ...data, imageUrl: PHOTO })
       await afterAnswer()
 
+      // Put back as it was, whoever added it
       expect(attaching().map(({ values }) => values)).toEqual([
         [1, 5, AUTHOR, 1],
-        [1, 4, AUTHOR, 1],
+        [1, 4],
       ])
       expect(prisma.recipe.update).toHaveBeenLastCalledWith({
         where: { id: 1 },
@@ -770,6 +1026,41 @@ describe('server/recipe/recipe-service', () => {
         expect(del).not.toHaveBeenCalled()
       },
     )
+
+    it('keeps the photo the maker added when a member edits their recipe', async () => {
+      sharedHousehold()
+      keep({ id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 })
+
+      await recipeService.updateRecipe(MEMBER, 1, {
+        ...data,
+        title: 'Roast Tomato Soup',
+        imageUrl: OLD_PHOTO,
+      })
+      await afterAnswer()
+
+      expect(updated()).toMatchObject({ imageUrl: OLD_PHOTO })
+      expect(attaching()).toEqual([
+        { sql: expect.any(String), values: [1, 4, MEMBER, 1] },
+      ])
+      expect(del).not.toHaveBeenCalled()
+    })
+
+    it('lets a member replace the photo the maker added with their own', async () => {
+      sharedHousehold()
+      keep(
+        { id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 },
+        { id: 5, url: PHOTO, userId: MEMBER },
+      )
+
+      await recipeService.updateRecipe(MEMBER, 1, { ...data, imageUrl: PHOTO })
+      await afterAnswer()
+
+      expect(updated()).toMatchObject({ imageUrl: PHOTO })
+      expect(attaching()).toEqual([
+        { sql: expect.any(String), values: [1, 5, MEMBER, 1] },
+      ])
+      expect(del).toHaveBeenCalledWith(OLD_PHOTO, expect.anything())
+    })
 
     it('deletes a replaced photo once the new one is saved', async () => {
       keep(
@@ -836,7 +1127,9 @@ describe('server/recipe/recipe-service', () => {
     it('deletes a deleted recipe’s photo once the recipe is gone', async () => {
       keep({ id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 })
 
-      await expect(recipeService.deleteRecipe(AUTHOR, 1)).resolves.toBe(true)
+      await expect(
+        recipeService.deleteRecipe(AUTHOR, 1),
+      ).resolves.toBeUndefined()
       expect(del).not.toHaveBeenCalled()
       await afterAnswer()
 
@@ -855,7 +1148,9 @@ describe('server/recipe/recipe-service', () => {
       keep({ id: 4, url: OLD_PHOTO, userId: AUTHOR, recipeId: 1 })
       jest.mocked(del).mockRejectedValue(new Error('Blob is down'))
 
-      await expect(recipeService.deleteRecipe(AUTHOR, 1)).resolves.toBe(true)
+      await expect(
+        recipeService.deleteRecipe(AUTHOR, 1),
+      ).resolves.toBeUndefined()
       await afterAnswer()
 
       // Put back on no recipe, for the daily cleanup to try again
@@ -908,15 +1203,16 @@ describe('server/recipe/recipe-service', () => {
       )
     })
 
-    it('puts a photo on only while it’s still the author’s, kept and on no other recipe', async () => {
+    it('puts a photo on only while it’s kept and still waiting for the person, or on this recipe', async () => {
       keep({ id: 5, url: PHOTO, userId: AUTHOR })
 
       await setPhoto()
 
       const [{ sql }] = attaching()
-      expect(sql).toContain('"id" = ? AND "userId" = ?')
-      expect(sql).toContain('"deletedAt" IS NULL')
-      expect(sql).toContain('("recipeId" IS NULL OR "recipeId" = ?)')
+      expect(sql).toContain('"id" = ? AND "deletedAt" IS NULL')
+      expect(sql).toContain(
+        '(("userId" = ? AND "recipeId" IS NULL) OR "recipeId" = ?)',
+      )
     })
 
     it("refuses to change someone else's recipe", async () => {
@@ -929,14 +1225,52 @@ describe('server/recipe/recipe-service', () => {
       expect(prisma.recipe.update).not.toHaveBeenCalled()
     })
 
-    it('refuses to let a member put a photo on a recipe they can see but didn’t make', async () => {
+    it('lets a member put their photo on a recipe someone in their household made', async () => {
       sharedHousehold()
+      keep({ id: 5, url: PHOTO, userId: MEMBER })
+
+      await expect(setPhoto(PHOTO, MEMBER)).resolves.toMatchObject({
+        imageUrl: PHOTO,
+        addedBy: 'Alex',
+        editAs: 'member',
+      })
+      expect(attaching()).toEqual([
+        { sql: expect.any(String), values: [1, 5, MEMBER, 1] },
+      ])
+      expect(readHousehold).toHaveBeenCalledWith(
+        HOUSEHOLD,
+        expect.any(Function),
+      )
+    })
+
+    it('refuses to let a member put a photo on a recipe they only saved', async () => {
+      sharedHousehold()
+      savedBy(AUTHOR)
+      prisma.recipe.findUnique.mockResolvedValue(
+        storedRecipe({ authorId: OTHER }),
+      )
+      keep({ id: 5, url: PHOTO, userId: MEMBER })
+
+      await expect(setPhoto(PHOTO, MEMBER)).resolves.toMatchObject({
+        error: 'NOT_ALLOWED',
+      })
+      expect(prisma.recipe.update).not.toHaveBeenCalled()
+    })
+
+    it('changes nothing for a member who left while the photo waited its turn', async () => {
+      jest
+        .mocked(findMembership)
+        .mockResolvedValueOnce({ householdId: HOUSEHOLD })
+        .mockResolvedValueOnce({ householdId: HOUSEHOLD })
+      jest
+        .mocked(findMembers)
+        .mockResolvedValueOnce(members(ALEX, SAM))
+        .mockResolvedValueOnce(members(ALEX))
       keep({ id: 5, url: PHOTO, userId: MEMBER })
 
       await expect(setPhoto(PHOTO, MEMBER)).resolves.toMatchObject({
         error: 'NOT_FOUND',
       })
-      expect(prisma.$transaction).not.toHaveBeenCalled()
       expect(prisma.recipe.update).not.toHaveBeenCalled()
     })
 

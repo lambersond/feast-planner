@@ -148,6 +148,27 @@ describe('server/recipe-import/import-for-user', () => {
     await expect(readWithAi?.('Our trip', pageUrl)).resolves.toEqual({})
   })
 
+  it('looks up pages read before for the person, and keeps what the server reads for anyone', async () => {
+    const { cache } = await optionsFor(7)
+    const found = { id: 3, urls: [], recipe: {}, method: 'markup' } as never
+    const entry = {
+      urls: [pageUrl.href],
+      recipe: {} as never,
+      method: 'ai' as const,
+    }
+
+    await cache?.lookup([pageUrl.href])
+    await cache?.addUrls(found, ['https://chili.example.com/other'])
+    await cache?.save(entry)
+
+    expect(findImport).toHaveBeenCalledWith([pageUrl.href], 7)
+    expect(addImportUrls).toHaveBeenCalledWith(found, [
+      'https://chili.example.com/other',
+    ])
+    // Read by the server, so without who asked
+    expect(saveImport).toHaveBeenCalledWith(entry, undefined)
+  })
+
   it('treats a cache that fails as empty, so imports still work', async () => {
     jest.mocked(findImport).mockRejectedValue(new Error('Database down'))
     jest.mocked(saveImport).mockRejectedValue(new Error('Database down'))
@@ -179,20 +200,23 @@ describe('server/recipe-import/import-for-user', () => {
       })
     })
 
-    it('reuses what was read before, but never keeps what was sent', async () => {
+    it('keeps what’s read from it saying who sent it, without tying its links to what was read before', async () => {
       await importPageFor(7, page)
       const { cache } = lastImport().options
-      const found = { id: 3, recipe: {}, method: 'markup' } as never
+      const found = { id: 3, urls: [], recipe: {}, method: 'markup' } as never
+      const entry = {
+        urls: [page.url],
+        recipe: {} as never,
+        method: 'ai' as const,
+      }
 
-      await cache?.lookup(['https://chili.example.com/grandma'])
+      await cache?.lookup([page.url])
       await cache?.addUrls(found, ['https://chili.example.com/other'])
-      await cache?.save({ urls: [], recipe: {} as never, method: 'markup' })
+      await cache?.save(entry)
 
-      expect(findImport).toHaveBeenCalledWith([
-        'https://chili.example.com/grandma',
-      ])
+      expect(findImport).toHaveBeenCalledWith([page.url], 7)
       expect(addImportUrls).not.toHaveBeenCalled()
-      expect(saveImport).not.toHaveBeenCalled()
+      expect(saveImport).toHaveBeenCalledWith(entry, 7)
     })
 
     it('reads the text the browser sent, for AI and without it', async () => {
@@ -226,7 +250,7 @@ describe('server/recipe-import/import-for-user', () => {
 
       await importPageFor(7, { ...page, url: pin })
 
-      // Downloaded by the server, so what it reads is kept for others
+      // Downloaded by the server, so what it reads is kept as the server's
       const { url, options } = lastImport()
       expect(url).toBe(pin)
       expect(options.fetchPage).toBeUndefined()
@@ -235,7 +259,7 @@ describe('server/recipe-import/import-for-user', () => {
         recipe: {} as never,
         method: 'markup',
       })
-      expect(saveImport).toHaveBeenCalled()
+      expect(saveImport).toHaveBeenCalledWith(expect.anything(), undefined)
     })
   })
 

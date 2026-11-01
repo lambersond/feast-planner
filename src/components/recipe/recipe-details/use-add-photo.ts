@@ -35,9 +35,10 @@ function focusIsIn(frame: HTMLElement | null) {
 }
 
 /**
- * Adding a photo to the author's recipe from its page, saved as soon as it's
- * picked, changing nothing else about the recipe. Focus moves on with it,
- * through `frame`, `chooseButton` and `retryButton`.
+ * Adding a photo to a recipe from its page, for its author or anyone in
+ * their household, saved as soon as it's picked, changing nothing else
+ * about the recipe. Focus moves on with it, through `frame`, `chooseButton`
+ * and `retryButton`.
  */
 export function useAddPhoto(recipeId: number, imageUrl: string) {
   const router = useRouter()

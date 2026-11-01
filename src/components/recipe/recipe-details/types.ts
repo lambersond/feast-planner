@@ -1,5 +1,5 @@
 import type { PickedPhoto } from '../utils/types'
-import type { RecipeDetail } from '@/schemas/types'
+import type { RecipeDetail, SharedRecipe } from '@/schemas/types'
 import type { RecipeMethods } from '@/utils/types'
 import type { ReactNode, Ref } from 'react'
 
@@ -54,7 +54,36 @@ export type RecipeMethodChoice = {
   defaultMethod: string
 }
 
-export type StepsProps = { recipe: RecipeDetail; choice?: RecipeMethodChoice }
+/**
+ * A recipe's steps, with its ways to cook it when it gives more than one,
+ * for the person to choose between.
+ */
+export type StepsProps = { steps: Step[]; methods?: MethodStepsProps }
+
+/** What a recipe's page lists of it: its ingredients. */
+export type IngredientsRecipe = Pick<RecipeDetail, 'ingredients'>
+
+/** The facts a recipe's page gives, such as its times and servings. */
+export type FactsRecipe = Pick<
+  RecipeDetail,
+  'prepTime' | 'cookTime' | 'totalTime' | 'servings' | 'calories'
+>
+
+/**
+ * What the top of a recipe's page shows of it, whichever recipe it is: one
+ * saved, or the one a share link gives.
+ */
+export type HeaderRecipe = FactsRecipe &
+  Pick<
+    RecipeDetail,
+    | 'title'
+    | 'addedBy'
+    | 'sharedBy'
+    | 'sourceUrl'
+    | 'sourceName'
+    | 'description'
+    | 'tags'
+  >
 
 export type CookingModeProps = {
   /** Signed in, there's the tab bar on phones and Save from anywhere. */
@@ -107,13 +136,22 @@ export type RecipePhotoProps = {
   recipeId: number
   /** The photo the recipe shows, or nothing. */
   imageUrl: string
-  /** Only the recipe's author can add a photo. */
-  isAuthor: boolean
+  /** Whoever can edit the recipe can add a photo: its author's household. */
+  canEdit: boolean
 }
 
 export type RecipeHeaderProps = {
-  recipe: RecipeDetail
-  isAuthor: boolean
+  recipe: HeaderRecipe
+  /** The photo, or what to show in its place, such as a way to add one. */
+  photo: ReactNode
+  /** What can be done with it, under its details. */
+  children: ReactNode
+}
+
+export type SharedRecipeDetailsProps = {
+  recipe: SharedRecipe
+  /** What the person can do with it, such as add a copy. */
+  children: ReactNode
 }
 
 export type RecipeDetailsProps = {

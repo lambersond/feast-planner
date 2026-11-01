@@ -61,11 +61,28 @@ export function PrivacyPolicy() {
           </li>
           <li>
             <b>What you add.</b> Your recipes, with their ingredients, steps,
-            tags, times, servings, calories and links, and the photos you add to
-            them; the recipes you save; drafts of recipes the extension added
-            that are missing something; your meal plan and the meals you’ve
-            cooked; and your shopping list, with the things you add to it and
-            what you’ve checked off.
+            tags, times, servings, calories and links, whether each was imported
+            from a site, who shared each one that’s a copy someone shared with
+            you, and the photos you add to them; the recipes you save; drafts of
+            recipes the extension added that are missing something; your meal
+            plan and the meals you’ve cooked; and your shopping list, with the
+            things you add to it and what you’ve checked off.
+          </li>
+          <li>
+            <b>The recipe pages you send with the extension or the bookmark:</b>{' '}
+            the recipe read from each, and that you sent it, as{' '}
+            <a href='#other-sites' className={LINK}>
+              Reading recipes from other sites
+            </a>{' '}
+            says.
+          </li>
+          <li>
+            <b>The links you make to share a copy of a recipe,</b> each with a
+            copy of the recipe as it was then, as{' '}
+            <a href='#sharing' className={LINK}>
+              Sharing a copy of a recipe
+            </a>{' '}
+            says.
           </li>
           <li>
             <b>How many pages and photos AI read for you each day,</b> to keep
@@ -115,9 +132,23 @@ export function PrivacyPolicy() {
             Feast Planner asking for the page, not you.
           </li>
           <li>
-            Feast Planner keeps the recipe it found there, without who asked,
-            for up to 90 days, so anyone who imports the same link gets it
+            Feast Planner keeps the recipe it found there, without who asked, so
+            anyone who imports the same page in the next 90 days gets it
             straight away.
+          </li>
+          <li>
+            When you save a recipe with the extension or the bookmark, Feast
+            Planner keeps the recipe it read from the page your browser sent
+            too, and that you sent it, so you can import that page again
+            straight away. The page itself isn’t kept. Someone else who imports
+            the page in the next 90 days gets that recipe only when the page
+            their own browser sends, or Feast Planner’s server opens for them,
+            shows the same recipe, so a page changed to say something else can’t
+            pass it on. They aren’t told who sent it.
+          </li>
+          <li>
+            That you sent a page is kept with its recipe until a newer reading
+            of the page takes its place, or your account is deleted.
           </li>
           <li>
             When a page doesn’t set out its recipe clearly, Feast Planner may
@@ -161,12 +192,19 @@ export function PrivacyPolicy() {
           </li>
           <li>
             The fresh copy is kept with Vercel Blob, Vercel’s file storage,
-            until you remove or replace it, or delete the recipe.
+            until it’s removed or replaced, or the recipe is deleted. On a
+            recipe made in a household, anyone in it can remove or replace the
+            photo, whoever added it.
+          </li>
+          <li>
+            A photo you add to another member’s recipe stays with that recipe,
+            even after you leave the household.
           </li>
           <li>
             Each photo has a long, hard-to-guess address. Feast Planner shows it
-            only with your recipe, but anyone who has the address can open it,
-            even on a private recipe.
+            only with your recipe, and with the links you make to share a copy
+            of it, but anyone who has the address can open it, even on a private
+            recipe.
           </li>
           <li>
             If the photo is sent but isn’t added to the recipe, such as when the
@@ -207,8 +245,13 @@ export function PrivacyPolicy() {
             check and save.
           </li>
           <li>
-            What they send is used only to read that recipe for you, and isn’t
-            kept for anyone else. It’s never sold, or used for anything else.
+            What they send is used only to read that recipe. The page isn’t
+            kept, but the recipe read from it is, with who sent it, for you and
+            for others whose own page shows the same recipe, as{' '}
+            <a href='#other-sites' className={LINK}>
+              Reading recipes from other sites
+            </a>{' '}
+            says. It’s never sold, or used for anything else.
           </li>
           <li>
             The extension asks Chrome to read the page you’re on when you click
@@ -238,6 +281,72 @@ export function PrivacyPolicy() {
           them. Their photos are public too: they can appear in image search,
           and apps that show a preview when the link is shared keep a copy.
         </p>
+        <p>
+          Recipes imported from a site stay private, so nobody can pass a site’s
+          recipe off as their own. A recipe saved with a link to the page it
+          came from is marked as imported, and stays marked if the link is
+          removed.
+        </p>
+        <p>
+          Copies of recipes someone shared with you stay private too, as the
+          recipe is theirs to make public, not yours.
+        </p>
+        <p>
+          Anyone who saved one of your public recipes can share a copy of it
+          with a link, as{' '}
+          <a href='#sharing' className={LINK}>
+            Sharing a copy of a recipe
+          </a>{' '}
+          says. Their link gives the recipe as it was when they made it, with
+          its photo while it’s kept, for up to 30 days, even if you make the
+          recipe private or delete it, and copies people added from it stay
+          theirs.
+        </p>
+      </Section>
+
+      <Section id='sharing' title='Sharing a copy of a recipe'>
+        <List>
+          <li>
+            You can share a copy of a recipe you made, private or public, or of
+            a public recipe you saved, with a link you send however you like.
+            Feast Planner doesn’t send it or tell anyone about it.
+          </li>
+          <li>
+            When you make the link, Feast Planner keeps a copy of the recipe as
+            it is then: its title, description, times, servings, calories, tags,
+            ingredients, steps, where it’s from and its photo’s address.
+            Changing or deleting the recipe afterwards doesn’t change what the
+            link gives, so stop sharing first if you’d rather it didn’t.
+          </li>
+          <li>
+            Anyone who has the link can see that copy of the recipe and your
+            first name, even when they aren’t signed in, and apps you send it
+            with may show its name. Anyone signed in who opens it can add a copy
+            to their own recipes. Feast Planner doesn’t tell you who opened it
+            or added it.
+          </li>
+          <li>
+            A copy someone adds is their own private recipe, saying you shared
+            it, by your first name, and whether it was imported from a site. It
+            can’t be made public. A photo added to your recipe is copied for
+            them, unless it’s been deleted since, and counts toward their
+            photos; another site’s photo stays a link to that site. They can
+            change or delete their copy like any recipe of theirs, and it stays
+            theirs once the link stops working.
+          </li>
+          <li>
+            The link works for 30 days, or until you stop sharing it, which
+            turns it off straight away, from the recipe’s Share a copy or from
+            the link’s own page. Opening the recipe’s Share a copy again shows
+            the same link until then. You can make up to 20 links a day.
+          </li>
+          <li>
+            Feast Planner doesn’t keep the link itself, only a fingerprint of it
+            to find it by, and what it needs to show it to you again. A link
+            that’s stopped or has run out is deleted, with its copy of the
+            recipe, within three days.
+          </li>
+        </List>
       </Section>
 
       <Section id='households' title='Households'>
@@ -250,9 +359,13 @@ export function PrivacyPolicy() {
           <li>
             They see each other’s recipes, private ones included, and the public
             recipes each of them has saved, and can plan meals with them. Each
-            one says whose it is, by their first name. Only whoever made a
-            recipe can change or delete it, change its photo, or make it public
-            or private.
+            one says whose it is, by their first name.
+          </li>
+          <li>
+            Anyone in the household can change a recipe one of them made, and
+            its photo. Only whoever made it can delete it, or make it public or
+            private. A public recipe a member saved from someone outside the
+            household stays that person’s to change.
           </li>
           <li>
             The household has a meal plan, cooked meals and shopping list of its
@@ -265,7 +378,8 @@ export function PrivacyPolicy() {
             with them come off its plan, while the meals it’s cooked with them
             stay in its history, by name. In the same way, you stop seeing the
             household’s recipes, and upcoming meals made with them come off your
-            own plan.
+            own plan. Changes made to a recipe while you were in the household
+            stay with it, whoever made them.
           </li>
           <li>
             When someone in the household plans meals for it, everyone else in
@@ -454,6 +568,12 @@ export function PrivacyPolicy() {
           its invitations, meal plan, cooked meals and shopping list.
         </p>
         <p>
+          The links you make to share a copy of a recipe are deleted, with the
+          copies of recipes they keep, within three days of stopping or running
+          out, and with your account. Copies people added from them stay theirs
+          until they delete them.
+        </p>
+        <p>
           To report a public recipe, email <Email />.
         </p>
       </Section>
@@ -500,7 +620,18 @@ export function PrivacyPolicy() {
           as an app.
         </p>
         <p>
-          {`On ${POLICY_DATE}, your browser began to remember which way you chose to cook a recipe that gives more than one, such as in an Instant Pot or on the stovetop.`}
+          On October 31, 2026, your browser began to remember which way you
+          chose to cook a recipe that gives more than one, such as in an Instant
+          Pot or on the stovetop.
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, Feast Planner began to keep the recipes it reads from the pages the extension and the bookmark send, with who sent them, for them to import again and for others whose own page shows the same recipe.`}
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, the people in a household began to be able to change each other’s recipes and their photos, and recipes imported from a site began to stay private: those that were public became private.`}
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, you began to be able to share a copy of a recipe with a link, which keeps a copy of the recipe for anyone signed in who opens it to add to their own recipes, privately. Anyone who saved a public recipe can share it too.`}
         </p>
       </Section>
 

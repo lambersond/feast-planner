@@ -38,6 +38,7 @@ const RECIPE: RecipeDetail = {
   ingredients: [{ quantity: '1', name: 'tomato' }],
   steps: [{ text: 'Cook.' }],
   public: false,
+  editAs: 'maker',
 }
 const WITH_PHOTO = { ...RECIPE, imageUrl: PHOTO_URL }
 
@@ -122,22 +123,37 @@ afterEach(() => {
   delete (navigator as { wakeLock?: unknown }).wakeLock
 })
 
+// As someone else in the household sees Sam's recipe
+function renderMembers(recipe: RecipeDetail) {
+  render(
+    <ModalProvider>
+      <RecipesProvider>
+        <RecipeDetails recipe={recipe} isAuthor={false} signedIn />
+      </RecipesProvider>
+    </ModalProvider>,
+  )
+}
+
 describe('components/recipe/recipe-details', () => {
-  it('says whose another member’s recipe is, under its title, without its author’s actions', () => {
-    render(
-      <ModalProvider>
-        <RecipesProvider>
-          <RecipeDetails
-            recipe={{ ...RECIPE, authorId: 2, addedBy: 'Sam' }}
-            isAuthor={false}
-            signedIn
-          />
-        </RecipesProvider>
-      </ModalProvider>,
-    )
+  it('lets a member edit, and add a photo to, the recipe someone in their household made, saying whose it is', () => {
+    renderMembers({ ...RECIPE, authorId: 2, addedBy: 'Sam', editAs: 'member' })
 
     const title = screen.getByRole('heading', { name: 'Tomato Soup', level: 1 })
     expect(title.nextElementSibling).toHaveTextContent(/^Sam’s recipe$/)
+    expect(button('Edit')).toBeEnabled()
+    expect(
+      screen.getByLabelText('Choose a photo for the recipe'),
+    ).toBeInTheDocument()
+    // Deleting it, and making it public or private, are for Sam
+    expect(
+      screen.queryByRole('button', { name: 'Delete' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Private')).not.toBeInTheDocument()
+  })
+
+  it('leaves a recipe a member only saved to its maker outside the household', () => {
+    renderMembers({ ...RECIPE, authorId: 3, addedBy: 'Sam', editAs: undefined })
+
     for (const action of ['Edit', 'Delete', 'More for this recipe']) {
       expect(
         screen.queryByRole('button', { name: action }),
@@ -146,7 +162,13 @@ describe('components/recipe/recipe-details', () => {
     expect(
       screen.queryByLabelText('Choose a photo for the recipe'),
     ).not.toBeInTheDocument()
-    expect(screen.queryByText('Private')).not.toBeInTheDocument()
+  })
+
+  it('says who shared a copy someone added from their link', () => {
+    renderPage({ ...RECIPE, sharedBy: 'Sam' })
+
+    const title = screen.getByRole('heading', { name: 'Tomato Soup', level: 1 })
+    expect(title.nextElementSibling).toHaveTextContent(/^Shared by Sam$/)
   })
 
   it('says nothing of whose the person’s own recipe is', () => {

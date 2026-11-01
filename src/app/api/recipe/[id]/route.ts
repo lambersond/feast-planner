@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { z } from 'zod'
-import { recipeNotFound } from './recipe-response'
+import { recipeNotFound, refusalStatus } from './recipe-response'
 import { done } from '@/app/api/responses'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { recipeSchema } from '@/schemas/recipe-schema'
@@ -33,8 +33,7 @@ export const PUT = withUser<IdContext>(async (req, { params }, user) => {
 
   const result = await recipeService.updateRecipe(user.id, id, parsed.data)
   if ('error' in result) {
-    const status = result.error === 'NOT_FOUND' ? 404 : 409
-    return NextResponse.json(result, { status })
+    return NextResponse.json(result, { status: refusalStatus(result, 409) })
   }
 
   return NextResponse.json(result)
@@ -43,8 +42,11 @@ export const PUT = withUser<IdContext>(async (req, { params }, user) => {
 export const DELETE = withUser<IdContext>(async (_req, { params }, user) => {
   const { id: rawId } = await params
   const id = parseId(rawId)
-  if (!id || !(await recipeService.deleteRecipe(user.id, id))) {
-    return recipeNotFound()
+  if (!id) return recipeNotFound()
+
+  const refused = await recipeService.deleteRecipe(user.id, id)
+  if (refused) {
+    return NextResponse.json(refused, { status: refusalStatus(refused, 409) })
   }
 
   return done()

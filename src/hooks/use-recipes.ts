@@ -64,6 +64,7 @@ function toSummary(recipe: RecipeDetail): RecipeSummary {
     authorId: recipe.authorId,
     // Kept only when it's another member's, as the library has it
     ...(recipe.addedBy ? { addedBy: recipe.addedBy } : {}),
+    ...(recipe.editAs ? { editAs: recipe.editAs } : {}),
     title: recipe.title,
     sourceUrl: recipe.sourceUrl,
     sourceName: recipe.sourceName,

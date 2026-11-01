@@ -85,10 +85,40 @@ describe('components/modals/recipe-modal', () => {
     ).toBeInTheDocument()
     expect(screen.getByLabelText(/Title/)).toHaveValue('Chicken Parmesan')
     expect(screen.getByText('Read by AI.')).toBeInTheDocument()
+    // From a site, so it keeps its link and can't be made public
+    expect(screen.getByRole('link', { name: 'Allrecipes' })).toBeInTheDocument()
+    expect(
+      screen.getByText('Imported from a site, so it stays private.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('switch', { name: 'Public' }),
+    ).not.toBeInTheDocument()
 
     // There's no link to start over from, so cancelling closes it
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(closeModal).toHaveBeenCalledWith('RecipeModal')
+  })
+
+  // How each way it can stay private reads is for the form's own tests
+  it('passes the form how the person can edit a saved recipe, and why it stays private', async () => {
+    render(
+      <RecipesProvider>
+        <RecipeModal
+          recipe={{
+            ...recipe,
+            sourceUrl: '',
+            id: 5,
+            authorId: 2,
+            editAs: 'maker',
+            imported: true,
+          }}
+        />
+      </RecipesProvider>,
+    )
+
+    expect(
+      await screen.findByText('Imported from a site, so it stays private.'),
+    ).toBeInTheDocument()
   })
 
   it('starts from a link without one', () => {

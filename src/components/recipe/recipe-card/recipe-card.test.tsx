@@ -19,10 +19,23 @@ const RECIPE: RecipeSummary = {
   prepTime: 10,
   cookTime: 20,
   totalTime: 30,
+  editAs: 'maker',
 }
 
 // Sam's, in the household, as the library has it
-const SAMS: RecipeSummary = { ...RECIPE, authorId: 2, addedBy: 'Sam' }
+const SAMS: RecipeSummary = {
+  ...RECIPE,
+  authorId: 2,
+  addedBy: 'Sam',
+  editAs: 'member',
+}
+
+// One Sam saved, made by someone outside the household
+const SAVED_BY_SAM: RecipeSummary = {
+  ...SAMS,
+  authorId: 3,
+  editAs: undefined,
+}
 
 const openModal = jest.fn()
 
@@ -135,8 +148,18 @@ describe('components/recipe/recipe-card', () => {
     expect(screen.queryByText(/’s$/)).not.toBeInTheDocument()
   })
 
-  it('offers only Add to plan for another member’s recipe, as only they can change it', async () => {
+  it('offers Add to plan and Edit for another member’s recipe, as only they can delete it', async () => {
     render(<RecipeCard recipe={SAMS} />)
+
+    const items = await menuItems()
+    expect(items).toEqual(['Add to plan', 'Edit'])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(openModal).toHaveBeenCalledWith('RecipeModal', { recipe: SAMS })
+  })
+
+  it('offers only Add to plan for a recipe a member saved, which its maker outside the household changes', async () => {
+    render(<RecipeCard recipe={SAVED_BY_SAM} />)
 
     const items = await menuItems()
     expect(items).toEqual(['Add to plan'])
@@ -147,11 +170,11 @@ describe('components/recipe/recipe-card', () => {
     })
   })
 
-  it('offers Add to plan, Edit and Delete for the person’s own recipe', async () => {
+  it('offers Add to plan, Share a copy, Edit and Delete for the person’s own recipe', async () => {
     render(<RecipeCard recipe={RECIPE} />)
 
     const items = await menuItems()
-    expect(items).toEqual(['Add to plan', 'Edit', 'Delete'])
+    expect(items).toEqual(['Add to plan', 'Share a copy', 'Edit', 'Delete'])
   })
 
   it('has no menu when read-only', () => {
@@ -182,12 +205,12 @@ describe('components/recipe/recipe-row', () => {
     )
   })
 
-  it('says whose another member’s recipe is, with only Add to plan in its menu', async () => {
+  it('says whose another member’s recipe is, with Delete left out of its menu', async () => {
     render(<RecipeRow recipe={SAMS} />)
 
     const title = screen.getByRole('heading', { name: 'Cornbread' })
     expect(title.nextElementSibling).toHaveTextContent(/^Sam’s$/)
     const items = await menuItems()
-    expect(items).toEqual(['Add to plan'])
+    expect(items).toEqual(['Add to plan', 'Edit'])
   })
 })

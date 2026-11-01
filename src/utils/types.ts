@@ -98,3 +98,9 @@ export type ShrunkPhoto = RecipePhoto & { preview: string }
 
 /** A recipe page as the bookmarklet read it in someone's browser. */
 export type CapturedPage = { url: string; html: string; text?: string }
+
+/**
+ * Why a recipe can't be public: it was imported from a site, or it's a copy
+ * someone shared.
+ */
+export type PrivateReason = 'imported' | 'shared'

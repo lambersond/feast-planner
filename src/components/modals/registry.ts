@@ -3,6 +3,7 @@ import type { AddDishProps } from './add-dish-modal/types'
 import type { AddToPlanProps } from './add-to-plan-modal/types'
 import type { ConfirmationModalProps } from './confirmation-modal/types'
 import type { RecipeModalProps } from './recipe-modal/types'
+import type { ShareModalProps } from './share-modal/types'
 import type { ModalName, ModalPropsByName } from '@/hooks/types'
 
 // What each modal is opened with, for useModals to check
@@ -12,6 +13,7 @@ declare module '@/hooks/types' {
     ConfirmationModal: ConfirmationModalProps
     AddDishModal: AddDishProps
     AddToPlanModal: AddToPlanProps
+    ShareModal: ShareModalProps
   }
 }
 
@@ -34,6 +36,11 @@ export const MODALS = {
   AddToPlanModal: lazy(() =>
     import('./add-to-plan-modal').then(module => ({
       default: module.AddToPlanModal,
+    })),
+  ),
+  ShareModal: lazy(() =>
+    import('./share-modal').then(module => ({
+      default: module.ShareModal,
     })),
   ),
 } satisfies { [M in ModalName]: ComponentType<ModalPropsByName[M]> }

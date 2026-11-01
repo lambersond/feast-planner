@@ -7,6 +7,15 @@ export type RecipeFormProps = {
   defaultValues: RecipeInput
   /** Set when editing a saved recipe. */
   recipeId?: number
+  /**
+   * How the person can change the saved recipe being edited: only its
+   * maker makes it public or private.
+   */
+  editAs?: RecipeDetail['editAs']
+  /** Whether the saved recipe was imported from a site, so stays private. */
+  imported?: boolean
+  /** Who shared the saved recipe, when it's a copy, which stays private. */
+  sharedBy?: string
   /** Notes from the import, e.g. that no steps were found. */
   warnings?: string[]
   /**

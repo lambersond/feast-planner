@@ -7,3 +7,7 @@ export const PHOTO_SIZES = '(min-width: 768px) 440px, 100vw'
 
 // On phones the tabs name each part, so the headings are for screen readers
 export const PART_HEADING = 'font-display text-[1.75rem] max-md:sr-only'
+
+// A recipe's whole page, under the app bar
+export const RECIPE_PAGE =
+  'flex w-full max-w-6xl flex-col gap-8 pt-4 md:gap-14 md:pt-8'

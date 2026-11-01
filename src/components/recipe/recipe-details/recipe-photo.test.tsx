@@ -90,14 +90,14 @@ function holdRequests() {
 const sent = (fetchMock: jest.Mock) =>
   fetchMock.mock.calls.map(([url, init]) => `${init.method} ${url}`)
 
-function renderPhoto(imageUrl = '', isAuthor = true) {
+function renderPhoto(imageUrl = '', canEdit = true) {
   const result = render(
-    <RecipePhoto recipeId={9} imageUrl={imageUrl} isAuthor={isAuthor} />,
+    <RecipePhoto recipeId={9} imageUrl={imageUrl} canEdit={canEdit} />,
   )
   // As the page does once the server has the photo
   const pageShows = (url: string) =>
     result.rerender(
-      <RecipePhoto recipeId={9} imageUrl={url} isAuthor={isAuthor} />,
+      <RecipePhoto recipeId={9} imageUrl={url} canEdit={canEdit} />,
     )
   return { ...result, pageShows }
 }
@@ -159,7 +159,7 @@ describe('components/recipe/recipe-details/recipe-photo', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('shows nothing to anyone but the author when there’s no photo', () => {
+  it('shows nothing to anyone who can’t edit the recipe when there’s no photo', () => {
     const { container } = renderPhoto('', false)
 
     expect(container).toBeEmptyDOMElement()
@@ -283,7 +283,7 @@ describe('components/recipe/recipe-details/recipe-photo', () => {
       <RecipesProvider>
         <Seed />
         <List />
-        <RecipePhoto recipeId={9} imageUrl='' isAuthor />
+        <RecipePhoto recipeId={9} imageUrl='' canEdit />
       </RecipesProvider>,
     )
     expect(screen.getByText('No photo')).toBeInTheDocument()
@@ -453,7 +453,7 @@ describe('components/recipe/recipe-details/recipe-photo', () => {
     render(
       <>
         <button type='button'>Edit</button>
-        <RecipePhoto recipeId={9} imageUrl='' isAuthor />
+        <RecipePhoto recipeId={9} imageUrl='' canEdit />
       </>,
     )
     choosePhoto()

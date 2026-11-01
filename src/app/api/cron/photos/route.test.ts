@@ -2,9 +2,13 @@
 import { NextRequest } from 'next/server'
 import { GET } from './route'
 import { recipeImageService } from '@/server/recipe-image'
+import { recipeShareService } from '@/server/recipe-share'
 
 jest.mock('@/server/recipe-image', () => ({
   recipeImageService: { deleteUnusedPhotos: jest.fn() },
+}))
+jest.mock('@/server/recipe-share', () => ({
+  recipeShareService: { deleteEndedShares: jest.fn() },
 }))
 
 const SECRET = 'a-long-random-cron-secret'
@@ -21,6 +25,9 @@ beforeEach(() => {
   jest
     .mocked(recipeImageService.deleteUnusedPhotos)
     .mockResolvedValue({ deleted: 2 })
+  jest
+    .mocked(recipeShareService.deleteEndedShares)
+    .mockResolvedValue({ deleted: 3 })
 })
 
 afterEach(() => {
@@ -28,12 +35,16 @@ afterEach(() => {
 })
 
 describe('GET /api/cron/photos', () => {
-  it('deletes the photos nothing uses when Vercel Cron runs it', async () => {
+  it('deletes the photos nothing uses, and the share links that ended, when Vercel Cron runs it', async () => {
     const response = await run(`Bearer ${SECRET}`)
 
     expect(response.status).toBe(200)
-    await expect(response.json()).resolves.toEqual({ deleted: 2 })
+    await expect(response.json()).resolves.toEqual({
+      deleted: 2,
+      shares: { deleted: 3 },
+    })
     expect(recipeImageService.deleteUnusedPhotos).toHaveBeenCalled()
+    expect(recipeShareService.deleteEndedShares).toHaveBeenCalled()
   })
 
   it.each([
@@ -45,6 +56,7 @@ describe('GET /api/cron/photos', () => {
 
     expect(response.status).toBe(401)
     expect(recipeImageService.deleteUnusedPhotos).not.toHaveBeenCalled()
+    expect(recipeShareService.deleteEndedShares).not.toHaveBeenCalled()
   })
 
   it('turns away every run while no secret is set', async () => {

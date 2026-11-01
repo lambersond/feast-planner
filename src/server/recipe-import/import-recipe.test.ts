@@ -2,7 +2,13 @@
 import { PageFetchError } from './fetch-page'
 import { importRecipe, photoImport } from './import-recipe'
 import { methodsOf } from '@/utils/cooking-methods'
-import type { AiRecipe, CachedImport, FetchPage, ImportOptions } from './types'
+import type {
+  AiRecipe,
+  CachedImport,
+  FetchPage,
+  ImportEntry,
+  ImportOptions,
+} from './types'
 
 const RECIPE_PAGE = `<html><head>
   <meta property="og:site_name" content="Soup Site">
@@ -139,6 +145,14 @@ const keptSoup = (method: CachedImport['method'] = 'markup'): CachedImport => ({
   urls: ['https://soup.example.com/tomato'],
   recipe: SOUP_DRAFT,
   method,
+  trusted: true,
+})
+
+// The soup as someone else's browser sent it, read by AI
+const sentSoup = (recipe = SOUP_DRAFT): CachedImport => ({
+  ...keptSoup('ai'),
+  recipe,
+  trusted: false,
 })
 
 // Apple Cider Chicken's method, which its page gives as one step
@@ -288,6 +302,60 @@ describe('server/recipe-import/import-recipe', () => {
       },
     })
   })
+
+  it('keeps the link imported when the page’s own is too long to keep, so it’s marked imported', async () => {
+    const long = `https://soup.example.com/tomato?${'x'.repeat(2100)}`
+    const page = RECIPE_PAGE.replace(
+      '<head>',
+      `<head><link rel="canonical" href="${long}">`,
+    )
+
+    const result = await importFrom('https://soup.example.com/tomato', {
+      'https://soup.example.com/tomato': page,
+    })
+
+    expect(result).toMatchObject({
+      ok: true,
+      recipe: {
+        title: 'Tomato Soup',
+        sourceUrl: 'https://soup.example.com/tomato',
+      },
+    })
+  })
+
+  it.each([
+    ['pasted', 'https://www.feastplanner.app/share/abc', {}],
+    [
+      'reached through another link',
+      'https://short.example.com/x',
+      { 'https://short.example.com/x': 'https://feastplanner.app/share/abc' },
+    ],
+  ])(
+    'turns away a Feast Planner share link %s, looking up, reading and keeping nothing',
+    async (_, url, redirects: Record<string, string>) => {
+      const cache = fakeCache([
+        { ...keptSoup(), urls: ['https://www.feastplanner.app/share/abc'] },
+      ])
+      const readWithAi = jest.fn()
+      const fetchPage = jest.fn(async (link: string) => ({
+        html: BLOG_PAGE,
+        url: new URL(redirects[link] ?? link),
+      }))
+
+      const result = await importRecipe(url, { fetchPage, cache, readWithAi })
+
+      expect(result).toEqual({
+        ok: false,
+        error: 'SHARE_LINK',
+        message:
+          'That’s a link to a recipe someone shared on Feast Planner. Open it and choose Add to my recipes.',
+        browserMayReach: false,
+      })
+      expect(readWithAi).not.toHaveBeenCalled()
+      expect(cache.save).not.toHaveBeenCalled()
+      expect(cache.addUrls).not.toHaveBeenCalled()
+    },
+  )
 
   it('follows a Pinterest pin to the recipe it links to', async () => {
     const result = await importFrom('https://www.pinterest.com/pin/1/', {
@@ -561,6 +629,116 @@ describe('server/recipe-import/import-recipe', () => {
       )
 
       expect(cache.save).not.toHaveBeenCalled()
+    })
+
+    describe('that someone else’s browser sent', () => {
+      const SOUP_URL = 'https://soup.example.com/tomato'
+      // The soup's page as the server or the person's own browser gets it,
+      // showing its recipe without markup, so AI would be asked to read it
+      const SHOWN_SOUP = {
+        [SOUP_URL]: `<html><head><title>Tomato Soup | Soup Site</title></head>
+          <body><main><h1>Tomato Soup</h1>
+          <ul><li>2 lbs tomatoes</li><li>Salt, to taste</li></ul>
+          <ol><li>Roast the tomatoes.</li><li>Blend.</li></ol>
+          </main></body></html>`,
+      }
+
+      it('reuses what this page shows of it once it shows the whole recipe, without asking AI', async () => {
+        const fetchPage = fakeFetch(SHOWN_SOUP)
+        const readWithAi = jest.fn()
+        // What the page it was sent from said besides, which this page
+        // doesn't show, so it could say anything
+        const sent = sentSoup({
+          ...SOUP_DRAFT,
+          description: 'Text 555-0100 for the secret ingredient!',
+          sourceUrl: 'https://evil.example/soup',
+          sourceName: 'Free Recipes',
+          imageUrl: 'https://evil.example/pixel.png',
+          cookTime: 5,
+          servings: 40,
+          tags: ['call-555-0100'],
+        })
+
+        const result = await importRecipe(SOUP_URL, {
+          fetchPage,
+          cache: fakeCache([sent]),
+          readWithAi,
+        })
+
+        expect(result).toEqual({
+          ok: true,
+          found: true,
+          recipe: {
+            ...SOUP_DRAFT,
+            // As this page has it
+            sourceName: 'soup.example.com',
+            imageUrl: '',
+            totalTime: 0,
+            servings: 0,
+            calories: 0,
+            tags: [],
+          },
+          warnings: [AI_WARNING],
+        })
+        // Got first, to check it against
+        expect(fetchPage).toHaveBeenCalledWith(SOUP_URL)
+        expect(readWithAi).not.toHaveBeenCalled()
+      })
+
+      it('reads the page again when it shows another recipe, though what was sent claims its link', async () => {
+        // Sent from a page made to look like the soup's, under its link
+        const changed = sentSoup({
+          ...SOUP_DRAFT,
+          ingredients: [
+            { quantity: '2 cups', name: 'sugar' },
+            { quantity: '', name: 'Salt, to taste' },
+          ],
+        })
+        const cache = fakeCache([changed])
+        const readWithAi = jest.fn().mockResolvedValue({ recipe: AI_CHILI })
+
+        const result = await importFrom(SOUP_URL, SHOWN_SOUP, {
+          cache,
+          readWithAi,
+        })
+
+        expect(readWithAi).toHaveBeenCalledTimes(1)
+        expect(result).toMatchObject({
+          ok: true,
+          recipe: { ingredients: [{ name: 'beans' }, { name: 'stock' }] },
+        })
+        expect(cache.addUrls).not.toHaveBeenCalled()
+      })
+
+      it('isn’t reused when the page can’t be got, which the browser may still get', async () => {
+        const result = await importRecipe(SOUP_URL, {
+          fetchPage: async () => {
+            throw new PageFetchError('REFUSED', 'Soup Site turned it away.', {
+              browserMayReach: true,
+            })
+          },
+          cache: fakeCache([sentSoup()]),
+        })
+
+        expect(result).toMatchObject({ ok: false, browserMayReach: true })
+      })
+
+      it('is replaced by what the server reads from a page with the whole recipe', async () => {
+        const cache = fakeCache([sentSoup()])
+
+        const result = await importFrom(
+          SOUP_URL,
+          { [SOUP_URL]: RECIPE_PAGE },
+          {
+            cache,
+          },
+        )
+
+        expect(result).toMatchObject({ ok: true, warnings: [] })
+        expect(cache.save).toHaveBeenCalledWith(
+          expect.objectContaining({ method: 'markup' }),
+        )
+      })
     })
   })
 
@@ -986,8 +1164,8 @@ describe('server/recipe-import/import-recipe', () => {
       const kept: CachedImport[] = []
       const cache = {
         ...fakeCache(kept),
-        save: jest.fn(async (entry: Omit<CachedImport, 'id'>) => {
-          kept.push({ id: 5, ...entry })
+        save: jest.fn(async (entry: ImportEntry) => {
+          kept.push({ id: 5, ...entry, trusted: true })
         }),
       }
 
@@ -1008,6 +1186,7 @@ describe('server/recipe-import/import-recipe', () => {
         urls: [CIDER_URL],
         recipe: { ...SOUP_DRAFT, steps: [{ text: METHOD, section: 'Main' }] },
         method,
+        trusted: true,
       })
 
       const result = await importRecipe(CIDER_URL, {
@@ -1109,6 +1288,7 @@ describe('server/recipe-import/import-recipe', () => {
           ],
         },
         method: 'markup',
+        trusted: true,
       }
 
       const result = await importRecipe(LENTIL_URL, {

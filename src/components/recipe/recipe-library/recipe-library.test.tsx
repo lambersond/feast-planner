@@ -30,6 +30,7 @@ function recipe(id: number, title: string, tags: string[]): RecipeSummary {
     prepTime: 0,
     cookTime: 0,
     totalTime: 30,
+    editAs: 'maker',
   }
 }
 
@@ -333,9 +334,17 @@ describe('components/recipe/recipe-library', () => {
         ...recipe(8, 'Lasagna', ['dinner']),
         authorId: 2,
         addedBy: 'Sam',
+        editAs: 'member' as const,
       },
       // Theirs, as they saved it, whoever made it
       { ...RECIPES[1], addedBy: '' },
+      // A public recipe someone outside the household made, which they saved
+      {
+        ...recipe(9, 'Shakshuka', ['breakfast']),
+        authorId: 5,
+        public: true,
+        editAs: undefined,
+      },
     ]
 
     it.each([
@@ -345,22 +354,47 @@ describe('components/recipe/recipe-library', () => {
       screenIsLarge(large)
       await renderLibrary({ recipes: HOUSEHOLDS })
 
-      expect(shown()).toEqual(['Tomato Soup', 'Lasagna', 'Pancakes'])
+      expect(shown()).toEqual([
+        'Tomato Soup',
+        'Lasagna',
+        'Pancakes',
+        'Shakshuka',
+      ])
       expect(within(row('Lasagna')).getByText('Sam’s')).toBeVisible()
       expect(within(row('Tomato Soup')).queryByText(/’s$/)).toBeNull()
       expect(within(row('Pancakes')).queryByText(/’s$/)).toBeNull()
-      expect(screen.getByText('3 recipes')).toBeInTheDocument()
+      expect(screen.getByText('4 recipes')).toBeInTheDocument()
     })
 
-    it('leaves another member’s recipe theirs to change, for anyone to plan with', async () => {
+    it('lets anyone plan with and edit another member’s recipe, which only its maker deletes or shares', async () => {
       await renderLibrary({ recipes: HOUSEHOLDS })
 
-      expect(await menuFor('Lasagna')).toEqual(['Add to plan'])
+      expect(await menuFor('Lasagna')).toEqual(['Add to plan', 'Edit'])
       expect(await menuFor('Tomato Soup')).toEqual([
         'Add to plan',
+        'Share a copy',
         'Edit',
         'Delete',
       ])
+    })
+
+    it('shares a copy of a public recipe the person saved, from its menu', async () => {
+      await renderLibrary({ recipes: HOUSEHOLDS })
+
+      expect(await menuFor('Shakshuka')).toEqual([
+        'Add to plan',
+        'Share a copy',
+      ])
+      await userEvent.click(
+        screen.getByRole('button', { name: 'More for Shakshuka' }),
+      )
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Share a copy' }),
+      )
+
+      expect(openModal).toHaveBeenCalledWith('ShareModal', {
+        recipe: { id: 9, title: 'Shakshuka' },
+      })
     })
   })
 

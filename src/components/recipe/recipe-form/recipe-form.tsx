@@ -34,6 +34,9 @@ import type { RecipeFormProps } from './types'
 export function RecipeForm({
   defaultValues,
   recipeId,
+  editAs,
+  imported,
+  sharedBy,
   warnings = [],
   photosRead,
   onSaved,
@@ -152,7 +155,12 @@ export function RecipeForm({
             <IngredientsField />
             <StepsField />
 
-            <PublicField recipeId={recipeId} />
+            <PublicField
+              recipeId={recipeId}
+              editAs={editAs}
+              imported={imported}
+              sharedBy={sharedBy}
+            />
 
             {sourceUrl && (
               <p className='text-sm text-text-secondary'>

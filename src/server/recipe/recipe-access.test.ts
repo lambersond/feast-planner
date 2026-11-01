@@ -1,6 +1,8 @@
 /** @jest-environment node */
 import { mockDeep, mockReset } from 'jest-mock-extended'
 import {
+  asEditor,
+  editingAs,
   householdOf,
   libraryRecipeIds,
   seenBy,
@@ -11,6 +13,7 @@ import prismaClient from '@/lib/prisma'
 import {
   findMembers,
   findMembership,
+  readHousehold,
 } from '@/server/household/household-repository'
 import type { PrismaClient } from '@prisma/client'
 
@@ -22,6 +25,7 @@ jest.mock('@/lib/prisma', () => ({
 jest.mock('@/server/household/household-repository', () => ({
   findMembership: jest.fn(),
   findMembers: jest.fn(),
+  readHousehold: jest.fn(),
 }))
 
 const prisma = prismaClient as unknown as ReturnType<
@@ -56,6 +60,7 @@ beforeEach(() => {
   // In no household until a test says otherwise
   jest.mocked(findMembership).mockReset()
   jest.mocked(findMembers).mockReset()
+  jest.mocked(readHousehold).mockReset()
 })
 
 describe('server/recipe/recipe-access', () => {
@@ -244,6 +249,89 @@ describe('server/recipe/recipe-access', () => {
     it('is nobody’s in the household when none of them has it', () => {
       expect(whoseRecipe(YOU, people, STRANGER, [])).toBeUndefined()
       expect(whoseRecipe(YOU, people, STRANGER, [100])).toBeUndefined()
+    })
+  })
+
+  describe('editingAs', () => {
+    const people = [
+      { userId: SAM, firstName: 'Sam' },
+      { userId: YOU, firstName: 'Alex' },
+    ]
+
+    it.each([
+      ['its maker, who made it', YOU, 'maker'],
+      ['a member, when someone in the household made it', SAM, 'member'],
+      ['nobody, when its maker is outside the household', JO, undefined],
+    ])('lets the person change a recipe as %s', (_, authorId, expected) => {
+      expect(editingAs(YOU, people, authorId)).toBe(expected)
+    })
+  })
+
+  describe('asEditor', () => {
+    // The transaction a change to the household's recipes runs in, in turn
+    const TX = { transaction: 'household' } as never
+    const change = jest.fn(async () => 'changed')
+
+    beforeEach(() => {
+      change.mockClear()
+      jest
+        .mocked(readHousehold)
+        .mockImplementation((_householdId, read) => read(TX))
+      prisma.$transaction.mockImplementation((async (
+        run: (tx: unknown) => unknown,
+      ) => run(TX)) as never)
+    })
+
+    it('runs its maker’s change in a transaction of its own', async () => {
+      await expect(asEditor(YOU, YOU, change)).resolves.toBe('changed')
+
+      expect(change).toHaveBeenCalledWith(TX)
+      expect(findMembership).not.toHaveBeenCalled()
+      expect(readHousehold).not.toHaveBeenCalled()
+    })
+
+    it('runs a member’s change in turn with changes to the household, once both are still in it', async () => {
+      inHousehold({ userId: SAM, name: 'Sam' }, { userId: YOU, name: 'Alex' })
+
+      await expect(asEditor(YOU, SAM, change)).resolves.toBe('changed')
+
+      expect(readHousehold).toHaveBeenCalledWith(
+        HOUSEHOLD,
+        expect.any(Function),
+      )
+      // Read again in the household's turn
+      expect(findMembers).toHaveBeenCalledWith(HOUSEHOLD, TX)
+      expect(change).toHaveBeenCalledWith(TX)
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['they left', [{ userId: SAM, name: 'Sam' }]],
+      ['its maker left', [{ userId: YOU, name: 'Alex' }]],
+    ])(
+      'changes nothing when %s the household while the change waited its turn',
+      async (_, stayed) => {
+        jest
+          .mocked(findMembership)
+          .mockResolvedValue({ householdId: HOUSEHOLD })
+        jest.mocked(findMembers).mockResolvedValue({
+          name: '',
+          members: stayed.map(({ userId, name }) => ({
+            userId,
+            user: { name, email: '' },
+          })),
+        })
+
+        await expect(asEditor(YOU, SAM, change)).resolves.toBeUndefined()
+        expect(change).not.toHaveBeenCalled()
+      },
+    )
+
+    it('changes nothing for someone in no household', async () => {
+      await expect(asEditor(YOU, SAM, change)).resolves.toBeUndefined()
+
+      expect(readHousehold).not.toHaveBeenCalled()
+      expect(change).not.toHaveBeenCalled()
     })
   })
 })

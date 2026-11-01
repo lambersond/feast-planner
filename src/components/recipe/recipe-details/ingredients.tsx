@@ -1,9 +1,11 @@
 import { PART_HEADING } from './constants'
 import { groupBySection } from './group-by-section'
 import { GroupHeading } from './group-heading'
-import type { RecipeDetail } from '@/schemas/types'
+import type { IngredientsRecipe } from './types'
 
-export function Ingredients({ recipe }: Readonly<{ recipe: RecipeDetail }>) {
+export function Ingredients({
+  recipe,
+}: Readonly<{ recipe: IngredientsRecipe }>) {
   const groups = groupBySection(recipe.ingredients)
 
   return (
