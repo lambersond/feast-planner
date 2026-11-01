@@ -1,7 +1,7 @@
 import { useNow } from './use-now'
 import { useMealHistory, useUpcomingMeals } from './use-planned-meals'
 import { dayLabel, daysBetween, toDateKey } from '@/utils/meal-schedule'
-import { FRESH_AFTER_DAYS, varietyWeight } from '@/utils/pick-meals'
+import { hadLatelyNote, varietyWeight } from '@/utils/pick-meals'
 
 /**
  * How picking favors variety: recipes already on the plan, or had lately,
@@ -33,13 +33,7 @@ export function useVariety() {
     }
     const had = history.get(recipeId)
     if (!had) return
-    const days = daysBetween(had.lastHad, today)
-    if (days >= FRESH_AFTER_DAYS) return
-    if (days <= 0) return 'You had it today'
-    if (days === 1) return 'You had it yesterday'
-    if (days < 7) return `You had it ${days} days ago`
-    const weeks = Math.floor(days / 7)
-    return `You had it ${weeks === 1 ? 'last week' : `${weeks} weeks ago`}`
+    return hadLatelyNote(daysBetween(had.lastHad, today))
   }
 
   return { weigh, repeatNote }

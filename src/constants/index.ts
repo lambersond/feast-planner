@@ -120,6 +120,9 @@ export const PHOTO_LIMITS = {
  */
 export const SITE_URL = 'https://www.feastplanner.app'
 
+/** Who to write to about privacy, and to have an account deleted. */
+export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
+
 /** The logo, for links shared without a photo of their own. */
 export const SHARE_LOGO = {
   url: '/logo.png',

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
 import { RecipeDetails } from './recipe-details'
-import type { RecipeDetail } from '@/schemas/recipe-schema'
+import type { RecipeDetail } from '@/schemas/types'
 
 // The actions have their own tests
 jest.mock('../recipe-actions', () => ({ RecipeActions: () => {} }))

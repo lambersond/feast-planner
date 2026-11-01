@@ -1,111 +1,12 @@
 import { useId } from 'react'
 import clsx from 'clsx'
-import { Check, Plus } from 'lucide-react'
-import Link from 'next/link'
-import { MealActionsMenu } from '@/components/meal-plan/upcoming-meals/meal-actions-menu'
-import { mealKey } from '@/components/meal-plan/upcoming-meals/types'
-import {
-  isMealOver,
-  mealName,
-  type MealTime,
-  mealWhen,
-  SLOT_LABELS,
-} from '@/utils/meal-schedule'
-import type { MealActions } from './types'
-import type { UpcomingMeal } from '@/hooks/use-planned-meals'
-
-/**
- * Whether a meal can take another dish: it isn't over, and nothing for it
- * has been cooked.
- */
-export function isOpen(time: MealTime, dishes: UpcomingMeal[], now: Date) {
-  return !isMealOver(time, now) && !dishes.some(dish => dish.cookedOn)
-}
-
-type WeekCellProps = Omit<MealActions, 'next'> & {
-  time: MealTime
-  dishes: UpcomingMeal[]
-  /** Whether it's the next meal on the plan. */
-  isNext: boolean
-  /**
-   * `grid` for a cell of the week's grid, under its day and beside its meal.
-   * `day` for a meal in a list of a day's meals, with its name.
-   */
-  variant: 'grid' | 'day'
-}
-
-function Dishes({
-  dishes,
-  open,
-  variant,
-}: Readonly<Pick<WeekCellProps, 'dishes' | 'variant'> & { open: boolean }>) {
-  return (
-    <ul className='flex flex-col gap-1'>
-      {dishes.map(dish => (
-        <li
-          key={dish.id}
-          className={clsx(
-            'flex items-start gap-1.5',
-            variant === 'day' && 'min-h-10 items-center',
-          )}
-        >
-          {dish.cookedOn && (
-            <Check
-              aria-hidden
-              strokeWidth={2.75}
-              className='mt-0.5 size-4 shrink-0 text-success'
-            />
-          )}
-          <Link
-            href={`/recipes/${dish.recipe.id}`}
-            className={clsx(
-              'line-clamp-3 min-w-0 font-display leading-snug hover:underline',
-              variant === 'grid' ? 'text-base' : 'text-lg',
-              dish.cookedOn && 'text-text-tertiary',
-              !dish.cookedOn &&
-                (open ? 'text-text-primary' : 'text-text-secondary'),
-            )}
-          >
-            {dish.cookedOn && <span className='sr-only'>Cooked: </span>}
-            {dish.recipe.title}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-type OverMealMenuProps = Omit<WeekCellProps, 'isNext' | 'variant'> & {
-  className: string
-}
-
-/**
- * A meal that's over with a dish not marked cooked gets a More menu, as on
- * the meal plan, to mark those dishes cooked or take one off the plan. A
- * dish cooked already is part of what was had, so it stays.
- */
-function OverMealMenu({
-  time,
-  dishes,
-  now,
-  cooking,
-  className,
-  ...actions
-}: Readonly<OverMealMenuProps>) {
-  const toCook = dishes.filter(dish => !dish.cookedOn)
-  if (!isMealOver(time, now) || toCook.length === 0) return
-
-  return (
-    <MealActionsMenu
-      {...actions}
-      group={{ ...time, meals: toCook }}
-      when={mealName(time, now)}
-      over
-      cooking={cooking.has(mealKey(time))}
-      className={className}
-    />
-  )
-}
+import { Plus } from 'lucide-react'
+import { mealKey } from '../utils/meals'
+import { Dishes } from './dishes'
+import { OverMealMenu } from './over-meal-menu'
+import { isOpen } from './utils'
+import { mealWhen, SLOT_LABELS } from '@/utils/meal-schedule'
+import type { WeekCellProps } from './types'
 
 const upNext = {
   grid: 'self-start rounded-full border border-primary px-2 text-xs leading-5 font-bold text-primary',

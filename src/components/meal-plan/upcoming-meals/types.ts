@@ -1,20 +1,97 @@
-import type { UpcomingMeal } from '@/hooks/use-planned-meals'
-import type { MealGroup, MealTime } from '@/utils/meal-schedule'
+import type { AddDish, CookMeal, RemoveMeal } from '../types'
+import type { PlanScopeName } from '@/schemas/household-schema'
+import type { DayGroup, MealGroup, MealTime, UpcomingMeal } from '@/utils/types'
+import type { Ref } from 'react'
 
-/** Takes one recipe of a meal off the plan. */
-export type RemoveMeal = (meal: UpcomingMeal) => void
+// A meal asked about, marked cooked or taken off the plan
+export type MealToMark = MealGroup<UpcomingMeal>
+export type Marked = 'cooked' | 'skipped'
 
-/**
- * Marks every recipe of a meal cooked, which takes the meal off the plan.
- * `from` is where it was done, which is where focus goes back after Undo.
- */
-export type CookMeal = (
-  group: MealGroup<UpcomingMeal>,
-  from: 'card' | 'menu',
-) => void
+/** What's being done to a meal the card asks about, by `mealKey`. */
+export type MarkingMeals = ReadonlyMap<string, Marked>
 
-/** Opens the chooser for another recipe to have with a meal. */
-export type AddDish = (time: MealTime) => void
+// Where a meal was marked cooked: the Up next card, its More menu, or the
+// card asking about the days just gone
+export type CookedFrom = Parameters<CookMeal>[1] | 'asked'
 
-/** A meal's key, such as "2026-10-12 dinner". */
-export const mealKey = ({ date, slot }: MealTime) => `${date} ${slot}`
+// What was last done, which the page says: a meal marked cooked, which can
+// still be put back on the plan it was on, or one of the days just gone
+// taken off the plan
+export type Done = {
+  message: string
+  /** The plan it was on. */
+  scope?: PlanScopeName
+  /** The meal marked cooked, which Undo puts back. */
+  cooked?: { ids: number[]; key: string; from: CookedFrom }
+}
+
+// Where focus goes once a meal is marked cooked, or put back on the plan
+export type CookFocus = 'undo' | { key: string; from: CookedFrom }
+
+// Where focus goes once a meal asked about is marked: the place its row
+// was in, or the button pressed when it couldn't be
+export type MarkFocus = { index: number } | { key: string; how: Marked }
+
+export type MealDayProps = {
+  day: DayGroup<UpcomingMeal>
+  now: Date
+  /** The meal that's up next, when it's on this day. */
+  next?: MealTime
+  /** Meals being taken off the plan right now. */
+  removing: ReadonlySet<number>
+  /** Meals being marked cooked right now, by `mealKey`. */
+  cooking: ReadonlySet<string>
+  onRemove: RemoveMeal
+  onCook: CookMeal
+  onAddDish: AddDish
+}
+
+export type AgendaMealProps = Omit<MealDayProps, 'day' | 'next'> & {
+  group: MealGroup<UpcomingMeal>
+  /** Whether it's the meal that's up next. */
+  isNext: boolean
+}
+
+export type ComingUpProps = Omit<MealDayProps, 'day' | 'next'> & {
+  days: DayGroup<UpcomingMeal>[]
+  /** The meal that's up next. */
+  next?: MealTime
+  /** Whether only meals over earlier today are left. */
+  onlyEarlier: boolean
+  listRef: Ref<HTMLOListElement>
+}
+
+export type MealsToMarkProps = {
+  /** The meals to ask about, the latest first. */
+  groups: MealToMark[]
+  now: Date
+  marking: MarkingMeals
+  /** Marks every dish of the meal cooked. */
+  onCooked: (group: MealToMark) => void
+  /** Takes every dish of the meal off the plan. */
+  onSkipped: (group: MealToMark) => void
+}
+
+export type AskedMealProps = Omit<MealsToMarkProps, 'groups'> & {
+  group: MealToMark
+}
+
+export type NextMealProps = {
+  group: MealGroup<UpcomingMeal>
+  now: Date
+  /** Whether it's being marked cooked right now. */
+  cooking: boolean
+  onCook: CookMeal
+  onAddDish: AddDish
+}
+
+export type NothingPlannedProps = {
+  /** Whether there are recipes to plan from yet. */
+  hasRecipes: boolean
+}
+
+export type SidesProps = {
+  /** The meal's other dishes, after its main one. */
+  sides: UpcomingMeal[]
+  className?: string
+}

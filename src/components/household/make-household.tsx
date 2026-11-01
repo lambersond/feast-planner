@@ -1,39 +1,18 @@
 'use client'
 
-import { type FormEvent, useId, useState } from 'react'
+import { useId } from 'react'
 import { UsersRound } from 'lucide-react'
-import { updateHouseholdState } from './household-state'
 import { CARD } from './styles'
+import { useMakeHousehold } from './use-make-household'
 import { Alert, Button, Input } from '@/components/common'
 import { HOUSEHOLD_LIMITS } from '@/constants'
-import { createHousehold } from '@/utils/household-api'
 
 const others = HOUSEHOLD_LIMITS.members - 1
 
 /** For someone not in a household: what one is, and a form to make one. */
 export function MakeHousehold() {
   const fieldId = useId()
-  const [name, setName] = useState('')
-  const [making, setMaking] = useState(false)
-  const [error, setError] = useState<string>()
-
-  const make = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (making) return
-    setMaking(true)
-    setError(undefined)
-    try {
-      const household = await createHousehold(name.trim())
-      updateHouseholdState(state => ({ ...state, household }))
-    } catch (error_) {
-      setError(
-        error_ instanceof Error
-          ? error_.message
-          : 'Your household couldn’t be made. Try again.',
-      )
-      setMaking(false)
-    }
-  }
+  const { name, setName, making, error, make } = useMakeHousehold()
 
   return (
     <section aria-label='Make a household' className={CARD}>

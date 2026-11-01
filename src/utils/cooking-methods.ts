@@ -1,29 +1,7 @@
+import type { RecipeMethods } from './types'
+
 /** A step as the recipe gives it, in the section it's in, if any. */
 type StepLike = { text: string; section?: string | null }
-
-/** One way to cook a recipe, such as "Instant Pot" or "Stovetop". */
-export type CookingMethod<S> = {
-  /** What to call it, as "Instant Pot", "Charcoal grill" or "Slow cooker". */
-  name: string
-  /**
-   * The section of its steps, as the recipe names it, such as "Instant Pot
-   * Instructions". Its steps in other sections are parts of it, like a
-   * sauce made only that way.
-   */
-  section: string
-  steps: S[]
-}
-
-/**
- * A recipe's steps when it gives more than one way to cook it: the steps
- * every way shares before them, each way's own steps, and the steps every
- * way shares after them. Every step is in exactly one of them, in order.
- */
-export type RecipeMethods<S> = {
-  before: S[]
-  methods: CookingMethod<S>[]
-  after: S[]
-}
 
 /** A word for a way to cook, and the method it names. */
 type MethodWord = {

@@ -132,6 +132,7 @@ describe('server/recipe-import/import-cache', () => {
           method: 'MARKUP',
           readAt: expect.any(Date),
         },
+        select: { id: true },
       })
     })
 
@@ -151,6 +152,7 @@ describe('server/recipe-import/import-cache', () => {
           method: 'AI',
           readAt: expect.any(Date),
         },
+        select: { id: true },
       })
       expect(prisma.recipeImport.create).not.toHaveBeenCalled()
     })
@@ -170,6 +172,7 @@ describe('server/recipe-import/import-cache', () => {
       expect(prisma.recipeImport.update).toHaveBeenCalledWith({
         where: { id: 3 },
         data: { urls: { push: [URL_B] } },
+        select: { id: true },
       })
     })
 

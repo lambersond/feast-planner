@@ -1,6 +1,4 @@
-/** Whether this browser can show Feast Planner's notifications, and if not, why. */
-export type PushSupport =
-  'unsupported' | 'add-to-home-screen' | 'blocked' | 'available'
+import type { PushSupport } from './types'
 
 type AppleNavigator = Navigator & { standalone?: boolean }
 

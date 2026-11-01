@@ -1,4 +1,5 @@
 import {
+  hadLatelyNote,
   matchingRecipes,
   pickMeals,
   swapMeal,
@@ -131,6 +132,22 @@ describe('utils/pick-meals', () => {
       [90, 1],
     ])('weighs a recipe last had %p days ago as %p', (days, weight) => {
       expect(varietyWeight(days)).toBeCloseTo(weight)
+    })
+  })
+
+  describe('hadLatelyNote', () => {
+    it.each([
+      [-1, 'You had it today'],
+      [0, 'You had it today'],
+      [1, 'You had it yesterday'],
+      [6, 'You had it 6 days ago'],
+      [7, 'You had it last week'],
+      [13, 'You had it last week'],
+      [14, 'You had it 2 weeks ago'],
+      [27, 'You had it 3 weeks ago'],
+      [28, undefined],
+    ])('says a recipe had %p days ago is %p', (days, note) => {
+      expect(hadLatelyNote(days)).toBe(note)
     })
   })
 

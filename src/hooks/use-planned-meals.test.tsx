@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { choosePlanScope, forgetPlanScope } from './plan-scope'
 import {
-  PlannedMealsProvider,
   useLoadPlannedMeals,
   useMealHistory,
   useMealPlanApis,
@@ -11,10 +11,11 @@ import {
   usePlannedMealsStatus,
   useUpcomingMeals,
 } from './use-planned-meals'
-import { RecipesProvider, useLoadRecipes } from './use-recipes'
-import { choosePlanScope, forgetPlanScope } from '@/components/plan-scope'
+import { useLoadRecipes } from './use-recipes'
+import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { PlannedMeal } from '@/schemas/meal-plan-schema'
+import type { PlannedMeal } from '@/schemas/types'
 
 const RECIPES = [
   { id: 1, title: 'Tomato Soup', tags: [] },

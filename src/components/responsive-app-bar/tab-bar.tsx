@@ -12,7 +12,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { PAGE_MAP } from './sections/constants'
-import type { AppBarItem, Page } from './sections/types'
+import { currentFor } from './utils'
+import type { Page } from './sections/types'
 
 const pages = Object.values(PAGE_MAP)
 
@@ -21,14 +22,6 @@ const ICONS: Record<Page, LucideIcon> = {
   week: Calendar,
   'my-recipes': BookOpen,
   'shopping-list': ShoppingCart,
-}
-
-// Pages that belong under a tab, though the tab doesn't lead to them
-const WITHIN: Partial<Record<Page, string>> = { 'my-recipes': '/recipes/' }
-
-function currentFor({ key, href }: AppBarItem<Page>, path: string) {
-  if (path === href) return 'page'
-  if (WITHIN[key] && path.startsWith(WITHIN[key])) return 'true'
 }
 
 /**

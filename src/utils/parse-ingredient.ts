@@ -1,7 +1,4 @@
-export type ParsedIngredient = {
-  quantity: string
-  name: string
-}
+import type { ParsedIngredient } from './types'
 
 const FRACTIONS = '½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒'
 

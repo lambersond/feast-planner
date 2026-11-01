@@ -536,7 +536,10 @@ describe('server/recipe/recipe-service', () => {
       prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
 
       await expect(recipeService.deleteRecipe(AUTHOR, 1)).resolves.toBe(true)
-      expect(prisma.recipe.delete).toHaveBeenCalledWith({ where: { id: 1 } })
+      expect(prisma.recipe.delete).toHaveBeenCalledWith({
+        where: { id: 1 },
+        select: { id: true },
+      })
     })
 
     it("refuses to delete someone else's recipe", async () => {

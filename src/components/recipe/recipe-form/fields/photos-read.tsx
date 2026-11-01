@@ -1,13 +1,6 @@
 import { useId } from 'react'
 import Image from 'next/image'
-import type { ShrunkPhoto } from '@/utils/shrink-photo'
-
-type PhotosReadProps = {
-  /** The photos the recipe was read from, in the order they were read. */
-  photos: readonly ShrunkPhoto[]
-  onChoose: (photo: ShrunkPhoto) => void
-  disabled?: boolean
-}
+import type { PhotosReadProps } from './types'
 
 /**
  * The photos a recipe was read from, offered as its photo. Only offered:

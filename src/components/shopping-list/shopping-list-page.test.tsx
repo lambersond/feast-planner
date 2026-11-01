@@ -2,12 +2,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { ShoppingListPage } from './shopping-list-page'
-import { resetHouseholdState } from '@/components/household/household-state'
-import { forgetPlanScope } from '@/components/plan-scope'
+import { resetHouseholdState } from '@/hooks/household-state'
+import { forgetPlanScope } from '@/hooks/plan-scope'
 import { householdState } from '@/utils/household-fixtures'
 import { toDateKey } from '@/utils/meal-schedule'
-import type { HouseholdState } from '@/schemas/household-schema'
-import type { ShoppingList } from '@/schemas/shopping-list-schema'
+import type { HouseholdState, ShoppingList } from '@/schemas/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 // The address has no plan in it, which the plan switch would choose

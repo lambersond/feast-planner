@@ -1,22 +1,16 @@
 import { render, screen, within } from '@testing-library/react'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { CARD } from './household-section'
 import Account from './page'
-import {
-  type LoadedHousehold,
-  useHouseholdState,
-} from '@/components/household/household-state'
+import { CARD } from './styles'
+import { useHouseholdState } from '@/hooks/household-state'
 import { householdState } from '@/utils/household-fixtures'
-import type {
-  Household,
-  HouseholdMember,
-  Invitation,
-} from '@/schemas/household-schema'
+import type { LoadedHousehold } from '@/hooks/types'
+import type { Household, HouseholdMember, Invitation } from '@/schemas/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
-jest.mock('@/components/household/household-state', () => ({
+jest.mock('@/hooks/household-state', () => ({
   useHouseholdState: jest.fn(),
 }))
 // Its own tests cover it; here it only needs a place on the page

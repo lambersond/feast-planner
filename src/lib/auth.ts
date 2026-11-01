@@ -27,14 +27,17 @@ export const authOptions = {
           image: (profile as GoogleProfile).picture,
           lastLogon: new Date(),
         },
+        select: { id: true },
       })
 
       return true
     },
     async jwt({ token }) {
       if (token?.email) {
+        // Read each time the session is checked, so only the id it needs
         const dbUser = await prisma.user.findUnique({
           where: { email: token.email },
+          select: { id: true },
         })
         if (dbUser) {
           return {
@@ -47,7 +50,7 @@ export const authOptions = {
       return token
     },
     // Exposes the user's id to the client, e.g. to tell their own recipes apart
-    async session({ session, token }) {
+    session({ session, token }) {
       return { ...session, user: { ...session.user, id: token.id } }
     },
   },

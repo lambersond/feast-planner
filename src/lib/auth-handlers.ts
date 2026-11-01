@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 
-export type AuthUser = { id: number }
+type AuthUser = { id: number }
 
 type AuthenticatedHandler<T> = (
   req: NextRequest,

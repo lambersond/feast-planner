@@ -2,14 +2,9 @@ import 'server-only'
 import { sendNotification, WebPushError } from 'web-push'
 import { onPublicHost, publicAgent } from './public-agent'
 import * as repository from './push-repository'
-import { PRIVACY_CONTACT } from '@/components/privacy'
-import { HOUSEHOLD_LIMITS as LIMITS } from '@/constants'
-import type { PushMessage } from '@/schemas/household-schema'
-
-export type PushFailure = {
-  error: 'PUSH_UNAVAILABLE' | 'INVALID_DEVICE'
-  message: string
-}
+import { HOUSEHOLD_LIMITS as LIMITS, PRIVACY_CONTACT } from '@/constants'
+import type { NewPushDevice, PushDeviceRow, PushFailure } from './types'
+import type { PushMessage } from '@/schemas/types'
 
 const UNAVAILABLE: PushFailure = {
   error: 'PUSH_UNAVAILABLE',
@@ -57,7 +52,7 @@ export function pushConfigured() {
  */
 export async function saveDevice(
   userId: number,
-  device: repository.NewPushDevice,
+  device: NewPushDevice,
 ): Promise<PushFailure | undefined> {
   if (!pushConfigured()) return UNAVAILABLE
   if (!onPublicHost(device.endpoint)) return INVALID_DEVICE
@@ -91,7 +86,7 @@ const forget = (endpoint: string) =>
  * internet, never to Feast Planner's own network. It never throws.
  */
 async function sendTo(
-  device: repository.PushDeviceRow,
+  device: PushDeviceRow,
   payload: string,
   vapid: NonNullable<ReturnType<typeof vapidDetails>>,
 ) {

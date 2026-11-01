@@ -14,7 +14,7 @@ const config: Config = {
     'types.ts',
     'index.ts',
     'app/api/auth',
-    'utils/test-utils.tsx',
+    'utils/test-utils.ts',
   ],
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'clover', 'json-summary', 'html'],

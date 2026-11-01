@@ -1,13 +1,8 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import prisma from '@/lib/prisma'
-import type { Prisma } from '@prisma/client'
-
-/** A photo kept in Vercel Blob, as much of it as deleting it needs. */
-export type StoredPhoto = { id: number; url: string }
-
-/** Where photos are counted: the database, or a transaction in it. */
-export type Db = Prisma.TransactionClient
+import type { Db } from '../types'
+import type { StoredPhoto } from './types'
 
 // Uploads take this lock in turn while they check the limits and add their
 // row, so uploads sent at once can't all pass on the same counts. They're

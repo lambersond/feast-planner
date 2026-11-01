@@ -10,14 +10,11 @@ import {
 import userEvent from '@testing-library/user-event'
 import { useRouter } from 'next/navigation'
 import { RecipePhoto } from './recipe-photo'
-import { RecipesProvider, useDataApis, useRecipes } from '@/hooks/use-recipes'
-import {
-  PhotoError,
-  RECIPE_PHOTO,
-  type ShrunkPhoto,
-  shrinkPhoto,
-} from '@/utils/shrink-photo'
-import type { RecipeDetail } from '@/schemas/recipe-schema'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
+import { useDataApis, useRecipes } from '@/hooks/use-recipes'
+import { PhotoError, RECIPE_PHOTO, shrinkPhoto } from '@/utils/shrink-photo'
+import type { RecipeDetail } from '@/schemas/types'
+import type { ShrunkPhoto } from '@/utils/types'
 
 jest.mock('next/navigation', () => ({ useRouter: jest.fn() }))
 // Browsers shrink photos with a canvas, which jsdom doesn't have

@@ -4,20 +4,10 @@ import {
   findMembers,
   findMembership,
 } from '@/server/household/household-repository'
+import { firstName } from '@/server/household/member-name'
+import type { Db } from '../types'
+import type { Person } from './types'
 import type { Prisma } from '@prisma/client'
-
-/** Where recipes are read: the database, or a transaction in it. */
-type Db = Prisma.TransactionClient | typeof prisma
-
-/** Someone whose recipes the person sees, by the name they go by. */
-export type Person = { userId: number; firstName: string }
-
-// What someone without a name is called, as on the household's page
-const NO_NAME = 'A member'
-
-/** The first word of someone's name, or "A member" when they have none. */
-const firstName = (name: string | null) =>
-  name?.trim().split(/\s+/, 1)[0] || NO_NAME
 
 /**
  * The people whose recipes someone sees: their household's members, in the
@@ -36,7 +26,8 @@ export async function householdOf(
 
   return household.members.map(member => ({
     userId: member.userId,
-    firstName: firstName(member.user.name),
+    // As on the household's page: "A member" when they have no name
+    firstName: firstName(member.user),
   }))
 }
 

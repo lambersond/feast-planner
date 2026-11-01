@@ -14,8 +14,7 @@ import {
 } from './plan-notice-service'
 import { PLAN_NOTICE_LIMITS as LIMITS } from '@/constants'
 import { pushService } from '@/server/push'
-import type { PlanNoticeMeal, PushMessage } from '@/schemas/household-schema'
-import type { PlannedMeal } from '@/schemas/meal-plan-schema'
+import type { PlannedMeal, PlanNoticeMeal, PushMessage } from '@/schemas/types'
 
 jest.mock('server-only', () => ({}))
 jest.mock('@/server/push', () => ({

@@ -1,9 +1,8 @@
 import 'server-only'
 import { Prisma } from '@prisma/client'
 import prisma from '@/lib/prisma'
-
-/** Where households are read and written: the database, or a transaction in it. */
-export type Db = Prisma.TransactionClient
+import type { Db } from '../types'
+import type { NewInvite } from './types'
 
 // Changes to a household's members and invitations take this lock, with its
 // id, in turn, so two people accepting at once can't both take its last
@@ -43,13 +42,6 @@ const householdFields = (now: Date) =>
 export type HouseholdRow = Prisma.HouseholdGetPayload<{
   select: ReturnType<typeof householdFields>
 }>
-
-export type NewInvite = {
-  householdId: number
-  email: string
-  invitedById: number
-  expiresAt: Date
-}
 
 const notExpired = (now: Date) => ({ expiresAt: { gt: now } })
 

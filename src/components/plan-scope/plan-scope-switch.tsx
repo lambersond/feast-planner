@@ -1,19 +1,13 @@
 'use client'
 
 import { useId } from 'react'
-import { CircularLoader } from '@/components/common'
-import type { Household, PlanScopeName } from '@/schemas/household-schema'
+import type { PlanScopeSwitchProps } from './types'
+import type { PlanScopeName } from '@/schemas/household-schema'
 
 const OPTIONS: { value: PlanScopeName; label: string }[] = [
   { value: 'household', label: 'Household' },
   { value: 'me', label: 'Just me' },
 ]
-
-type PlanScopeSwitchProps = {
-  scope: PlanScopeName
-  household: Pick<Household, 'displayName'>
-  onChange: (scope: PlanScopeName) => void
-}
 
 /**
  * Which plan the page shows, the household's or the person's own, for under
@@ -54,22 +48,5 @@ export function PlanScopeSwitch({
         ))}
       </div>
     </fieldset>
-  )
-}
-
-/** In place of a page's plan while the other one loads, keeping the switch. */
-export function PlanScopeLoading({
-  scope,
-}: Readonly<{ scope: PlanScopeName }>) {
-  return (
-    <div className='py-16'>
-      <CircularLoader
-        label={
-          scope === 'household'
-            ? 'Loading the household’s plan'
-            : 'Loading your plan'
-        }
-      />
-    </div>
   )
 }

@@ -1,9 +1,6 @@
-import type {
-  RecipeData,
-  RecipeDetail,
-  RecipeInput,
-} from '@/schemas/recipe-schema'
-import type { ShrunkPhoto } from '@/utils/shrink-photo'
+import type { RecipeData, RecipeInput } from '@/schemas/recipe-schema'
+import type { RecipeDetail } from '@/schemas/types'
+import type { ShrunkPhoto } from '@/utils/types'
 import type { UseFormReturn } from 'react-hook-form'
 
 export type RecipeFormProps = {

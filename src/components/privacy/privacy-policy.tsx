@@ -1,11 +1,7 @@
 import Link from 'next/link'
+import { POLICY_DATE } from './constants'
+import { PRIVACY_CONTACT } from '@/constants'
 import type { ReactNode } from 'react'
-
-/** Who to write to about privacy, and to have an account deleted. */
-export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
-
-/** When the policy last changed. Change it with the policy. */
-export const POLICY_DATE = 'October 31, 2026'
 
 const LINK = 'text-primary underline-offset-2 hover:underline'
 

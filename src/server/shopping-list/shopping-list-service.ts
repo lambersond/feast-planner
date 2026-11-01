@@ -1,23 +1,14 @@
 import 'server-only'
 import { firstDayToCome, fromStoredDate, toStoredDate } from '../calendar-day'
 import { seenBy } from '../recipe/recipe-access'
+import { listKey, shoppingItems } from './shopping-list'
 import * as repository from './shopping-list-repository'
 import { type MealSlot, SHOPPING_ITEM_LIMITS as LIMITS } from '@/constants'
-import {
-  type ItemUses,
-  readItemUses,
-  type ShoppingList,
-  type ShoppingListState,
-} from '@/schemas/shopping-list-schema'
-import {
-  listKey,
-  type MealIngredient,
-  shoppingItems,
-} from '@/utils/shopping-list'
-import type { PlanScope } from '../household/plan-scope'
+import { type ItemUses, readItemUses } from '@/schemas/shopping-list-schema'
+import type { MealIngredient, ShoppingListFailure } from './types'
+import type { PlanScope } from '../household/types'
+import type { ShoppingList, ShoppingListState } from '@/schemas/types'
 import type { MealSlot as StoredMealSlot } from '@prisma/client'
-
-export type ShoppingListFailure = { error: 'TOO_MANY_ITEMS'; message: string }
 
 const TOO_MANY_ITEMS: ShoppingListFailure = {
   error: 'TOO_MANY_ITEMS',

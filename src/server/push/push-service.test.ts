@@ -8,8 +8,7 @@ import {
   pushConfigured,
   saveDevice,
 } from './push-service'
-import { PRIVACY_CONTACT } from '@/components/privacy'
-import { HOUSEHOLD_LIMITS as LIMITS } from '@/constants'
+import { HOUSEHOLD_LIMITS as LIMITS, PRIVACY_CONTACT } from '@/constants'
 
 jest.mock('server-only', () => ({}))
 jest.mock('web-push', () => ({

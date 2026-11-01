@@ -1,5 +1,7 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { CalendarPlus } from 'lucide-react'
+import { useAddToPlan } from './use-add-to-plan'
+import { joinNote, mealCompany } from './utils'
 import {
   Alert,
   Button,
@@ -8,46 +10,18 @@ import {
   ModalFooter,
   Select,
 } from '@/components/common'
-import { usePlanScope } from '@/components/plan-scope'
 import { MEAL_SLOTS, type MealSlot } from '@/constants'
+import { usePlanScope } from '@/hooks/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import {
-  useMealPlanApis,
-  useMealTimesTaken,
   usePlannedMealsScope,
   usePlannedMealsStatus,
   useUpcomingMeals,
 } from '@/hooks/use-planned-meals'
 import { useVariety } from '@/hooks/use-variety'
-import { MealPlanError } from '@/utils/meal-plan-api'
-import {
-  dayLabel,
-  daysBetween,
-  daysFrom,
-  type MealTime,
-  openMealTimes,
-  SLOT_LABELS,
-  toDateKey,
-} from '@/utils/meal-schedule'
+import { dayLabel, SLOT_LABELS } from '@/utils/meal-schedule'
 import type { AddToPlanProps } from './types'
-
-// How far ahead a recipe can be planned, as in the planner
-const DAYS_AHEAD = 28
-
-const listOf = (titles: string[]) =>
-  new Intl.ListFormat('en-US', { type: 'conjunction' }).format(titles)
-
-// Whether the API said what to do, such as sign in again
-const saysWhy = (error: unknown): error is MealPlanError =>
-  error instanceof MealPlanError &&
-  (error.status === 401 || error.status === 404)
-
-// The meal of the day a recipe's tags suggest, such as breakfast, or dinner
-function slotFor(tags: string[]): MealSlot {
-  const own = new Set(tags.map(tag => tag.toLowerCase()))
-  return MEAL_SLOTS.find(slot => own.has(slot)) ?? 'dinner'
-}
 
 /**
  * Plans a recipe for a day and meal, on the plan chosen on this device. It
@@ -66,64 +40,23 @@ export function AddToPlanModal({
   // The plan whose meals it compares with, which it adds to
   const addingTo = usePlannedMealsScope() ?? plan.scope
   const upcoming = useUpcomingMeals()
-  const taken = useMealTimesTaken()
-  const { planMeals } = useMealPlanApis()
   const { repeatNote } = useVariety()
   const now = useNow()
-  const [chosen, setChosen] = useState<MealTime>()
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string>()
   const id = useId()
 
   const onClose = () => {
     closeModal('AddToPlanModal')
   }
 
-  const today = toDateKey(now)
-  const slot = slotFor(recipe.tags)
-  // Until another is chosen, the next open meal of the kind it suits
-  const [firstOpen = { date: today, slot }] = openMealTimes(1, {
-    start: today,
-    slots: [slot],
-    taken,
-    now,
-  })
-  const time = chosen ?? firstOpen
-  const days = daysFrom(
-    today,
-    Math.max(DAYS_AHEAD, daysBetween(today, time.date) + 1),
-  )
-
-  const sharing = upcoming.filter(
-    meal => meal.date === time.date && meal.slot === time.slot,
-  )
-  const already = sharing.some(meal => meal.recipe.id === recipe.id)
-  const others = sharing
-    .filter(meal => meal.recipe.id !== recipe.id)
-    .map(meal => meal.recipe.title)
-  const note = already ? undefined : repeatNote(recipe.id)
-
-  const move = (change: Partial<MealTime>) => {
-    setError(undefined)
-    setChosen({ ...time, ...change })
-  }
-
-  const add = async () => {
-    setError(undefined)
-    setSaving(true)
-    try {
-      await planMeals([{ recipeId: recipe.id, ...time }])
-      onAdded?.(time)
+  const { time, days, move, saving, error, add } = useAddToPlan(
+    recipe,
+    added => {
+      onAdded?.(added)
       onClose()
-    } catch (error_) {
-      setError(
-        saysWhy(error_)
-          ? error_.message
-          : 'It couldn’t be added to your plan. Try again.',
-      )
-      setSaving(false)
-    }
-  }
+    },
+  )
+  const { already, others } = mealCompany(upcoming, time, recipe.id)
+  const note = already ? undefined : repeatNote(recipe.id)
 
   // Waits for the plan, so it doesn't start on a meal that's planned
   const loading = planStatus === 'idle' || planStatus === 'loading'
@@ -182,13 +115,7 @@ export function AddToPlanModal({
           </div>
 
           <div className='flex flex-col gap-1 text-sm text-text-secondary'>
-            <p aria-live='polite'>
-              {already && 'It’s planned for this meal already.'}
-              {!already &&
-                (others.length > 0
-                  ? `It joins ${listOf(others)} for this meal.`
-                  : 'Nothing else is planned for this meal yet.')}
-            </p>
+            <p aria-live='polite'>{joinNote(already, others)}</p>
             {note && <p>{note}</p>}
           </div>
 

@@ -7,19 +7,7 @@ import {
   isListTitle,
   stepLineOf,
 } from '@/utils/recipe-lines'
-import type { ExtractedIngredient, ExtractedStep } from './types'
-
-/** The ingredients and steps read from a page's text. */
-export type TextRecipe = {
-  ingredients: ExtractedIngredient[]
-  steps: ExtractedStep[]
-  /**
-   * The dish's name, when a line above the ingredients is part of the
-   * page's headline, as "Spiced Pumpkin Snickerdoodles" is of "Fall Hasn't
-   * Started Until You've Made These Spiced Pumpkin Snickerdoodles".
-   */
-  title?: string
-}
+import type { ExtractedIngredient, ExtractedStep, TextRecipe } from './types'
 
 // A line of the page's text, and whether a blank line (or the start) is
 // before it, which makes it the start of a paragraph

@@ -1,1 +1,2 @@
-export { POLICY_DATE, PRIVACY_CONTACT, PrivacyPolicy } from './privacy-policy'
+export { POLICY_DATE } from './constants'
+export { PrivacyPolicy } from './privacy-policy'

@@ -1,5 +1,4 @@
-/** A recipe page as the bookmarklet read it in someone's browser. */
-export type CapturedPage = { url: string; html: string; text?: string }
+import type { CapturedPage } from './types'
 
 // Well past what the bookmarklet sends, so a crafted link can't unzip into
 // more than the browser can hold

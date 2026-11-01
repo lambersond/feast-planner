@@ -27,3 +27,7 @@ export interface PopoverOptions {
   modal?: boolean
   trigger?: 'click' | 'contextmenu'
 }
+
+export type PopoverContainerProps = {
+  children: React.ReactNode
+} & PopoverOptions

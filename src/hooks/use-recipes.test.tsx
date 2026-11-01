@@ -1,16 +1,16 @@
 import { act, render, screen } from '@testing-library/react'
+import { usePlanToLoad } from './plan-scope'
 import {
-  RecipesProvider,
   useDataApis,
   useLoadRecipes,
   usePublicRecipeCount,
   useRecipes,
   useRecipesStatus,
 } from './use-recipes'
-import { usePlanToLoad } from '@/components/plan-scope'
-import type { RecipeDetail, RecipeSummary } from '@/schemas/recipe-schema'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
+import type { RecipeDetail, RecipeSummary } from '@/schemas/types'
 
-jest.mock('@/components/plan-scope', () => ({ usePlanToLoad: jest.fn() }))
+jest.mock('./plan-scope', () => ({ usePlanToLoad: jest.fn() }))
 
 // How many times the person has joined or left a household, as plans say
 let householdChanges = 0

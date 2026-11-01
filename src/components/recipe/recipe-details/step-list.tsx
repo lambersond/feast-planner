@@ -1,25 +1,6 @@
-import { groupBySection } from '@/utils/group-by-section'
-import type { RecipeDetail } from '@/schemas/recipe-schema'
-
-export type Step = RecipeDetail['steps'][number]
-
-/** A heading over a group of ingredients or steps, like "For the sauce". */
-export function GroupHeading({ children }: Readonly<{ children: string }>) {
-  return (
-    <h3 className='text-sm font-semibold text-text-secondary'>{children}</h3>
-  )
-}
-
-type StepListProps = {
-  steps: Step[]
-  /** The number of the first, when steps come before these. */
-  first?: number
-  /**
-   * The section the steps open in that's already named, as a method's is
-   * by the method chosen, so it isn't named again over them.
-   */
-  named?: string
-}
+import { groupBySection } from './group-by-section'
+import { GroupHeading } from './group-heading'
+import type { StepListProps } from './types'
 
 /**
  * Steps numbered in order, under the headings of their sections. Its

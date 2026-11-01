@@ -1,22 +1,11 @@
 import { useId } from 'react'
 import clsx from 'clsx'
 import { Check } from 'lucide-react'
+import { toggleSlot } from './utils/picks'
 import { Select } from '@/components/common'
-import { MEAL_SLOTS, type MealSlot } from '@/constants'
+import { MEAL_SLOTS } from '@/constants'
 import { dayLabel, SLOT_LABELS } from '@/utils/meal-schedule'
-import type { MealPlanSettings } from '@/hooks/use-meal-plan'
-
-type ScheduleFieldsProps = {
-  slots: MealSlot[]
-  /** The first day to fill. */
-  start: string
-  /** The days to choose from. */
-  days: string[]
-  now: Date
-  onChange: (
-    changes: Partial<Pick<MealPlanSettings, 'slots' | 'start'>>,
-  ) => void
-}
+import type { ScheduleFieldsProps } from './types'
 
 /**
  * Which meals of the day the picked meals fill, and from which day on.
@@ -30,13 +19,6 @@ export function ScheduleFields({
   onChange,
 }: Readonly<ScheduleFieldsProps>) {
   const id = useId()
-
-  const toggleSlot = (slot: MealSlot) => {
-    const next = slots.includes(slot)
-      ? slots.filter(item => item !== slot)
-      : [...slots, slot]
-    onChange({ slots: MEAL_SLOTS.filter(item => next.includes(item)) })
-  }
 
   return (
     <div className='flex flex-col gap-5'>
@@ -52,7 +34,7 @@ export function ScheduleFields({
                 aria-pressed={pressed}
                 // There's always at least one meal of the day to fill
                 disabled={pressed && slots.length === 1}
-                onClick={() => toggleSlot(slot)}
+                onClick={() => onChange({ slots: toggleSlot(slots, slot) })}
                 className={clsx(
                   'inline-flex h-11 items-center justify-center gap-1 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default',
                   pressed

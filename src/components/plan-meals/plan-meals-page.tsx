@@ -9,8 +9,8 @@ import {
   planOwner,
   PlanScopeLoading,
   PlanScopeSwitch,
-  usePlanScope,
 } from '@/components/plan-scope'
+import { usePlanScope } from '@/hooks/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import {
   usePlannedMealsScope,

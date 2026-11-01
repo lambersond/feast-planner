@@ -1,15 +1,15 @@
-import { type NextRequest, NextResponse } from 'next/server'
-import { requestedPlan, scopeIn } from '../requested-plan'
+import { type NextRequest } from 'next/server'
+import { requestedPlan, scopeIn } from '@/app/api/requested-plan'
+import { done } from '@/app/api/responses'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { mealPlanService } from '@/server/meal-plan'
 import { parseId } from '@/utils/parse-id'
-
-type Context = { params: Promise<{ id: string }> }
+import type { IdContext } from '@/app/api/types'
 
 const NOT_FOUND = 'That meal isn’t on your plan.'
 
 /** Takes a meal off the plan the body names, the household's unless it says. */
-export const DELETE = withUser<Context>(
+export const DELETE = withUser<IdContext>(
   async (req: NextRequest, { params }, user) => {
     const { id: rawId } = await params
     const id = parseId(rawId)
@@ -21,6 +21,6 @@ export const DELETE = withUser<Context>(
     if (!(await mealPlanService.removePlannedMeal(scope, id))) {
       return errorResponse('NOT_FOUND', NOT_FOUND, 404)
     }
-    return new NextResponse(undefined, { status: 204 })
+    return done()
   },
 )

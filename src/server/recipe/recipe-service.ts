@@ -4,16 +4,9 @@ import { householdOf, whoseRecipe } from './recipe-access'
 import * as repository from './recipe-repository'
 import { MAX_PUBLIC_RECIPES } from '@/constants'
 import { recipeImageService } from '@/server/recipe-image'
-import type {
-  RecipeData,
-  RecipeDetail,
-  RecipeSummary,
-} from '@/schemas/recipe-schema'
-
-export type RecipeFailure = {
-  error: 'NOT_FOUND' | 'PUBLIC_LIMIT_REACHED' | 'PHOTO_REFUSED'
-  message: string
-}
+import type { RecipeFailure } from './types'
+import type { RecipeData } from '@/schemas/recipe-schema'
+import type { RecipeDetail, RecipeSummary } from '@/schemas/types'
 
 const NOT_FOUND: RecipeFailure = {
   error: 'NOT_FOUND',
@@ -165,7 +158,7 @@ export async function updateRecipe(
   data: RecipeData,
 ): Promise<RecipeDetail | RecipeFailure> {
   const existing = await repository.findRecipeAccess(id)
-  if (!existing || existing.authorId !== userId) return NOT_FOUND
+  if (existing?.authorId !== userId) return NOT_FOUND
 
   // Only making a recipe public counts against the limit, so a recipe that is
   // already public can still be edited
@@ -177,9 +170,11 @@ export async function updateRecipe(
     return PUBLIC_LIMIT_REACHED
   }
 
-  // Read before the save takes it off, to delete once the save is done
-  const previous = await recipeImageService.photoOn(id)
-  const picture = await recipeImageService.pictureFor(userId, data.imageUrl, id)
+  const [previous, picture] = await Promise.all([
+    // Read before the save takes it off, to delete once the save is done
+    recipeImageService.photoOn(id),
+    recipeImageService.pictureFor(userId, data.imageUrl, id),
+  ])
   // A photo that can't be used any more, from a form opened before the photo
   // was changed, leaves the recipe's photo as it is. Only Remove, or a link
   // to another site, takes it off
@@ -213,7 +208,7 @@ export async function setRecipePhoto(
   url: string,
 ): Promise<RecipeDetail | RecipeFailure> {
   const existing = await repository.findRecipeAccess(id)
-  if (!existing || existing.authorId !== userId) return NOT_FOUND
+  if (existing?.authorId !== userId) return NOT_FOUND
 
   // Only a photo kept in Feast Planner. A link to another site's photo is
   // for the edit form
@@ -231,7 +226,7 @@ export async function setRecipePhoto(
 
 export async function deleteRecipe(userId: number, id: number) {
   const existing = await repository.findRecipeAccess(id)
-  if (!existing || existing.authorId !== userId) return false
+  if (existing?.authorId !== userId) return false
 
   // Deleting the recipe takes its photo off it, and then the photo goes too
   const photo = await recipeImageService.photoOn(id)

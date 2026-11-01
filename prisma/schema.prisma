@@ -11,6 +11,8 @@ datasource db {
 
 model User {
   id           Int                   @id @default(autoincrement())
+  // Also indexed in lower case, for finding who an invitation is for. Prisma
+  // can't describe that index, so only the add_query_indexes migration has it
   email        String                @unique
   name         String?               @default("")
   googleId     String?               @unique
@@ -60,6 +62,10 @@ model Recipe {
   image        RecipeImage?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
+
+  // Someone's own recipes: how many they've made public, one from a page
+  // they've saved before, and the ones their household can see
+  @@index([authorId])
 }
 
 model Ingredient {
@@ -180,6 +186,8 @@ model RecipeImage {
   deletedAt DateTime?
 
   @@index([userId, createdAt])
+  // Everyone's uploads this month, for the limit across the whole site
+  @@index([createdAt])
 }
 
 // Each time AI read a page for someone, to keep them to a daily number

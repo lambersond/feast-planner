@@ -1,0 +1,25 @@
+import { useEffect, useState } from 'react'
+import type { MeResponse } from './types'
+
+/** The person's name, picture and recipe counts, once they've loaded. */
+export function useAccountProfile() {
+  const [data, setData] = useState<MeResponse>()
+
+  useEffect(() => {
+    async function fetchData() {
+      const response = await fetch('/api/user/me', {
+        method: 'GET',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      })
+      const body = await response.json()
+
+      setData(body)
+    }
+    void fetchData()
+  }, [])
+
+  return data
+}

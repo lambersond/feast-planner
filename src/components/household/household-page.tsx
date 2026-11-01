@@ -1,35 +1,22 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { HEADING, HouseholdName } from './household-name'
-import { useHouseholdState } from './household-state'
+import { HouseholdName } from './household-name'
 import { InvitationList } from './invitation-list'
 import { Invites } from './invites'
+import { LeaveHousehold } from './leave-household'
 import { MakeHousehold } from './make-household'
-import { LeaveHousehold, MemberList } from './members'
+import { MemberList } from './member-list'
 import { PlanNoticesSetting } from './plan-notices-setting'
+import { HEADING } from './styles'
+import { useFocusOnChange } from './use-focus-on-change'
 import { Alert, LogoLoader } from '@/components/common'
 import { PushSettings } from '@/components/push'
-import type { HouseholdState } from '@/schemas/household-schema'
+import { useHouseholdState } from '@/hooks/household-state'
+import type { HouseholdState } from '@/schemas/types'
 
 const PAGE = 'flex w-full max-w-2xl flex-col gap-6 pt-8'
-
-// Focus goes to the heading when the person joins, makes or leaves a
-// household, as the page under it is new
-function useFocusOnChange(householdId: number | undefined) {
-  const heading = useRef<HTMLHeadingElement>(null)
-  const shown = useRef(householdId)
-
-  useEffect(() => {
-    if (shown.current === householdId) return
-    shown.current = householdId
-    heading.current?.focus()
-  }, [householdId])
-
-  return heading
-}
 
 function HouseholdContent({ state }: Readonly<{ state: HouseholdState }>) {
   const { household, invitations } = state

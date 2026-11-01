@@ -4,15 +4,7 @@ import { AddedBy } from '../added-by'
 import { RecipeActionsMenu } from '../recipe-actions-menu'
 import { RecipePicture } from '../recipe-picture'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
-import type { RecipeSummary } from '@/schemas/recipe-schema'
-
-type RecipeRowProps = {
-  recipe: RecipeSummary
-  /** Such as "On your plan tomorrow", for a recipe that's coming up. */
-  status?: string
-  /** Load the photo straight away, for rows at the top of the page. */
-  eager?: boolean
-}
+import type { RecipeRowProps } from './types'
 
 /**
  * A recipe on one line, for phones: its photo, title, whose it is when it's

@@ -1,39 +1,17 @@
 'use client'
 
-import {
-  type ReactNode,
-  useCallback,
-  useId,
-  useRef,
-  useSyncExternalStore,
-} from 'react'
+import { type ReactNode, useId } from 'react'
 import { Download } from 'lucide-react'
-import { CARD } from './household-section'
+import { CARD } from './styles'
+import { useInstallFocus } from './use-install-focus'
+import { useOnAndroid } from './use-on-android'
 import { Button } from '@/components/common'
 import { HomeScreenSteps } from '@/components/install-app/home-screen-steps'
-import {
-  installApp,
-  type InstallState,
-  useInstallState,
-} from '@/components/install-app/install-state'
+import { useInstallState } from '@/components/install-app/install-state'
+import type { InstallState } from '@/components/install-app/types'
 
 const TEXT = 'text-text-secondary'
 const NAME = 'font-semibold text-text-primary'
-
-// What phone this is doesn't change while the page is open, and pages
-// render on the server before it's known
-const stop = () => {}
-const subscribe = () => stop
-const onServer = () => false
-
-// Android, where an installed app goes on the Apps screen
-function useOnAndroid() {
-  return useSyncExternalStore(
-    subscribe,
-    () => /Android/.test(navigator.userAgent),
-    onServer,
-  )
-}
 
 // A Samsung phone puts a new app on its Home screen only when it's set to,
 // so it can look as if installing did nothing
@@ -78,21 +56,7 @@ export function InstallAppSection() {
   const textId = useId()
   const state = useInstallState()
   const android = useOnAndroid()
-  // Once the install dialog's closed, focus goes to what's said in place of
-  // the button, when the button's gone and taken focus with it. What's said
-  // is drawn afresh for each state, so this runs as it's shown.
-  const tapped = useRef(false)
-  const takeFocus = useCallback((element: HTMLDivElement | null) => {
-    if (!element || !tapped.current) return
-    tapped.current = false
-    const focused = document.activeElement
-    if (!focused || focused === document.body) element.focus()
-  }, [])
-
-  const install = () => {
-    tapped.current = true
-    installApp()
-  }
+  const { takeFocus, install } = useInstallFocus()
 
   const says: Record<InstallState, ReactNode> = {
     'can-prompt': (

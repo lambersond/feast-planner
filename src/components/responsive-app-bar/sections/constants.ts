@@ -26,3 +26,6 @@ export const PAGE_MAP: AppBarPages = {
     href: '/shopping-list',
   },
 } as const
+
+export const NOT_LOADED =
+  'Notifications couldn’t be loaded. Refresh the page to try again.'

@@ -1,0 +1,100 @@
+import type { MealSlot } from '@/constants'
+import type { RecipePhoto } from '@/schemas/recipe-schema'
+import type {
+  PlannedMeal,
+  PlanNoticeView,
+  RecipeSummary,
+} from '@/schemas/types'
+
+/** A meal of a day, such as dinner on 2026-10-12. */
+export type MealTime = { date: string; slot: MealSlot }
+
+/** The recipes planned for one meal of one day. */
+export type MealGroup<T extends MealTime> = MealTime & { meals: T[] }
+
+/** One day's meals, breakfast first. */
+export type DayGroup<T extends MealTime> = {
+  date: string
+  slots: MealGroup<T>[]
+}
+
+/** A planned meal with its recipe. */
+export type UpcomingMeal = PlannedMeal & { recipe: RecipeSummary }
+
+/** What a notice says: who planned, and the dishes they added. */
+export type PlanNoticeWords = Pick<PlanNoticeView, 'from' | 'meals'>
+
+export type TagMatch = 'any' | 'all'
+
+export type TagFilter = {
+  /** Recipes need one of these tags, or all of them. None means any recipe. */
+  tags: string[]
+  match?: TagMatch
+  /** Recipes with any of these tags are left out. */
+  exclude?: string[]
+}
+
+/** How likely a recipe is to be picked, against 1 for one not had lately. */
+export type Weigh<T> = (candidate: T) => number
+
+/** One way to cook a recipe, such as "Instant Pot" or "Stovetop". */
+export type CookingMethod<S> = {
+  /** What to call it, as "Instant Pot", "Charcoal grill" or "Slow cooker". */
+  name: string
+  /**
+   * The section of its steps, as the recipe names it, such as "Instant Pot
+   * Instructions". Its steps in other sections are parts of it, like a
+   * sauce made only that way.
+   */
+  section: string
+  steps: S[]
+}
+
+/**
+ * A recipe's steps when it gives more than one way to cook it: the steps
+ * every way shares before them, each way's own steps, and the steps every
+ * way shares after them. Every step is in exactly one of them, in order.
+ */
+export type RecipeMethods<S> = {
+  before: S[]
+  methods: CookingMethod<S>[]
+  after: S[]
+}
+
+/** A line of a recipe's list, with the group it's in, like "For the sauce". */
+export type ListLine = {
+  text: string
+  section?: string
+}
+
+/** An ingredient read from a line, as the recipe form holds one. */
+export type IngredientRow = {
+  quantity: string
+  name: string
+  section?: string | null
+}
+
+/** A step read from a line, as the recipe form holds one. */
+export type StepRow = {
+  text: string
+  section?: string | null
+}
+
+/** A step split into the steps it reads as. */
+export type StepSplit = {
+  /** The steps, or only the step when it doesn't split. */
+  parts: string[]
+  /** Whether where they end is a guess, rather than its own numbering. */
+  guessed: boolean
+}
+
+export type ParsedIngredient = {
+  quantity: string
+  name: string
+}
+
+/** A photo made smaller, in base64, with a preview to show. */
+export type ShrunkPhoto = RecipePhoto & { preview: string }
+
+/** A recipe page as the bookmarklet read it in someone's browser. */
+export type CapturedPage = { url: string; html: string; text?: string }

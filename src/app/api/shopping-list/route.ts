@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { requestedPlan, scopeIn } from '@/app/api/meal-plan/requested-plan'
+import { requestedPlan, scopeIn } from '@/app/api/requested-plan'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { dateKeySchema } from '@/schemas/meal-plan-schema'
 import { makeShoppingListSchema } from '@/schemas/shopping-list-schema'

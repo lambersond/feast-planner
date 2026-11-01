@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { bookmarkletFor } from './bookmarklet'
 import { BookmarkletSetup } from './bookmarklet-setup'
-import { bookmarkletFor } from '@/utils/bookmarklet'
 
 const BOOKMARKLET = bookmarkletFor('http://localhost')
 const STORE = 'https://chromewebstore.google.com/detail/feast-planner/abc'

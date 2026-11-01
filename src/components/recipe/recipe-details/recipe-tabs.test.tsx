@@ -2,8 +2,8 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RecipeDetails } from './recipe-details'
 import { RecipeTabs } from './recipe-tabs'
-import { PRIVACY_CONTACT } from '@/components/privacy'
-import type { RecipeDetail } from '@/schemas/recipe-schema'
+import { PRIVACY_CONTACT } from '@/constants'
+import type { RecipeDetail } from '@/schemas/types'
 
 // The actions have their own tests
 jest.mock('../recipe-actions', () => ({ RecipeActions: () => {} }))

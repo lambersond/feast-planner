@@ -1,4 +1,5 @@
-export { Button, buttonStyles } from './button'
+export { Button } from './button'
+export { buttonStyles } from './button-styles'
 export { IconButton } from './icon-button'
 export { LoadingButton } from './loading-button'
 export type { ButtonProps, IconButtonProps } from './types'

@@ -1,24 +1,6 @@
 import { isOnlyMethodHeading, methodLabelOf } from './cooking-methods'
 import { parseIngredient } from './parse-ingredient'
-
-/** A line of a recipe's list, with the group it's in, like "For the sauce". */
-export type ListLine = {
-  text: string
-  section?: string
-}
-
-/** An ingredient read from a line, as the recipe form holds one. */
-export type IngredientRow = {
-  quantity: string
-  name: string
-  section?: string | null
-}
-
-/** A step read from a line, as the recipe form holds one. */
-export type StepRow = {
-  text: string
-  section?: string | null
-}
+import type { IngredientRow, ListLine, StepRow, StepSplit } from './types'
 
 // "For the sauce", "To serve" or "For the garlic butter", as a heading
 const FOR_OR_TO = /^(?:for|to)\s+(?:the\s+)?[a-z][\w\s&,'-]*$/i
@@ -315,14 +297,6 @@ const METHOD_SENTENCES = 3
 // Sentences glued together are split from this long, as they always were,
 // even when there are fewer of them
 const GLUED_METHOD = 300
-
-/** A step split into the steps it reads as. */
-export type StepSplit = {
-  /** The steps, or only the step when it doesn't split. */
-  parts: string[]
-  /** Whether where they end is a guess, rather than its own numbering. */
-  guessed: boolean
-}
 
 /**
  * Splits a step that reads as several, as a method some sites give as one

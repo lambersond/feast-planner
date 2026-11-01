@@ -3,18 +3,8 @@
 import { useState } from 'react'
 import clsx from 'clsx'
 import { CookingPot } from 'lucide-react'
-import Image, { type ImageProps } from 'next/image'
-
-type RecipePictureProps = Pick<ImageProps, 'sizes' | 'loading' | 'preload'> & {
-  /** The photo's address, or nothing for a recipe without one. */
-  src: string
-  /** Empty by default, since the recipe's title is always beside it. */
-  alt?: string
-  /** Classes for the photo, such as a hover effect. */
-  className?: string
-  /** Classes for the cooking pot shown in its place, such as its size. */
-  iconClassName?: string
-}
+import Image from 'next/image'
+import type { RecipePictureProps } from './types'
 
 /**
  * A recipe's photo, filling the frame it's in, or a cooking pot when it has

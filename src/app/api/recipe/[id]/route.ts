@@ -1,32 +1,30 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { z } from 'zod'
+import { recipeNotFound } from './recipe-response'
+import { done } from '@/app/api/responses'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { recipeSchema } from '@/schemas/recipe-schema'
 import { recipeService } from '@/server/recipe'
 import { parseId } from '@/utils/parse-id'
-
-type Context = { params: Promise<{ id: string }> }
-
-const notFound = () =>
-  errorResponse('NOT_FOUND', "That recipe doesn't exist.", 404)
+import type { IdContext } from '@/app/api/types'
 
 // Public recipes can be read without signing in
-export async function GET(req: NextRequest, { params }: Context) {
+export async function GET(req: NextRequest, { params }: IdContext) {
   const { id: rawId } = await params
   const id = parseId(rawId)
-  if (!id) return notFound()
+  if (!id) return recipeNotFound()
 
   const token = await getToken({ req })
   const recipe = await recipeService.getRecipe(id, token?.id)
 
-  return recipe ? NextResponse.json(recipe) : notFound()
+  return recipe ? NextResponse.json(recipe) : recipeNotFound()
 }
 
-export const PUT = withUser<Context>(async (req, { params }, user) => {
+export const PUT = withUser<IdContext>(async (req, { params }, user) => {
   const { id: rawId } = await params
   const id = parseId(rawId)
-  if (!id) return notFound()
+  if (!id) return recipeNotFound()
 
   const parsed = recipeSchema.safeParse(await readJson(req))
   if (!parsed.success) {
@@ -42,12 +40,12 @@ export const PUT = withUser<Context>(async (req, { params }, user) => {
   return NextResponse.json(result)
 })
 
-export const DELETE = withUser<Context>(async (_req, { params }, user) => {
+export const DELETE = withUser<IdContext>(async (_req, { params }, user) => {
   const { id: rawId } = await params
   const id = parseId(rawId)
   if (!id || !(await recipeService.deleteRecipe(user.id, id))) {
-    return notFound()
+    return recipeNotFound()
   }
 
-  return new NextResponse(undefined, { status: 204 })
+  return done()
 })

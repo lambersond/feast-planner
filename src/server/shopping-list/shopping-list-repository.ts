@@ -1,8 +1,10 @@
 import 'server-only'
-import { ownedBy, ownerOf, type PlanScope } from '../household/plan-scope'
+import { ownedBy, ownerOf } from '../household/plan-scope'
 import { NOT_COOKED } from '../meal-plan/meal-plan-repository'
 import prisma from '@/lib/prisma'
-import type { ItemUses } from '@/schemas/shopping-list-schema'
+import type { PlanScope } from '../household/types'
+import type { Db } from '../types'
+import type { AddedItems, NewShoppingList } from './types'
 import type { Prisma } from '@prisma/client'
 
 const listFields = {
@@ -32,29 +34,6 @@ const listFields = {
 export type ShoppingListRow = Prisma.ShoppingListGetPayload<{
   select: typeof listFields
 }>
-
-export type NewShoppingList = {
-  mealIds: number[]
-  /** How many meals, counting dishes eaten together once. */
-  meals: number
-  firstDay: Date
-  lastDay: Date
-  items: {
-    key: string
-    name: string
-    amount: string
-    recipes: string[]
-    mealIds: number[]
-    uses: ItemUses
-    checked: boolean
-  }[]
-}
-
-/** Things the user adds, by name, at the positions they go in. */
-export type NewAddedItem = { key: string; name: string; position: number }
-
-/** Where the list is read and written: the database, or a transaction in it. */
-export type Db = Prisma.TransactionClient
 
 // Far more than anyone plans ahead, as the meal plan lists
 const MAX_MEALS = 500
@@ -222,20 +201,6 @@ export function saveList(
     },
     select: listFields,
   })
-}
-
-/** What adding things to a list changes on it. */
-export type AddedItems = {
-  /** The day the list starts on, when it's new or `newShop`. */
-  day: Date
-  /**
-   * Whether the last shop is over, so a new one starts from `day`, with no
-   * meals and only what they added and hadn't checked off.
-   */
-  newShop: boolean
-  add: NewAddedItem[]
-  /** Things already added, but checked off, that they need again. */
-  uncheck: number[]
 }
 
 /**

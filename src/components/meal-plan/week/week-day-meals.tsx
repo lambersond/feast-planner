@@ -1,14 +1,10 @@
 import { useId } from 'react'
-import { isSameMeal, type MealActions, type WeekViewProps } from './types'
-import { isOpen, WeekCell } from './week-cell'
-import { MEAL_SLOTS } from '@/constants'
-import { caloriesLabel } from '@/utils/calories'
+import { caloriesLabel } from '../utils/calories'
+import { isSameMeal } from '../utils/meals'
+import { dayMeals } from './utils'
+import { WeekCell } from './week-cell'
 import { dayName, shortDate } from '@/utils/meal-schedule'
-
-type WeekDayMealsProps = MealActions & {
-  date: string
-  meals: ReturnType<WeekViewProps['mealsOn']>
-}
+import type { WeekDayMealsProps } from './types'
 
 /**
  * One day of the week, meal by meal: each meal with anything planned, or
@@ -23,13 +19,7 @@ export function WeekDayMeals({
 }: Readonly<WeekDayMealsProps>) {
   const headingId = useId()
   const calories = meals && caloriesLabel(meals)
-  const slots = (meals ? MEAL_SLOTS : []).flatMap(slot => {
-    const time = { date, slot }
-    const dishes = meals?.filter(meal => meal.slot === slot) ?? []
-    return dishes.length > 0 || isOpen(time, dishes, now)
-      ? [{ time, dishes }]
-      : []
-  })
+  const slots = meals ? dayMeals(date, meals, now) : []
 
   return (
     <section aria-labelledby={headingId} className='flex flex-col gap-2.5'>

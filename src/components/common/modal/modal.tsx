@@ -1,44 +1,12 @@
 'use client'
 
-import { useRef, useEffect, useId, useState } from 'react'
+import { useId } from 'react'
 import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { IconButton } from '../button'
+import { useHeaderHeight } from './use-header-height'
+import { useModalFocus } from './use-modal-focus'
 import type { ModalProps } from './types'
-
-const FOCUSABLE = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(',')
-
-// Open modals, newest last, so Escape only closes the one on top
-const openModals: string[] = []
-
-// Tab and Shift+Tab cycle through the modal instead of the page behind. Focus
-// that fell out, say because the button that had it went away, comes back in.
-function keepFocusInside(panel: HTMLElement, event: KeyboardEvent) {
-  const focusable = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)]
-  const first = focusable[0]
-  const last = focusable.at(-1)
-  const active = document.activeElement
-
-  if (!first || !last) {
-    event.preventDefault()
-  } else if (!panel.contains(active)) {
-    event.preventDefault()
-    ;(event.shiftKey ? last : first).focus()
-  } else if (event.shiftKey && (active === first || active === panel)) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && active === last) {
-    event.preventDefault()
-    first.focus()
-  }
-}
 
 export function Modal({ isOpen, ...props }: Readonly<ModalProps>) {
   if (!isOpen) return
@@ -60,65 +28,8 @@ function OpenModal({
   closeOnBackdropClick = true,
 }: Readonly<Omit<ModalProps, 'isOpen'>>) {
   const id = useId()
-  const headerRef = useRef<HTMLDivElement>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
-  const [headerHeight, setHeaderHeight] = useState(52)
-  // Read on the first render, before anything inside the modal takes focus
-  const [opener] = useState(() =>
-    typeof document === 'undefined' ? undefined : document.activeElement,
-  )
-
-  useEffect(() => {
-    if (!headerRef.current) return
-
-    const updateHeaderHeight = () => {
-      if (headerRef.current) {
-        setHeaderHeight(headerRef.current.offsetHeight)
-      }
-    }
-
-    updateHeaderHeight()
-
-    const resizeObserver = new ResizeObserver(updateHeaderHeight)
-    resizeObserver.observe(headerRef.current)
-
-    return () => {
-      resizeObserver.disconnect()
-    }
-  }, [headerClassName])
-
-  // Focus moves into the modal, and back to what opened it on close
-  useEffect(() => {
-    const panel = panelRef.current
-    if (!panel) return
-
-    openModals.push(id)
-    if (!panel.contains(document.activeElement)) panel.focus()
-
-    return () => {
-      const index = openModals.lastIndexOf(id)
-      if (index !== -1) openModals.splice(index, 1)
-      // Strict Mode reruns effects with the modal still on the page
-      if (!panel.isConnected && opener instanceof HTMLElement) opener.focus()
-    }
-  }, [id, opener])
-
-  // The modal on top handles Escape, unless something inside used it, and
-  // Tab. Listening on the document catches keys pressed when focus fell out.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const panel = panelRef.current
-      if (!panel || openModals.at(-1) !== id) return
-
-      if (event.key === 'Tab') keepFocusInside(panel, event)
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      event.preventDefault()
-      onClose()
-    }
-
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [id, onClose])
+  const { headerRef, headerHeight } = useHeaderHeight(headerClassName)
+  const panelRef = useModalFocus(id, onClose)
 
   const headerClassNames = clsx(
     'flex justify-between items-center p-3',

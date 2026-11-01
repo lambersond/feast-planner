@@ -9,23 +9,18 @@ import {
 import { firstName } from '../household/member-name'
 import * as repository from './plan-notice-repository'
 import { PLAN_NOTICE_LIMITS as LIMITS } from '@/constants'
-import {
-  dateKeySchema,
-  mealSlotSchema,
-  type PlannedMeal,
-} from '@/schemas/meal-plan-schema'
+import { dateKeySchema, mealSlotSchema } from '@/schemas/meal-plan-schema'
 import { pushService } from '@/server/push'
 import { compareMealTimes } from '@/utils/meal-schedule'
 import { planNoticeText, planNoticeUrl } from '@/utils/plan-notice'
-import type { PlanScope } from '../household/plan-scope'
+import type { Db } from '../types'
+import type { HouseholdPlan, NewPlanNotice } from './types'
 import type {
+  PlannedMeal,
   PlanNoticeMeal,
   PlanNoticeView,
   PushMessage,
-} from '@/schemas/household-schema'
-
-/** A household's meal plan, as someone in it planned on it. */
-export type HouseholdPlan = Extract<PlanScope, { name: 'household' }>
+} from '@/schemas/types'
 
 // What a notice keeps of each dish, as it was written
 const storedMealsSchema = z.array(
@@ -75,7 +70,7 @@ function withDishes(had: PlanNoticeMeal[], adding: PlanNoticeMeal[]) {
 }
 
 /** The dishes the meals added are, by their recipes' titles. */
-async function dishesOf(added: PlannedMeal[], db: repository.Db) {
+async function dishesOf(added: PlannedMeal[], db: Db) {
   const titles = await repository.findRecipeTitles(
     [...new Set(added.map(meal => meal.recipeId))],
     db,
@@ -99,9 +94,9 @@ type Told = { userId: number; from: string; meals: PlanNoticeMeal[] }
  */
 async function addTo(
   latest: { id: number; meals: Prisma.JsonValue },
-  notice: repository.NewPlanNotice,
+  notice: NewPlanNotice,
   now: Date,
-  db: repository.Db,
+  db: Db,
 ): Promise<Told | undefined> {
   const { userId, actorName, meals } = notice
   const had = storedMeals(latest.meals)
@@ -123,9 +118,9 @@ async function addTo(
  * every dish, so nothing changed.
  */
 async function tellMember(
-  notice: repository.NewPlanNotice,
+  notice: NewPlanNotice,
   now: Date,
-  db: repository.Db,
+  db: Db,
 ): Promise<Told | undefined> {
   const { userId, householdId, actorId, actorName, meals } = notice
   const latest = await repository.findLatestFrom(
@@ -244,7 +239,7 @@ async function readNotices(
   userId: number,
   householdId: number | undefined,
   now: Date,
-  db?: repository.Db,
+  db?: Db,
 ) {
   const since = keptSince(now)
   await repository.deleteOldNotices(userId, since, LIMITS.kept, db)

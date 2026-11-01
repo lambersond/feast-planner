@@ -2,6 +2,7 @@
 import * as repository from './draft-repository'
 import { deleteDraft, getDraft, listDrafts, saveDraft } from './draft-service'
 import { MAX_DRAFTS } from '@/constants'
+import type { DraftRow } from './types'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 
 jest.mock('server-only', () => ({}))
@@ -27,7 +28,7 @@ const recipe = (changes: Partial<RecipeInput> = {}) =>
     ...changes,
   }) as RecipeInput
 
-const row = (changes: Partial<repository.DraftRow> = {}) => ({
+const row = (changes: Partial<DraftRow> = {}) => ({
   id: 9,
   sourceUrl: 'https://soup.example.com/tomato',
   recipe: recipe(),

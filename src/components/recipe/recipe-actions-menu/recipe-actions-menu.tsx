@@ -1,16 +1,11 @@
 import clsx from 'clsx'
 import { CalendarPlus, Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { isAnotherMembers } from '../added-by'
+import { useDeleteRecipe } from '../hooks/use-delete-recipe'
 import { Menu, type Option, Popover, usePopover } from '@/components/common'
-import { useDeleteRecipe } from '@/hooks/use-delete-recipe'
 import { useModals } from '@/hooks/use-modals'
-import type { RecipeSummary } from '@/schemas/recipe-schema'
-
-type RecipeActionsMenuProps = {
-  recipe: RecipeSummary
-  /** Styles for the button that opens it, which differ on a photo. */
-  className?: string
-}
+import type { RecipeActionsMenuProps } from './types'
+import type { RecipeSummary } from '@/schemas/types'
 
 function Actions({ recipe }: Readonly<{ recipe: RecipeSummary }>) {
   const { setOpen } = usePopover()

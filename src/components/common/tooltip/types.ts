@@ -11,3 +11,12 @@ export type TooltipProps = {
   // much larger than what's visible.
   anchor?: Element | null
 }
+
+export type TooltipOptions = {
+  placement?: Placement
+  anchor?: Element | null
+}
+
+export type TooltipContainerProps = {
+  children: React.ReactNode
+} & TooltipOptions

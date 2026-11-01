@@ -5,31 +5,18 @@ import * as mealPlans from '../meal-plan/meal-plan-repository'
 import * as noticeRepository from '../plan-notice/plan-notice-repository'
 import { libraryRecipeIds } from '../recipe/recipe-access'
 import * as repository from './household-repository'
-import { firstName, type Named, nameOf } from './member-name'
+import { firstName, nameOf } from './member-name'
 import { HOUSEHOLD_LIMITS as LIMITS } from '@/constants'
 import { planNoticeService } from '@/server/plan-notice'
 import { pushService } from '@/server/push'
-import type { PlanScope } from './plan-scope'
+import type { Db } from '../types'
+import type { HouseholdFailure, Named, PlanScope } from './types'
 import type {
   Household,
   HouseholdState,
   Invitation,
   PushMessage,
-} from '@/schemas/household-schema'
-
-export type HouseholdFailure = {
-  error:
-    | 'ALREADY_IN_HOUSEHOLD'
-    | 'NO_HOUSEHOLD'
-    | 'NOT_FOUND'
-    | 'NOT_OWNER'
-    | 'NOT_ALLOWED'
-    | 'SELF_INVITE'
-    | 'ALREADY_MEMBER'
-    | 'HOUSEHOLD_FULL'
-    | 'INVITE_LIMIT'
-  message: string
-}
+} from '@/schemas/types'
 
 const refusal = (
   error: HouseholdFailure['error'],
@@ -156,7 +143,7 @@ async function accountOf(userId: number) {
 }
 
 /** The ids of a household's members, the owner first. */
-async function memberIds(householdId: number, db: repository.Db) {
+async function memberIds(householdId: number, db: Db) {
   const household = await repository.findMembers(householdId, db)
   return household?.members.map(member => member.userId) ?? []
 }
@@ -249,11 +236,7 @@ function plansAfterLeaving(
  * each meal on a plan from the library, so a meal made with one could be
  * neither seen nor taken off, while it still went on the shopping list.
  */
-async function seenByAny(
-  people: number[],
-  recipeIds: number[],
-  db: repository.Db,
-) {
+async function seenByAny(people: number[], recipeIds: number[], db: Db) {
   const seen = new Set<number>()
   for (const userId of people) {
     const unseen = recipeIds.filter(id => !seen.has(id))
@@ -276,7 +259,7 @@ async function dropMealsOutOfSight(
   leaverId: number,
   remaining: number[],
   now: Date,
-  db: repository.Db,
+  db: Db,
 ) {
   const from = upcomingFrom(now)
   for (const plan of plansAfterLeaving(householdId, leaverId, remaining)) {
@@ -345,7 +328,7 @@ async function addOrRenewInvite(
   userId: number,
   email: string,
   now: Date,
-  db: repository.Db,
+  db: Db,
 ): Promise<HouseholdFailure | { notification?: PushMessage }> {
   const household = await repository.findMembers(householdId, db)
   const members = household?.members ?? []

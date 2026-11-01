@@ -1,6 +1,7 @@
 import 'server-only'
 import prisma from '@/lib/prisma'
 import { type RecipeInput, recipeSchema } from '@/schemas/recipe-schema'
+import type { CachedImport, ReadMethod } from './types'
 import type { ImportMethod, Prisma } from '@prisma/client'
 
 const DAY_MS = 86_400_000
@@ -20,17 +21,6 @@ function readerOf(recipe: Prisma.JsonValue) {
     return
   }
   return typeof recipe.reader === 'number' ? recipe.reader : undefined
-}
-
-/** How the recipe was read from its page. */
-export type ReadMethod = 'markup' | 'ai'
-
-export type CachedImport = {
-  id: number
-  /** Every link known to lead to the page. */
-  urls: string[]
-  recipe: RecipeInput
-  method: ReadMethod
 }
 
 const fromStored = (method: ImportMethod): ReadMethod =>
@@ -97,12 +87,17 @@ export async function saveImport(entry: {
     select: { id: true, urls: true },
   })
 
+  // Nothing is read back, so only the id, not the recipe just written
   await (earlier
     ? prisma.recipeImport.update({
         where: { id: earlier.id },
         data: { ...data, urls: union(earlier.urls, entry.urls) },
+        select: { id: true },
       })
-    : prisma.recipeImport.create({ data: { ...data, urls: entry.urls } }))
+    : prisma.recipeImport.create({
+        data: { ...data, urls: entry.urls },
+        select: { id: true },
+      }))
 }
 
 /**
@@ -116,6 +111,7 @@ export async function addImportUrls(found: CachedImport, urls: string[]) {
   await prisma.recipeImport.update({
     where: { id: found.id },
     data: { urls: { push: added } },
+    select: { id: true },
   })
 }
 

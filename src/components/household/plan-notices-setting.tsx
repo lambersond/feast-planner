@@ -1,19 +1,9 @@
 'use client'
 
-import { useId, useRef, useState } from 'react'
-import { updateHouseholdState } from './household-state'
+import { useId } from 'react'
 import { CARD, CARD_HEADING } from './styles'
+import { usePlanNoticesSetting } from './use-plan-notices-setting'
 import { Alert, Switch } from '@/components/common'
-import { setPlanNotices } from '@/utils/household-api'
-
-const errorMessage = (error: unknown) =>
-  error instanceof Error
-    ? error.message
-    : 'That setting couldn’t be saved. Try again.'
-
-// Shown at once, in the bell's household state too
-const show = (planNotices: boolean) =>
-  updateHouseholdState(state => ({ ...state, planNotices }))
 
 /**
  * Whether the person is told when someone else in the household plans
@@ -25,25 +15,7 @@ export function PlanNoticesSetting({ on }: Readonly<{ on: boolean }>) {
   const headingId = useId()
   const switchId = useId()
   const hintId = useId()
-  const saving = useRef(false)
-  const [said, setSaid] = useState('')
-  const [error, setError] = useState<string>()
-
-  const change = async (next: boolean) => {
-    if (saving.current) return
-    saving.current = true
-    setSaid('')
-    setError(undefined)
-    show(next)
-    try {
-      await setPlanNotices(next)
-      setSaid('Saved')
-    } catch (error_) {
-      show(!next)
-      setError(errorMessage(error_))
-    }
-    saving.current = false
-  }
+  const { said, error, change } = usePlanNoticesSetting()
 
   return (
     <section aria-labelledby={headingId} className={CARD}>

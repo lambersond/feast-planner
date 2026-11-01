@@ -1,23 +1,22 @@
 import { act, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { planOwner, PlanScopeSwitch } from '.'
+import {
+  loadHouseholdState,
+  resetHouseholdState,
+  updateHouseholdState,
+} from '@/hooks/household-state'
 import {
   choosePlanFor,
   choosePlanScope,
   forgetPlanScope,
   notePlanScope,
-  planOwner,
-  PlanScopeSwitch,
   usePlanScope,
   usePlanToLoad,
-} from '.'
-import {
-  loadHouseholdState,
-  resetHouseholdState,
-  updateHouseholdState,
-} from '@/components/household/household-state'
+} from '@/hooks/plan-scope'
 import { householdState as stateOf } from '@/utils/household-fixtures'
-import type { Household, HouseholdState } from '@/schemas/household-schema'
+import type { Household, HouseholdState } from '@/schemas/types'
 
 jest.mock('next/navigation', () => ({
   usePathname: jest.fn(),

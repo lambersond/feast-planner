@@ -1,3 +1,16 @@
+export type IconButtonSize = 'sm' | 'md' | 'lg' | 'xl'
+
+export type IconButtonIntent =
+  | 'primary'
+  | 'normal'
+  | 'warning'
+  | 'danger'
+  | 'success'
+  | 'info'
+  | 'custom'
+  | 'text-primary'
+  | 'text-secondary'
+
 export type IconButtonProps = {
   icon: React.ElementType
   actionIcon?: React.ElementType
@@ -6,19 +19,22 @@ export type IconButtonProps = {
   /** What the button does, for screen readers. Defaults to the tooltip. */
   label?: string
   disabled?: boolean
-  size?: 'sm' | 'md' | 'lg' | 'xl'
-  intent?:
-    | 'primary'
-    | 'normal'
-    | 'warning'
-    | 'danger'
-    | 'success'
-    | 'info'
-    | 'custom'
-    | 'text-primary'
-    | 'text-secondary'
+  size?: IconButtonSize
+  intent?: IconButtonIntent
   className?: string
 }
+
+export type LoadingButtonProps =
+  React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    Icon?: React.ReactNode
+    loadedText?: string
+    loadedTextDurationMs?: number
+    loadingIconClasses?: string
+    hasEdit?: boolean
+  }
+
+/** Running what was clicked, just done with it, or neither. */
+export type LoadingState = 'idle' | 'loading' | 'loaded'
 
 export type ButtonVariant =
   'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-ghost'

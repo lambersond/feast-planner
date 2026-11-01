@@ -3,18 +3,20 @@ import userEvent from '@testing-library/user-event'
 import { redirect, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { PlanMealsPage } from './plan-meals-page'
-import { resetHouseholdState } from '@/components/household/household-state'
-import { forgetPlanScope } from '@/components/plan-scope'
-import { ModalProvider } from '@/hooks/use-modals'
-import {
-  PlannedMealsProvider,
-  useLoadPlannedMeals,
-} from '@/hooks/use-planned-meals'
-import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import { ModalProvider } from '@/components/modals/modal-provider'
+import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
+import { resetHouseholdState } from '@/hooks/household-state'
+import { forgetPlanScope } from '@/hooks/plan-scope'
+import { useLoadPlannedMeals } from '@/hooks/use-planned-meals'
+import { useLoadRecipes } from '@/hooks/use-recipes'
 import { householdState } from '@/utils/household-fixtures'
-import type { HouseholdState } from '@/schemas/household-schema'
-import type { PlannedMeal, RecentMeal } from '@/schemas/meal-plan-schema'
-import type { RecipeSummary } from '@/schemas/recipe-schema'
+import type {
+  HouseholdState,
+  PlannedMeal,
+  RecentMeal,
+  RecipeSummary,
+} from '@/schemas/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 // The address has no plan in it, which the plan switch would choose

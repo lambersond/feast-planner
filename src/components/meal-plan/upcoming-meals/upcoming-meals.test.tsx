@@ -1,19 +1,20 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UpcomingMeals } from './upcoming-meals'
-import { resetHouseholdState } from '@/components/household/household-state'
-import { forgetPlanScope } from '@/components/plan-scope'
+import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
+import { resetHouseholdState } from '@/hooks/household-state'
+import { forgetPlanScope } from '@/hooks/plan-scope'
 import { useModals } from '@/hooks/use-modals'
-import {
-  PlannedMealsProvider,
-  useLoadPlannedMeals,
-  useMealHistory,
-} from '@/hooks/use-planned-meals'
-import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import { useLoadPlannedMeals, useMealHistory } from '@/hooks/use-planned-meals'
+import { useLoadRecipes } from '@/hooks/use-recipes'
 import { householdState } from '@/utils/household-fixtures'
-import type { HouseholdState } from '@/schemas/household-schema'
-import type { PlannedMeal, RecentMeal } from '@/schemas/meal-plan-schema'
-import type { RecipeSummary } from '@/schemas/recipe-schema'
+import type {
+  HouseholdState,
+  PlannedMeal,
+  RecentMeal,
+  RecipeSummary,
+} from '@/schemas/types'
 
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
 // The address has no plan in it, which the plan switch would choose

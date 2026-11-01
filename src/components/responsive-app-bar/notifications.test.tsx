@@ -5,15 +5,15 @@ import { useSession } from 'next-auth/react'
 import { ResponsiveAppBar } from './responsive-app-bar'
 import Notifications from './sections/notifications'
 import { HouseholdPage } from '@/components/household'
-import { resetHouseholdState } from '@/components/household/household-state'
-import { ModalProvider } from '@/hooks/use-modals'
+import { ModalProvider } from '@/components/modals/modal-provider'
+import { resetHouseholdState } from '@/hooks/household-state'
 import { householdState } from '@/utils/household-fixtures'
 import type {
   Household,
   HouseholdState,
   Invitation,
   PlanNoticeView,
-} from '@/schemas/household-schema'
+} from '@/schemas/types'
 
 jest.mock('next-auth/react', () => ({
   signIn: jest.fn(),

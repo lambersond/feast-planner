@@ -1,25 +1,7 @@
 import { compareMealTimes, mealWhen } from '@/utils/meal-schedule'
+import type { ListGroup } from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { ShoppingListItem } from '@/schemas/shopping-list-schema'
-
-/** How the list is laid out: each item once, A to Z, or by meal or dish. */
-export type Grouping = 'item' | 'meal' | 'dish'
-
-/** One thing a meal or dish needs, and how much of it. */
-export type GroupRow = {
-  item: ShoppingListItem
-  amount: string
-  /** Which dishes need it, when it's for some of the meal's dishes. */
-  note: string
-}
-
-export type ListGroup = {
-  key: string
-  title: string
-  /** Such as the meal's dishes, or how many meals a dish is planned for. */
-  detail: string
-  rows: GroupRow[]
-}
+import type { ShoppingListItem } from '@/schemas/types'
 
 const byName = (a: string, b: string) => a.localeCompare(b)
 
@@ -136,15 +118,17 @@ export function groupsByDish(items: ShoppingListItem[], added: string) {
   return [...addedGroups(items, added), ...dishes]
 }
 
+/** A thing to buy, with how much of it when that's known, for copying. */
+export const itemLine = (name: string, amount: string) =>
+  amount ? `${name}, ${amount}` : name
+
 /** What's left to buy, under each group's title, for copying. */
 export function groupedText(groups: ListGroup[]) {
   return groups
     .flatMap(({ title, rows }) => {
       const left = rows.filter(({ item }) => !item.checked)
       if (left.length === 0) return []
-      const lines = left.map(({ item, amount }) =>
-        amount ? `${item.name}, ${amount}` : item.name,
-      )
+      const lines = left.map(({ item, amount }) => itemLine(item.name, amount))
       return [[title, ...lines].join('\n')]
     })
     .join('\n\n')

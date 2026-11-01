@@ -4,7 +4,7 @@ import * as householdRepository from '../household/household-repository'
 import { libraryRecipeIds, visibleRecipeIds } from '../recipe/recipe-access'
 import * as mealPlanService from './meal-plan-service'
 import prismaClient from '@/lib/prisma'
-import type { PlanScope } from '../household/plan-scope'
+import type { PlanScope } from '../household/types'
 import type { PrismaClient } from '@prisma/client'
 
 jest.mock('@/lib/prisma', () => ({

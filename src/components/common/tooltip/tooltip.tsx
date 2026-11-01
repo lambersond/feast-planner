@@ -6,99 +6,20 @@ import {
   forwardRef,
   isValidElement,
   useContext,
-  useLayoutEffect,
-  useMemo,
-  useState,
 } from 'react'
-import {
-  useFloating,
-  autoUpdate,
-  offset,
-  flip,
-  shift,
-  useHover,
-  useFocus,
-  useDismiss,
-  useRole,
-  useInteractions,
-  useMergeRefs,
-  FloatingPortal,
-  type Placement,
-} from '@floating-ui/react'
-import type { TooltipProps } from './types'
+import { useMergeRefs, FloatingPortal } from '@floating-ui/react'
+import { type TooltipState, useTooltip } from './use-tooltip'
+import type { TooltipContainerProps, TooltipProps } from './types'
 
-interface TooltipOptions {
-  placement?: Placement
-  anchor?: Element | null
-}
-
-function useTooltip({ placement = 'top', anchor }: TooltipOptions = {}) {
-  const [open, setOpen] = useState(false)
-
-  const data = useFloating({
-    placement,
-    open,
-    onOpenChange: setOpen,
-    whileElementsMounted: autoUpdate,
-    middleware: [
-      offset(8),
-      flip({
-        crossAxis: placement.includes('-'),
-        fallbackAxisSideDirection: 'start',
-        padding: 8,
-      }),
-      shift({ padding: 8 }),
-    ],
-  })
-
-  const context = data.context
-
-  const { setPositionReference } = data.refs
-  useLayoutEffect(() => {
-    if (anchor) setPositionReference(anchor)
-  }, [anchor, setPositionReference])
-
-  const hover = useHover(context, {
-    move: false,
-    enabled: true,
-    delay: {
-      open: 200,
-      close: 50,
-    },
-  })
-  const focus = useFocus(context, {
-    enabled: true,
-  })
-  const dismiss = useDismiss(context)
-  const role = useRole(context, { role: 'tooltip' })
-
-  const interactions = useInteractions([hover, focus, dismiss, role])
-
-  return useMemo(
-    () => ({
-      open,
-      setOpen,
-      ...interactions,
-      ...data,
-    }),
-    [open, setOpen, interactions, data],
-  )
-}
-
-type ContextType = ReturnType<typeof useTooltip> | undefined
-
-const TooltipContext = createContext<ContextType>(undefined)
+const TooltipContext = createContext<TooltipState | undefined>(undefined)
 
 const useTooltipContext = () => {
   const context = useContext(TooltipContext)
 
-  return context as ReturnType<typeof useTooltip>
+  return context as TooltipState
 }
 
-function TooltipContainer({
-  children,
-  ...options
-}: { children: React.ReactNode } & TooltipOptions) {
+function TooltipContainer({ children, ...options }: TooltipContainerProps) {
   const tooltip = useTooltip(options)
   return (
     <TooltipContext.Provider value={tooltip}>

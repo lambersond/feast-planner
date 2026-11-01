@@ -2,14 +2,8 @@
 
 import { useId } from 'react'
 import { useChosenMethod } from './chosen-method'
-import { type Step, StepList } from './step-list'
-import type { RecipeMethods } from '@/utils/cooking-methods'
-
-type MethodChoiceProps = {
-  names: string[]
-  chosen: string
-  onChoose: (name: string) => void
-}
+import { StepList } from './step-list'
+import type { MethodChoiceProps, MethodStepsProps } from './types'
 
 // Which way to cook it, as a row of options that wraps where the names
 // don't fit on one line, as on phones
@@ -46,13 +40,6 @@ function MethodChoice({
   )
 }
 
-type MethodStepsProps = {
-  recipeId: number
-  methods: RecipeMethods<Step>
-  /** The method shown until another's chosen on this device. */
-  defaultMethod: string
-}
-
 /**
  * The steps of a recipe that gives more than one way to cook it: the steps
  * every way shares, a choice of the ways, and the chosen way's steps, then
@@ -80,23 +67,4 @@ export function MethodSteps({
       <StepList steps={after} first={before.length + method.steps.length + 1} />
     </>
   )
-}
-
-type ShownStepCountProps = {
-  recipeId: number
-  /** How many steps show with each method, by its name. */
-  counts: { name: string; count: number }[]
-  defaultMethod: string
-}
-
-/** How many steps show with the method chosen, as the steps' tab says. */
-export function ShownStepCount({
-  recipeId,
-  counts,
-  defaultMethod,
-}: Readonly<ShownStepCountProps>) {
-  const names = counts.map(({ name }) => name)
-  const [chosen] = useChosenMethod(recipeId, names, defaultMethod)
-
-  return counts.find(({ name }) => name === chosen)?.count
 }

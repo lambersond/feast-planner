@@ -1,16 +1,17 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { forgetPlanScope } from '@/components/plan-scope'
-import { ModalProvider, useModals } from '@/hooks/use-modals'
+import { ModalProvider } from '@/components/modals/modal-provider'
+import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
+import { forgetPlanScope } from '@/hooks/plan-scope'
+import { useModals } from '@/hooks/use-modals'
 import {
-  PlannedMealsProvider,
   useLoadPlannedMeals,
   useUpcomingMeals,
 } from '@/hooks/use-planned-meals'
-import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import { useLoadRecipes } from '@/hooks/use-recipes'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { PlannedMeal, RecentMeal } from '@/schemas/meal-plan-schema'
-import type { RecipeSummary } from '@/schemas/recipe-schema'
+import type { PlannedMeal, RecentMeal, RecipeSummary } from '@/schemas/types'
 
 function recipe(id: number, title: string, tags: string[]): RecipeSummary {
   return {

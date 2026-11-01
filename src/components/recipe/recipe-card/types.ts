@@ -1,4 +1,4 @@
-import type { RecipeSummary } from '@/schemas/recipe-schema'
+import type { RecipeSummary } from '@/schemas/types'
 
 export type RecipeCardProps = {
   recipe: RecipeSummary

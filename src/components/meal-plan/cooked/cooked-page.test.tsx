@@ -2,21 +2,23 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { CookedPage } from './cooked-page'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
 import {
   loadHouseholdState,
   resetHouseholdState,
-} from '@/components/household/household-state'
-import { forgetPlanScope } from '@/components/plan-scope'
+} from '@/hooks/household-state'
+import { forgetPlanScope } from '@/hooks/plan-scope'
 import { useModals } from '@/hooks/use-modals'
-import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import { useLoadRecipes } from '@/hooks/use-recipes'
 import { householdState } from '@/utils/household-fixtures'
-import type { HouseholdState, PlanScopeName } from '@/schemas/household-schema'
+import type { PlanScopeName } from '@/schemas/household-schema'
 import type {
   CookedMeal,
   CookedMeals,
+  HouseholdState,
   PlannedMeal,
-} from '@/schemas/meal-plan-schema'
-import type { RecipeSummary } from '@/schemas/recipe-schema'
+  RecipeSummary,
+} from '@/schemas/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 // The address has no plan in it, which the plan switch would choose

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { fromElsewhere, refused } from '../household-response'
+import { refused } from '@/app/api/household-response'
+import { fromElsewhere } from '@/app/api/responses'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { inviteSchema } from '@/schemas/household-schema'
 import { householdService } from '@/server/household'

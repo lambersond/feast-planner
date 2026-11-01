@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { done, fromElsewhere } from '@/app/api/household/household-response'
+import { done, fromElsewhere } from '@/app/api/responses'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import {
   forgetDeviceSchema,

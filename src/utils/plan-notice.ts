@@ -3,30 +3,23 @@ import {
   dateLabel,
   dayName,
   daysBetween,
-  type MealTime,
-  mealWhen,
+  mealPhrase,
   SLOT_LABELS,
   shortDate,
   toDateKey,
   weekStart,
 } from './meal-schedule'
-import type { PlanNoticeView } from '@/schemas/household-schema'
-
-/** What a notice says: who planned, and the dishes they added. */
-export type PlanNoticeWords = Pick<PlanNoticeView, 'from' | 'meals'>
+import type { MealTime, PlanNoticeWords } from './types'
 
 // A meal is one of a day's: dishes eaten together count once
 const mealKey = ({ date, slot }: MealTime) => `${date} ${slot}`
-
-const lowerFirst = (text: string) =>
-  text.charAt(0).toLowerCase() + text.slice(1)
 
 /**
  * A meal as said in a sentence, such as "dinner tonight" or "lunch on
  * Monday", or without `now` its date, such as "dinner on Tue, Oct 28".
  */
 function whichMeal(meal: MealTime, now?: Date) {
-  if (now) return lowerFirst(mealWhen(meal, now))
+  if (now) return mealPhrase(meal, now)
   return `${SLOT_LABELS[meal.slot].toLowerCase()} on ${dateLabel(meal.date)}`
 }
 

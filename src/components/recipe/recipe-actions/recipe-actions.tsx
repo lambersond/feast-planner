@@ -1,126 +1,21 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import {
-  CalendarPlus,
-  Copy,
-  Ellipsis,
-  Globe,
-  Lock,
-  Pencil,
-  Trash2,
-} from 'lucide-react'
+import { useState } from 'react'
+import { CalendarPlus, Copy, Globe, Lock, Pencil, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { usePhotoBusy } from '../recipe-details/photo-busy'
-import {
-  Alert,
-  Button,
-  buttonStyles,
-  LoadingButton,
-  Menu,
-  type Option,
-  Popover,
-  usePopover,
-} from '@/components/common'
-import { useDeleteRecipe } from '@/hooks/use-delete-recipe'
+import { useDeleteRecipe } from '../hooks/use-delete-recipe'
+import { usePhotoBusy } from '../hooks/use-photo-busy'
+import { MoreMenu } from './more-menu'
+import { useCopyLink } from './use-copy-link'
+import { copyPageLink } from './utils'
+import { Alert, Button, buttonStyles, LoadingButton } from '@/components/common'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import { useRecipes } from '@/hooks/use-recipes'
-import { type MealTime, mealWhen } from '@/utils/meal-schedule'
-import type { RecipeDetail } from '@/schemas/recipe-schema'
-
-// Throws when the clipboard is blocked, so the button doesn't claim success
-function copyPageLink() {
-  return navigator.clipboard.writeText(globalThis.location.href)
-}
-
-// Such as "dinner tonight", to go in the middle of a sentence
-function mealPhrase(time: MealTime, now: Date) {
-  const when = mealWhen(time, now)
-  return when.charAt(0).toLowerCase() + when.slice(1)
-}
-
-type MoreMenuProps = {
-  recipe: RecipeDetail
-  isAuthor: boolean
-  /** While a photo added on the page is saved, for the form to have it. */
-  editDisabled: boolean
-  onCopy: VoidFunction
-  onEdit: VoidFunction
-  onDelete: VoidFunction
-}
-
-// On phones, everything but Add to plan, under whether the recipe is public
-function MoreMenu({
-  recipe,
-  isAuthor,
-  editDisabled,
-  onCopy,
-  onEdit,
-  onDelete,
-}: Readonly<MoreMenuProps>) {
-  const { setOpen } = usePopover()
-
-  // The menu closes first, and focus goes back to its button
-  const then = (action: VoidFunction) => () => {
-    setOpen(false)
-    action()
-  }
-
-  const options: Option[] = [
-    ...(recipe.public
-      ? [
-          {
-            label: 'Copy link',
-            icon: <Copy className='size-4' />,
-            onClick: then(onCopy),
-          },
-        ]
-      : []),
-    ...(isAuthor
-      ? [
-          {
-            label: 'Edit',
-            icon: <Pencil className='size-4' />,
-            disabled: editDisabled,
-            onClick: then(onEdit),
-          },
-          {
-            label: 'Delete',
-            icon: <Trash2 className='size-4' />,
-            color: 'danger' as const,
-            divider: true,
-            onClick: then(onDelete),
-          },
-        ]
-      : []),
-  ]
-
-  // Its author sees whether it's public; anyone else can only copy the link
-  if (!isAuthor) return <Menu options={options} />
-
-  return (
-    <Menu
-      options={[
-        {
-          key: 'recipe',
-          label: recipe.public ? 'Public' : 'Private',
-          icon: recipe.public ? (
-            <Globe className='size-4' />
-          ) : (
-            <Lock className='size-4' />
-          ),
-          showHeader: true,
-          options,
-        },
-      ]}
-    />
-  )
-}
-
-// How long "Link copied" shows, after copying from the menu
-const COPIED_FOR_MS = 3000
+import { mealPhrase } from '@/utils/meal-schedule'
+import type { RecipeDetail } from '@/schemas/types'
+import type { MealTime } from '@/utils/types'
 
 /**
  * Planning it, visibility, and the author's edit, delete and share actions.
@@ -138,7 +33,7 @@ export function RecipeActions({
   // Edit opens the recipe as the page has it, so waits for a photo being added
   const photoBusy = usePhotoBusy()
   const [planned, setPlanned] = useState<MealTime>()
-  const [copied, setCopied] = useState<'copied' | 'failed'>()
+  const { copied, onCopy } = useCopyLink()
   // Only recipes in someone's library, theirs and their household's, can
   // go on a plan
   const saved = recipes.some(own => own.id === recipe.id)
@@ -158,20 +53,6 @@ export function RecipeActions({
   const onDelete = () => {
     confirmDelete(recipe, () => router.push('/my-recipes'))
   }
-
-  // The menu closes as the link is copied, so the page says it worked
-  const onCopy = () => {
-    copyPageLink().then(
-      () => setCopied('copied'),
-      () => setCopied('failed'),
-    )
-  }
-
-  useEffect(() => {
-    if (copied !== 'copied') return
-    const timer = setTimeout(() => setCopied(undefined), COPIED_FOR_MS)
-    return () => clearTimeout(timer)
-  }, [copied])
 
   return (
     <>
@@ -235,28 +116,14 @@ export function RecipeActions({
         </div>
         {(isAuthor || recipe.public) && (
           <div className='md:hidden'>
-            <Popover
-              asChild
-              placement='bottom-end'
-              content={
-                <MoreMenu
-                  recipe={recipe}
-                  isAuthor={isAuthor}
-                  editDisabled={photoBusy}
-                  onCopy={onCopy}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
-                />
-              }
-            >
-              <button
-                type='button'
-                aria-label='More for this recipe'
-                className='grid size-12 cursor-pointer place-items-center rounded-xl border border-border-dark transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=open]:bg-hover'
-              >
-                <Ellipsis aria-hidden className='size-5' />
-              </button>
-            </Popover>
+            <MoreMenu
+              recipe={recipe}
+              isAuthor={isAuthor}
+              editDisabled={photoBusy}
+              onCopy={onCopy}
+              onEdit={onEdit}
+              onDelete={onDelete}
+            />
           </div>
         )}
       </div>

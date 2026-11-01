@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { RecipeRow } from '../recipe-row'
 import { RecipeCard } from './recipe-card'
 import { useModals } from '@/hooks/use-modals'
-import type { RecipeSummary } from '@/schemas/recipe-schema'
+import type { RecipeSummary } from '@/schemas/types'
 
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))
 

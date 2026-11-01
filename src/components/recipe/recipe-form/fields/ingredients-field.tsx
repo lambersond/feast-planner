@@ -4,8 +4,9 @@ import { useFieldArray } from 'react-hook-form'
 import { isComposing } from './keys'
 import { ListActions } from './list-actions'
 import { SectionHeading } from './section-heading'
-import { textKept, useListRows } from './use-list-rows'
+import { useListRows } from './use-list-rows'
 import { useRecipeForm } from './use-recipe-form'
+import { sectionStartedBy, textKept } from './utils'
 import { IconButton } from '@/components/common/button'
 import { Input } from '@/components/common/input'
 import { RECIPE_LIMITS } from '@/constants'
@@ -94,12 +95,11 @@ export function IngredientsField() {
       {fields.map((field, index) => {
         const name = `ingredients.${index}.name` as const
         const error = errors.ingredients?.[index]?.name?.message
+        const section = sectionStartedBy(fields, index)
 
         return (
           <Fragment key={field.id}>
-            {field.section && field.section !== fields[index - 1]?.section && (
-              <SectionHeading>{field.section}</SectionHeading>
-            )}
+            {section && <SectionHeading>{section}</SectionHeading>}
             <div className='flex items-center gap-2'>
               <Input
                 name={`ingredients.${index}.quantity`}

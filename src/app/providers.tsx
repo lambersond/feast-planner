@@ -1,12 +1,11 @@
 'use client'
 import { SessionProvider, useSession } from 'next-auth/react'
 import { AppStart } from './app-start'
-import { ModalProvider } from '@/hooks/use-modals'
-import {
-  PlannedMealsProvider,
-  useLoadPlannedMeals,
-} from '@/hooks/use-planned-meals'
-import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
+import { ModalProvider } from '@/components/modals/modal-provider'
+import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
+import { useLoadPlannedMeals } from '@/hooks/use-planned-meals'
+import { useLoadRecipes } from '@/hooks/use-recipes'
 import type { ReactNode } from 'react'
 
 // Loads the recipes and the meal plan once signed in, so every page and modal

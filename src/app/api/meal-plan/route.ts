@@ -1,6 +1,7 @@
 import { after, type NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { requestedPlan, scopeIn } from './requested-plan'
+import { requestedPlan, scopeIn } from '@/app/api/requested-plan'
+import { done } from '@/app/api/responses'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import {
   cookMealsSchema,
@@ -93,5 +94,5 @@ export const PATCH = withUser(async (req: NextRequest, _context, user) => {
     return errorResponse('NOT_FOUND', 'Those meals aren’t on your plan.', 404)
   }
 
-  return new NextResponse(undefined, { status: 204 })
+  return done()
 })

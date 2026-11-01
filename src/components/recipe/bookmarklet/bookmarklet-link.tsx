@@ -1,7 +1,7 @@
 import { type MouseEvent, useEffect, useRef } from 'react'
 import { BookmarkPlus } from 'lucide-react'
+import { bookmarkletFor } from './bookmarklet'
 import { buttonStyles } from '@/components/common'
-import { bookmarkletFor } from '@/utils/bookmarklet'
 import type { BookmarkletLinkProps } from './types'
 
 /**

@@ -1,4 +1,4 @@
-import type { Household, HouseholdState } from '@/schemas/household-schema'
+import type { Household, HouseholdState } from '@/schemas/types'
 
 // What went wrong, in the API's words when it says
 async function failure(response: Response | void, fallback: string) {

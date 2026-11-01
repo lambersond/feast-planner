@@ -1,4 +1,4 @@
-import type { HouseholdState } from '@/schemas/household-schema'
+import type { HouseholdState } from '@/schemas/types'
 
 /** When the notices in a test's household state were read, as the API says. */
 export const NOTICES_AT = '2026-10-26T12:00:00.000Z'

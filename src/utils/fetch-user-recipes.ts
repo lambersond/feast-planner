@@ -1,4 +1,4 @@
-import type { RecipeSummary } from '@/schemas/recipe-schema'
+import type { RecipeSummary } from '@/schemas/types'
 
 /**
  * The person's library: their recipes and, in a household, every member's,

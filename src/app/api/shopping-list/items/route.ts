@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { requestedPlan, scopeIn } from '@/app/api/meal-plan/requested-plan'
+import { requestedPlan, scopeIn } from '@/app/api/requested-plan'
 import { SHOPPING_ITEM_LIMITS as LIMITS } from '@/constants'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { addItemsSchema } from '@/schemas/shopping-list-schema'

@@ -1,43 +1,47 @@
 import 'server-only'
 import prisma from '@/lib/prisma'
+import type { DraftRow } from './types'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 import type { Prisma } from '@prisma/client'
 
-export type DraftRow = {
-  id: number
-  sourceUrl: string
-  recipe: RecipeInput
-  warnings: string[]
-  updatedAt: Date
-}
+// What lists and the recipe form read of a draft
+const draftFields = {
+  id: true,
+  sourceUrl: true,
+  recipe: true,
+  warnings: true,
+  updatedAt: true,
+} satisfies Prisma.RecipeDraftSelect
 
-const toRow = (draft: {
-  id: number
-  sourceUrl: string
-  recipe: Prisma.JsonValue
-  warnings: string[]
-  updatedAt: Date
-}): DraftRow => ({ ...draft, recipe: draft.recipe as RecipeInput })
+const toRow = (
+  draft: Prisma.RecipeDraftGetPayload<{ select: typeof draftFields }>,
+): DraftRow => ({ ...draft, recipe: draft.recipe as RecipeInput })
 
 export async function findDrafts(userId: number) {
   const drafts = await prisma.recipeDraft.findMany({
     where: { userId },
     orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    select: draftFields,
   })
   return drafts.map(draft => toRow(draft))
 }
 
 export async function findDraft(userId: number, id: number) {
-  const draft = await prisma.recipeDraft.findFirst({ where: { id, userId } })
+  const draft = await prisma.recipeDraft.findFirst({
+    where: { id, userId },
+    select: draftFields,
+  })
   return draft ? toRow(draft) : undefined
 }
 
+/** The newest draft of a page, as much of it as replacing it needs. */
 export async function findDraftFromSource(userId: number, sourceUrl: string) {
   const draft = await prisma.recipeDraft.findFirst({
     where: { userId, sourceUrl },
     orderBy: { id: 'desc' },
+    select: { id: true },
   })
-  return draft ? toRow(draft) : undefined
+  return draft ?? undefined
 }
 
 export async function createDraft(
@@ -47,6 +51,7 @@ export async function createDraft(
   return toRow(
     await prisma.recipeDraft.create({
       data: { userId, ...draft, recipe: draft.recipe as Prisma.InputJsonValue },
+      select: draftFields,
     }),
   )
 }
@@ -59,6 +64,7 @@ export async function updateDraft(
     await prisma.recipeDraft.update({
       where: { id },
       data: { ...draft, recipe: draft.recipe as Prisma.InputJsonValue },
+      select: draftFields,
     }),
   )
 }

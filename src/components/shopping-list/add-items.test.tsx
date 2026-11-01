@@ -3,10 +3,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AddItems } from './add-items'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type {
-  ShoppingList,
-  ShoppingListItem,
-} from '@/schemas/shopping-list-schema'
+import type { ShoppingList, ShoppingListItem } from '@/schemas/types'
 
 const TODAY = '2026-10-24'
 

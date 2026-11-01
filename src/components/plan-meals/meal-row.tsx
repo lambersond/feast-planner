@@ -4,29 +4,11 @@ import Link from 'next/link'
 import { Button, Select } from '@/components/common'
 import { AddedBy } from '@/components/recipe/added-by'
 import { RecipePicture } from '@/components/recipe/recipe-picture'
+import { detailsOf } from '@/components/recipe/utils/recipe-details-line'
 import { MEAL_SLOTS, type MealSlot } from '@/constants'
-import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
-import { dayLabel, type MealTime, SLOT_LABELS } from '@/utils/meal-schedule'
-import type { PickedMeal } from '@/hooks/use-meal-plan'
-
-type MealRowProps = {
-  meal: PickedMeal
-  /** The days it can move to. */
-  days: string[]
-  now: Date
-  /** Other recipes planned for the same meal, which it would join. */
-  sharedWith: string[]
-  /** Why it might seem a repeat, such as when it was last had. */
-  note?: string
-  canSwap: boolean
-  onSwap: VoidFunction
-  onRemove: VoidFunction
-  onMove: (time: Partial<MealTime>) => void
-}
-
-function listOf(titles: string[]) {
-  return new Intl.ListFormat('en-US', { type: 'conjunction' }).format(titles)
-}
+import { listOf } from '@/utils/list-of'
+import { dayLabel, SLOT_LABELS } from '@/utils/meal-schedule'
+import type { MealRowProps } from './types'
 
 /**
  * One picked meal: when to have it, with ways to move it, swap it for
@@ -45,8 +27,7 @@ export function MealRow({
 }: Readonly<MealRowProps>) {
   const id = useId()
   const { recipe } = meal
-  const time = formatMinutes(totalMinutes(recipe))
-  const details = [time, ...recipe.tags.slice(0, 3)].filter(Boolean).join(' · ')
+  const details = detailsOf(recipe)
 
   return (
     // On phones Swap sits beside the recipe, leaving the top line for the

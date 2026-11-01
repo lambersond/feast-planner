@@ -1,7 +1,5 @@
 import { MEAL_SLOTS, type MealSlot } from '@/constants'
-
-/** A meal of a day, such as dinner on 2026-10-12. */
-export type MealTime = { date: string; slot: MealSlot }
+import type { DayGroup, MealTime } from './types'
 
 export const SLOT_LABELS: Record<MealSlot, string> = {
   breakfast: 'Breakfast',
@@ -62,21 +60,23 @@ export function daysFrom(from: string, count: number) {
   return Array.from({ length: count }, (_, index) => addDays(from, index))
 }
 
+// How far ahead meals can be planned, unless they're already further out
+const DAYS_AHEAD = 28
+
+/**
+ * The days a meal can be planned for, from `today` on: four weeks of them,
+ * or as far as `furthest` when that's later.
+ */
+export function planningDays(today: string, furthest: string) {
+  return daysFrom(today, Math.max(DAYS_AHEAD, daysBetween(today, furthest) + 1))
+}
+
 /** For sorting: earlier days first, then breakfast, lunch and dinner. */
 export function compareMealTimes(a: MealTime, b: MealTime) {
   return (
     a.date.localeCompare(b.date) ||
     MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot)
   )
-}
-
-/** The recipes planned for one meal of one day. */
-export type MealGroup<T extends MealTime> = MealTime & { meals: T[] }
-
-/** One day's meals, breakfast first. */
-export type DayGroup<T extends MealTime> = {
-  date: string
-  slots: MealGroup<T>[]
 }
 
 /** Meals grouped by day and then by meal of the day, earliest first. */
@@ -217,6 +217,19 @@ export function mealWhen({ date, slot }: MealTime, now: Date) {
   }
   return `${meal} on ${dayLabel(date, now)}`
 }
+
+/**
+ * When a meal is, to go in the middle of a sentence, such as "dinner
+ * tonight" or "lunch on Monday".
+ */
+export function mealPhrase(time: MealTime, now: Date) {
+  const when = mealWhen(time, now)
+  return when.charAt(0).toLowerCase() + when.slice(1)
+}
+
+/** Such as "1 meal" or "4 meals". */
+export const mealCount = (count: number) =>
+  `${count} ${count === 1 ? 'meal' : 'meals'}`
 
 /**
  * A meal of today or a day before, to go in the middle of a sentence:

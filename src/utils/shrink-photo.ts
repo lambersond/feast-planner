@@ -1,4 +1,5 @@
 import { PHOTO_LIMITS, RECIPE_PHOTO_LIMITS } from '@/constants'
+import type { ShrunkPhoto } from './types'
 import type { RecipePhoto } from '@/schemas/recipe-schema'
 
 /**
@@ -31,9 +32,6 @@ export function fitWithin(width: number, height: number, longest = PHOTO_SIDE) {
 
 /** Why a photo couldn't be got ready to send, to show as it is. */
 export class PhotoError extends Error {}
-
-/** A photo made smaller, in base64, with a preview to show. */
-export type ShrunkPhoto = RecipePhoto & { preview: string }
 
 type ShrinkOptions = {
   /** The most pixels its longest side may have. */

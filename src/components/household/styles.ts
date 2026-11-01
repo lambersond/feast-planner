@@ -4,3 +4,6 @@ export const CARD =
 
 /** A section's heading. */
 export const CARD_HEADING = 'text-xl font-bold'
+
+/** The page's heading for a household. */
+export const HEADING = 'font-display text-3xl wrap-anywhere outline-none'

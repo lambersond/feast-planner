@@ -1,13 +1,13 @@
 import { useId, useState } from 'react'
 import { Check, Copy, Puzzle } from 'lucide-react'
 import Link from 'next/link'
+import { bookmarkletFor } from './bookmarklet'
 import { BookmarkletLink } from './bookmarklet-link'
 import { Alert, Button, buttonStyles } from '@/components/common'
 import {
   useChromeExtensionUrl,
   useExtensionInstalled,
 } from '@/hooks/use-extension'
-import { bookmarkletFor } from '@/utils/bookmarklet'
 import type { BookmarkletSetupProps } from './types'
 
 const STEPS = 'flex list-decimal flex-col gap-2 pl-5 text-text-secondary'

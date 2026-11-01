@@ -11,8 +11,10 @@ import {
   groupByDay,
   isMealOver,
   mealName,
+  mealPhrase,
   mealWhen,
   openMealTimes,
+  planningDays,
   recentDayName,
   toDateKey,
 } from './meal-schedule'
@@ -46,6 +48,19 @@ describe('utils/meal-schedule', () => {
     expect(dayFrom(undefined, '2026-10-10')).toBe('2026-10-10')
     expect(dayFrom('2026-10-09', '2026-10-10')).toBe('2026-10-10')
     expect(dayFrom('2026-10-12', '2026-10-10')).toBe('2026-10-12')
+  })
+
+  describe('planningDays', () => {
+    it.each([
+      ['four weeks ahead', '2026-10-12', 28, '2026-11-06'],
+      ['as far as a later day', '2026-12-01', 53, '2026-12-01'],
+    ])('reaches %s', (_, furthest, count, last) => {
+      const days = planningDays('2026-10-10', furthest)
+
+      expect(days).toHaveLength(count)
+      expect(days[0]).toBe('2026-10-10')
+      expect(days.at(-1)).toBe(last)
+    })
   })
 
   it('sorts meals by day, then breakfast, lunch and dinner', () => {
@@ -209,6 +224,14 @@ describe('utils/meal-schedule', () => {
       [{ date: '2026-10-17', slot: 'dinner' }, 'Dinner on Sat, Oct 17'],
     ] as const)('says when %o is', (meal, when) => {
       expect(mealWhen(meal, at(9))).toBe(when)
+    })
+
+    it.each([
+      [{ date: '2026-10-10', slot: 'dinner' }, 'dinner tonight'],
+      // Only the meal is lowered, not the day after it
+      [{ date: '2026-10-17', slot: 'dinner' }, 'dinner on Sat, Oct 17'],
+    ] as const)('says when %o is in a sentence', (meal, phrase) => {
+      expect(mealPhrase(meal, at(9))).toBe(phrase)
     })
 
     it('names the days just gone', () => {

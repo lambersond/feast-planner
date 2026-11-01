@@ -14,31 +14,26 @@ export function CircularLoader({
     color,
   )
 
-  const spinner = (
-    <div className={spinnerClasses} aria-live='polite' aria-label={label}>
-      <span className='sr-only'>{label}</span>
+  const content = (
+    <div className='flex flex-col items-center gap-3'>
+      <div className={spinnerClasses} aria-live='polite' aria-label={label}>
+        <span className='sr-only'>{label}</span>
+      </div>
+      {!!label && <p className='text-sm text-text-primary/70'>{label}</p>}
     </div>
   )
 
   if (!fullscreen) {
     return (
       <div className='flex h-full w-full items-center justify-center'>
-        <div className='flex flex-col items-center gap-3'>
-          {spinner}
-          {!!label && <p className='text-sm text-text-primary/70'>{label}</p>}
-        </div>
+        {content}
       </div>
     )
   }
 
   return (
     <div className='fixed inset-0 z-50 flex items-center justify-center bg-scrim/30 backdrop-blur-sm'>
-      <div className='rounded-xl bg-appbar/90 p-6 shadow-xl'>
-        <div className='flex flex-col items-center gap-3'>
-          {spinner}
-          {!!label && <p className='text-sm text-text-primary/70'>{label}</p>}
-        </div>
-      </div>
+      <div className='rounded-xl bg-appbar/90 p-6 shadow-xl'>{content}</div>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { WeekPage } from '@/components/meal-plan/week'
+import type { WeekProps } from './types'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
@@ -6,10 +7,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-type Props = { searchParams: Promise<{ start?: string | string[] }> }
-
 // The browser knows which week is this week, so the page works it out there
-export default async function Week({ searchParams }: Props) {
+export default async function Week({ searchParams }: WeekProps) {
   const { start } = await searchParams
-  return <WeekPage start={typeof start === 'string' ? start : undefined} />
+  const weekStart = typeof start === 'string' ? start : undefined
+  return <WeekPage start={weekStart} />
 }

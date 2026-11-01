@@ -2,7 +2,7 @@
 import { mockDeep, mockReset } from 'jest-mock-extended'
 import * as shoppingListService from './shopping-list-service'
 import prismaClient from '@/lib/prisma'
-import type { PlanScope } from '../household/plan-scope'
+import type { PlanScope } from '../household/types'
 import type { PrismaClient } from '@prisma/client'
 
 jest.mock('@/lib/prisma', () => ({

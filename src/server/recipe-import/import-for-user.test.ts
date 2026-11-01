@@ -12,8 +12,9 @@ import {
   importPhotosFor,
   importRecipeFor,
 } from './import-for-user'
-import { type ImportOptions, importRecipe, photoImport } from './import-recipe'
+import { importRecipe, photoImport } from './import-recipe'
 import { AI_READS_PER_DAY } from '@/constants'
+import type { ImportOptions } from './types'
 
 jest.mock('server-only', () => ({}))
 jest.mock('./ai-reader', () => ({

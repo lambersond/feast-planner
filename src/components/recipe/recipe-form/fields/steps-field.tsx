@@ -1,44 +1,20 @@
 import { type ClipboardEvent, Fragment, type KeyboardEvent, useId } from 'react'
-import { Scissors, X } from 'lucide-react'
-import { useFieldArray, useWatch } from 'react-hook-form'
+import { X } from 'lucide-react'
+import { useFieldArray } from 'react-hook-form'
 import { isComposing } from './keys'
 import { ListActions } from './list-actions'
 import { SectionHeading } from './section-heading'
-import { textKept, useListRows } from './use-list-rows'
+import { SplitStep } from './split-step'
+import { useListRows } from './use-list-rows'
 import { useRecipeForm } from './use-recipe-form'
-import { Button, IconButton } from '@/components/common/button'
+import { sectionStartedBy, textKept } from './utils'
+import { IconButton } from '@/components/common/button'
 import { TextArea } from '@/components/common/textarea'
 import { RECIPE_LIMITS } from '@/constants'
 import { isEmptyStep } from '@/schemas/recipe-schema'
 import { hasSeveralLines, splitStep, stepsFromText } from '@/utils/recipe-lines'
 
 const STEP = { one: 'step', many: 'steps' }
-
-type SplitStepProps = {
-  index: number
-  onSplit: VoidFunction
-}
-
-// Offers to split a step that reads as several, as a method imported or
-// saved as one paragraph does, into those steps
-function SplitStep({ index, onSplit }: Readonly<SplitStepProps>) {
-  const { control } = useRecipeForm()
-  const text = useWatch({ control, name: `steps.${index}.text` })
-  if (splitStep(text ?? '').parts.length < 2) return
-
-  return (
-    <Button
-      variant='ghost'
-      size='sm'
-      icon={Scissors}
-      aria-label={`Split step ${index + 1} into steps`}
-      className='-ml-3 min-h-11'
-      onClick={onSplit}
-    >
-      Split into steps
-    </Button>
-  )
-}
 
 export function StepsField() {
   const headingId = useId()
@@ -112,12 +88,11 @@ export function StepsField() {
       )}
       {fields.map((field, index) => {
         const name = `steps.${index}.text` as const
+        const section = sectionStartedBy(fields, index)
 
         return (
           <Fragment key={field.id}>
-            {field.section && field.section !== fields[index - 1]?.section && (
-              <SectionHeading>{field.section}</SectionHeading>
-            )}
+            {section && <SectionHeading>{section}</SectionHeading>}
             <div className='flex items-start gap-2'>
               <span
                 className='mt-3 w-6 shrink-0 text-right text-sm font-bold text-primary'

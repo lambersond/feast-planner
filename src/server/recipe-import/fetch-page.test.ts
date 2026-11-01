@@ -1,7 +1,8 @@
 /** @jest-environment node */
 import dns from 'node:dns'
 import { createServer, type Server } from 'node:http'
-import { createPageFetcher, type FetchPage, PageFetchError } from './fetch-page'
+import { createPageFetcher, PageFetchError } from './fetch-page'
+import type { FetchPage } from './types'
 import type { AddressInfo } from 'node:net'
 
 let server: Server

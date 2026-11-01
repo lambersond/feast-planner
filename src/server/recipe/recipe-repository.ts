@@ -204,7 +204,7 @@ export function createRecipe(
 }
 
 /** A recipe as saved, and the photo the save took off it, to delete. */
-export type SavedRecipe = {
+type SavedRecipe = {
   recipe: RecipeWithDetails
   replaced?: { id: number; url: string }
 }
@@ -299,5 +299,5 @@ export async function replacePhoto(
 }
 
 export function deleteRecipe(id: number) {
-  return prisma.recipe.delete({ where: { id } })
+  return prisma.recipe.delete({ where: { id }, select: { id: true } })
 }

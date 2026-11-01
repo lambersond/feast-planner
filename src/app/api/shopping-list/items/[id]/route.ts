@@ -1,11 +1,11 @@
-import { type NextRequest, NextResponse } from 'next/server'
-import { requestedPlan, scopeIn } from '@/app/api/meal-plan/requested-plan'
+import { type NextRequest } from 'next/server'
+import { requestedPlan, scopeIn } from '@/app/api/requested-plan'
+import { done } from '@/app/api/responses'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { checkItemSchema } from '@/schemas/shopping-list-schema'
 import { shoppingListService } from '@/server/shopping-list'
 import { parseId } from '@/utils/parse-id'
-
-type Context = { params: Promise<{ id: string }> }
+import type { IdContext } from '@/app/api/types'
 
 const NOT_FOUND =
   'That isn’t on your shopping list anymore. Refresh the page to see the list.'
@@ -14,7 +14,7 @@ const NOT_FOUND =
  * Checks an item off the plan's list, or back on, in the shop from the day
  * `from` on: today for the browser, since only it knows the time zone.
  */
-export const PATCH = withUser<Context>(
+export const PATCH = withUser<IdContext>(
   async (req: NextRequest, { params }, user) => {
     const { id: rawId } = await params
     const id = parseId(rawId)
@@ -31,7 +31,7 @@ export const PATCH = withUser<Context>(
     const { checked, from } = parsed.data
     const found = await shoppingListService.checkItem(scope, id, checked, from)
     if (!found) return errorResponse('NOT_FOUND', NOT_FOUND, 404)
-    return new NextResponse(undefined, { status: 204 })
+    return done()
   },
 )
 
@@ -39,7 +39,7 @@ export const PATCH = withUser<Context>(
  * Takes something added off the plan's list. What the plan needs stays on
  * it while it's planned, so it isn't found here.
  */
-export const DELETE = withUser<Context>(
+export const DELETE = withUser<IdContext>(
   async (req: NextRequest, { params }, user) => {
     const { id: rawId } = await params
     const id = parseId(rawId)
@@ -51,6 +51,6 @@ export const DELETE = withUser<Context>(
     if (!(await shoppingListService.removeItem(scope, id))) {
       return errorResponse('NOT_FOUND', NOT_FOUND, 404)
     }
-    return new NextResponse(undefined, { status: 204 })
+    return done()
   },
 )

@@ -1,36 +1,15 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId } from 'react'
 import { Camera, ImagePlus, X } from 'lucide-react'
 import { useWatch } from 'react-hook-form'
+import { PhotoInputs, usePhotoInputs } from '../../photo-inputs'
+import { RecipePicture } from '../../recipe-picture'
 import { PhotosRead } from './photos-read'
+import { usePhotoField } from './use-photo-field'
 import { useRecipeForm } from './use-recipe-form'
 import { Alert, Button } from '@/components/common'
-import { RecipePicture } from '@/components/recipe/recipe-picture'
-import { usePhotoInputs } from '@/hooks/use-photo-inputs'
-import { shrinkRecipePhoto } from '@/utils/recipe-photo'
-import {
-  type PhotoError,
-  photoBytes,
-  type ShrunkPhoto,
-} from '@/utils/shrink-photo'
-
-type PhotoFieldProps = {
-  /** A photo picked here, shown as it is. It's sent when the recipe's saved. */
-  picked?: ShrunkPhoto
-  /**
-   * The photos the recipe was read from, offered while it has no photo. They
-   * stay in the browser unless one is picked and the recipe's saved.
-   */
-  photosRead?: readonly ShrunkPhoto[]
-  onPick: (photo: ShrunkPhoto) => void
-  /** Called as the photo's removed, so one picked isn't sent after all. */
-  onRemove: VoidFunction
-  /** Called as a photo picked starts and stops being got ready. */
-  onPreparing: (preparing: boolean) => void
-  /** Why the photo picked wasn't added when the recipe was saved. */
-  uploadError?: string
-  /** While the recipe's saving, so the photo can't change as it's sent. */
-  disabled?: boolean
-}
+import { photoBytes } from '@/utils/shrink-photo'
+import type { PhotoFieldProps } from './types'
+import type { ShrunkPhoto } from '@/utils/types'
 
 /**
  * The recipe's photo, in the card's shape: taken with the camera on a phone
@@ -47,79 +26,30 @@ export function PhotoField({
   uploadError,
   disabled = false,
 }: Readonly<PhotoFieldProps>) {
-  const { control, setValue } = useRecipeForm()
+  const { control } = useRecipeForm()
   const imageUrl = useWatch({ control, name: 'imageUrl' })
   const labelId = useId()
   const hintId = useId()
-  const chooseButton = useRef<HTMLButtonElement>(null)
-  const uploadAlert = useRef<HTMLDivElement>(null)
-  const removed = useRef(false)
-  const picking = useRef(false)
-  // Where focus was as the photo came back. Safari focuses no button that's
-  // clicked or tapped, so it can still be on the form
-  const focusedAtPick = useRef<Element | null>(null)
-  const [preparing, setPreparing] = useState(false)
-  // Whether the last photo picked opened
-  const [ready, setReady] = useState(false)
-  const [error, setError] = useState<string>()
+  const {
+    preparing,
+    ready,
+    error,
+    chooseButton,
+    uploadAlert,
+    prepare,
+    remove,
+  } = usePhotoField({ picked, onPick, onRemove, onPreparing, uploadError })
+  const { takePhoto, choosePhoto, inputs } = usePhotoInputs(prepare)
   const photo = picked?.preview ?? imageUrl
   const busy = disabled || preparing
-
-  // Remove goes with the photo, and Take a photo once there's one. Choose a
-  // photo is turned off while one's got ready, which browsers take its focus
-  // from. So focus moves to Choose or Change photo, unless it went elsewhere.
-  useEffect(() => {
-    const active = document.activeElement
-    const lost =
-      !active ||
-      active === document.body ||
-      active === focusedAtPick.current ||
-      !active.isConnected ||
-      (active as HTMLButtonElement).disabled === true
-    if (removed.current || (picking.current && lost)) {
-      chooseButton.current?.focus()
-    }
-    removed.current = false
-    picking.current = false
-  })
-
-  // Save is at the foot of the form, far from the photo
-  useEffect(() => {
-    if (uploadError) uploadAlert.current?.scrollIntoView({ block: 'nearest' })
-  }, [uploadError])
-
-  // Made the size a recipe's photo may be, wherever it came from
-  const prepare = async (file: Blob) => {
-    focusedAtPick.current = document.activeElement
-    setError(undefined)
-    setPreparing(true)
-    onPreparing(true)
-    try {
-      onPick(await shrinkRecipePhoto(file))
-      setReady(true)
-    } catch (error_) {
-      setReady(false)
-      // shrinkRecipePhoto only throws a PhotoError, saying why
-      setError((error_ as PhotoError).message)
-    }
-    picking.current = true
-    setPreparing(false)
-    onPreparing(false)
-  }
-
-  const { takePhoto, choosePhoto, inputs } = usePhotoInputs(prepare)
 
   // Shrunk again from its own bytes, as a photo read may be bigger than a
   // recipe's photo may be
   const chooseRead = (read: ShrunkPhoto) => prepare(photoBytes(read))
 
-  const remove = () => {
-    setError(undefined)
-    onRemove()
-    // A photo picked over the recipe's own goes back to it, to keep or remove
-    if (!picked) setValue('imageUrl', '', { shouldDirty: true })
-    removed.current = true
-  }
+  const status = preparing
+    ? 'Getting the photo ready…'
+    : picked && ready && 'Photo ready. It’s added when you save the recipe.'
 
   return (
     <div
@@ -177,18 +107,14 @@ export function PhotoField({
         )}
       </div>
       {/* Opened by the buttons above, so hidden from everyone */}
-      {inputs}
+      <PhotoInputs {...inputs} />
       {/* An upright photo loses half its height on the card */}
       <p id={hintId} className='text-xs text-text-secondary'>
         Hold your phone sideways for the best fit.
       </p>
       {/* Says something new for each photo picked, even a second one */}
       <p aria-live='polite' className='sr-only'>
-        {preparing
-          ? 'Getting the photo ready…'
-          : picked &&
-            ready &&
-            'Photo ready. It’s added when you save the recipe.'}
+        {status}
       </p>
 
       {error && <Alert tone='warning'>{error}</Alert>}

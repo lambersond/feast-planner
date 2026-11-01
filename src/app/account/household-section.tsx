@@ -1,52 +1,14 @@
 'use client'
 
 import { useId } from 'react'
-import { UserRound } from 'lucide-react'
-import Image from 'next/image'
 import Link from 'next/link'
+import { CARD } from './styles'
+import { firstName, invitationsPhrase } from './utils'
 import { Alert, buttonStyles, CircularLoader } from '@/components/common'
-import { useHouseholdState } from '@/components/household/household-state'
-import type {
-  Household,
-  HouseholdMember,
-  Invitation,
-} from '@/schemas/household-schema'
-
-/** A section of the account page. */
-export const CARD =
-  'flex flex-col gap-4 rounded-2xl border border-border-light bg-card p-6 shadow-card'
-
-/** The first word of a member's name, or "A member" when they have none. */
-const firstName = (member: HouseholdMember) =>
-  member.name.trim().split(/\s+/, 1)[0] || 'A member'
-
-// Such as "You have 2 invitations"
-const invitationsPhrase = (count: number) =>
-  `You have ${count} ${count === 1 ? 'invitation' : 'invitations'}`
-
-function MemberPicture({ member }: Readonly<{ member: HouseholdMember }>) {
-  if (member.image) {
-    return (
-      <Image
-        src={member.image}
-        alt=''
-        width={40}
-        height={40}
-        className='size-10 shrink-0 rounded-full border border-border-light'
-      />
-    )
-  }
-
-  const initial = member.name.trim().charAt(0).toUpperCase()
-  return (
-    <span
-      aria-hidden
-      className='grid size-10 shrink-0 place-items-center rounded-full border border-border-light bg-tertiary font-semibold text-text-primary'
-    >
-      {initial || <UserRound className='size-5' />}
-    </span>
-  )
-}
+import { MemberPicture } from '@/components/household/member-picture'
+import { useHouseholdState } from '@/hooks/household-state'
+import type { LoadedHousehold } from '@/hooks/types'
+import type { Household, Invitation } from '@/schemas/types'
 
 function Tag({ children }: Readonly<{ children: string }>) {
   return (
@@ -108,6 +70,20 @@ function NoHousehold({ invitations }: Readonly<{ invitations: Invitation[] }>) {
   )
 }
 
+/** The household as loaded: while it loads, why it couldn't, or what it is. */
+function LoadedSummary({ loaded }: Readonly<{ loaded: LoadedHousehold }>) {
+  if (loaded.status === 'loading') {
+    return <CircularLoader size='sm' label='Loading your household' />
+  }
+  if (loaded.status === 'error') {
+    return <Alert tone='error'>{loaded.message}</Alert>
+  }
+
+  const { household, invitations } = loaded.state
+  if (household) return <InHousehold household={household} />
+  return <NoHousehold invitations={invitations} />
+}
+
 /**
  * The household the person is in, from what the bell and the household page
  * share, or how to make or join one.
@@ -121,18 +97,7 @@ export function HouseholdSection() {
       <h2 id={headingId} className='text-xl font-bold'>
         Household
       </h2>
-      {loaded.status === 'loading' && (
-        <CircularLoader size='sm' label='Loading your household' />
-      )}
-      {loaded.status === 'error' && (
-        <Alert tone='error'>{loaded.message}</Alert>
-      )}
-      {loaded.status === 'ready' &&
-        (loaded.state.household ? (
-          <InHousehold household={loaded.state.household} />
-        ) : (
-          <NoHousehold invitations={loaded.state.invitations} />
-        ))}
+      <LoadedSummary loaded={loaded} />
     </section>
   )
 }

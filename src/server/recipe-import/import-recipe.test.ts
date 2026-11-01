@@ -1,9 +1,8 @@
 /** @jest-environment node */
-import { type FetchPage, PageFetchError } from './fetch-page'
-import { type ImportOptions, importRecipe, photoImport } from './import-recipe'
+import { PageFetchError } from './fetch-page'
+import { importRecipe, photoImport } from './import-recipe'
 import { methodsOf } from '@/utils/cooking-methods'
-import type { AiRecipe } from './ai-reader'
-import type { CachedImport } from './import-cache'
+import type { AiRecipe, CachedImport, FetchPage, ImportOptions } from './types'
 
 const RECIPE_PAGE = `<html><head>
   <meta property="og:site_name" content="Soup Site">

@@ -1,7 +1,10 @@
 import 'server-only'
-import { ownedBy, ownerOf, type PlanScope } from '../household/plan-scope'
+import { ownedBy, ownerOf } from '../household/plan-scope'
 import prisma from '@/lib/prisma'
-import type { MealSlot, Prisma } from '@prisma/client'
+import type { PlanScope } from '../household/types'
+import type { Db } from '../types'
+import type { PlannedMealInput } from './types'
+import type { Prisma } from '@prisma/client'
 
 const plannedMealFields = {
   id: true,
@@ -20,11 +23,6 @@ export const NOT_COOKED = {
 export type PlannedMealRow = Prisma.PlannedMealGetPayload<{
   select: typeof plannedMealFields
 }>
-
-export type PlannedMealInput = { recipeId: number; date: Date; slot: MealSlot }
-
-/** Where plans are read and written: the database, or a transaction in it. */
-export type Db = Prisma.TransactionClient
 
 // Far more than anyone plans ahead, so a runaway plan can't flood the page
 const MAX_LISTED = 500

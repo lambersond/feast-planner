@@ -10,14 +10,12 @@ import {
 import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { RecipeForm } from './recipe-form'
-import { RecipesProvider, useDataApis } from '@/hooks/use-recipes'
-import {
-  PhotoError,
-  RECIPE_PHOTO,
-  type ShrunkPhoto,
-  shrinkPhoto,
-} from '@/utils/shrink-photo'
-import type { RecipeDetail, RecipeInput } from '@/schemas/recipe-schema'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
+import { useDataApis } from '@/hooks/use-recipes'
+import { PhotoError, RECIPE_PHOTO, shrinkPhoto } from '@/utils/shrink-photo'
+import type { RecipeInput } from '@/schemas/recipe-schema'
+import type { RecipeDetail } from '@/schemas/types'
+import type { ShrunkPhoto } from '@/utils/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 // Browsers shrink photos with a canvas, which jsdom doesn't have

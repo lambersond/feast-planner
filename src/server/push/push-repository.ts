@@ -1,18 +1,6 @@
 import 'server-only'
 import prisma from '@/lib/prisma'
-
-/** A browser to notify, as its push service knows it. */
-export type PushDeviceRow = {
-  endpoint: string
-  p256dh: string
-  auth: string
-}
-
-/** A browser's subscription, as it sends it to be saved. */
-export type NewPushDevice = {
-  endpoint: string
-  keys: { p256dh: string; auth: string }
-}
+import type { NewPushDevice, PushDeviceRow } from './types'
 
 // Saving someone's devices takes this lock, with their id, in turn, so
 // devices saved at once can't all keep more than the limit

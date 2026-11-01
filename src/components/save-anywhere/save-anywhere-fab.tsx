@@ -1,88 +1,17 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
-import { BookmarkPlus, Puzzle } from 'lucide-react'
-import Link from 'next/link'
+import { BookmarkPlus } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { BookmarkletLink } from '../recipe/bookmarklet'
-import { buttonStyles, Popover, usePopover } from '@/components/common'
-import { useDismissed } from '@/hooks/use-dismissed'
+import { SaveAnywherePanel } from './save-anywhere-panel'
+import { useDismissed } from './use-dismissed'
+import { Popover } from '@/components/common'
 import {
   useChromeExtensionUrl,
   useExtensionInstalled,
 } from '@/hooks/use-extension'
 
 const DISMISSED = 'feast-planner:save-anywhere'
-
-type PanelProps = {
-  /** The extension's Chrome Web Store page, when this browser can add it. */
-  extensionUrl?: string
-  onDismiss: () => void
-}
-
-function SaveAnywherePanel({ extensionUrl, onDismiss }: Readonly<PanelProps>) {
-  const headingId = useId()
-  const { setLabelId } = usePopover()
-  const [clicked, setClicked] = useState(false)
-
-  useEffect(() => {
-    setLabelId(headingId)
-  }, [headingId, setLabelId])
-
-  return (
-    <div className='flex w-84 flex-col gap-3 rounded-xl border border-border-light bg-paper p-4 text-sm shadow-xl'>
-      <p id={headingId} className='text-base font-semibold'>
-        Save recipes from anywhere
-      </p>
-      {extensionUrl ? (
-        <>
-          <p className='text-text-secondary'>
-            Add Feast Planner to Chrome, then click its button on any recipe to
-            save it here.
-          </p>
-          <a
-            href={extensionUrl}
-            target='_blank'
-            rel='noreferrer'
-            className={buttonStyles({ className: 'w-full' })}
-          >
-            <Puzzle className='size-4' />
-            Add to Chrome
-          </a>
-        </>
-      ) : (
-        <>
-          <p className='text-text-secondary'>
-            Drag this button to your bookmarks bar, then click it on any recipe
-            to save it here.
-          </p>
-          <BookmarkletLink onClick={() => setClicked(true)} />
-          {clicked && (
-            <p role='status' className='text-text-secondary'>
-              Drag it to your bookmarks bar rather than clicking it here.
-            </p>
-          )}
-        </>
-      )}
-      <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1'>
-        <Link
-          href='/save'
-          className='whitespace-nowrap text-primary hover:underline'
-        >
-          {extensionUrl ? 'Use a bookmark instead' : 'How it works'}
-        </Link>
-        <button
-          type='button'
-          onClick={onDismiss}
-          className='cursor-pointer whitespace-nowrap text-text-secondary hover:text-text-primary'
-        >
-          Don’t show again
-        </button>
-      </div>
-    </div>
-  )
-}
 
 /**
  * A floating button that offers a way to save recipes from other sites: the

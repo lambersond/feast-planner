@@ -1,3 +1,5 @@
+import type { PlanNoticeView } from '@/schemas/types'
+
 export type Page = 'meal-plan' | 'week' | 'my-recipes' | 'shopping-list'
 
 export type AppBarItem<T> = {
@@ -9,3 +11,9 @@ export type AppBarItem<T> = {
 }
 
 export type AppBarPages = Record<Page, AppBarItem<Page>>
+
+export type NoticeListProps = {
+  notices: PlanNoticeView[]
+  isNew: (notice: PlanNoticeView) => boolean
+  onOpen: VoidFunction
+}

@@ -1,3 +1,3 @@
 export * as draftService from './draft-service'
-export type { DraftDetail, DraftSummary } from './draft-service'
-export { quickAdd, type QuickAddResult } from './quick-add'
+export { quickAdd } from './quick-add'
+export type { DraftDetail, DraftSummary, QuickAddResult } from './types'

@@ -1,0 +1,185 @@
+import type { MealAssignment } from './meal-plan-schema'
+import type { RecipeInput } from './recipe-schema'
+import type { ItemUses } from './shopping-list-schema'
+import type { MealSlot } from '@/constants'
+
+/** Someone in the household, as its members see them. */
+export type HouseholdMember = {
+  userId: number
+  /** Their name as Google gives it. */
+  name: string
+  image: string
+  owner: boolean
+  /** Whether it's the person asking. */
+  you: boolean
+  joinedAt: string
+}
+
+/** An invitation the household has sent, waiting for an answer. */
+export type HouseholdInvite = {
+  id: number
+  email: string
+  /** The name of the member who sent it. */
+  invitedBy: string
+  expiresAt: string
+  /** Whether the person asking can cancel it: the owner, or who sent it. */
+  canCancel: boolean
+}
+
+/** The person's household, as only its members see it. */
+export type Household = {
+  id: number
+  /** The name it was given, or '' when it has none. */
+  name: string
+  /** Its name, or its members' first names when it has none. */
+  displayName: string
+  /** The owner first, then in the order they joined. */
+  members: HouseholdMember[]
+  invites: HouseholdInvite[]
+  /** Whether the person asking is the owner. */
+  youOwn: boolean
+  /** Whether members and invitations together are at the limit. */
+  full: boolean
+}
+
+/** An invitation to the person asking, from another household. */
+export type Invitation = {
+  id: number
+  /** The name of who sent it. */
+  from: string
+  /** The household's name, or '' when it has none, as its members aren't shown. */
+  household: string
+  expiresAt: string
+}
+
+/** A dish a notice says was planned: its recipe's title, at a meal of a day. */
+export type PlanNoticeMeal = { date: string; slot: MealSlot; title: string }
+
+/**
+ * One entry in the bell: the dishes another member added to the household's
+ * meal plan, at one save or a few soon after each other.
+ */
+export type PlanNoticeView = {
+  id: number
+  /** Who planned, by their first name when they did. */
+  from: string
+  /** The dishes added, earliest first, then breakfast, lunch and dinner. */
+  meals: PlanNoticeMeal[]
+  /** The Week page at the week of its first day, on the household's plan. */
+  url: string
+  /** When dishes were last added to it. */
+  updatedAt: string
+  /** Whether the person has seen it in the bell. */
+  seen: boolean
+}
+
+/**
+ * What GET /api/household gives: the person's household, invitations to
+ * them, and what's been planned for the household lately.
+ */
+export type HouseholdState = {
+  household?: Household
+  invitations: Invitation[]
+  /**
+   * The person's notices about their household's plan, newest first, from
+   * the last two weeks; none out of a household.
+   */
+  notices: PlanNoticeView[]
+  /**
+   * The server's time when the notices were read, to send back when they're
+   * seen, so one changed since stays new.
+   */
+  noticesAt: string
+  /** Whether the person is told when someone plans meals for the household. */
+  planNotices: boolean
+}
+
+/** What a push notification carries, for the service worker to show. */
+export type PushMessage = {
+  title: string
+  body: string
+  /** The page to open when it's tapped, on this site. */
+  url: string
+}
+
+/** A meal on someone's plan, as the API returns it. */
+export type PlannedMeal = MealAssignment & {
+  id: number
+  /** The day it was cooked, once it has been, which takes it off the plan. */
+  cookedOn?: string
+}
+
+/**
+ * A meal that was cooked, with its recipe's title, so it stays in history by
+ * name once its recipe is out of sight, as when whoever it came from has
+ * left the household with it.
+ */
+export type CookedMeal = PlannedMeal & { title: string }
+
+/** Meals someone cooked, the latest first, and whether they cooked earlier ones. */
+export type CookedMeals = { meals: CookedMeal[]; earlier: boolean }
+
+/** A recipe someone had lately: the day they last had it, and how often. */
+export type RecentMeal = { recipeId: number; lastHad: string; times: number }
+
+/** A saved recipe, as the API returns it. */
+export type RecipeDetail = RecipeInput & {
+  id: number
+  authorId: number
+  /**
+   * Whose it is, when it's another household member's: the first name of the
+   * member who made it, or saved it when its maker isn't one. Absent or ''
+   * for the person's own.
+   */
+  addedBy?: string
+}
+
+/** The fields recipe lists and cards need. */
+export type RecipeSummary = Pick<
+  RecipeDetail,
+  | 'id'
+  | 'authorId'
+  | 'title'
+  | 'sourceUrl'
+  | 'sourceName'
+  | 'imageUrl'
+  | 'public'
+  | 'tags'
+  | 'prepTime'
+  | 'cookTime'
+  | 'totalTime'
+  | 'calories'
+  | 'addedBy'
+>
+
+/** One thing to buy, as the API returns it. */
+export type ShoppingListItem = {
+  id: number
+  name: string
+  /** How much the meals need altogether, such as "3 cups". */
+  amount: string
+  /** The recipes that need it. */
+  recipes: string[]
+  checked: boolean
+  uses: ItemUses
+  /** Added by the person, not made from a recipe: no amount, recipes or uses. */
+  custom: boolean
+}
+
+export type ShoppingList = {
+  /** The days it covers, from the day it was made to the last planned meal. */
+  firstDay: string
+  lastDay: string
+  /** How many planned meals it's for. */
+  meals: number
+  items: ShoppingListItem[]
+}
+
+/** Someone's list, and how it compares with their plan from a day on. */
+export type ShoppingListState = {
+  list?: ShoppingList
+  /** How many meals are planned from that day on. */
+  planned: number
+  /** Whether meals were added to the plan or taken off since the list was made. */
+  changed: boolean
+}

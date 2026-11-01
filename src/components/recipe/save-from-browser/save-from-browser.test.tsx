@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { signIn, useSession } from 'next-auth/react'
 import { SaveFromBrowser } from './save-from-browser'
-import { forgetCapture } from '@/hooks/use-captured-page'
+import { forgetCapture } from './use-captured-page'
 import { useModals } from '@/hooks/use-modals'
 import { readCapturedPage } from '@/utils/captured-page'
 

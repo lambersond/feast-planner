@@ -1,5 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
-import { POLICY_DATE, PRIVACY_CONTACT, PrivacyPolicy } from './privacy-policy'
+import { POLICY_DATE } from './constants'
+import { PrivacyPolicy } from './privacy-policy'
+import { PRIVACY_CONTACT } from '@/constants'
 
 const section = (name: string) => within(screen.getByRole('region', { name }))
 

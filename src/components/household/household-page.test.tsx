@@ -3,8 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { HouseholdPage } from './household-page'
-import { resetHouseholdState, useLoadedHouseholdState } from './household-state'
-import { ModalProvider } from '@/hooks/use-modals'
+import { ModalProvider } from '@/components/modals/modal-provider'
+import {
+  resetHouseholdState,
+  useLoadedHouseholdState,
+} from '@/hooks/household-state'
 import { householdState } from '@/utils/household-fixtures'
 import type {
   Household,
@@ -12,7 +15,7 @@ import type {
   HouseholdMember,
   HouseholdState,
   Invitation,
-} from '@/schemas/household-schema'
+} from '@/schemas/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({ redirect: jest.fn() }))

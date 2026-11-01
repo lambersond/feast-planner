@@ -7,12 +7,6 @@ const SIZE_CLASSES = {
   lg: 'w-9 h-5.5 after:w-4.5 after:h-4.5 peer-checked:after:translate-x-2.75 p-1',
 } as const
 
-const LABEL_SIZE_CLASSES = {
-  sm: 'text-sm',
-  md: 'text-md',
-  lg: 'text-lg',
-} as const
-
 const TEXT_SIZE_CLASSES = {
   sm: 'text-sm',
   md: 'text-md',
@@ -37,7 +31,7 @@ export function Switch({
 
   const labelClasses = clsx(
     'relative',
-    LABEL_SIZE_CLASSES[labelSize],
+    TEXT_SIZE_CLASSES[labelSize],
     orientation === 'horizontal'
       ? 'flex flex-row justify-between items-center flex-grow'
       : 'flex flex-col items-start text-text-secondary font-bold',
@@ -54,12 +48,11 @@ export function Switch({
     disabled && 'opacity-50 cursor-not-allowed',
   )
 
-  const sideTextClasses = () =>
-    clsx(
-      'select-none font-normal',
-      TEXT_SIZE_CLASSES[size],
-      'text-text-primary',
-    )
+  const sideTextClasses = clsx(
+    'select-none font-normal',
+    TEXT_SIZE_CLASSES[size],
+    'text-text-primary',
+  )
 
   return (
     <label className={labelClasses} htmlFor={name}>
@@ -70,7 +63,7 @@ export function Switch({
           hasSideText ? 'gap-3' : 'ml-4',
         )}
       >
-        {!!leftText && <p className={sideTextClasses()}>{leftText}</p>}
+        {!!leftText && <p className={sideTextClasses}>{leftText}</p>}
 
         <input
           id={name}
@@ -84,7 +77,7 @@ export function Switch({
 
         <span className={switchTrackClasses} />
 
-        {!!rightText && <p className={sideTextClasses()}>{rightText}</p>}
+        {!!rightText && <p className={sideTextClasses}>{rightText}</p>}
       </div>
     </label>
   )

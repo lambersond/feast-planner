@@ -1,5 +1,5 @@
 import { type NextRequest } from 'next/server'
-import { done, fromElsewhere } from '../household-response'
+import { done, fromElsewhere } from '@/app/api/responses'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { planNoticesSchema } from '@/schemas/household-schema'
 import { planNoticeService } from '@/server/plan-notice'

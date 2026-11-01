@@ -3,6 +3,8 @@ import { del, put } from '@vercel/blob'
 import { dangerouslyDeleteBySrcImage } from '@vercel/functions'
 import * as repository from './image-repository'
 import { RECIPE_PHOTO_LIMITS as LIMITS } from '@/constants'
+import type { Db } from '../types'
+import type { PhotoFailure, StoredPhoto } from './types'
 
 const DAY_MS = 86_400_000
 
@@ -14,12 +16,6 @@ const UNUSED_MS = 23 * 3_600_000
 // 300 s. Stopped between noting a photo deleted and deleting its file, it
 // would leave the file for good
 const CLEANUP_MS = 200_000
-
-export type PhotoFailure = {
-  error:
-    'INVALID_PHOTO' | 'PHOTO_TOO_BIG' | 'PHOTO_LIMIT' | 'PHOTOS_UNAVAILABLE'
-  message: string
-}
 
 export const PHOTO_TOO_BIG: PhotoFailure = {
   error: 'PHOTO_TOO_BIG',
@@ -82,7 +78,7 @@ function giveUpAfter(ms: number) {
 }
 
 /** Why someone can't add a photo just now, if they can't. */
-async function refusal(userId: number, db?: repository.Db) {
+async function refusal(userId: number, db?: Db) {
   const now = Date.now()
   const dayAgo = new Date(now - DAY_MS)
   if ((await repository.countUploads(userId, dayAgo, db)) >= LIMITS.perDay) {
@@ -232,7 +228,7 @@ export function photoOn(recipeId: number) {
  * it, and one a recipe was saved with since it was chosen is left. Gives
  * whether it was deleted.
  */
-async function deletePhoto(photo: repository.StoredPhoto) {
+async function deletePhoto(photo: StoredPhoto) {
   if (!(await repository.claimForDeleting(photo.id))) return false
   // An upload that never finished stored no file
   if (!isBlobUrl(photo.url)) return true
@@ -252,10 +248,7 @@ async function deletePhoto(photo: repository.StoredPhoto) {
  * only logged: it's already off its recipe, so the daily cleanup tries
  * again. Gives how many were deleted.
  */
-export async function deletePhotos(
-  photos: repository.StoredPhoto[],
-  stopAt = Infinity,
-) {
+export async function deletePhotos(photos: StoredPhoto[], stopAt = Infinity) {
   let deleted = 0
   for (const photo of photos) {
     // The rest wait, still on no recipe, for the next cleanup

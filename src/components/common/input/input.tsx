@@ -28,6 +28,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     },
     className,
   )
+  const describedBy =
+    [error && `${name}-error`, hint && `${name}-hint`]
+      .filter(Boolean)
+      .join(' ') || undefined
 
   return (
     <div
@@ -52,11 +56,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         className={classes}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
-        aria-describedby={
-          [error && `${name}-error`, hint && `${name}-hint`]
-            .filter(Boolean)
-            .join(' ') || undefined
-        }
+        aria-describedby={describedBy}
         ref={ref}
         {...register?.(name, registerOptions)}
         {...props}

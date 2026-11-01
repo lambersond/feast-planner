@@ -1,1 +1,2 @@
-export { AddedBy, isAnotherMembers, whose } from './added-by'
+export { AddedBy } from './added-by'
+export { isAnotherMembers, whose } from './utils'

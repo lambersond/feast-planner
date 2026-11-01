@@ -1,5 +1,5 @@
 import { noticeWhen, planNoticeText, planNoticeUrl } from './plan-notice'
-import type { PlanNoticeMeal } from '@/schemas/household-schema'
+import type { PlanNoticeMeal } from '@/schemas/types'
 
 // Saturday, October 24, 2026, at 9am where the tests run
 const NOW = new Date(2026, 9, 24, 9)

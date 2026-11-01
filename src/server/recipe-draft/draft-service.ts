@@ -1,27 +1,10 @@
 import 'server-only'
 import * as repository from './draft-repository'
 import { MAX_DRAFTS } from '@/constants'
+import type { DraftDetail, DraftRow, DraftSummary } from './types'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 
-/** A draft as lists show it. */
-export type DraftSummary = {
-  id: number
-  title: string
-  sourceUrl: string
-  sourceName: string
-  warnings: string[]
-  updatedAt: string
-}
-
-/** A draft as the recipe form opens it, like any import. */
-export type DraftDetail = {
-  id: number
-  recipe: RecipeInput
-  warnings: string[]
-  found: true
-}
-
-const summaryOf = (draft: repository.DraftRow): DraftSummary => ({
+const summaryOf = (draft: DraftRow): DraftSummary => ({
   id: draft.id,
   title: draft.recipe.title,
   sourceUrl: draft.sourceUrl,

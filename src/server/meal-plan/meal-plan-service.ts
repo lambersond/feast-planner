@@ -1,18 +1,14 @@
 import 'server-only'
 import { fromStoredDate, toStoredDate } from '../calendar-day'
-import { changePlan, type PlanScope } from '../household/plan-scope'
+import { changePlan } from '../household/plan-scope'
 import { libraryRecipeIds, visibleRecipeIds } from '../recipe/recipe-access'
 import * as repository from './meal-plan-repository'
+import type { MealPlanFailure } from './types'
+import type { PlanScope } from '../household/types'
 import type { MealSlot } from '@/constants'
-import type {
-  CookedMeals,
-  MealAssignment,
-  PlannedMeal,
-  RecentMeal,
-} from '@/schemas/meal-plan-schema'
+import type { MealAssignment } from '@/schemas/meal-plan-schema'
+import type { CookedMeals, PlannedMeal, RecentMeal } from '@/schemas/types'
 import type { MealSlot as StoredMealSlot } from '@prisma/client'
-
-export type MealPlanFailure = { error: 'NOT_FOUND'; message: string }
 
 const RECIPE_NOT_FOUND: MealPlanFailure = {
   error: 'NOT_FOUND',

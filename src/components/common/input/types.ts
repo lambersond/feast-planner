@@ -70,3 +70,12 @@ export type NumberIncrementorProps = {
   decrementLabel?: string
   incrementLabel?: string
 }
+
+export type NumberIncrementorStateOptions = Pick<
+  NumberIncrementorProps,
+  'value' | 'onChange'
+> & {
+  defaultValue: number
+  min: number
+  max: number
+}

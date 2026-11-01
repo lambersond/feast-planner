@@ -3,11 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { usePathname } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { SaveAnywhereFab } from './save-anywhere-fab'
-import { useDismissed } from '@/hooks/use-dismissed'
+import { useDismissed } from './use-dismissed'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({ usePathname: jest.fn() }))
-jest.mock('@/hooks/use-dismissed', () => ({ useDismissed: jest.fn() }))
+jest.mock('./use-dismissed', () => ({ useDismissed: jest.fn() }))
 
 const STORE = 'https://chromewebstore.google.com/detail/feast-planner/abc'
 const dismiss = jest.fn()

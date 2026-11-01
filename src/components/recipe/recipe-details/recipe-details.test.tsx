@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RecipeDetails } from './recipe-details'
-import { ModalProvider } from '@/hooks/use-modals'
-import { RecipesProvider } from '@/hooks/use-recipes'
+import { ModalProvider } from '@/components/modals/modal-provider'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
 import { shrinkPhoto } from '@/utils/shrink-photo'
-import type { RecipeDetail } from '@/schemas/recipe-schema'
+import type { RecipeDetail } from '@/schemas/types'
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: jest.fn(), push: jest.fn() }),

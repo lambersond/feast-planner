@@ -1,0 +1,97 @@
+import {
+  type ClipboardEvent,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
+import { importFailure } from './utils'
+import { findLink } from '@/utils/find-link'
+import type { Failure, ImportedRecipe } from './types'
+
+// How long a page is read before saying the browser can read a slow one
+const SLOW_MS = 8000
+
+// The import's answer, or undefined when it isn't JSON
+async function bodyOf(response: Response) {
+  try {
+    return (await response.json()) as Record<string, unknown>
+  } catch {
+    return
+  }
+}
+
+/**
+ * Reads a recipe from a link: the link typed so far, whether it's being read
+ * and for a while, and why it couldn't be. Submitting the link or pasting
+ * one starts it, and a failure puts the focus back in the link field.
+ */
+export function useLinkImport(onImported: (result: ImportedRecipe) => void) {
+  const [url, setUrl] = useState('')
+  const [failure, setFailure] = useState<Failure>()
+  const [importing, setImporting] = useState(false)
+  // Still importing after a while, as with a slow site
+  const [slow, setSlow] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!importing) return
+    const timer = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => clearTimeout(timer)
+  }, [importing])
+
+  const fail = (reason: Failure) => {
+    setFailure(reason)
+    inputRef.current?.focus()
+  }
+
+  const runImport = async (text: string) => {
+    if (importing) return
+
+    const link = findLink(text)
+    if (!link) {
+      fail({
+        message:
+          'That doesn’t look like a link. Copy the address of the recipe page.',
+      })
+      return
+    }
+
+    setUrl(link)
+    setImporting(true)
+    setSlow(false)
+    setFailure(undefined)
+    try {
+      const response = await fetch('/api/recipe/import', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: link }),
+      })
+      const body = await bodyOf(response)
+      setImporting(false)
+      if (body && response.ok) onImported(body as ImportedRecipe)
+      else fail(importFailure(response.status, body, link))
+    } catch {
+      setImporting(false)
+      fail({
+        message: "Feast Planner couldn't be reached. Check your connection.",
+      })
+    }
+  }
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    void runImport(url)
+  }
+
+  // Pasting a link, or a share message with one in it, starts the import
+  const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = event.clipboardData.getData('text')
+    if (!findLink(pasted)) return
+    event.preventDefault()
+    void runImport(pasted)
+  }
+
+  return { url, setUrl, failure, importing, slow, inputRef, onSubmit, onPaste }
+}

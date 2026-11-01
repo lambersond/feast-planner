@@ -1,11 +1,11 @@
 import clsx from 'clsx'
-import { isSameMeal, type WeekViewProps } from './types'
+import { caloriesLabel } from '../utils/calories'
+import { isSameMeal } from '../utils/meals'
+import { dayOfMonth, shortWeekday } from './utils'
 import { WeekCell } from './week-cell'
 import { MEAL_SLOTS } from '@/constants'
-import { caloriesLabel } from '@/utils/calories'
-import { dayLabel, fromDateKey, SLOT_LABELS } from '@/utils/meal-schedule'
-
-const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' })
+import { dayLabel, SLOT_LABELS } from '@/utils/meal-schedule'
+import type { WeekViewProps } from './types'
 
 // Today's column is tinted, top to bottom
 const column = (isToday: boolean) => clsx(isToday && 'bg-card')
@@ -51,11 +51,11 @@ export function WeekGrid({
                   </span>
                 ) : (
                   <span className='text-sm leading-5.5 font-semibold text-text-secondary'>
-                    {weekday.format(fromDateKey(date))}
+                    {shortWeekday(date)}
                   </span>
                 )}
                 <span className='font-display text-3xl leading-tight'>
-                  {Number(date.slice(8))}
+                  {dayOfMonth(date)}
                 </span>
               </span>
             </th>

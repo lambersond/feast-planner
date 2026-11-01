@@ -1,6 +1,10 @@
 import { useId, useState } from 'react'
-import clsx from 'clsx'
 import { CookingPot, Plus, Shuffle } from 'lucide-react'
+import { plannedFor } from '../utils'
+import { DishRow } from './dish-row'
+import { useAddDish } from './use-add-dish'
+import { usePickDish } from './use-pick-dish'
+import { findDishes, mealWith, noDishesNote } from './utils'
 import {
   Alert,
   Button,
@@ -8,98 +12,14 @@ import {
   Input,
   Modal,
 } from '@/components/common'
-import { AddedBy } from '@/components/recipe/added-by'
-import { RecipePicture } from '@/components/recipe/recipe-picture'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
-import { useMealPlanApis, useUpcomingMeals } from '@/hooks/use-planned-meals'
-import { useDataApis, useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
+import { useUpcomingMeals } from '@/hooks/use-planned-meals'
+import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
 import { useVariety } from '@/hooks/use-variety'
-import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
-import { MealPlanError } from '@/utils/meal-plan-api'
 import { mealWhen } from '@/utils/meal-schedule'
-import { pickMeals } from '@/utils/pick-meals'
 import type { AddDishProps } from './types'
-import type { RecipeSummary } from '@/schemas/recipe-schema'
-
-const listOf = (titles: string[]) =>
-  new Intl.ListFormat('en-US', { type: 'conjunction' }).format(titles)
-
-// Whether the API said what to do, such as sign in again
-const saysWhy = (error: unknown): error is MealPlanError =>
-  error instanceof MealPlanError &&
-  (error.status === 401 || error.status === 404)
-
-// A recipe whose title or one of whose tags has the words searched for
-function matches(recipe: RecipeSummary, words: string) {
-  return (
-    recipe.title.toLowerCase().includes(words) ||
-    recipe.tags.some(tag => tag.toLowerCase().includes(words))
-  )
-}
-
-type DishRowProps = {
-  recipe: RecipeSummary
-  /** Why it might seem a repeat, such as when it was last had. */
-  note?: string
-  /** Whether it was picked for them, so it stands out. */
-  picked?: boolean
-  adding: boolean
-  disabled: boolean
-  onAdd: VoidFunction
-}
-
-function DishRow({
-  recipe,
-  note,
-  picked = false,
-  adding,
-  disabled,
-  onAdd,
-}: Readonly<DishRowProps>) {
-  const time = formatMinutes(totalMinutes(recipe))
-  const details = [time, ...recipe.tags.slice(0, 3)].filter(Boolean).join(' · ')
-
-  return (
-    <li
-      className={clsx(
-        'flex items-center gap-3 rounded-xl border bg-card p-2 shadow-card',
-        picked ? 'border-primary/60' : 'border-border-light',
-      )}
-    >
-      <div className='relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-tertiary text-text-tertiary'>
-        <RecipePicture
-          src={recipe.imageUrl}
-          sizes='48px'
-          iconClassName='size-5'
-        />
-      </div>
-      <div className='min-w-0 flex-1'>
-        <p className='line-clamp-2 font-medium text-text-primary'>
-          {recipe.title}
-        </p>
-        <AddedBy addedBy={recipe.addedBy} />
-        {details && (
-          <p className='mt-0.5 truncate text-xs text-text-secondary'>
-            {details}
-          </p>
-        )}
-        {note && <p className='text-xs text-text-secondary'>{note}</p>}
-      </div>
-      <Button
-        variant='secondary'
-        size='sm'
-        icon={Plus}
-        loading={adding}
-        disabled={disabled}
-        aria-label={`Add ${recipe.title}`}
-        onClick={onAdd}
-      >
-        Add
-      </Button>
-    </li>
-  )
-}
+import type { RecipeSummary } from '@/schemas/types'
 
 /**
  * Another recipe to have with a planned meal, such as a side with dinner,
@@ -116,14 +36,9 @@ export function AddDishModal({
   const recipes = useRecipes()
   const status = useRecipesStatus()
   const upcoming = useUpcomingMeals()
-  const { planMeals } = useMealPlanApis()
-  const { refreshRecipes } = useDataApis()
-  const { weigh, repeatNote } = useVariety()
+  const { repeatNote } = useVariety()
   const now = useNow()
   const [query, setQuery] = useState('')
-  const [picked, setPicked] = useState<RecipeSummary>()
-  const [adding, setAdding] = useState<number>()
-  const [error, setError] = useState<string>()
   const searchId = useId()
 
   const onClose = () => {
@@ -136,43 +51,12 @@ export function AddDishModal({
   }
 
   const when = mealWhen({ date, slot }, now)
-  const planned = upcoming.filter(
-    meal => meal.date === date && meal.slot === slot,
-  )
+  const planned = plannedFor(upcoming, { date, slot })
   const inMeal = new Set(planned.map(meal => meal.recipe.id))
   const words = query.trim().toLowerCase()
-  const found = recipes
-    .filter(recipe => !inMeal.has(recipe.id) && matches(recipe, words))
-    .toSorted((a, b) => a.title.localeCompare(b.title))
-  const shownPick = picked && !inMeal.has(picked.id) ? picked : undefined
-
-  // Picks from what's found, favoring recipes not had lately, and another
-  // one than last time when there is another
-  const pickOne = () => {
-    const others = found.filter(recipe => recipe.id !== shownPick?.id)
-    const [recipe] = pickMeals(others.length > 0 ? others : found, 1, weigh)
-    setPicked(recipe)
-  }
-
-  const add = async (recipe: RecipeSummary) => {
-    setError(undefined)
-    setAdding(recipe.id)
-    try {
-      await planMeals([{ recipeId: recipe.id, date, slot }])
-      onClose()
-    } catch (error_) {
-      // Deleted elsewhere: once the recipes reload, it drops out of the list
-      if (error_ instanceof MealPlanError && error_.status === 404) {
-        refreshRecipes()
-      }
-      setError(
-        saysWhy(error_)
-          ? error_.message
-          : 'That dish couldn’t be added. Try again.',
-      )
-      setAdding(undefined)
-    }
-  }
+  const found = findDishes(recipes, inMeal, words)
+  const { shownPick, pickOne } = usePickDish(found, inMeal)
+  const { adding, error, add } = useAddDish({ date, slot }, onClose)
 
   const row = (recipe: RecipeSummary, picked = false) => (
     <DishRow
@@ -193,9 +77,10 @@ export function AddDishModal({
       title='Add a dish'
       subtitle={
         <p className='text-sm text-text-secondary'>
-          {planned.length > 0
-            ? `${when}, with ${listOf(planned.map(meal => meal.recipe.title))}`
-            : when}
+          {mealWith(
+            when,
+            planned.map(meal => meal.recipe.title),
+          )}
         </p>
       }
       isOpen={open}
@@ -278,9 +163,7 @@ export function AddDishModal({
             </div>
           ) : (
             <p className='py-6 text-center text-text-secondary'>
-              {words
-                ? `None of your recipes match “${query.trim()}”.`
-                : 'All your recipes are in this meal already.'}
+              {noDishesNote(query)}
             </p>
           )}
         </div>

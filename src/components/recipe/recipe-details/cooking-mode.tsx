@@ -3,7 +3,8 @@
 import { useRef } from 'react'
 import clsx from 'clsx'
 import { CookingPot, X } from 'lucide-react'
-import { useWakeLock, type WakeLockEnd } from '@/hooks/use-wake-lock'
+import { useWakeLock } from './use-wake-lock'
+import type { CookingModeProps, WakeLockEnd } from './types'
 
 const KEEPING_ON = 'The screen will stay on while you cook.'
 
@@ -23,11 +24,6 @@ const CORNER =
 const ABOVE_THE_OTHERS =
   'max-md:[--below-tab-bar:calc(3.9375rem+max(0.625rem,env(safe-area-inset-bottom)))] pointer-fine:[--below-save:3.75rem]'
 
-type CookingModeProps = {
-  /** Signed in, there's the tab bar on phones and Save from anywhere. */
-  signedIn: boolean
-}
-
 /**
  * A floating button that keeps the screen on while someone cooks from the
  * recipe, where the browser can. It turns off when tapped again, when they
@@ -46,6 +42,8 @@ export function CookingMode({ signedIn }: Readonly<CookingModeProps>) {
 
   // Shown only once the browser's known to have it, so nothing jumps
   if (!supported) return
+
+  const message = ended ? ENDED[ended] : on && KEEPING_ON
 
   return (
     <>
@@ -72,7 +70,7 @@ export function CookingMode({ signedIn }: Readonly<CookingModeProps>) {
             aria-live='polite'
             className={clsx(ended ? 'min-w-0 flex-1 py-1' : 'sr-only')}
           >
-            {ended ? ENDED[ended] : on && KEEPING_ON}
+            {message}
           </p>
           {ended && (
             <button

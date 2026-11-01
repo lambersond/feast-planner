@@ -4,18 +4,7 @@ import { isIP, type LookupFunction } from 'node:net'
 import { Agent, fetch, type Response } from 'undici'
 import { isPublicAddress } from './ip-guard'
 import { SITE_URL } from '@/constants'
-
-export type PageFetchErrorCode =
-  | 'INVALID_URL'
-  | 'BLOCKED_ADDRESS'
-  | 'TIMEOUT'
-  | 'HTTP_ERROR'
-  /** The site turned the import away, as some do with apps and crawlers. */
-  | 'REFUSED'
-  | 'NOT_HTML'
-  | 'TOO_LARGE'
-  | 'TOO_MANY_REDIRECTS'
-  | 'FETCH_FAILED'
+import type { FetchPage, PageFetchErrorCode } from './types'
 
 type PageFetchErrorOptions = {
   /**
@@ -38,10 +27,6 @@ export class PageFetchError extends Error {
     this.browserMayReach = browserMayReach
   }
 }
-
-export type FetchedPage = { html: string; url: URL }
-
-export type FetchPage = (url: string) => Promise<FetchedPage>
 
 type PageFetcherOptions = {
   /** Which resolved addresses may be contacted. Tests widen this to loopback. */

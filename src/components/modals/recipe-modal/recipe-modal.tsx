@@ -1,88 +1,19 @@
-import { useEffect, useState } from 'react'
-import { RecipeForm } from '../../recipe/recipe-form'
-import { type ImportedRecipe, RecipeImport } from '../../recipe/recipe-import'
+import { useState } from 'react'
+import { useRecipeDetail } from './use-recipe-detail'
+import { emptyRecipe } from './utils'
 import { Alert, CircularLoader, Modal } from '@/components/common'
+import { RecipeForm } from '@/components/recipe/recipe-form'
+import { RecipeImport } from '@/components/recipe/recipe-import'
 import { useModals } from '@/hooks/use-modals'
 import { useDataApis } from '@/hooks/use-recipes'
-import { findLink } from '@/utils/find-link'
-import type { RecipeModalProps } from './types'
-import type {
-  RecipeDetail,
-  RecipeInput,
-  RecipeSummary,
-} from '@/schemas/recipe-schema'
-import type { ShrunkPhoto } from '@/utils/shrink-photo'
-
-type Draft = ImportedRecipe & {
-  manual: boolean
-  /**
-   * The photos it was read from, to offer as its photo. Only ever held here,
-   * so they go with the form: never saved, nor kept with a saved draft.
-   */
-  photosRead?: ShrunkPhoto[]
-}
+import type { Draft, RecipeModalProps } from './types'
+import type { RecipeDetail } from '@/schemas/types'
 
 // Wide enough for ingredient rows
 const WIDTH = 'md:w-2xl!'
 
 function Subtitle({ children }: Readonly<{ children: string }>) {
   return <p className='text-sm text-text-secondary'>{children}</p>
-}
-
-function isDetail(
-  recipe: RecipeSummary | RecipeDetail,
-): recipe is RecipeDetail {
-  return 'ingredients' in recipe && 'steps' in recipe
-}
-
-// Ready to type into: one row each for the first ingredient and step, which
-// are left out on saving if they're still empty
-function emptyRecipe(url: string): RecipeInput {
-  return {
-    title: '',
-    description: '',
-    sourceUrl: findLink(url) ?? '',
-    sourceName: '',
-    imageUrl: '',
-    prepTime: 0,
-    cookTime: 0,
-    totalTime: 0,
-    servings: 0,
-    calories: 0,
-    tags: [],
-    ingredients: [{ quantity: '', name: '' }],
-    steps: [{ text: '' }],
-    public: false,
-  }
-}
-
-/** Loads the full recipe (ingredients and steps) when only a summary is known. */
-function useRecipeDetail(recipe?: RecipeSummary | RecipeDetail) {
-  const [detail, setDetail] = useState<RecipeDetail | undefined>(() =>
-    recipe && isDetail(recipe) ? recipe : undefined,
-  )
-  const [error, setError] = useState<string>()
-
-  useEffect(() => {
-    if (!recipe?.id || isDetail(recipe)) return
-
-    let cancelled = false
-    fetch(`/api/recipe/${recipe.id}`, { credentials: 'include' })
-      .then(async response => {
-        if (!response.ok) throw new Error('Not found')
-        const body = (await response.json()) as RecipeDetail
-        if (!cancelled) setDetail(body)
-      })
-      .catch(() => {
-        if (!cancelled) setError("This recipe couldn't be loaded.")
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [recipe])
-
-  return { detail, error }
 }
 
 export function RecipeModal({

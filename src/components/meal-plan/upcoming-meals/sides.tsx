@@ -1,19 +1,7 @@
 import { Fragment } from 'react'
 import Link from 'next/link'
-import type { UpcomingMeal } from '@/hooks/use-planned-meals'
-
-// What goes before each side, such as ", " or " and "
-function joiner(index: number, count: number) {
-  if (index === 0) return ''
-  if (index < count - 1) return ', '
-  return count > 2 ? ', and ' : ' and '
-}
-
-type SidesProps = {
-  /** The meal's other dishes, after its main one. */
-  sides: UpcomingMeal[]
-  className?: string
-}
+import { joiner } from './utils'
+import type { SidesProps } from './types'
 
 /** A meal's other dishes, such as "with Lemon Rice and Salad", each linked. */
 export function Sides({ sides, className }: Readonly<SidesProps>) {

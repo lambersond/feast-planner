@@ -1,14 +1,6 @@
-export type TagMatch = 'any' | 'all'
+import type { TagFilter, Weigh } from './types'
 
 type Tagged = { tags?: string[] }
-
-export type TagFilter = {
-  /** Recipes need one of these tags, or all of them. None means any recipe. */
-  tags: string[]
-  match?: TagMatch
-  /** Recipes with any of these tags are left out. */
-  exclude?: string[]
-}
 
 /** The recipes that pass the tag filter. */
 export function matchingRecipes<T extends Tagged>(
@@ -48,13 +40,10 @@ export function tagsByUse(recipes: Tagged[]): string[] {
   return tagCounts(recipes).map(({ tag }) => tag)
 }
 
-/** How likely a recipe is to be picked, against 1 for one not had lately. */
-export type Weigh<T> = (candidate: T) => number
-
 const evenly = () => 1
 
 /** Days until a recipe someone had is as likely to be picked as any other. */
-export const FRESH_AFTER_DAYS = 28
+const FRESH_AFTER_DAYS = 28
 
 // Still possible, for when nothing else is left to pick
 const LEAST_LIKELY = 0.02
@@ -68,6 +57,22 @@ export function varietyWeight(daysSince?: number) {
   if (daysSince === undefined) return 1
   const fresh = (Math.max(0, daysSince) / FRESH_AFTER_DAYS) ** 2
   return Math.min(1, Math.max(LEAST_LIKELY, fresh))
+}
+
+const WEEK_DAYS = 7
+
+/**
+ * Why a recipe last had `days` ago might seem a repeat, in days for the last
+ * week and in weeks after that, or nothing once it's as likely as any other.
+ */
+export function hadLatelyNote(days: number) {
+  if (days >= FRESH_AFTER_DAYS) return
+  if (days <= 0) return 'You had it today'
+  if (days === 1) return 'You had it yesterday'
+  if (days < WEEK_DAYS) return `You had it ${days} days ago`
+  const weeks = Math.floor(days / WEEK_DAYS)
+  if (weeks === 1) return 'You had it last week'
+  return `You had it ${weeks} weeks ago`
 }
 
 /**

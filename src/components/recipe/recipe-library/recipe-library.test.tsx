@@ -3,14 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { redirect, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { RecipeLibrary } from './recipe-library'
+import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
 import { useModals } from '@/hooks/use-modals'
-import {
-  PlannedMealsProvider,
-  useLoadPlannedMeals,
-} from '@/hooks/use-planned-meals'
-import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
-import type { PlannedMeal } from '@/schemas/meal-plan-schema'
-import type { RecipeSummary } from '@/schemas/recipe-schema'
+import { useLoadPlannedMeals } from '@/hooks/use-planned-meals'
+import { useLoadRecipes } from '@/hooks/use-recipes'
+import type { PlannedMeal, RecipeSummary } from '@/schemas/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({

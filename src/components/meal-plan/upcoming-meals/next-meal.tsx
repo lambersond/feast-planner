@@ -1,22 +1,13 @@
 import { useId } from 'react'
 import { BookOpen, Check, Clock, Plus } from 'lucide-react'
 import Link from 'next/link'
+import { mealKey } from '../utils/meals'
 import { Sides } from './sides'
-import { type AddDish, type CookMeal, mealKey } from './types'
 import { Button, buttonStyles } from '@/components/common'
 import { RecipePicture } from '@/components/recipe/recipe-picture'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
-import { type MealGroup, mealWhen } from '@/utils/meal-schedule'
-import type { UpcomingMeal } from '@/hooks/use-planned-meals'
-
-type NextMealProps = {
-  group: MealGroup<UpcomingMeal>
-  now: Date
-  /** Whether it's being marked cooked right now. */
-  cooking: boolean
-  onCook: CookMeal
-  onAddDish: AddDish
-}
+import { mealWhen } from '@/utils/meal-schedule'
+import type { NextMealProps } from './types'
 
 /** The next meal, front and centre, with any other recipes for it. */
 export function NextMeal({

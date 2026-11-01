@@ -1,5 +1,5 @@
 import type { ModalProps } from '../types'
-import type { MealTime } from '@/utils/meal-schedule'
+import type { MealTime } from '@/utils/types'
 
 export type AddToPlanProps = Omit<ModalProps, 'onClose'> & {
   /** The recipe to plan, which the user has saved. */

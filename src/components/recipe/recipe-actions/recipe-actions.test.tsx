@@ -2,9 +2,10 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRouter } from 'next/navigation'
 import { RecipeActions } from './recipe-actions'
+import { RecipesProvider } from '@/components/providers/recipes-provider'
 import { useModals } from '@/hooks/use-modals'
-import { RecipesProvider, useLoadRecipes } from '@/hooks/use-recipes'
-import type { RecipeDetail } from '@/schemas/recipe-schema'
+import { useLoadRecipes } from '@/hooks/use-recipes'
+import type { RecipeDetail } from '@/schemas/types'
 
 jest.mock('next/navigation', () => ({ useRouter: jest.fn() }))
 jest.mock('@/hooks/use-modals', () => ({ useModals: jest.fn() }))

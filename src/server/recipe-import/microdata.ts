@@ -1,6 +1,6 @@
 import { normalizeTags, parseCalories, parseServings } from './fields'
+import { parseDuration } from './parse-duration'
 import { absoluteHttpUrl, cleanText, splitLines } from './text'
-import { parseDuration } from '@/utils/parse-duration'
 import {
   groupIngredients,
   isListTitle,

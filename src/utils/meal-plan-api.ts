@@ -1,10 +1,6 @@
 import { type PlanScopeName, planScopeSchema } from '@/schemas/household-schema'
-import type {
-  CookedMeals,
-  MealAssignment,
-  PlannedMeal,
-  RecentMeal,
-} from '@/schemas/meal-plan-schema'
+import type { MealAssignment } from '@/schemas/meal-plan-schema'
+import type { CookedMeals, PlannedMeal, RecentMeal } from '@/schemas/types'
 
 /** A failed request, with the HTTP status when there was a response. */
 export class MealPlanError extends Error {

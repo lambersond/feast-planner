@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ModalProvider, useModals } from '@/hooks/use-modals'
+import { ModalProvider } from '@/components/modals/modal-provider'
+import { useModals } from '@/hooks/use-modals'
 
 function Opener({ onConfirm }: Readonly<{ onConfirm: () => unknown }>) {
   const { openModal } = useModals()

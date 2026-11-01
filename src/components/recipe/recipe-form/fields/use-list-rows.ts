@@ -1,15 +1,8 @@
 import { useState } from 'react'
+import { addedMessage, limitOf, range, startOfEmptyEnd } from './utils'
+import type { ListNoun, ListStatus } from './types'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 import type { FieldArrayMethodProps, FieldPath } from 'react-hook-form'
-
-/** What a list holds, like "ingredient" and "ingredients". */
-export type ListNoun = { one: string; many: string }
-
-/**
- * What the last rows added were, or why some weren't. `key` changes with
- * each add, so saying the same again is still announced.
- */
-export type ListStatus = { message: string; key: number }
 
 type Row = { section?: string | null }
 
@@ -29,37 +22,6 @@ type ListRowsOptions<R extends Row> = {
   firstField: (index: number) => FieldPath<RecipeInput>
   noun: ListNoun
 }
-
-const countOf = (count: number, { one, many }: ListNoun) =>
-  `${count} ${count === 1 ? one : many}`
-
-const limitOf = (limit: number, noun: ListNoun) =>
-  `a recipe can have up to ${limit} ${noun.many}`
-
-/** What adding rows did, for the list's status. */
-function addedMessage(
-  added: number,
-  leftOut: number,
-  noun: ListNoun,
-  limit: number,
-) {
-  if (added === 0 && leftOut === 0) return `No ${noun.many} to add.`
-  const limited = limitOf(limit, noun)
-  if (added === 0) return `No ${noun.many} were added, as ${limited}.`
-  const message = `Added ${countOf(added, noun)}.`
-  if (leftOut === 0) return message
-  return `${message} ${leftOut} ${leftOut === 1 ? 'was' : 'were'} left out, as ${limited}.`
-}
-
-// Where the list's empty rows at the end start
-function startOfEmptyEnd<R>(rows: R[], isEmpty: (row: R) => boolean) {
-  let start = rows.length
-  while (start > 0 && isEmpty(rows[start - 1])) start -= 1
-  return start
-}
-
-const range = (start: number, count: number) =>
-  Array.from({ length: count }, (_, i) => start + i)
 
 /**
  * Adds several rows to an ingredient or step list at once, as many as fit,
@@ -134,19 +96,4 @@ export function useListRows<R extends Row>({
       return true
     },
   }
-}
-
-/**
- * What a field keeps of its text when something's pasted into it, without
- * what's selected, which the paste replaces.
- */
-export function textKept({
-  value,
-  selectionStart,
-  selectionEnd,
-}: HTMLInputElement | HTMLTextAreaElement) {
-  const end = value.length
-  return (
-    value.slice(0, selectionStart ?? end) + value.slice(selectionEnd ?? end)
-  )
 }

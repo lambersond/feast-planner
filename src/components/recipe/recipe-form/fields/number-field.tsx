@@ -1,11 +1,7 @@
 import { Controller } from 'react-hook-form'
 import { useRecipeForm } from './use-recipe-form'
 import { Input } from '@/components/common/input'
-
-type NumberFieldProps = {
-  name: 'prepTime' | 'cookTime' | 'totalTime' | 'servings' | 'calories'
-  label: string
-}
+import type { NumberFieldProps } from './types'
 
 /** A whole-number field where 0 means "not set" and shows as empty. */
 export function NumberField({ name, label }: NumberFieldProps) {

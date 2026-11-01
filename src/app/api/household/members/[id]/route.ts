@@ -1,16 +1,16 @@
 import { type NextRequest } from 'next/server'
-import { done, fromElsewhere, refused } from '../../household-response'
+import { refused } from '@/app/api/household-response'
+import { done, fromElsewhere } from '@/app/api/responses'
 import { errorResponse, withUser } from '@/lib/auth-handlers'
 import { householdService } from '@/server/household'
 import { parseId } from '@/utils/parse-id'
-
-type Context = { params: Promise<{ id: string }> }
+import type { IdContext } from '@/app/api/types'
 
 /**
  * Takes someone out of the person's household: themselves, to leave it, or
  * another member, which only its owner can do.
  */
-export const DELETE = withUser<Context>(
+export const DELETE = withUser<IdContext>(
   async (req: NextRequest, { params }, user) => {
     const elsewhere = fromElsewhere(req)
     if (elsewhere) return elsewhere

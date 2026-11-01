@@ -8,24 +8,14 @@ import {
   useState,
 } from 'react'
 import clsx from 'clsx'
+import { tabForKey } from './tab-keys'
 import { useMediaQuery } from '@/hooks/use-media-query'
+import type { RecipeTabsProps, Tab } from './types'
 
 // Side by side from here; below, one at a time in tabs
 const WIDE = '(min-width: 48rem)'
 
-type Tab = 'ingredients' | 'steps'
 const TABS: Tab[] = ['ingredients', 'steps']
-
-type RecipeTabsProps = {
-  ingredients: ReactNode
-  steps: ReactNode
-  ingredientCount: number
-  /**
-   * How many steps there are, or what says how many show, when that depends
-   * on a choice made in the browser, as a recipe's way to cook it is.
-   */
-  stepCount: ReactNode
-}
 
 /**
  * A recipe's ingredients and steps. On phones they're two tabs, opening on
@@ -52,13 +42,7 @@ export function RecipeTabs({
 
   // Arrow keys, Home and End move between the tabs, as tabs do
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const index = TABS.indexOf(tab)
-    const next = {
-      ArrowLeft: TABS[(index + TABS.length - 1) % TABS.length],
-      ArrowRight: TABS[(index + 1) % TABS.length],
-      Home: TABS[0],
-      End: TABS.at(-1),
-    }[event.key]
+    const next = tabForKey(TABS, tab, event.key)
     if (!next) return
     event.preventDefault()
     setTab(next)

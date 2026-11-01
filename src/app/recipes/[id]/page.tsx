@@ -1,12 +1,11 @@
 import { cache } from 'react'
 import { notFound } from 'next/navigation'
+import { recipeMetadata } from './recipe-metadata'
 import { RecipeDetails } from '@/components/recipe/recipe-details'
-import { SHARE_LOGO } from '@/constants'
 import { getSessionUserId } from '@/lib/auth'
 import { recipeService } from '@/server/recipe'
+import type { RecipePageProps } from './types'
 import type { Metadata } from 'next'
-
-type Props = { params: Promise<{ id: string }> }
 
 // Shared by generateMetadata and the page, so the recipe loads once
 const loadRecipe = cache(async (rawId: string) => {
@@ -24,37 +23,17 @@ const loadRecipe = cache(async (rawId: string) => {
   )
 })
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: RecipePageProps): Promise<Metadata> {
   const { id } = await params
   const found = await loadRecipe(id)
   if (!found) return { title: 'Recipe not found | Feast Planner' }
 
-  const { recipe } = found
-  const title = `${recipe.title} | Feast Planner`
-  const description = recipe.description || undefined
-
-  // Only public recipes get share previews and can be indexed
-  if (!recipe.public) {
-    return { title, description, robots: { index: false, follow: false } }
-  }
-
-  return {
-    title,
-    description,
-    openGraph: {
-      type: 'article',
-      url: `/recipes/${recipe.id}`,
-      siteName: 'Feast Planner',
-      title: recipe.title,
-      description,
-      images: recipe.imageUrl ? [recipe.imageUrl] : [SHARE_LOGO],
-    },
-    // A recipe's photo is shown large; the square logo beside the text
-    twitter: { card: recipe.imageUrl ? 'summary_large_image' : 'summary' },
-  }
+  return recipeMetadata(found.recipe)
 }
 
-export default async function RecipePage({ params }: Props) {
+export default async function RecipePage({ params }: RecipePageProps) {
   const { id } = await params
   const found = await loadRecipe(id)
   if (!found) notFound()

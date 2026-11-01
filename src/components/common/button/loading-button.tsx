@@ -1,7 +1,8 @@
 'use client'
 
-import { useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
+import { useLoadingState } from './use-loading-state'
+import type { LoadingButtonProps } from './types'
 
 export function LoadingButton({
   Icon,
@@ -10,42 +11,26 @@ export function LoadingButton({
   loadedTextDurationMs = 2000,
   loadingIconClasses = 'text-on-primary size-5',
   ...props
-}: Readonly<
-  React.ButtonHTMLAttributes<HTMLButtonElement> & {
-    Icon?: ReactNode
-    loadedText?: string
-    loadedTextDurationMs?: number
-    loadingIconClasses?: string
-    hasEdit?: boolean
-  }
->) {
-  const timerRef = useRef<NodeJS.Timeout | undefined>(undefined)
-  const [loadingState, setLoadingState] = useState<
-    'idle' | 'loading' | 'loaded'
-  >('idle')
+}: Readonly<LoadingButtonProps>) {
+  const { loadingState, startLoading, showLoaded, resetLoading } =
+    useLoadingState(loadedTextDurationMs)
 
   if (hasEdit === false) return
 
   const handleClick = async (
     e: React.MouseEvent<HTMLButtonElement, MouseEvent>,
   ) => {
-    setLoadingState('loading')
+    startLoading()
     try {
       if (props.onClick) {
         await Promise.resolve(props.onClick(e))
       }
     } catch {
       // Didn't work, so don't say it did
-      setLoadingState('idle')
+      resetLoading()
       return
     }
-    setLoadingState('loaded')
-
-    clearTimeout(timerRef.current)
-
-    timerRef.current = setTimeout(() => {
-      setLoadingState('idle')
-    }, loadedTextDurationMs)
+    showLoaded()
   }
 
   return (

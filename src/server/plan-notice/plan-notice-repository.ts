@@ -1,10 +1,9 @@
 import 'server-only'
 import prisma from '@/lib/prisma'
-import type { PlanNoticeMeal } from '@/schemas/household-schema'
+import type { Db } from '../types'
+import type { NewPlanNotice } from './types'
+import type { PlanNoticeMeal } from '@/schemas/types'
 import type { Prisma } from '@prisma/client'
-
-/** Where notices are read and written: the database, or a transaction in it. */
-export type Db = Prisma.TransactionClient
 
 // The newest first, as the bell lists them
 const NEWEST_FIRST: Prisma.PlanNoticeOrderByWithRelationInput[] = [
@@ -27,14 +26,6 @@ const noticeFields = {
 export type PlanNoticeRow = Prisma.PlanNoticeGetPayload<{
   select: typeof noticeFields
 }>
-
-export type NewPlanNotice = {
-  userId: number
-  householdId: number
-  actorId: number
-  actorName: string
-  meals: PlanNoticeMeal[]
-}
 
 /**
  * The time by the database's clock, which every server writing or reading

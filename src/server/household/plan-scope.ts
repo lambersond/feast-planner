@@ -1,20 +1,10 @@
 import 'server-only'
-import {
-  changeHousehold,
-  type Db,
-  findMembership,
-} from './household-repository'
+import { changeHousehold, findMembership } from './household-repository'
 import prisma from '@/lib/prisma'
+import type { Db } from '../types'
+import type { PlanScope } from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
 import type { Prisma } from '@prisma/client'
-
-/**
- * Whose meal plan and shopping list a request is about: the person's own, or
- * their household's. Every planned meal and list belongs to exactly one.
- */
-export type PlanScope =
-  | { name: 'me'; userId: number }
-  | { name: 'household'; userId: number; householdId: number }
 
 /**
  * The plan someone means. The household's is the one they get unless they

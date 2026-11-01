@@ -1,10 +1,10 @@
 'use client'
 
-import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { BookOpenCheck, RotateCcw } from 'lucide-react'
-import { useRouter } from 'next/navigation'
-import { signIn, useSession } from 'next-auth/react'
+import { signIn } from 'next-auth/react'
 import { BookmarkletSetup } from '../bookmarklet'
+import { siteOf } from '../utils/source-site'
+import { useSavePage } from './use-save-page'
 import {
   Alert,
   Button,
@@ -12,48 +12,12 @@ import {
   GoogleIcon,
   LogoLoader,
 } from '@/components/common'
-import { forgetCapture, useCapturedPage } from '@/hooks/use-captured-page'
-import { useModals } from '@/hooks/use-modals'
-import type { ImportedRecipe } from '../recipe-import'
-import type { CapturedPage } from '@/utils/captured-page'
+import type { ReactNode } from 'react'
 
-type Outcome =
-  | { status: 'waiting' }
-  | { status: 'importing' }
-  | { status: 'imported'; imported: ImportedRecipe }
-  | { status: 'failed'; message: string; signedOut: boolean }
-
-function siteOf(url: string) {
-  return new URL(url).hostname.replace(/^www\./, '')
-}
-
-async function importPage(page: CapturedPage): Promise<Outcome> {
-  try {
-    const response = await fetch('/api/recipe/import/page', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(page),
-    })
-    const body = await response.json().catch(() => ({}))
-    if (response.ok) {
-      return { status: 'imported', imported: body as ImportedRecipe }
-    }
-    return {
-      status: 'failed',
-      message: body.message ?? "This recipe couldn't be read. Try again.",
-      signedOut: response.status === 401,
-    }
-  } catch {
-    return {
-      status: 'failed',
-      message: "Feast Planner couldn't be reached. Check your connection.",
-      signedOut: false,
-    }
-  }
-}
-
-function Page({ title, children }: { title: string; children: ReactNode }) {
+function Page({
+  title,
+  children,
+}: Readonly<{ title: string; children: ReactNode }>) {
   return (
     <div className='flex w-full max-w-2xl flex-col gap-6 pt-8'>
       <h1 className='font-display text-3xl'>{title}</h1>
@@ -68,41 +32,7 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
  * shows how to add the bookmarklet.
  */
 export function SaveFromBrowser() {
-  const { status: session } = useSession()
-  const capture = useCapturedPage()
-  const [outcome, setOutcome] = useState<Outcome>({ status: 'waiting' })
-  const started = useRef(false)
-  const { openModal } = useModals()
-  const router = useRouter()
-
-  const review = (imported: ImportedRecipe) => {
-    openModal('RecipeModal', {
-      imported,
-      onSaved: recipe => router.push(`/recipes/${recipe.id}`),
-    })
-  }
-
-  const start = async (page: CapturedPage) => {
-    started.current = true
-    setOutcome({ status: 'importing' })
-    const result = await importPage(page)
-    setOutcome(result)
-    if (result.status === 'imported') {
-      forgetCapture()
-      review(result.imported)
-    }
-  }
-
-  // Once, as soon as there's a page and someone signed in to save it
-  useEffect(() => {
-    if (
-      capture.status === 'ready' &&
-      session === 'authenticated' &&
-      !started.current
-    ) {
-      start(capture.page)
-    }
-  })
+  const { session, capture, outcome, start, review } = useSavePage()
 
   if (capture.status === 'reading' || session === 'loading') {
     return <LogoLoader />

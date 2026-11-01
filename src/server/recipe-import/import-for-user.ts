@@ -1,10 +1,6 @@
 import 'server-only'
 import { isAiAccessError } from './ai-errors'
-import {
-  readRecipeFromPhotos,
-  readRecipeWithAi,
-  type RecipePhoto,
-} from './ai-reader'
+import { readRecipeFromPhotos, readRecipeWithAi } from './ai-reader'
 import {
   addImportUrls,
   countAiReads,
@@ -12,16 +8,17 @@ import {
   recordAiRead,
   saveImport,
 } from './import-cache'
-import {
-  type ImportCache,
-  type ImportResult,
-  importRecipe,
-  photoImport,
-  type ReadWithAi,
-} from './import-recipe'
+import { importRecipe, photoImport } from './import-recipe'
 import { fitText, pageText } from './page-text'
 import { isPinterestUrl } from './pinterest'
 import { AI_READS_PER_DAY } from '@/constants'
+import type {
+  BrowserPage,
+  ImportCache,
+  ImportResult,
+  ReadWithAi,
+  RecipePhoto,
+} from './types'
 
 const DAY_MS = 86_400_000
 
@@ -125,15 +122,6 @@ const lookupOnly: ImportCache = {
   lookup: cache.lookup,
   addUrls: async () => {},
   save: async () => {},
-}
-
-/** A recipe page as someone's browser loaded it. */
-export type BrowserPage = {
-  url: string
-  /** The parts of the page the importer reads: its metadata and markup. */
-  html: string
-  /** The page's text as the browser showed it, to read the recipe from. */
-  text?: string
 }
 
 /**
