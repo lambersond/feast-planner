@@ -34,6 +34,17 @@ describe('components/common/tooltip', () => {
     // The tooltip opens after a hover delay, so wait for it
     expect(await findByRole('tooltip')).toHaveTextContent('title')
   })
+
+  // Printed while it's open, the page prints without it over it
+  it('stays off paper', async () => {
+    const { user, getByRole, findByRole } = useUser(
+      <Tooltip title='title'>Hover</Tooltip>,
+    )
+
+    await user.hover(getByRole('button', { name: 'Hover' }))
+
+    expect(await findByRole('tooltip')).toHaveClass('print:hidden')
+  })
 })
 
 describe('components/common/tooltip, opened on click', () => {

@@ -337,6 +337,22 @@ describe('components/shopping-list', () => {
     expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument()
   })
 
+  it('shows and copies amounts as a recipe’s page does', async () => {
+    const user = userEvent.setup()
+    const flour = { ...LIST.items[1], amount: '1 1/2 cups + 2 tbsp' }
+    shown = {
+      body: { list: { ...LIST, items: [flour] }, planned: 3, changed: false },
+    }
+    render(<ShoppingListPage />)
+
+    expect(await screen.findByText(', 1½ cups + 2 tbsp')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Copy list' }))
+
+    await expect(navigator.clipboard.readText()).resolves.toBe(
+      'Flour, 1½ cups + 2 tbsp',
+    )
+  })
+
   it('catches up when the tab comes back into view', async () => {
     render(<ShoppingListPage />)
     await screen.findByText('Flour')

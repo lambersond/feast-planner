@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import RecipePage, { generateMetadata } from './page'
+import { PrintableRecipeDetails } from '@/components/recipe/recipe-details'
 import { SHARE_LOGO } from '@/constants'
 import { getSessionUserId } from '@/lib/auth'
 import { recipeService } from '@/server/recipe'
@@ -9,7 +10,7 @@ jest.mock('@/server/recipe', () => ({
   recipeService: { getRecipe: jest.fn() },
 }))
 jest.mock('@/components/recipe/recipe-details', () => ({
-  RecipeDetails: () => {},
+  PrintableRecipeDetails: () => {},
 }))
 
 const recipe = {
@@ -88,6 +89,8 @@ describe('app/recipes/[id] page', () => {
 
     const page = await pageFor()
 
+    // Its page, and what prints in its place
+    expect(page.type).toBe(PrintableRecipeDetails)
     expect(page.props).toEqual({
       recipe: { ...recipe },
       isAuthor: true,

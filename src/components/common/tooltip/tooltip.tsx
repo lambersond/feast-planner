@@ -104,7 +104,9 @@ export function Tooltip({
       openOnClick={openOnClick}
     >
       <TooltipTrigger asChild={asChild}>{children}</TooltipTrigger>
-      <TooltipContent className={`tooltip ${contentContainerClasses}`}>
+      <TooltipContent
+        className={`tooltip print:hidden ${contentContainerClasses}`}
+      >
         {title}
       </TooltipContent>
     </TooltipContainer>

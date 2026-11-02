@@ -126,6 +126,16 @@ describe('components/save-anywhere', () => {
     expect(fab()).not.toBeInTheDocument()
   })
 
+  // Shown for a mouse, which a printing computer still has
+  it('stays off paper', () => {
+    render(<SaveAnywhereFab />)
+
+    expect(fab()?.parentElement).toHaveClass(
+      'pointer-fine:block',
+      'print:hidden!',
+    )
+  })
+
   it('can be dismissed', async () => {
     await open()
 

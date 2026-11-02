@@ -1,3 +1,4 @@
+import { formatAmount } from '@/utils/format-amount'
 import { compareMealTimes, mealWhen } from '@/utils/meal-schedule'
 import type { ListGroup } from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
@@ -118,9 +119,12 @@ export function groupsByDish(items: ShoppingListItem[], added: string) {
   return [...addedGroups(items, added), ...dishes]
 }
 
-/** A thing to buy, with how much of it when that's known, for copying. */
+/**
+ * A thing to buy, with how much of it when that's known, for copying, the
+ * amount as the list shows it.
+ */
 export const itemLine = (name: string, amount: string) =>
-  amount ? `${name}, ${amount}` : name
+  amount ? `${name}, ${formatAmount(amount)}` : name
 
 /** What's left to buy, under each group's title, for copying. */
 export function groupedText(groups: ListGroup[]) {

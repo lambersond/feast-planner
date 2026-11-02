@@ -1,4 +1,4 @@
-import { factsOf } from './utils'
+import { factsOf, printedAddressOf } from './utils'
 import type { RecipeDetail } from '@/schemas/types'
 
 const RECIPE: RecipeDetail = {
@@ -32,6 +32,12 @@ describe('components/recipe/recipe-details/utils', () => {
         ['Cook', '1 hr 15 min'],
         ['Total', '1 hr 30 min'],
       ])
+    })
+  })
+
+  describe('printedAddressOf', () => {
+    it('gives the recipe’s page without the scheme, as paper has it', () => {
+      expect(printedAddressOf(RECIPE)).toBe('www.feastplanner.app/recipes/7')
     })
   })
 })

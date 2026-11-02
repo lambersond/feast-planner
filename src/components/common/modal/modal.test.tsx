@@ -57,6 +57,13 @@ describe('components/common/modal', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true')
   })
 
+  // Printed while it's open, the page prints without it over it
+  it('stays off paper', () => {
+    render(<Modal {...defaultProps}>Modal Content</Modal>)
+
+    expect(screen.getByRole('dialog').parentElement).toHaveClass('print:hidden')
+  })
+
   it('is described by its subtitle', () => {
     render(
       <Modal {...defaultProps} subtitle={<p>For the week</p>}>

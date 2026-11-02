@@ -151,10 +151,10 @@ describe('components/recipe/recipe-details', () => {
     expect(screen.queryByText('Private')).not.toBeInTheDocument()
   })
 
-  it('leaves a recipe a member only saved to its maker outside the household', () => {
+  it('leaves a recipe a member only saved to its maker outside the household', async () => {
     renderMembers({ ...RECIPE, authorId: 3, addedBy: 'Sam', editAs: undefined })
 
-    for (const action of ['Edit', 'Delete', 'More for this recipe']) {
+    for (const action of ['Edit', 'Delete']) {
       expect(
         screen.queryByRole('button', { name: action }),
       ).not.toBeInTheDocument()
@@ -162,6 +162,13 @@ describe('components/recipe/recipe-details', () => {
     expect(
       screen.queryByLabelText('Choose a photo for the recipe'),
     ).not.toBeInTheDocument()
+    // Printing it is all the More menu has for them
+    await userEvent.click(button('More for this recipe'))
+    expect(
+      within(screen.getByRole('dialog'))
+        .getAllByRole('button')
+        .map(item => item.textContent),
+    ).toEqual(['Print'])
   })
 
   it('says who shared a copy someone added from their link', () => {

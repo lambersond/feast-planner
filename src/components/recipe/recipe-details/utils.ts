@@ -44,10 +44,19 @@ export function countsOf({
   }))
 }
 
+// The link to a recipe's page
+const pageLink = (recipe: Pick<RecipeDetail, 'id'>) =>
+  `${SITE_URL}/recipes/${recipe.id}`
+
+/** Where a recipe's page is, as its printout gives it: without "https://". */
+export function printedAddressOf(recipe: Pick<RecipeDetail, 'id'>) {
+  return pageLink(recipe).replace(/^https?:\/\//, '')
+}
+
 // An email saying which recipe, for anyone who thinks a public one shouldn't
 // be up, such as for a photo that isn't its author's to share
 export function reportLink(recipe: RecipeDetail) {
   const subject = `Report a recipe: ${recipe.title}`
-  const body = `${SITE_URL}/recipes/${recipe.id}\n\nWhat’s wrong with it:\n`
+  const body = `${pageLink(recipe)}\n\nWhat’s wrong with it:\n`
   return `mailto:${PRIVACY_CONTACT}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 }

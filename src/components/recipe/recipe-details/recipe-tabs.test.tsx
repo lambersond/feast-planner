@@ -121,6 +121,18 @@ describe('components/recipe/recipe-details/recipe-tabs', () => {
     expect(screen.getByText('The ingredients')).toBeInTheDocument()
     expect(screen.getByText('The steps')).toBeInTheDocument()
   })
+
+  it('keeps the ingredients narrower only beside the steps', () => {
+    screenIsWide(true)
+    renderTabs()
+
+    const ingredients = screen.getByText('The ingredients').parentElement
+    const steps = screen.getByText('The steps').parentElement
+    expect(ingredients).toHaveClass('md:flex-[1_1_24rem]')
+    expect(steps).toHaveClass('md:flex-[999_1_26rem]')
+    // With no most width, they're the whole width on a row of their own
+    expect(ingredients?.className).not.toMatch(/max-w/)
+  })
 })
 
 describe('components/recipe/recipe-details', () => {

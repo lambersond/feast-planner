@@ -1,7 +1,7 @@
 import { cache } from 'react'
 import { notFound } from 'next/navigation'
 import { recipeMetadata } from './recipe-metadata'
-import { RecipeDetails } from '@/components/recipe/recipe-details'
+import { PrintableRecipeDetails } from '@/components/recipe/recipe-details'
 import { getSessionUserId } from '@/lib/auth'
 import { recipeService } from '@/server/recipe'
 import type { RecipePageProps } from './types'
@@ -39,7 +39,7 @@ export default async function RecipePage({ params }: RecipePageProps) {
   if (!found) notFound()
 
   return (
-    <RecipeDetails
+    <PrintableRecipeDetails
       recipe={found.recipe}
       isAuthor={found.isAuthor}
       signedIn={found.signedIn}

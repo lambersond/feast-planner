@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRouter } from 'next/navigation'
+import { PrintRecipeContext } from '../hooks/use-print-recipe'
 import { RecipeActions } from './recipe-actions'
 import { RecipesProvider } from '@/components/providers/recipes-provider'
 import { useModals } from '@/hooks/use-modals'
@@ -37,6 +38,8 @@ const SOMEONE_ELSES: RecipeDetail = {
 }
 
 const openModal = jest.fn()
+// What the page does for Print, which can ask which method first
+const print = jest.fn()
 
 // The lock on a recipe that stays private, which says why when pressed
 const LOCK = 'Imported: why it’s locked'
@@ -65,9 +68,11 @@ function renderPage(
     }),
   ) as never
   return render(
-    <RecipesProvider>
-      <Page isAuthor={isAuthor} recipe={recipe} />
-    </RecipesProvider>,
+    <PrintRecipeContext.Provider value={print}>
+      <RecipesProvider>
+        <Page isAuthor={isAuthor} recipe={recipe} />
+      </RecipesProvider>
+    </PrintRecipeContext.Provider>,
   )
 }
 
@@ -171,6 +176,7 @@ describe('components/recipe/recipe-actions', () => {
     expect(menu.queryByText('Public')).not.toBeInTheDocument()
     expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual([
       'Copy link',
+      'Print',
       'Edit',
     ])
   })
@@ -190,6 +196,7 @@ describe('components/recipe/recipe-actions', () => {
     const menu = await openMenu()
     expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual([
       'Copy link',
+      'Print',
     ])
   })
 
@@ -214,6 +221,7 @@ describe('components/recipe/recipe-actions', () => {
     ).toHaveClass('sr-only')
     expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual([
       'Share',
+      'Print',
       'Edit',
       'Delete',
     ])
@@ -251,6 +259,14 @@ describe('components/recipe/recipe-actions', () => {
     )
   })
 
+  it('prints for anyone who can see it', async () => {
+    renderPage(false, false, SOMEONE_ELSES)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Print' }))
+
+    expect(print).toHaveBeenCalledTimes(1)
+  })
+
   it('isn’t offered for someone else’s recipe they haven’t saved', async () => {
     renderPage(false, false, SOMEONE_ELSES)
 
@@ -278,7 +294,7 @@ describe('components/recipe/recipe-actions', () => {
       const menu = await openMenu()
       expect(menu.getByText('Public')).toBeInTheDocument()
       expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
-        ['Copy link', 'Share', 'Edit', 'Delete'],
+        ['Copy link', 'Share', 'Print', 'Edit', 'Delete'],
       )
 
       await userEvent.click(menu.getByRole('button', { name: 'Edit' }))
@@ -334,18 +350,32 @@ describe('components/recipe/recipe-actions', () => {
       const menu = await openMenu()
       expect(menu.getByText('Private')).toBeInTheDocument()
       expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
-        ['Share', 'Edit', 'Delete'],
+        ['Share', 'Print', 'Edit', 'Delete'],
       )
     })
 
-    it('offers only the link on someone else’s recipe', async () => {
+    it('offers only the link and Print on someone else’s recipe', async () => {
       renderPage(false, false, SOMEONE_ELSES)
 
       const menu = await openMenu()
       expect(menu.queryByText('Public')).not.toBeInTheDocument()
       expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
-        ['Copy link'],
+        ['Copy link', 'Print'],
       )
+    })
+
+    it('prints from the menu, closing it', async () => {
+      renderPage(false, false, { ...SOMEONE_ELSES, public: false })
+
+      // Print is all there is for a private recipe that isn't theirs
+      const menu = await openMenu()
+      expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
+        ['Print'],
+      )
+      await userEvent.click(menu.getByRole('button', { name: 'Print' }))
+
+      expect(print).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
   })
 })
