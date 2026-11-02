@@ -8,7 +8,7 @@ export type MoreMenuProps = {
   canEdit: boolean
   /** Whether they can share a copy: they made it, or saved it public. */
   canShare: boolean
-  /** Why it can't be public, if it can't, said in place of whether it is. */
+  /** Why it can't be public, if it can't, told with "Imported" instead. */
   staysPrivate?: string
   /** While a photo added on the page is saved, for the form to have it. */
   editDisabled: boolean

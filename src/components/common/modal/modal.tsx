@@ -4,7 +4,6 @@ import { useId } from 'react'
 import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { IconButton } from '../button'
-import { useHeaderHeight } from './use-header-height'
 import { useModalFocus } from './use-modal-focus'
 import type { ModalProps } from './types'
 
@@ -28,11 +27,10 @@ function OpenModal({
   closeOnBackdropClick = true,
 }: Readonly<Omit<ModalProps, 'isOpen'>>) {
   const id = useId()
-  const { headerRef, headerHeight } = useHeaderHeight(headerClassName)
   const panelRef = useModalFocus(id, onClose)
 
   const headerClassNames = clsx(
-    'flex justify-between items-center p-3',
+    'flex shrink-0 justify-between items-center p-3',
     headerClassName,
   )
 
@@ -51,8 +49,11 @@ function OpenModal({
         aria-describedby={subtitle ? `${id}-subtitle` : undefined}
         tabIndex={-1}
         data-testid='modal'
+        // A column as tall as the space it's in at most, so the content
+        // scrolls in what the header leaves, sized by the layout alone rather
+        // than by measuring the header
         className={clsx(
-          'relative bg-paper z-1500 overflow-hidden shadow-lg h-full sm:rounded-none outline-none',
+          'relative flex flex-col max-h-full bg-paper z-1500 overflow-hidden shadow-lg h-full sm:rounded-none outline-none',
           {
             'sm:rounded-xl max-w-2xl min-w-full sm:min-w-sm sm:w-auto':
               !fullScreen,
@@ -63,7 +64,7 @@ function OpenModal({
           width,
         )}
       >
-        <div className={headerClassNames} ref={headerRef}>
+        <div className={headerClassNames}>
           <div>
             <p
               id={`${id}-title`}
@@ -75,15 +76,14 @@ function OpenModal({
           </div>
           <IconButton icon={X} onClick={onClose} size='lg' label='Close' />
         </div>
+        {/* Scrolling past its ends stays in it, with no pull to refresh or
+            bounce of the page, which globals.css already keeps still while
+            a modal's open */}
         <div
-          style={{
-            // dvh: the part of the screen phone browser toolbars leave free
-            maxHeight: `calc(100dvh - ${headerHeight}px)`,
-            height: fullScreen ? `calc(100dvh - ${headerHeight}px)` : 'auto',
-          }}
           className={clsx(
+            'min-h-0 flex-auto',
             {
-              'overflow-y-auto p-3 h-full md:h-unset': !disableContainerStyles,
+              'overflow-y-auto overscroll-contain p-3': !disableContainerStyles,
             },
             containerClassName,
           )}

@@ -88,7 +88,7 @@ describe('components/modals/recipe-modal', () => {
     // From a site, so it keeps its link and can't be made public
     expect(screen.getByRole('link', { name: 'Allrecipes' })).toBeInTheDocument()
     expect(
-      screen.getByText('Imported from a site, so it stays private.'),
+      screen.getByRole('button', { name: 'Imported: why it’s locked' }),
     ).toBeInTheDocument()
     expect(
       screen.queryByRole('switch', { name: 'Public' }),
@@ -117,7 +117,7 @@ describe('components/modals/recipe-modal', () => {
     )
 
     expect(
-      await screen.findByText('Imported from a site, so it stays private.'),
+      await screen.findByRole('button', { name: 'Imported: why it’s locked' }),
     ).toBeInTheDocument()
   })
 

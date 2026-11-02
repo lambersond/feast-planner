@@ -372,7 +372,7 @@ describe('components/recipe/recipe-library', () => {
       expect(await menuFor('Lasagna')).toEqual(['Add to plan', 'Edit'])
       expect(await menuFor('Tomato Soup')).toEqual([
         'Add to plan',
-        'Share a copy',
+        'Share',
         'Edit',
         'Delete',
       ])
@@ -381,16 +381,11 @@ describe('components/recipe/recipe-library', () => {
     it('shares a copy of a public recipe the person saved, from its menu', async () => {
       await renderLibrary({ recipes: HOUSEHOLDS })
 
-      expect(await menuFor('Shakshuka')).toEqual([
-        'Add to plan',
-        'Share a copy',
-      ])
+      expect(await menuFor('Shakshuka')).toEqual(['Add to plan', 'Share'])
       await userEvent.click(
         screen.getByRole('button', { name: 'More for Shakshuka' }),
       )
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Share a copy' }),
-      )
+      await userEvent.click(screen.getByRole('button', { name: 'Share' }))
 
       expect(openModal).toHaveBeenCalledWith('ShareModal', {
         recipe: { id: 9, title: 'Shakshuka' },

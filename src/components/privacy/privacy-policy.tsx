@@ -336,9 +336,9 @@ export function PrivacyPolicy() {
           </li>
           <li>
             The link works for 30 days, or until you stop sharing it, which
-            turns it off straight away, from the recipe’s Share a copy or from
-            the link’s own page. Opening the recipe’s Share a copy again shows
-            the same link until then. You can make up to 20 links a day.
+            turns it off straight away, from the recipe’s Share button or from
+            the link’s own page. Pressing Share again shows the same link until
+            then. You can make up to 20 links a day.
           </li>
           <li>
             Feast Planner doesn’t keep the link itself, only a fingerprint of it

@@ -70,7 +70,7 @@ describe('components/recipe/share-page', () => {
     )
     expect(screen.getAllByText('tomatoes')[0]).toBeInTheDocument()
     expect(screen.getAllByText('Roast, then blend.')[0]).toBeInTheDocument()
-    for (const action of ['Edit', 'Delete', 'Add to plan', 'Share a copy']) {
+    for (const action of ['Edit', 'Delete', 'Add to plan', 'Share']) {
       expect(
         screen.queryByRole('button', { name: action }),
       ).not.toBeInTheDocument()

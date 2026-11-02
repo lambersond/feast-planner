@@ -40,12 +40,12 @@ describe('components/recipe/utils/recipe-access', () => {
     [
       'a copy someone shared',
       { sharedBy: 'Sam', imported: true },
-      'Shared with you, so it stays private.',
+      'Locked because it’s a copy someone shared with you, so it stays private.',
     ],
     [
       'a recipe imported from a site',
       { imported: true },
-      'Imported from a site, so it stays private.',
+      'Locked because it was imported from another site, so it stays private.',
     ],
     ['a recipe of their own', { imported: false, sourceUrl: '' }, undefined],
   ])('tells the maker of %s why it stays private', (_, recipe, expected) => {

@@ -7,13 +7,18 @@ import {
   shift,
   useHover,
   useFocus,
+  useClick,
   useDismiss,
   useRole,
   useInteractions,
 } from '@floating-ui/react'
 import type { TooltipOptions } from './types'
 
-export function useTooltip({ placement = 'top', anchor }: TooltipOptions = {}) {
+export function useTooltip({
+  placement = 'top',
+  anchor,
+  openOnClick = false,
+}: TooltipOptions = {}) {
   const [open, setOpen] = useState(false)
 
   const data = useFloating({
@@ -48,12 +53,15 @@ export function useTooltip({ placement = 'top', anchor }: TooltipOptions = {}) {
     },
   })
   const focus = useFocus(context, {
-    enabled: true,
+    enabled: !openOnClick,
   })
-  const dismiss = useDismiss(context)
+  const click = useClick(context, { enabled: openOnClick })
+  // A toggletip's Escape closes it first, before anything else on the page
+  // hears it, such as the modal it's in
+  const dismiss = useDismiss(context, { capture: { escapeKey: openOnClick } })
   const role = useRole(context, { role: 'tooltip' })
 
-  const interactions = useInteractions([hover, focus, dismiss, role])
+  const interactions = useInteractions([hover, focus, click, dismiss, role])
 
   return useMemo(
     () => ({

@@ -93,11 +93,16 @@ export function Tooltip({
   contentContainerClasses = 'max-w-[calc(100vw_- _8px)] bg-card text-text-primary px-3 py-1 mb-1 rounded-lg z-10000',
   asChild = false,
   anchor,
+  openOnClick,
 }: Readonly<TooltipProps>) {
   if (!title) return <>{children}</>
 
   return (
-    <TooltipContainer placement={placement} anchor={anchor}>
+    <TooltipContainer
+      placement={placement}
+      anchor={anchor}
+      openOnClick={openOnClick}
+    >
       <TooltipTrigger asChild={asChild}>{children}</TooltipTrigger>
       <TooltipContent className={`tooltip ${contentContainerClasses}`}>
         {title}

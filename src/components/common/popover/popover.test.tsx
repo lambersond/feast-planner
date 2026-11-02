@@ -1,4 +1,5 @@
 import { useUser } from '@test-utils'
+import { act, within } from '@testing-library/react'
 import { Popover } from './popover'
 
 describe('components/common/popover', () => {
@@ -55,5 +56,45 @@ describe('components/common/popover', () => {
     await user.click(getByTestId('MoreVertIcon'))
 
     expect(getByText('content')).toBeInTheDocument()
+  })
+
+  describe('in a modal', () => {
+    const inModal = () =>
+      useUser(
+        <div role='dialog' aria-label='Edit recipe'>
+          <Popover asChild content='content'>
+            <button type='button'>Open</button>
+          </Popover>
+        </div>,
+      )
+
+    it('opens inside it, so it shows above it and Tab goes through it', async () => {
+      const { getByRole, user } = inModal()
+
+      await user.click(getByRole('button', { name: 'Open' }))
+
+      expect(
+        within(getByRole('dialog', { name: 'Edit recipe' })).getByText(
+          'content',
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('takes Escape before the modal hears it', async () => {
+      // Listening on the document, as a modal does
+      const onKeyDown = jest.fn()
+      document.addEventListener('keydown', onKeyDown)
+      const { getByRole, queryByText, user } = inModal()
+
+      await user.click(getByRole('button', { name: 'Open' }))
+      // Where focus is once it's left the popover, so only the document hears
+      // the key, as it does any key in the app
+      act(() => (document.activeElement as HTMLElement).blur())
+      await user.keyboard('{Escape}')
+
+      expect(queryByText('content')).not.toBeInTheDocument()
+      expect(onKeyDown).not.toHaveBeenCalled()
+      document.removeEventListener('keydown', onKeyDown)
+    })
   })
 })

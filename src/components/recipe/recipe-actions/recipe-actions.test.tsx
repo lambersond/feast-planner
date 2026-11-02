@@ -38,6 +38,9 @@ const SOMEONE_ELSES: RecipeDetail = {
 
 const openModal = jest.fn()
 
+// The lock on a recipe that stays private, which says why when pressed
+const LOCK = 'Imported: why it’s locked'
+
 function Page({
   isAuthor = true,
   recipe = RECIPE,
@@ -193,16 +196,24 @@ describe('components/recipe/recipe-actions', () => {
   it('tells the maker an imported recipe stays private, where they’d see whether it’s public', async () => {
     renderPage(true, true, { ...RECIPE, public: false, imported: true })
 
-    expect(
-      await screen.findByText('Imported from a site, so it stays private.'),
-    ).toBeInTheDocument()
+    const lock = await screen.findByRole('button', { name: LOCK })
+    expect(lock).toHaveTextContent(/^Imported$/)
     expect(screen.queryByText('Private')).not.toBeInTheDocument()
+    await userEvent.click(lock)
+    expect(lock).toHaveAccessibleDescription(
+      'Locked because it was imported from another site, so it stays private.',
+    )
+
+    // Said in the menu without a press, which would close it
     const menu = await openMenu()
+    expect(menu.getByText('Imported')).toBeInTheDocument()
     expect(
-      menu.getByText('Imported from a site, so it stays private.'),
-    ).toBeInTheDocument()
+      menu.getByText(
+        'Locked because it was imported from another site, so it stays private.',
+      ),
+    ).toHaveClass('sr-only')
     expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual([
-      'Share a copy',
+      'Share',
       'Edit',
       'Delete',
     ])
@@ -211,9 +222,7 @@ describe('components/recipe/recipe-actions', () => {
   it('shares a copy of the maker’s recipe, from the page', async () => {
     renderPage(true, true, { ...RECIPE, public: false })
 
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Share a copy' }),
-    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Share' }))
 
     expect(openModal).toHaveBeenCalledWith('ShareModal', {
       recipe: { id: 7, title: 'Cornbread' },
@@ -224,7 +233,7 @@ describe('components/recipe/recipe-actions', () => {
     renderPage(true, false, SOMEONE_ELSES)
 
     expect(
-      await screen.findByRole('button', { name: 'Share a copy' }),
+      await screen.findByRole('button', { name: 'Share' }),
     ).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Edit' }),
@@ -234,10 +243,12 @@ describe('components/recipe/recipe-actions', () => {
   it('tells the maker of a copy someone shared that it stays private', async () => {
     renderPage(true, true, { ...RECIPE, public: false, sharedBy: 'Sam' })
 
-    expect(
-      await screen.findByText('Shared with you, so it stays private.'),
-    ).toBeInTheDocument()
+    const lock = await screen.findByRole('button', { name: LOCK })
     expect(screen.queryByText('Private')).not.toBeInTheDocument()
+    await userEvent.click(lock)
+    expect(lock).toHaveAccessibleDescription(
+      'Locked because it’s a copy someone shared with you, so it stays private.',
+    )
   })
 
   it('isn’t offered for someone else’s recipe they haven’t saved', async () => {
@@ -267,7 +278,7 @@ describe('components/recipe/recipe-actions', () => {
       const menu = await openMenu()
       expect(menu.getByText('Public')).toBeInTheDocument()
       expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
-        ['Copy link', 'Share a copy', 'Edit', 'Delete'],
+        ['Copy link', 'Share', 'Edit', 'Delete'],
       )
 
       await userEvent.click(menu.getByRole('button', { name: 'Edit' }))
@@ -323,7 +334,7 @@ describe('components/recipe/recipe-actions', () => {
       const menu = await openMenu()
       expect(menu.getByText('Private')).toBeInTheDocument()
       expect(menu.getAllByRole('button').map(item => item.textContent)).toEqual(
-        ['Share a copy', 'Edit', 'Delete'],
+        ['Share', 'Edit', 'Delete'],
       )
     })
 

@@ -170,11 +170,11 @@ describe('components/recipe/recipe-card', () => {
     })
   })
 
-  it('offers Add to plan, Share a copy, Edit and Delete for the person’s own recipe', async () => {
+  it('offers Add to plan, Share, Edit and Delete for the person’s own recipe', async () => {
     render(<RecipeCard recipe={RECIPE} />)
 
     const items = await menuItems()
-    expect(items).toEqual(['Add to plan', 'Share a copy', 'Edit', 'Delete'])
+    expect(items).toEqual(['Add to plan', 'Share', 'Edit', 'Delete'])
   })
 
   it('has no menu when read-only', () => {

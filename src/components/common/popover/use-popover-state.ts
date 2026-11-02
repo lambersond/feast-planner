@@ -42,7 +42,9 @@ export function usePopoverState({
   const click = useClick(context, {
     enabled: trigger === 'click',
   })
-  const dismiss = useDismiss(context)
+  // Escape closes it first, before anything else on the page hears it, such
+  // as the modal it's in
+  const dismiss = useDismiss(context, { capture: { escapeKey: true } })
   const role = useRole(context)
 
   const interactions = useInteractions([click, dismiss, role])

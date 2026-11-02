@@ -28,7 +28,7 @@ function Actions({ recipe }: Readonly<{ recipe: RecipeSummary }>) {
     ),
   }
   const share: Option = {
-    label: 'Share a copy',
+    label: 'Share',
     icon: <Share2 className='size-4' />,
     onClick: then(() =>
       openModal('ShareModal', {

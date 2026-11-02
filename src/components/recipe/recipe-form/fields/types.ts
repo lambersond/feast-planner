@@ -1,5 +1,6 @@
 import type { RecipeDetail } from '@/schemas/types'
 import type { ShrunkPhoto } from '@/utils/types'
+import type { ButtonHTMLAttributes } from 'react'
 
 /** What a list holds, like "ingredient" and "ingredients". */
 export type ListNoun = { one: string; many: string }
@@ -9,6 +10,88 @@ export type ListNoun = { one: string; many: string }
  * each add, so saying the same again is still announced.
  */
 export type ListStatus = { message: string; key: number }
+
+/** A row of an ingredient or step list, in the section shown above it. */
+export type SectionedRow = { section?: string | null }
+
+/**
+ * Where a row goes when it's moved, and the sections the rows are then in.
+ */
+export type RowMove = {
+  /** Where the row goes. */
+  to: number
+  /** The section the row's shown in before it's moved. */
+  was?: string
+  /** The section it's in once it's moved. */
+  section?: string
+  /**
+   * The rows whose section changes, by where they are before the move, and
+   * the section each is then in.
+   */
+  sections: Map<number, string | undefined>
+}
+
+/** The top and bottom of what's on screen of what a list scrolls in. */
+export type ScrollView = { top: number; bottom: number }
+
+export type RowMenuProps = {
+  /** What the list holds, which names the items, like "Add step above". */
+  noun: ListNoun
+  /** The menu's button, like "More for step 3". */
+  label: string
+  /** Each is left out of the menu when it's not given. */
+  onAddAbove?: VoidFunction
+  onAddBelow?: VoidFunction
+  onMoveUp?: VoidFunction
+  onMoveDown?: VoidFunction
+}
+
+export type DragHandleProps = {
+  /** What the handle moves, like "Move step 3". */
+  label: string
+  /** The id of how to use it, said after its label. */
+  hintId: string
+} & Pick<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  | 'onPointerDown'
+  | 'onPointerMove'
+  | 'onPointerUp'
+  | 'onPointerCancel'
+  | 'onKeyDown'
+>
+
+/** Along which edge of the row beside it a row being dragged would land. */
+export type DropLineProps = { at: 'top' | 'bottom' }
+
+export type RowDragOptions = {
+  /** Puts the row dragged from `from` in the gap before row `gap`. */
+  onDrop: (from: number, gap: number) => void
+  /** Moves the row one place up (-1) or down (1), as its arrow keys do. */
+  onNudge: (from: number, by: -1 | 1) => void
+}
+
+/**
+ * The row being dragged, and the gap before the row it would land before,
+ * or the list's length for after the last. No gap while it would stay put.
+ */
+export type RowDragging = { from: number; gap?: number }
+
+/** A row being dragged, as it follows the pointer. */
+export type RowDrag = RowDragging & {
+  pointerId: number
+  /** Where the pointer went down, and where it is now. */
+  startY: number
+  y: number
+  /** Once it's moved far enough to be a drag, not a tap. */
+  started: boolean
+  /** What the list scrolls in, and how far it had scrolled at the start. */
+  scroller: Element
+  startScroll: number
+  /** The row, which follows the pointer. */
+  row: HTMLElement
+  /** The next frame's scroll near an edge. */
+  frame: number
+}
 
 export type ListActionsProps = {
   /** What the list holds, which names its buttons for screen readers. */

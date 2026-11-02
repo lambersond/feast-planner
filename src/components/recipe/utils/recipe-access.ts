@@ -2,10 +2,18 @@ import { privateReason } from '@/utils/stays-private'
 import type { RecipeDetail, RecipeSummary } from '@/schemas/types'
 import type { PrivateReason } from '@/utils/types'
 
-// What its maker is told where they'd make a recipe public
+/**
+ * What its maker sees beside a lock where they'd make a recipe public, when
+ * it can't be: imported from a site, or a copy someone shared.
+ */
+export const STAYS_PRIVATE_LABEL = 'Imported'
+
+// Why, as its maker is told when they ask
 const WHY_PRIVATE: Record<PrivateReason, string> = {
-  imported: 'Imported from a site, so it stays private.',
-  shared: 'Shared with you, so it stays private.',
+  imported:
+    'Locked because it was imported from another site, so it stays private.',
+  shared:
+    'Locked because it’s a copy someone shared with you, so it stays private.',
 }
 
 /**

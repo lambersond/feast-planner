@@ -7,14 +7,25 @@ import {
   Share2,
   Trash2,
 } from 'lucide-react'
+import { STAYS_PRIVATE_LABEL } from '../utils/recipe-access'
 import { Menu, type Option, Popover, usePopover } from '@/components/common'
 import type { MoreMenuProps } from './types'
 
-// The menu's heading for the recipe's author: whether it's public, or why
-// it stays private
+// The menu's heading for the recipe's author: whether it's public, or
+// "Imported" when it stays private, with why for screen readers. A button
+// for why would take the menu's first focus, and a tap on its tooltip,
+// outside the menu, would close the menu
 function statusOf(recipe: MoreMenuProps['recipe'], staysPrivate?: string) {
   if (staysPrivate) {
-    return { label: staysPrivate, icon: <Lock className='size-4' /> }
+    return {
+      label: STAYS_PRIVATE_LABEL,
+      icon: (
+        <>
+          <span className='sr-only'>{staysPrivate}</span>
+          <Lock className='size-4' />
+        </>
+      ),
+    }
   }
   return recipe.public
     ? { label: 'Public', icon: <Globe className='size-4' /> }
@@ -55,7 +66,7 @@ function MoreOptions({
     ...(canShare
       ? [
           {
-            label: 'Share a copy',
+            label: 'Share',
             icon: <Share2 className='size-4' />,
             onClick: then(onShare),
           },
