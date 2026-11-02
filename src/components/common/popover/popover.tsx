@@ -79,11 +79,17 @@ const PopoverContent = forwardRef<
 >(function PopoverContent({ style, ...props }, propRef) {
   const { context: floatingContext, ...context } = usePopover()
   const ref = useMergeRefs([context.refs.setFloating, propRef])
+  // Opened from inside a modal, it goes in the modal, so it shows above it,
+  // and Tab goes through it rather than out of the modal. Elsewhere, in the
+  // page's body, as a null root would have it wait for one.
+  const dialog =
+    context.elements.domReference?.closest<HTMLElement>('[role="dialog"]') ??
+    undefined
 
   if (!floatingContext.open) return
 
   return (
-    <FloatingPortal>
+    <FloatingPortal root={dialog}>
       <FloatingFocusManager context={floatingContext} modal={context.modal}>
         <div
           ref={ref}

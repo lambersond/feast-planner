@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom'
 
-// jsdom has neither; the common modal and Floating UI use them
+// jsdom has neither; Floating UI and media queries use them
 if (globalThis.window !== undefined) {
   globalThis.ResizeObserver = jest.fn().mockImplementation(() => ({
     observe: jest.fn(),

@@ -571,7 +571,7 @@ describe('components/privacy', () => {
       /for up to 30 days, even if you make the recipe private or delete it/,
     )
     expect(sharing.getByText(/The link works for 30 days/)).toHaveTextContent(
-      /from the link’s own page/,
+      'The link works for 30 days, or until you stop sharing it, which turns it off straight away, from the recipe’s Share button or from the link’s own page. Pressing Share again shows the same link until then. You can make up to 20 links a day.',
     )
     expect(
       section('What Feast Planner keeps').getByRole('link', {

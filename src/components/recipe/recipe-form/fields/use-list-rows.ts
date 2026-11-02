@@ -26,7 +26,7 @@ type ListRowsOptions<R extends Row> = {
 /**
  * Adds several rows to an ingredient or step list at once, as many as fit,
  * or puts them in place of one, moving focus to the first one added and
- * saying what was added.
+ * saying what was added. Other changes to the list are said with `say`.
  */
 export function useListRows<R extends Row>({
   rows,
@@ -58,6 +58,8 @@ export function useListRows<R extends Row>({
 
   return {
     status,
+    /** Says what changed in the list, as its status. */
+    say,
     /** The section rows added at the end go in: the last filled row's. */
     endSection: () => {
       const current = rows()

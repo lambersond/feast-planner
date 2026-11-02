@@ -89,7 +89,7 @@ export function RecipeActions({
           </Button>
         )}
         <div className='hidden md:contents'>
-          {isAuthor && staysPrivate && <StaysPrivate reason={staysPrivate} />}
+          {isAuthor && staysPrivate && <StaysPrivate details={staysPrivate} />}
           {isAuthor && !staysPrivate && (
             // A status, so a chip rather than something to press
             <span className='inline-flex h-9 items-center gap-1.5 rounded-full bg-tertiary px-3.5 text-sm font-semibold text-text-secondary'>
@@ -116,7 +116,7 @@ export function RecipeActions({
           )}
           {shareable && (
             <Button variant='ghost' size='lg' icon={Share2} onClick={onShare}>
-              Share a copy
+              Share
             </Button>
           )}
           {editable && (

@@ -49,7 +49,8 @@ const saved = { ...draft, id: 9, authorId: 1 } as RecipeDetail
 // Written by hand, so its maker can make it public
 const handWritten: RecipeInput = { ...draft, sourceUrl: '', sourceName: '' }
 
-const STAYS_PRIVATE = 'Imported from a site, so it stays private.'
+// The lock on a recipe that stays private, which says why when pressed
+const LOCK = 'Imported: why it’s locked'
 
 // A method some sites give as one paragraph, and the steps it reads as
 const ONE_PARAGRAPH_STEPS = [
@@ -388,19 +389,23 @@ describe('components/recipe/recipe-form', () => {
     ],
   ])(
     'says a recipe imported from a site stays private, in place of the switch, when it’s %s',
-    (_, props) => {
+    async (_, props) => {
       render(
         <RecipeForm defaultValues={draft} onSaved={jest.fn()} {...props} />,
       )
 
-      expect(screen.getByText(STAYS_PRIVATE)).toBeInTheDocument()
+      const lock = screen.getByRole('button', { name: LOCK })
       expect(
         screen.queryByRole('switch', { name: 'Public' }),
       ).not.toBeInTheDocument()
+      await userEvent.click(lock)
+      expect(lock).toHaveAccessibleDescription(
+        'Locked because it was imported from another site, so it stays private.',
+      )
     },
   )
 
-  it('tells the maker of a copy someone shared that it stays private', () => {
+  it('tells the maker of a copy someone shared that it stays private', async () => {
     render(
       <RecipeForm
         defaultValues={handWritten}
@@ -411,12 +416,14 @@ describe('components/recipe/recipe-form', () => {
       />,
     )
 
-    expect(
-      screen.getByText('Shared with you, so it stays private.'),
-    ).toBeInTheDocument()
+    const lock = screen.getByRole('button', { name: LOCK })
     expect(
       screen.queryByRole('switch', { name: 'Public' }),
     ).not.toBeInTheDocument()
+    await userEvent.click(lock)
+    expect(lock).toHaveAccessibleDescription(
+      'Locked because it’s a copy someone shared with you, so it stays private.',
+    )
   })
 
   it('leaves whether another member’s recipe is public to them', () => {
@@ -432,7 +439,7 @@ describe('components/recipe/recipe-form', () => {
     expect(
       screen.queryByRole('switch', { name: 'Public' }),
     ).not.toBeInTheDocument()
-    expect(screen.queryByText(STAYS_PRIVATE)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: LOCK })).not.toBeInTheDocument()
   })
 
   describe('rows left empty', () => {

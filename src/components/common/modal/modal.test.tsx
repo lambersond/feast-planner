@@ -240,6 +240,25 @@ describe('components/common/modal', () => {
     },
   )
 
+  // The content takes what the header leaves by the layout alone, so it
+  // resizes with the panel, and scrolling past its ends stays in it
+  it('scrolls its content in the space the header leaves', () => {
+    render(<Modal {...defaultProps}>Modal Content</Modal>)
+
+    const panel = screen.getByRole('dialog')
+    const [header, content] = panel.children
+    expect(panel).toHaveClass('flex', 'flex-col', 'max-h-full')
+    expect(header).toHaveClass('shrink-0')
+    expect(content).toHaveClass(
+      'min-h-0',
+      'flex-auto',
+      'overflow-y-auto',
+      'overscroll-contain',
+    )
+    // No height set from measuring the header
+    expect(content).not.toHaveAttribute('style')
+  })
+
   it('focuses the modal itself when nothing inside takes focus', () => {
     render(<Modal {...defaultProps}>Just text</Modal>)
 
