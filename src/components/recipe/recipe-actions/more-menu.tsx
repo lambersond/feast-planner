@@ -4,6 +4,7 @@ import {
   Globe,
   Lock,
   Pencil,
+  Printer,
   Share2,
   Trash2,
 } from 'lucide-react'
@@ -42,6 +43,7 @@ function MoreOptions({
   editDisabled,
   onCopy,
   onShare,
+  onPrint,
   onEdit,
   onDelete,
 }: Readonly<MoreMenuProps>) {
@@ -72,6 +74,11 @@ function MoreOptions({
           },
         ]
       : []),
+    {
+      label: 'Print',
+      icon: <Printer className='size-4' />,
+      onClick: then(onPrint),
+    },
     ...(canEdit
       ? [
           {
@@ -96,7 +103,8 @@ function MoreOptions({
   ]
 
   // Its author sees whether it's public; anyone else can only copy the link,
-  // share a copy of one they saved, or edit it when it's their household's
+  // share a copy of one they saved, print it, or edit it when it's their
+  // household's
   if (!isAuthor) return <Menu options={options} />
 
   return (

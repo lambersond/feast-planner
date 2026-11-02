@@ -14,7 +14,8 @@ export function ResponsiveAppBar() {
   const isAuthenticated = status === 'authenticated'
 
   return (
-    <header className='sticky top-0 z-40 border-b border-border-light bg-appbar/95 backdrop-blur'>
+    // Nothing to press on paper
+    <header className='sticky top-0 z-40 border-b border-border-light bg-appbar/95 backdrop-blur print:hidden'>
       <div className='mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6 lg:px-8'>
         <Link
           href='/'

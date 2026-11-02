@@ -56,7 +56,8 @@ export default function RootLayout({
       <body className='min-h-dvh'>
         <Providers>
           <ResponsiveAppBar />
-          <main className='mx-auto flex w-full max-w-6xl flex-col items-center px-4 pb-16 sm:px-6 lg:px-8'>
+          {/* On paper, the paper's margins are the page's */}
+          <main className='mx-auto flex w-full max-w-6xl flex-col items-center px-4 pb-16 sm:px-6 lg:px-8 print:p-0'>
             {children}
           </main>
           <TabBar />

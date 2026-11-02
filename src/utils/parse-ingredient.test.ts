@@ -27,6 +27,8 @@ describe('utils/parse-ingredient', () => {
     ['1 lemon, juiced', '1', 'lemon, juiced'],
     ['4 tortillas', '4', 'tortillas'],
     ['2 garlic cloves', '2', 'garlic cloves'],
+    ['1 in. piece ginger', '1 in.', 'piece ginger'],
+    ['2# ground beef', '2#', 'ground beef'],
   ])('splits %p', (line, quantity, name) => {
     expect(parseIngredient(line)).toEqual({ quantity, name })
   })

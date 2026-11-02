@@ -1,2 +1,2 @@
-export { RecipeDetails } from './recipe-details'
+export { PrintableRecipeDetails } from './printable-recipe-details'
 export { SharedRecipeDetails } from './shared-recipe-details'

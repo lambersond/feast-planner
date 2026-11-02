@@ -83,6 +83,9 @@ export function RecipeTabs({
           ))}
         </div>
       </div>
+      {/* Beside the steps, the ingredients keep about 24rem and the steps
+          take the rest. Where the steps don't fit beside them, each has a
+          row of its own, the whole width */}
       {TABS.map(name => (
         <div
           key={name}
@@ -92,7 +95,7 @@ export function RecipeTabs({
           className={clsx(
             tab !== name && 'max-md:hidden',
             name === 'ingredients'
-              ? 'md:max-w-105 md:flex-[1_1_20rem]'
+              ? 'md:flex-[1_1_24rem]'
               : 'min-w-0 md:flex-[999_1_26rem]',
           )}
         >

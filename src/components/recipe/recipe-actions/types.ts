@@ -14,6 +14,8 @@ export type MoreMenuProps = {
   editDisabled: boolean
   onCopy: VoidFunction
   onShare: VoidFunction
+  /** Prints it, asking first which way to cook it when it gives several. */
+  onPrint: VoidFunction
   onEdit: VoidFunction
   onDelete: VoidFunction
 }

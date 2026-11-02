@@ -160,3 +160,21 @@ export type RecipeDetailsProps = {
   /** Whether someone's signed in, so has recipes of their own to go back to. */
   signedIn: boolean
 }
+
+export type RecipePrintProps = {
+  recipe: RecipeDetail
+  /** Its ways to cook it, when it gives more than one, to print one of. */
+  methods?: MethodStepsProps
+}
+
+export type PrintProviderProps = {
+  /** Its ways to cook it, when it gives more than one, to ask which to print. */
+  methods?: MethodStepsProps
+  /** The page, and what prints in its place. */
+  children: ReactNode
+}
+
+export type PrintMethodDialogProps = MethodStepsProps & {
+  onPrint: (method: string) => void
+  onClose: VoidFunction
+}

@@ -34,8 +34,9 @@ function OpenModal({
     headerClassName,
   )
 
+  // Printed while it's open, the page prints without it over it
   return (
-    <div className='fixed inset-0 flex items-center justify-center z-1200'>
+    <div className='fixed inset-0 flex items-center justify-center z-1200 print:hidden'>
       <summary
         className='absolute inset-0 bg-scrim opacity-75'
         data-testid='modal__backdrop'

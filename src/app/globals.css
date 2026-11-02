@@ -92,6 +92,28 @@
     0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
+/*
+ * On paper, whatever the theme: black on white, with nothing filled in and
+ * quiet lines, as a printer has no navy page to print cream text on.
+ */
+@media print {
+  :root,
+  .dark {
+    color-scheme: light;
+
+    --color-page: #ffffff;
+    --color-paper: #ffffff;
+    --color-card: #ffffff;
+    --color-tertiary: #ffffff;
+    --color-primary: #000000;
+    --color-border-light: #d4d4d8;
+    --color-border-dark: #a1a1aa;
+    --color-text-primary: #000000;
+    --color-text-secondary: #3f3f46;
+    --color-text-tertiary: #52525b;
+  }
+}
+
 @layer base {
   body {
     @apply bg-page text-text-primary antialiased;

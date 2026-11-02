@@ -93,6 +93,15 @@ describe('components/responsive-app-bar/tab-bar', () => {
     for (const tab of tabs()) expect(tab).not.toHaveAttribute('aria-current')
   })
 
+  it('stays off paper, with the room it keeps at the end of the page', () => {
+    const { container } = render(<TabBar />)
+
+    expect(container.children).toHaveLength(2)
+    for (const part of container.children) {
+      expect(part).toHaveClass('print:hidden')
+    }
+  })
+
   it('stays off the planner, which has its own bar along the bottom', () => {
     at('/plan')
     const { container } = render(<TabBar />)

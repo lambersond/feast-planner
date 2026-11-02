@@ -17,6 +17,17 @@ describe('components/common/popover', () => {
     expect(queryByText('content')).not.toBeInTheDocument()
   })
 
+  // Printed while it's open, the page prints without it over it
+  it('stays off paper', async () => {
+    const { getByText, user } = useUser(
+      <Popover content='content'>My Popover</Popover>,
+    )
+
+    await user.click(getByText('My Popover'))
+
+    expect(getByText('content')).toHaveClass('print:hidden')
+  })
+
   it('should handle component as trigger', async () => {
     const { getByText, user } = useUser(
       <Popover asChild content='content'>

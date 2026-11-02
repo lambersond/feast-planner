@@ -36,16 +36,17 @@ export function TabBar() {
   // The planner has its own bar along the bottom
   if (path === '/plan') return
 
+  // Neither the bar nor its room is on paper
   return (
     <>
       {/* Room at the end of the page, so the bar never covers it */}
       <div
         aria-hidden
-        className='h-[calc(3.9375rem+max(0.625rem,env(safe-area-inset-bottom)))] md:hidden'
+        className='h-[calc(3.9375rem+max(0.625rem,env(safe-area-inset-bottom)))] md:hidden print:hidden'
       />
       <nav
         aria-label='Main'
-        className='fixed inset-x-0 bottom-0 z-40 border-t border-border-light bg-appbar/95 px-2 pt-1.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden'
+        className='fixed inset-x-0 bottom-0 z-40 border-t border-border-light bg-appbar/95 px-2 pt-1.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden print:hidden'
       >
         <ul className='mx-auto flex max-w-md'>
           {pages.map(page => {

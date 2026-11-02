@@ -7,6 +7,7 @@ import {
   Globe,
   Lock,
   Pencil,
+  Printer,
   Share2,
   Trash2,
 } from 'lucide-react'
@@ -14,6 +15,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useDeleteRecipe } from '../hooks/use-delete-recipe'
 import { usePhotoBusy } from '../hooks/use-photo-busy'
+import { usePrintRecipe } from '../hooks/use-print-recipe'
 import { StaysPrivate } from '../stays-private'
 import { canEdit, canShare, whyPrivate } from '../utils/recipe-access'
 import { MoreMenu } from './more-menu'
@@ -30,9 +32,9 @@ import type { MealTime } from '@/utils/types'
 /**
  * Planning it, visibility, and what can be done with it: copying its link
  * when it's public, sharing a copy of it for its author, or anyone who
- * saved it public, editing it for its author and their household, and
- * deleting it for its author. On phones, all but Add to plan go in a More
- * menu.
+ * saved it public, printing it for anyone who can see it, editing it for
+ * its author and their household, and deleting it for its author. On
+ * phones, all but Add to plan go in a More menu.
  */
 export function RecipeActions({
   recipe,
@@ -47,6 +49,7 @@ export function RecipeActions({
   const photoBusy = usePhotoBusy()
   const [planned, setPlanned] = useState<MealTime>()
   const { copied, onCopy } = useCopyLink()
+  const print = usePrintRecipe()
   // Only recipes in someone's library, theirs and their household's, can
   // go on a plan
   const saved = recipes.some(own => own.id === recipe.id)
@@ -119,6 +122,9 @@ export function RecipeActions({
               Share
             </Button>
           )}
+          <Button variant='ghost' size='lg' icon={Printer} onClick={print}>
+            Print
+          </Button>
           {editable && (
             <Button
               variant='ghost'
@@ -141,22 +147,22 @@ export function RecipeActions({
             </Button>
           )}
         </div>
-        {(editable || shareable || recipe.public) && (
-          <div className='md:hidden'>
-            <MoreMenu
-              recipe={recipe}
-              isAuthor={isAuthor}
-              canEdit={editable}
-              canShare={shareable}
-              staysPrivate={staysPrivate}
-              editDisabled={photoBusy}
-              onCopy={onCopy}
-              onShare={onShare}
-              onEdit={onEdit}
-              onDelete={onDelete}
-            />
-          </div>
-        )}
+        {/* Everyone can print it, so there's always something in it */}
+        <div className='md:hidden'>
+          <MoreMenu
+            recipe={recipe}
+            isAuthor={isAuthor}
+            canEdit={editable}
+            canShare={shareable}
+            staysPrivate={staysPrivate}
+            editDisabled={photoBusy}
+            onCopy={onCopy}
+            onShare={onShare}
+            onPrint={print}
+            onEdit={onEdit}
+            onDelete={onDelete}
+          />
+        </div>
       </div>
       <p
         aria-live='polite'

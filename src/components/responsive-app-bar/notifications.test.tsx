@@ -141,6 +141,16 @@ describe('components/responsive-app-bar/notifications', () => {
     expect(account.previousElementSibling).toBe(await bell('Notifications'))
   })
 
+  it('stays off paper', () => {
+    render(
+      <ModalProvider>
+        <ResponsiveAppBar />
+      </ModalProvider>,
+    )
+
+    expect(screen.getByRole('banner')).toHaveClass('print:hidden')
+  })
+
   it('isn’t there for people signed out, and asks for nothing', () => {
     jest
       .mocked(useSession)

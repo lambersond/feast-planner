@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { X } from 'lucide-react'
+import { formatAmount } from '@/utils/format-amount'
 import type { ItemRowProps } from './types'
 
 // One row for each thing to buy, with the recipes that need it underneath,
@@ -14,6 +15,8 @@ export function ItemRow({
   onRemove,
 }: Readonly<ItemRowProps>) {
   const recipes = note ?? (item.custom ? added : item.recipes.join(', '))
+  // As amounts are shown on a recipe's page: "1½ cups" for "1 1/2 cups"
+  const shownAmount = formatAmount(amount)
 
   return (
     <li className='flex items-center gap-2'>
@@ -33,8 +36,8 @@ export function ItemRow({
             )}
           >
             <span className='font-semibold'>{item.name}</span>
-            {amount && (
-              <span className='text-text-secondary'>{`, ${amount}`}</span>
+            {shownAmount && (
+              <span className='text-text-secondary'>{`, ${shownAmount}`}</span>
             )}
           </span>
           {recipes && (
