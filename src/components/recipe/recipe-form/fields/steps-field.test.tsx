@@ -178,7 +178,9 @@ describe('components/recipe/recipe-form/fields/steps-field', () => {
       expect(rowOf(3)).toHaveStyle({
         transform: `translateY(${-2 * ROW - 10}px)`,
       })
-      expect(within(rowOf(1)!).getByTestId('drop-line')).toBeInTheDocument()
+      // Drawn over the dragged step, which is lifted above the rest
+      expect(within(rowOf(1)!).getByTestId('drop-line')).toHaveClass('z-20')
+      expect(rowOf(3)).toHaveClass('z-10')
 
       // Back over where it started, where it would stay put
       fireEvent.pointerMove(handle, { clientY: middleOf(2) + 20 })
