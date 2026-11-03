@@ -5,13 +5,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import {
-  addTags,
-  matchingSuggestions,
-  nextIndex,
-  normalizeTag,
-  previousIndex,
-} from './utils'
+import { addTags, matchingSuggestions, nextIndex, previousIndex } from './utils'
+import { normalizeTag } from '@/utils/tags'
 import type { TagInputStateOptions } from './types'
 
 const SEPARATORS = /[\n,]/

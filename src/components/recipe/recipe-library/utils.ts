@@ -1,3 +1,4 @@
+import { canEdit } from '../utils/recipe-access'
 import { siteOf } from '../utils/source-site'
 import {
   compareMealTimes,
@@ -7,7 +8,9 @@ import {
   isMealOver,
   toDateKey,
 } from '@/utils/meal-schedule'
+import { relabel } from '@/utils/tags'
 import type { DraftSummary } from './types'
+import type { RelabelData } from '@/schemas/recipe-schema'
 import type { PlannedMeal, RecipeSummary } from '@/schemas/types'
 import type { MealTime } from '@/utils/types'
 
@@ -51,6 +54,38 @@ export function countPhrase(
   const tagged = tag ? `, tagged ${tag}` : ''
   return `${shown} of ${recipesPhrase(total)}${tagged}`
 }
+
+/** What changing labels did, such as "Changed 12 recipes." */
+export const changedPhrase = (changed: number) =>
+  changed === 0 ? 'No recipes changed.' : `Changed ${recipesPhrase(changed)}.`
+
+/**
+ * The tag to filter by once the recipes change: the one chosen, or none, for
+ * All, when no recipe has it any more.
+ */
+export const filterLeft = (
+  tag: string | undefined,
+  recipes: RecipeSummary[],
+) =>
+  tag && recipes.some(recipe => recipe.tags.includes(tag)) ? tag : undefined
+
+/**
+ * The recipes once labels changed as the server changes them: those the
+ * person can edit, and not the others.
+ */
+export const relabelEditable = (
+  recipes: RecipeSummary[],
+  { from, to }: RelabelData,
+) =>
+  recipes.map(recipe =>
+    canEdit(recipe)
+      ? { ...recipe, tags: relabel(recipe.tags, from, to) }
+      : recipe,
+  )
+
+/** The labels of `from` that some of the recipes still have. */
+export const labelsKept = (from: string[], recipes: RecipeSummary[]) =>
+  from.filter(label => recipes.some(recipe => recipe.tags.includes(label)))
 
 export const titleOf = (draft: Pick<DraftSummary, 'title'>) =>
   draft.title.trim() || 'Untitled recipe'

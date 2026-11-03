@@ -32,9 +32,11 @@ export async function householdOf(
   }))
 }
 
-// The recipes in some people's library, as GET /api/user lists it: those
-// any of them saved, which their makers do as they make them
-const savedByAny = (userIds: number[]) =>
+/**
+ * The recipes in some people's library, as GET /api/user lists it: those
+ * any of them saved, which their makers do as they make them.
+ */
+export const savedByAny = (userIds: number[]) =>
   ({
     savedBy: { some: { id: { in: userIds } } },
   }) satisfies Prisma.RecipeWhereInput
@@ -168,5 +170,27 @@ export async function asEditor<T>(
     return ids.includes(userId) && ids.includes(authorId)
       ? change(db)
       : undefined
+  })
+}
+
+/**
+ * Runs `change` in one transaction, given the people whose recipes someone
+ * can edit (`makerIds`): them, and everyone in their household. In one, it
+ * runs in turn with changes to its members, as asEditor does, reading them
+ * in that turn, so a member who leaves meanwhile has none of theirs changed.
+ * Someone who left it meanwhile edits just their own.
+ */
+export async function asHouseholdEditor<T>(
+  userId: number,
+  change: (db: Db, makerIds: number[]) => Promise<T>,
+): Promise<T> {
+  const membership = await findMembership(userId)
+  if (!membership) return prisma.$transaction(tx => change(tx, [userId]))
+  const { householdId } = membership
+
+  return readHousehold(householdId, async db => {
+    const household = await findMembers(householdId, db)
+    const ids = household?.members.map(member => member.userId) ?? []
+    return change(db, ids.includes(userId) ? ids : [userId])
   })
 }

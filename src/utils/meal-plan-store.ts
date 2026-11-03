@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { relabelChoices } from './relabel-choices'
 import { MAX_MEALS } from '@/constants'
 import {
   dateKeySchema,
@@ -6,6 +7,7 @@ import {
   mealSlotSchema,
 } from '@/schemas/meal-plan-schema'
 import { isMealOver, openMealTimes, toDateKey } from '@/utils/meal-schedule'
+import type { RelabelData } from '@/schemas/recipe-schema'
 import type { MealTime } from '@/utils/types'
 
 // Each setting falls back on its own, so a plan saved by an older version
@@ -131,6 +133,24 @@ export function getPlan(key: string, taken: readonly MealTime[] = []) {
 export function setPlan(key: string, plan: MealPlan) {
   plans.set(key, plan)
   writePlan(key, plan)
+  for (const listener of listeners) listener()
+}
+
+/**
+ * Changes the tags a plan chose and skipped as the recipes' labels in `from`
+ * were changed to `to`, or removed without one, so the planner's choices on
+ * this device follow. Those `kept`, which recipes the person can't edit
+ * still have, stay. A plan without them is left as it is.
+ */
+export function relabelPlan(key: string, change: RelabelData, kept: string[]) {
+  const plan = plans.get(key) ?? readPlan(key)
+  const lists = relabelChoices(plan, change, kept)
+  if (lists.tags === plan.tags && lists.exclude === plan.exclude) return
+  // The planner's copy is kept only while it's open; it reads storage again
+  // when it next opens
+  const next = { ...plan, ...lists }
+  if (plans.has(key)) plans.set(key, next)
+  writePlan(key, next)
   for (const listener of listeners) listener()
 }
 

@@ -1,5 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import { useSession } from 'next-auth/react'
+import { toAssignments } from './utils/picks'
+import { useNow } from '@/hooks/use-now'
+import { useMealTimesTaken } from '@/hooks/use-planned-meals'
+import { useRecipes } from '@/hooks/use-recipes'
+import { useVariety } from '@/hooks/use-variety'
 import {
   getPlan,
   type MealPlan,
@@ -7,12 +12,7 @@ import {
   setPlan,
   storageKey,
   subscribe,
-} from './meal-plan-store'
-import { toAssignments } from './utils/picks'
-import { useNow } from '@/hooks/use-now'
-import { useMealTimesTaken } from '@/hooks/use-planned-meals'
-import { useRecipes } from '@/hooks/use-recipes'
-import { useVariety } from '@/hooks/use-variety'
+} from '@/utils/meal-plan-store'
 import { dayFrom, openMealTimes, toDateKey } from '@/utils/meal-schedule'
 import { pickMeals, swapMeal } from '@/utils/pick-meals'
 import type { MealPlanSettings, PickedMeal } from './types'

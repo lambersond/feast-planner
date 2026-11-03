@@ -2,6 +2,7 @@ import { type ComponentType, lazy } from 'react'
 import type { AddDishProps } from './add-dish-modal/types'
 import type { AddToPlanProps } from './add-to-plan-modal/types'
 import type { ConfirmationModalProps } from './confirmation-modal/types'
+import type { EditLabelsModalProps } from './edit-labels-modal/types'
 import type { RecipeModalProps } from './recipe-modal/types'
 import type { ShareModalProps } from './share-modal/types'
 import type { ModalName, ModalPropsByName } from '@/hooks/types'
@@ -14,6 +15,7 @@ declare module '@/hooks/types' {
     AddDishModal: AddDishProps
     AddToPlanModal: AddToPlanProps
     ShareModal: ShareModalProps
+    EditLabelsModal: EditLabelsModalProps
   }
 }
 
@@ -41,6 +43,11 @@ export const MODALS = {
   ShareModal: lazy(() =>
     import('./share-modal').then(module => ({
       default: module.ShareModal,
+    })),
+  ),
+  EditLabelsModal: lazy(() =>
+    import('./edit-labels-modal').then(module => ({
+      default: module.EditLabelsModal,
     })),
   ),
 } satisfies { [M in ModalName]: ComponentType<ModalPropsByName[M]> }

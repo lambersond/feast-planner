@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { Tags } from 'lucide-react'
 import { redirect, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { DraftList } from './draft-list'
@@ -9,9 +10,10 @@ import { NoMatches } from './no-matches'
 import { RecipeList } from './recipe-list'
 import { RecipeSearch } from './recipe-search'
 import { TagFilter } from './tag-filter'
+import { useLabelEditing } from './use-label-editing'
 import { useRecipeStatus } from './use-recipe-status'
 import { countPhrase, filterRecipes } from './utils'
-import { Alert, LogoLoader } from '@/components/common'
+import { Alert, Button, LogoLoader } from '@/components/common'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
 import { tagCounts } from '@/utils/pick-meals'
 import type { LibraryProps } from './types'
@@ -28,6 +30,7 @@ function Library({ draftId }: Readonly<LibraryProps>) {
   const counts = tagCounts(recipes)
   const searched = query.trim().toLowerCase()
   const shown = filterRecipes(recipes, tag, searched)
+  const labels = useLabelEditing(counts, setTag, search)
 
   // Back to every recipe, with the search box ready for another go
   const showAll = () => {
@@ -65,13 +68,29 @@ function Library({ draftId }: Readonly<LibraryProps>) {
       )}
 
       {counts.length > 0 && (
-        <TagFilter
-          counts={counts}
-          total={recipes.length}
-          tag={tag}
-          onChange={setTag}
-        />
+        <div className='flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4'>
+          <div className='min-w-0 sm:flex-1'>
+            <TagFilter
+              counts={counts}
+              total={recipes.length}
+              tag={tag}
+              onChange={setTag}
+            />
+          </div>
+          <Button
+            variant='secondary'
+            icon={Tags}
+            onClick={labels.edit}
+            className='self-start'
+          >
+            Edit labels
+          </Button>
+        </div>
       )}
+      {/* Says what changing labels did, kept on the page for it to be heard */}
+      <p role='status' className='text-sm text-text-secondary empty:sr-only'>
+        {labels.status}
+      </p>
 
       {status === 'ready' && recipes.length === 0 && <EmptyLibrary />}
 

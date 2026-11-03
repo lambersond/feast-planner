@@ -218,6 +218,14 @@ export type RecipeSummary = Pick<
   | 'editAs'
 >
 
+/**
+ * What changing labels across recipes does, as /api/recipe/tags says: how
+ * many recipes change, as the person can edit them, and how many in their
+ * library keep their labels, as they can't, such as one saved from someone
+ * outside their household.
+ */
+export type RelabelCounts = { changed: number; kept: number }
+
 /** One thing to buy, as the API returns it. */
 export type ShoppingListItem = {
   id: number

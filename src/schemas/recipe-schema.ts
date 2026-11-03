@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { RECIPE_LIMITS as LIMITS, PAGE_LIMITS, PHOTO_LIMITS } from '@/constants'
+import {
+  RECIPE_LIMITS as LIMITS,
+  MAX_LABELS_CHANGED,
+  PAGE_LIMITS,
+  PHOTO_LIMITS,
+} from '@/constants'
 
 function isHttpUrl(value: string) {
   try {
@@ -27,6 +32,11 @@ const minutes = z
   .max(LIMITS.minutes, 'That is longer than a week')
 
 const section = z.string().trim().max(LIMITS.section).nullish()
+
+// A tag as recipes keep it: trimmed and in lower case. `error` is what's said
+// of one that isn't a tag, when not zod's own words
+const tagSchema = (error?: string) =>
+  z.string({ error }).trim().toLowerCase().min(1).max(LIMITS.tag)
 
 const NO_INGREDIENT = 'Enter the ingredient'
 
@@ -69,7 +79,7 @@ export const recipeSchema = z.object({
     .min(0)
     .max(LIMITS.servings),
   tags: z
-    .array(z.string().trim().toLowerCase().min(1).max(LIMITS.tag))
+    .array(tagSchema())
     .max(LIMITS.tags, `Use up to ${LIMITS.tags} tags`)
     .transform(tags => [...new Set(tags)]),
   ingredients: z.array(ingredientSchema).max(LIMITS.ingredients),
@@ -118,6 +128,37 @@ export const recipeFormSchema = recipeSchema.extend({
     .transform(steps => steps.filter(step => !isEmptyStep(step)))
     .pipe(recipeSchema.shape.steps),
 })
+
+const NO_LABELS = 'Pick the labels to change'
+const NOT_A_LABEL = `A label is 1 to ${LIMITS.tag} characters`
+
+/**
+ * Labels to change on every recipe someone can edit: those to change
+ * (`from`), each once, and the label to change them to (`to`), or none to
+ * take them off. Changing a label to itself would do nothing, so isn't asked.
+ */
+export const relabelSchema = z
+  .object(
+    {
+      from: z
+        .array(tagSchema(NOT_A_LABEL), { error: NO_LABELS })
+        .min(1, NO_LABELS)
+        .max(
+          MAX_LABELS_CHANGED,
+          `Pick up to ${MAX_LABELS_CHANGED} labels at once`,
+        )
+        .transform(tags => [...new Set(tags)]),
+      to: tagSchema(NOT_A_LABEL).optional(),
+    },
+    { error: NO_LABELS },
+  )
+  .refine(({ from, to }) => to === undefined || !from.includes(to), {
+    path: ['to'],
+    message: 'Change them to a label that isn’t one of them',
+  })
+
+/** Which labels to change on recipes, and to what, as validated. */
+export type RelabelData = z.output<typeof relabelSchema>
 
 export const importRequestSchema = z.object({
   url: z

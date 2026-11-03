@@ -1,8 +1,6 @@
-const MAX_SUGGESTIONS = 8
+import { normalizeTag } from '@/utils/tags'
 
-export function normalizeTag(tag: string) {
-  return tag.trim().toLowerCase()
-}
+const MAX_SUGGESTIONS = 8
 
 /** The tags with each new one added once, trimmed and lowercased. */
 export function addTags(tags: string[], added: string[]) {
