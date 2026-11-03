@@ -2,6 +2,7 @@ import {
   recipeFormSchema,
   recipePhotoRequestSchema,
   recipeSchema,
+  relabelSchema,
   type RecipeInput,
 } from './recipe-schema'
 
@@ -182,6 +183,54 @@ describe('schemas/recipe-schema', () => {
       ],
     ])('turns away %s', (_, body, message) => {
       const result = recipePhotoRequestSchema.safeParse(body)
+      expect(result.success).toBe(false)
+      expect(result.error?.issues[0].message).toBe(message)
+    })
+  })
+
+  describe('labels to change across recipes', () => {
+    it('takes the labels as tags are kept, each once', () => {
+      expect(
+        relabelSchema.parse({
+          from: [' Main-Dish', 'main-dish', 'main dish'],
+          to: ' Dinner ',
+        }),
+      ).toEqual({ from: ['main-dish', 'main dish'], to: 'dinner' })
+    })
+
+    it('takes them off with nothing to change them to', () => {
+      expect(relabelSchema.parse({ from: ['quick'] })).toEqual({
+        from: ['quick'],
+      })
+    })
+
+    it.each([
+      ['no body', undefined, 'Pick the labels to change'],
+      ['no labels', { from: [] }, 'Pick the labels to change'],
+      [
+        'too many at once',
+        { from: Array.from({ length: 51 }, (_, i) => `tag ${i}`) },
+        'Pick up to 50 labels at once',
+      ],
+      ['a blank label', { from: ['  '] }, 'A label is 1 to 40 characters'],
+      [
+        'a blank one to change to',
+        { from: ['quick'], to: ' ' },
+        'A label is 1 to 40 characters',
+      ],
+      [
+        'a long one to change to',
+        { from: ['quick'], to: 'x'.repeat(41) },
+        'A label is 1 to 40 characters',
+      ],
+      [
+        'changing a label to itself',
+        { from: ['main dish', 'quick'], to: ' Main Dish' },
+        'Change them to a label that isn’t one of them',
+      ],
+    ])('turns away %s', (_, body, message) => {
+      const result = relabelSchema.safeParse(body)
+
       expect(result.success).toBe(false)
       expect(result.error?.issues[0].message).toBe(message)
     })

@@ -1,6 +1,6 @@
-import type { MealPlan } from './meal-plan-store'
 import type { MealSlot } from '@/constants'
 import type { RecipeSummary } from '@/schemas/types'
+import type { MealPlan } from '@/utils/meal-plan-store'
 import type { MealTime } from '@/utils/types'
 import type { ReactNode } from 'react'
 

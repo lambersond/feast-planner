@@ -2,6 +2,7 @@
 import { mockDeep, mockReset } from 'jest-mock-extended'
 import {
   asEditor,
+  asHouseholdEditor,
   editingAs,
   householdOf,
   libraryRecipeIds,
@@ -332,6 +333,50 @@ describe('server/recipe/recipe-access', () => {
 
       expect(readHousehold).not.toHaveBeenCalled()
       expect(change).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('asHouseholdEditor', () => {
+    const TX = { transaction: 'household' } as never
+    const change = jest.fn(async () => 'changed')
+
+    beforeEach(() => {
+      change.mockClear()
+      jest
+        .mocked(readHousehold)
+        .mockImplementation((_householdId, read) => read(TX))
+      prisma.$transaction.mockImplementation((async (
+        run: (tx: unknown) => unknown,
+      ) => run(TX)) as never)
+    })
+
+    it('changes just the person’s own in a transaction when they’re in no household', async () => {
+      await expect(asHouseholdEditor(YOU, change)).resolves.toBe('changed')
+
+      expect(change).toHaveBeenCalledWith(TX, [YOU])
+      expect(readHousehold).not.toHaveBeenCalled()
+    })
+
+    it('changes every member’s in turn with changes to the household, read in that turn', async () => {
+      inHousehold({ userId: SAM, name: 'Sam' }, { userId: YOU, name: 'Alex' })
+
+      await expect(asHouseholdEditor(YOU, change)).resolves.toBe('changed')
+
+      expect(readHousehold).toHaveBeenCalledWith(
+        HOUSEHOLD,
+        expect.any(Function),
+      )
+      expect(findMembers).toHaveBeenCalledWith(HOUSEHOLD, TX)
+      expect(change).toHaveBeenCalledWith(TX, [SAM, YOU])
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+    })
+
+    it('changes just the person’s own when they left the household while it waited its turn', async () => {
+      inHousehold({ userId: SAM, name: 'Sam' })
+
+      await asHouseholdEditor(YOU, change)
+
+      expect(change).toHaveBeenCalledWith(TX, [YOU])
     })
   })
 })

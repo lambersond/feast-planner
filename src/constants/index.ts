@@ -19,6 +19,9 @@ export const RECIPE_LIMITS = {
   section: 120,
 } as const
 
+/** How many labels someone can change at once across their recipes. */
+export const MAX_LABELS_CHANGED = 50
+
 /** The largest id the database's int columns hold. */
 export const MAX_ID = 2_147_483_647
 

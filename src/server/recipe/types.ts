@@ -35,3 +35,6 @@ export type RecipeFailure = {
     | 'PHOTO_REFUSED'
   message: string
 }
+
+/** The tags a recipe is to have in place of its own. */
+export type TagChange = { id: number; tags: string[] }

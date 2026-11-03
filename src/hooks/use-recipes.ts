@@ -94,11 +94,20 @@ export function useDataApis() {
     setRecipes(prev => prev.filter(i => i.id !== id))
   }
 
-  /** Loads the recipes again, such as after finding one deleted elsewhere. */
+  /**
+   * Loads the recipes again, such as after finding one deleted elsewhere,
+   * and gives them, or nothing when they couldn't be loaded.
+   */
   const refreshRecipes = () =>
-    fetchUserRecipes().then(setRecipes, () => {
-      // keep the list already shown
-    })
+    fetchUserRecipes().then(
+      recipes => {
+        setRecipes(recipes)
+        return recipes
+      },
+      () => {
+        // keep the list already shown
+      },
+    )
 
   return { addRecipe, replaceRecipe, deleteRecipe, refreshRecipes, setRecipes }
 }

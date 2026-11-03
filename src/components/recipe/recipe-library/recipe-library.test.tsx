@@ -56,6 +56,8 @@ const json = (body: unknown, status = 200) =>
 
 type Api = {
   recipes?: RecipeSummary[]
+  /** The recipes when they're loaded again, as after labels change. */
+  reloaded?: RecipeSummary[]
   planned?: PlannedMeal[]
   fail?: boolean
   drafts?: object[]
@@ -73,14 +75,18 @@ const DRAFT_RECIPE = { ...recipe(0, 'Fish Pie', ['dinner']), steps: [] }
 
 async function renderLibrary({
   recipes = RECIPES,
+  reloaded = recipes,
   planned = [],
   fail,
   drafts = [],
   draftId,
 }: Api = {}) {
+  let loads = 0
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
     if (url === '/api/user') {
-      return fail ? json({ error: 'OOPS' }, 500) : json({ recipes })
+      loads++
+      if (fail) return json({ error: 'OOPS' }, 500)
+      return json({ recipes: loads === 1 ? recipes : reloaded })
     }
     if (url === '/api/recipe/drafts') return json({ drafts })
     if (url.startsWith('/api/recipe/drafts/')) {
@@ -151,6 +157,22 @@ async function menuFor(title: string) {
   await userEvent.keyboard('{Escape}')
   return items
 }
+
+const editLabels = () =>
+  userEvent.click(screen.getByRole('button', { name: 'Edit labels' }))
+
+// Says what the labels dialog last opened did, as it does once they're
+// changed
+async function labelsChanged(change: object, counts: object) {
+  const { onChanged } = openModal.mock.calls.at(-1)[1]
+  await act(async () => onChanged(change, counts))
+}
+
+// How many times the library's been loaded
+const loads = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([url]) => url === '/api/user').length
 
 const replace = jest.fn()
 
@@ -390,6 +412,121 @@ describe('components/recipe/recipe-library', () => {
       expect(openModal).toHaveBeenCalledWith('ShareModal', {
         recipe: { id: 9, title: 'Shakshuka' },
       })
+    })
+  })
+
+  describe('editing labels', () => {
+    it('opens with every label in the library and how many recipes have it', async () => {
+      await renderLibrary()
+
+      await editLabels()
+
+      expect(openModal).toHaveBeenCalledWith('EditLabelsModal', {
+        labels: expect.arrayContaining([
+          { tag: 'dinner', count: 3 },
+          // Even those without a button to filter by
+          { tag: 'mexican', count: 1 },
+        ]),
+        onChanged: expect.any(Function),
+      })
+      expect(openModal.mock.calls[0][1].labels).toHaveLength(13)
+    })
+
+    it('isn’t offered without a label to edit', async () => {
+      await renderLibrary({ recipes: [recipe(1, 'Toast', [])] })
+
+      expect(
+        screen.queryByRole('button', { name: 'Edit labels' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('says what changed, and shows the recipes again with All once the label filtered by is gone', async () => {
+      await renderLibrary({
+        reloaded: RECIPES.map(item => ({
+          ...item,
+          tags: item.tags.map(name => (name === 'soup' ? 'soups' : name)),
+        })),
+      })
+      await userEvent.click(tag('soup'))
+      await editLabels()
+
+      await labelsChanged(
+        { from: ['soup'], to: 'soups' },
+        { changed: 2, kept: 0 },
+      )
+
+      expect(screen.getByRole('status')).toHaveTextContent('Changed 2 recipes.')
+      expect(loads()).toBe(2)
+      expect(await screen.findByText('7 recipes')).toBeInTheDocument()
+      expect(tag('All')).toHaveAttribute('aria-pressed', 'true')
+      expect(tag('soups')).toBeInTheDocument()
+    })
+
+    it('keeps filtering by a label that recipes saved from others still have', async () => {
+      await renderLibrary({
+        reloaded: RECIPES.map(item =>
+          item.id === 1 ? { ...item, tags: ['soups'] } : item,
+        ),
+      })
+      await userEvent.click(tag('soup'))
+      await editLabels()
+
+      await labelsChanged(
+        { from: ['soup'], to: 'soups' },
+        { changed: 1, kept: 1 },
+      )
+
+      expect(screen.getByRole('status')).toHaveTextContent('Changed 1 recipe.')
+      await waitFor(() => expect(shown()).toEqual(['Gazpacho']))
+      expect(
+        screen.getByText('1 of 7 recipes, tagged soup'),
+      ).toBeInTheDocument()
+    })
+
+    it('changes the labels on the recipes the person can edit itself when the library can’t load again', async () => {
+      const saved = { ...recipe(8, 'Miso Soup', ['soup']), editAs: undefined }
+      await renderLibrary({ recipes: [...RECIPES, saved] })
+      await userEvent.click(tag('soup'))
+      await editLabels()
+      jest
+        .mocked(globalThis.fetch)
+        .mockImplementationOnce(() => json({ error: 'OOPS' }, 500) as never)
+
+      await labelsChanged(
+        { from: ['soup'], to: 'soups' },
+        { changed: 2, kept: 1 },
+      )
+
+      expect(screen.getByRole('status')).toHaveTextContent('Changed 2 recipes.')
+      expect(loads()).toBe(2)
+      expect(
+        await screen.findByRole('button', { name: 'soups 2' }),
+      ).toBeVisible()
+      // Saved from someone else, it keeps its label, which is still filtered by
+      expect(shown()).toEqual(['Miso Soup'])
+      expect(
+        screen.getByText('1 of 8 recipes, tagged soup'),
+      ).toBeInTheDocument()
+    })
+
+    it('says what changed again after another change like it', async () => {
+      await renderLibrary()
+      await editLabels()
+      await labelsChanged(
+        { from: ['soup'], to: 'soups' },
+        { changed: 2, kept: 0 },
+      )
+      expect(screen.getByRole('status')).toHaveTextContent('Changed 2 recipes.')
+
+      await editLabels()
+
+      // Cleared as it opens, so the same words are heard once said again
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      await labelsChanged(
+        { from: ['sweet'], to: 'dessert' },
+        { changed: 2, kept: 0 },
+      )
+      expect(screen.getByRole('status')).toHaveTextContent('Changed 2 recipes.')
     })
   })
 
