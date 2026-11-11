@@ -1,19 +1,10 @@
+import { labelsPhrase, quoted, recipesPhrase } from '../utils'
 import { relabelSchema, type RelabelData } from '@/schemas/recipe-schema'
 import { listOf } from '@/utils/list-of'
 import { normalizeTag } from '@/utils/tags'
 import type { LabelAction, LabelCount } from './types'
 
-const quoted = (label: string) => `“${label}”`
-
-/** How many recipes, such as "1 recipe" or "12 recipes". */
-export const recipesPhrase = (count: number) =>
-  `${count} ${count === 1 ? 'recipe' : 'recipes'}`
-
 const byName = (a: string, b: string) => a.localeCompare(b)
-
-/** Labels quoted and listed, such as "“main-dish” and “main dish”". */
-export const labelsPhrase = (labels: string[]) =>
-  listOf(labels.map(label => quoted(label)))
 
 /** The labels A to Z. */
 export const alphabetical = (labels: LabelCount[]) =>

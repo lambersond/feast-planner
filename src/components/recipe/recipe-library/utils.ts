@@ -8,9 +8,9 @@ import {
   isMealOver,
   toDateKey,
 } from '@/utils/meal-schedule'
-import { relabel } from '@/utils/tags'
+import { addTags, relabel } from '@/utils/tags'
 import type { DraftSummary } from './types'
-import type { RelabelData } from '@/schemas/recipe-schema'
+import type { AddLabelsData, RelabelData } from '@/schemas/recipe-schema'
 import type { PlannedMeal, RecipeSummary } from '@/schemas/types'
 import type { MealTime } from '@/utils/types'
 
@@ -82,6 +82,50 @@ export const relabelEditable = (
       ? { ...recipe, tags: relabel(recipe.tags, from, to) }
       : recipe,
   )
+
+/**
+ * The recipes once labels are added as the server adds them: to those
+ * picked that the person can edit, and not the others.
+ */
+export const addToEditable = (
+  recipes: RecipeSummary[],
+  { recipeIds, add }: AddLabelsData,
+) =>
+  recipes.map(recipe =>
+    canEdit(recipe) && recipeIds.includes(recipe.id)
+      ? { ...recipe, tags: addTags(recipe.tags, add) }
+      : recipe,
+  )
+
+/** What adding labels did, such as "Added labels to 5 recipes." */
+export const addedPhrase = (changed: number) =>
+  changed === 0
+    ? 'No recipes changed.'
+    : `Added labels to ${recipesPhrase(changed)}.`
+
+/** The ids of the recipes picked that the person can edit, in order. */
+export const pickedIds = (
+  recipes: RecipeSummary[],
+  picked: ReadonlySet<number>,
+) =>
+  recipes
+    .filter(recipe => picked.has(recipe.id) && canEdit(recipe))
+    .map(recipe => recipe.id)
+
+/** The ids of the recipes the person can edit, which they can pick. */
+export const editableIds = (recipes: RecipeSummary[]) =>
+  recipes.filter(recipe => canEdit(recipe)).map(recipe => recipe.id)
+
+/**
+ * How many recipes are selected, such as "5 selected", and how many of them
+ * the search or tag filter leaves out, such as "5 selected, 2 not shown".
+ */
+export function selectedPhrase(count: number, hidden: number) {
+  if (count === 0) return 'None selected'
+  return hidden > 0
+    ? `${count} selected, ${hidden} not shown`
+    : `${count} selected`
+}
 
 /** The labels of `from` that some of the recipes still have. */
 export const labelsKept = (from: string[], recipes: RecipeSummary[]) =>

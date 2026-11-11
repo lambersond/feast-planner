@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { AccountProfile } from './account-profile'
 import { HouseholdSection } from './household-section'
 import { InstallAppSection } from './install-app-section'
+import { NotificationsSection } from './notifications-section'
 import { SaveRecipesSection } from './save-recipes-section'
 import { SignedIn } from './signed-in'
 
@@ -13,6 +14,7 @@ export default function Account() {
         <AccountProfile />
         <HouseholdSection />
         <InstallAppSection />
+        <NotificationsSection />
         <SaveRecipesSection />
         <p className='text-sm text-text-secondary'>
           To see what Feast Planner keeps about you, or to delete your account,

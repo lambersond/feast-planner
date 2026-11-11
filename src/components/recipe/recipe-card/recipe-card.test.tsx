@@ -177,12 +177,16 @@ describe('components/recipe/recipe-card', () => {
     expect(items).toEqual(['Add to plan', 'Share', 'Edit', 'Delete'])
   })
 
-  it('has no menu when read-only', () => {
+  it('has no menu or link to open it when read-only', () => {
     render(<RecipeCard recipe={RECIPE} readonly />)
 
     expect(
+      screen.getByRole('heading', { name: 'Cornbread' }),
+    ).toBeInTheDocument()
+    expect(
       screen.queryByRole('button', { name: 'More for Cornbread' }),
     ).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 })
 

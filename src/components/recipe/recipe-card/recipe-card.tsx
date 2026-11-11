@@ -39,14 +39,19 @@ function _RecipeCard({
 
       <div className='flex flex-1 flex-col gap-2 p-4'>
         <h2 className='line-clamp-2 font-display text-lg leading-snug text-text-primary'>
-          {/* The link covers the whole card */}
-          <Link
-            href={`/recipes/${recipe.id}`}
-            onClick={onNavigate}
-            className='after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary'
-          >
-            {recipe.title}
-          </Link>
+          {/* The link covers the whole card, though not while it's read-only,
+          as while recipes are selected, for it not to be opened by mistake */}
+          {readonly ? (
+            recipe.title
+          ) : (
+            <Link
+              href={`/recipes/${recipe.id}`}
+              onClick={onNavigate}
+              className='after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary'
+            >
+              {recipe.title}
+            </Link>
+          )}
         </h2>
         <AddedBy addedBy={recipe.addedBy} />
         {(time || recipe.sourceName) && (

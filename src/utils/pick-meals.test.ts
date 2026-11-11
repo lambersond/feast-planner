@@ -84,6 +84,14 @@ describe('utils/pick-meals', () => {
         tagsByUse([{ tags: ['soup', 'soup'] }, { tags: ['dinner'] }]),
       ).toEqual(['dinner', 'soup'])
     })
+
+    it('puts tags used as often A to Z as lists show them, numbers in order', () => {
+      expect(tagsByUse([{ tags: ['week 10', 'Week 9', 'week 2'] }])).toEqual([
+        'week 2',
+        'Week 9',
+        'week 10',
+      ])
+    })
   })
 
   describe('tagCounts', () => {

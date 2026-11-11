@@ -226,6 +226,22 @@ export type RecipeSummary = Pick<
  */
 export type RelabelCounts = { changed: number; kept: number }
 
+/**
+ * What adding labels to recipes does, as /api/recipe/tags/add says, of the
+ * recipes asked for: how many get any of the labels (`changed`); how many
+ * already have them all (`unchanged`); how many can't take them all, as a
+ * recipe has 20 labels at most (`full`), of which `noRoom` have 20 already
+ * and take none; and how many are left as they are as the person can't edit
+ * them, such as one saved from someone outside their household (`kept`).
+ */
+export type AddLabelsCounts = {
+  changed: number
+  unchanged: number
+  full: number
+  noRoom: number
+  kept: number
+}
+
 /** One thing to buy, as the API returns it. */
 export type ShoppingListItem = {
   id: number

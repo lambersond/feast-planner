@@ -65,8 +65,35 @@ export type NoMatchesProps = {
   onShowAll: VoidFunction
 }
 
+/** The recipes picked while selecting them, and how to pick one. */
+export type RecipeSelection = {
+  picked: ReadonlySet<number>
+  onToggle: (id: number) => void
+}
+
 export type RecipeListProps = {
   recipes: RecipeSummary[]
   /** Each planned recipe's status line, by recipe id. */
   planned: Map<number, string>
+  /** While recipes are being selected: which are picked, and how. */
+  selection?: RecipeSelection
+}
+
+export type RecipePickProps = {
+  recipe: RecipeSummary
+  checked: boolean
+  onToggle: VoidFunction
+  /** Where its checkbox sits over the recipe. */
+  boxClassName: string
+}
+
+export type SelectionBarProps = {
+  /** How many recipes are selected. */
+  count: number
+  /** How many of them the search or tag filter leaves out. */
+  hidden: number
+  onSelectShown: VoidFunction
+  onClear: VoidFunction
+  onAdd: VoidFunction
+  onDone: VoidFunction
 }

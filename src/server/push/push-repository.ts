@@ -49,7 +49,7 @@ export async function forgetDevice(userId: number, endpoint: string) {
 export function findDevices(userIds: number[]): Promise<PushDeviceRow[]> {
   return prisma.pushDevice.findMany({
     where: { userId: { in: userIds } },
-    select: { endpoint: true, p256dh: true, auth: true },
+    select: { userId: true, endpoint: true, p256dh: true, auth: true },
   })
 }
 

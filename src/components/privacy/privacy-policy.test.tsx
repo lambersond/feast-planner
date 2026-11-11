@@ -193,13 +193,13 @@ describe('components/privacy', () => {
     ).toHaveTextContent(
       'without the address, to keep to the limit on invitations a day. This is kept for a day, even after you leave the household or it’s deleted.',
     )
-    // Saved again each time the Household page is opened on it
+    // Saved again each time the Account or Household page is opened on it
     expect(
       keeps
         .getByText(/^The devices you’ve turned notifications on for/)
         .closest('li'),
     ).toHaveTextContent(
-      /and when you turned them on, or last opened the Household page on it\.$/,
+      /and when you turned them on, or last opened the Account or Household page on it\.$/,
     )
   })
 
@@ -262,7 +262,7 @@ describe('components/privacy', () => {
     expect(
       notifications.getByText(/Turning them off, or signing out, stops them/),
     ).toHaveTextContent(
-      'keeps up to 10 of your devices, forgetting first the one you turned them on for, or last opened the Household page on, longest ago',
+      'keeps up to 10 of your devices, forgetting first the one you turned them on for, or last opened the Account or Household page on, longest ago',
     )
     expect(
       section('Who else handles it').getByText(
@@ -340,7 +340,7 @@ describe('components/privacy', () => {
     expect(
       section('Changes').getByText(/change each other’s recipes/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, the people in a household began to be able to change each other’s recipes and their photos, and recipes imported from a site began to stay private: those that were public became private.`,
+      'On November 1, 2026, the people in a household began to be able to change each other’s recipes and their photos, and recipes imported from a site began to stay private: those that were public became private.',
     )
   })
 
@@ -503,11 +503,9 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, that recipes read from pages a browser sends are kept with who sent them, for others only when their page matches', () => {
+  it('says that recipes read from pages a browser sends are kept with who sent them, for others only when their page matches', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('November 1, 2026')
-    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
     const otherSites = section('Reading recipes from other sites')
     expect(
       otherSites.getByText(/keeps the recipe it found there/),
@@ -537,7 +535,7 @@ describe('components/privacy', () => {
     expect(
       section('Changes').getByText(/began to keep the recipes it reads/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, Feast Planner began to keep the recipes it reads from the pages the extension and the bookmark send, with who sent them, for them to import again and for others whose own page shows the same recipe.`,
+      'On November 1, 2026, Feast Planner began to keep the recipes it reads from the pages the extension and the bookmark send, with who sent them, for them to import again and for others whose own page shows the same recipe.',
     )
   })
 
@@ -584,7 +582,40 @@ describe('components/privacy', () => {
     expect(
       section('Changes').getByText(/share a copy of a recipe with a link/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, you began to be able to share a copy of a recipe with a link, which keeps a copy of the recipe for anyone signed in who opens it to add to their own recipes, privately. Anyone who saved a public recipe can share it too.`,
+      'On November 1, 2026, you began to be able to share a copy of a recipe with a link, which keeps a copy of the recipe for anyone signed in who opens it to add to their own recipes, privately. Anyone who saved a public recipe can share it too.',
+    )
+  })
+
+  it('says, on the day it changed, what the reminder of the day’s meals keeps and says, when it comes, and how to stop it', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('November 11, 2026')
+    expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
+    expect(
+      section('What Feast Planner keeps')
+        .getByText(/^Your reminder of the day’s meals,/)
+        .closest('li'),
+    ).toHaveTextContent(
+      'if you turn it on: that it’s on, the hour and time zone it comes at, the last day it was sent, or found nothing planned, and when you turned it on and last changed it.',
+    )
+    const notifications = section('Notifications')
+    expect(
+      notifications.getByText(/If you turn on the reminder of today’s meals/),
+    ).toHaveTextContent(
+      'If you turn on the reminder of today’s meals on the Account page, once a day, at the hour you choose in your time zone, they say the meals planned for that day on your own plan and your household’s, by each dish’s name and meal, such as “Dinner: Chili with Rice”, encrypted as the others are. They come only on days with meals planned by then, and once at most, unless you turn the reminder off and back on that day for a later hour. Turning the reminder off on the Account page stops them, and deletes what’s kept about it.',
+    )
+    expect(
+      notifications.getByRole('link', { name: 'Account' }),
+    ).toHaveAttribute('href', '/account')
+    expect(
+      section('Keeping and deleting').getByText(/Your reminder of the day’s/),
+    ).toHaveTextContent(
+      'Your reminder of the day’s meals is kept while it’s on. Turning it off deletes it, as does deleting your account.',
+    )
+    expect(
+      section('Changes').getByText(/began to offer a daily reminder/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, Feast Planner began to offer a daily reminder of the day’s meals, which keeps the hour and time zone it comes at, the last day it was sent, and when it was turned on and last changed.`,
     )
   })
 

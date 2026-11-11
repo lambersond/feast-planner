@@ -1,3 +1,4 @@
+import { compareTags } from './tags'
 import type { TagFilter, Weigh } from './types'
 
 type Tagged = { tags?: string[] }
@@ -20,8 +21,9 @@ export function matchingRecipes<T extends Tagged>(
 }
 
 /**
- * How many recipes have each tag, the most used first, then A to Z, such
- * as for the counts on tag buttons.
+ * How many recipes have each tag, the most used first, then A to Z as lists
+ * show them, such as for the counts on tag buttons. So the most used few, as
+ * a list shows first, are the first A to Z of those used as often.
  */
 export function tagCounts(recipes: Tagged[]): { tag: string; count: number }[] {
   const uses = new Map<string, number>()
@@ -32,7 +34,7 @@ export function tagCounts(recipes: Tagged[]): { tag: string; count: number }[] {
   }
   return [...uses.entries()]
     .map(([tag, count]) => ({ tag, count }))
-    .toSorted((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+    .toSorted((a, b) => b.count - a.count || compareTags(a.tag, b.tag))
 }
 
 /** Every tag on the recipes, the most used first, then A to Z. */

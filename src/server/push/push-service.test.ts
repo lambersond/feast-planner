@@ -5,6 +5,7 @@ import * as repository from './push-repository'
 import {
   forgetDevice,
   notify,
+  notifyEach,
   pushConfigured,
   saveDevice,
 } from './push-service'
@@ -26,11 +27,13 @@ const repo = jest.mocked(repository)
 const send = jest.mocked(sendNotification)
 
 const PHONE = {
+  userId: 7,
   endpoint: 'https://fcm.googleapis.com/fcm/send/phone',
   p256dh: 'BPhoneKey',
   auth: 'phoneAuth',
 }
 const LAPTOP = {
+  userId: 7,
   endpoint: 'https://updates.push.services.mozilla.com/wpush/v2/laptop',
   p256dh: 'BLaptopKey',
   auth: 'laptopAuth',
@@ -41,6 +44,12 @@ const MESSAGE = {
   body: 'Alex invited you to join their household',
   url: '/household',
 }
+
+// What was sent to a device
+const sentTo = (endpoint: string) =>
+  send.mock.calls
+    .filter(([device]) => device.endpoint === endpoint)
+    .map(([, payload]) => payload)
 
 const pushServiceSays = (statusCode: number, endpoint = PHONE.endpoint) =>
   new WebPushError(
@@ -306,6 +315,83 @@ describe('server/push/push-service', () => {
       await notify([], MESSAGE)
 
       expect(repo.findDevices).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('notifyEach', () => {
+    const TABLET = {
+      userId: 8,
+      endpoint: 'https://web.push.apple.com/tablet',
+      p256dh: 'BTabletKey',
+      auth: 'tabletAuth',
+    }
+    const FOR_SAM = { ...MESSAGE, body: 'Dinner: Tacos' }
+
+    it('sends each person their own message, finding everyone’s devices at once', async () => {
+      repo.findDevices.mockResolvedValue([PHONE, TABLET, LAPTOP])
+
+      await notifyEach([
+        { userId: 7, message: MESSAGE },
+        { userId: 8, message: FOR_SAM },
+      ])
+
+      expect(repo.findDevices).toHaveBeenCalledTimes(1)
+      expect(repo.findDevices).toHaveBeenCalledWith([7, 8])
+      expect(sentTo(PHONE.endpoint)).toEqual([JSON.stringify(MESSAGE)])
+      expect(sentTo(LAPTOP.endpoint)).toEqual([JSON.stringify(MESSAGE)])
+      expect(sentTo(TABLET.endpoint)).toEqual([JSON.stringify(FOR_SAM)])
+    })
+
+    it('sends each for as long as it’s worth delivering, or a day', async () => {
+      repo.findDevices.mockResolvedValue([PHONE, TABLET])
+
+      await notifyEach([
+        { userId: 7, message: MESSAGE },
+        { userId: 8, message: FOR_SAM, ttl: 3600 },
+      ])
+
+      const ttls = Object.fromEntries(
+        send.mock.calls.map(([device, , options]) => [
+          device.endpoint,
+          options?.TTL,
+        ]),
+      )
+      expect(ttls).toEqual({
+        [PHONE.endpoint]: 86_400,
+        [TABLET.endpoint]: 3600,
+      })
+    })
+
+    it('sends nothing to a device of someone without a message', async () => {
+      repo.findDevices.mockResolvedValue([PHONE, TABLET])
+
+      await notifyEach([{ userId: 8, message: FOR_SAM }])
+
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(sentTo(TABLET.endpoint)).toHaveLength(1)
+    })
+
+    it('only logs devices that couldn’t be found', async () => {
+      repo.findDevices.mockRejectedValue(new Error('database gone'))
+
+      await expect(
+        notifyEach([{ userId: 7, message: MESSAGE }]),
+      ).resolves.toBeUndefined()
+
+      expect(send).not.toHaveBeenCalled()
+      expect(console.error).toHaveBeenCalledWith(
+        'Finding devices to notify failed:',
+        'database gone',
+      )
+    })
+
+    it('sends nothing when notifications aren’t set up, or there’s nothing to send', async () => {
+      await notifyEach([])
+      delete process.env.VAPID_PRIVATE_KEY
+      await notifyEach([{ userId: 7, message: MESSAGE }])
+
+      expect(repo.findDevices).not.toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalled()
     })
   })
 })

@@ -266,6 +266,17 @@ describe('components/common/modal', () => {
     expect(content).not.toHaveAttribute('style')
   })
 
+  // The smallest comfortable tap, in a header no taller than before
+  it('has a close button 44 px across', () => {
+    render(<Modal {...defaultProps}>Modal Content</Modal>)
+
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
+      'min-h-11',
+      'min-w-11',
+      '-my-1.5',
+    )
+  })
+
   it('focuses the modal itself when nothing inside takes focus', () => {
     render(<Modal {...defaultProps}>Just text</Modal>)
 

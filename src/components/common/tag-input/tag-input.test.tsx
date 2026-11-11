@@ -52,6 +52,15 @@ describe('components/common/tag-input', () => {
     expect(input()).toHaveValue('')
   })
 
+  it('adds a tag past a recipe’s 20, for the form to say there are too many', async () => {
+    const twenty = Array.from({ length: 20 }, (_, index) => `tag ${index}`)
+    render(<Harness initial={twenty} />)
+
+    await userEvent.type(input(), 'quick{Enter}')
+
+    expect(tagsShown()).toEqual([...twenty, 'quick'])
+  })
+
   it('does not submit the form on Enter', async () => {
     const onSubmit = jest.fn()
     render(<Harness onSubmit={onSubmit} />)

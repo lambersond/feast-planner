@@ -1,0 +1,96 @@
+import {
+  knownTimeZones,
+  REMINDER_HOURS,
+  reminderNote,
+  timeZoneGroups,
+  toSetting,
+} from './utils'
+
+describe('app/account/utils', () => {
+  describe('REMINDER_HOURS', () => {
+    it('offers every hour of the day, as a clock says it, from midnight', () => {
+      expect(REMINDER_HOURS).toHaveLength(24)
+      expect(REMINDER_HOURS.slice(0, 2)).toEqual([
+        { value: 0, label: '12 AM' },
+        { value: 1, label: '1 AM' },
+      ])
+      expect(REMINDER_HOURS[7]).toEqual({ value: 7, label: '7 AM' })
+      expect(REMINDER_HOURS[12]).toEqual({ value: 12, label: '12 PM' })
+      expect(REMINDER_HOURS[23]).toEqual({ value: 23, label: '11 PM' })
+    })
+  })
+
+  describe('knownTimeZones', () => {
+    it('adds the zones it’s given to the browser’s, once each', () => {
+      const zones = knownTimeZones(['America/Chicago', 'UTC'])
+
+      expect(zones).toContain('Europe/London')
+      expect(zones).toContain('UTC')
+      expect(zones.filter(zone => zone === 'America/Chicago')).toHaveLength(1)
+    })
+  })
+
+  describe('timeZoneGroups', () => {
+    it('groups zones by their part of the world, A to Z, each by its place', () => {
+      expect(
+        timeZoneGroups([
+          'Europe/London',
+          'America/New_York',
+          'UTC',
+          'America/Argentina/Buenos_Aires',
+          'America/Chicago',
+        ]),
+      ).toEqual([
+        {
+          region: 'America',
+          zones: [
+            {
+              value: 'America/Argentina/Buenos_Aires',
+              label: 'Buenos Aires, Argentina',
+            },
+            { value: 'America/Chicago', label: 'Chicago' },
+            { value: 'America/New_York', label: 'New York' },
+          ],
+        },
+        {
+          region: 'Europe',
+          zones: [{ value: 'Europe/London', label: 'London' }],
+        },
+        { region: 'Other', zones: [{ value: 'UTC', label: 'UTC' }] },
+      ])
+    })
+  })
+
+  describe('toSetting', () => {
+    it('saves when it comes only while it’s on', () => {
+      const shown = { hour: 7, timeZone: 'America/Chicago' }
+
+      expect(toSetting({ on: true, ...shown })).toEqual({ on: true, ...shown })
+      expect(toSetting({ on: false, ...shown })).toEqual({ on: false })
+    })
+  })
+
+  describe('reminderNote', () => {
+    it.each([
+      ['on', undefined],
+      ['checking', undefined],
+      [
+        'off',
+        'Notifications aren’t on for this device, so the reminder won’t come here.',
+      ],
+      [
+        'blocked',
+        'Notifications aren’t on for this device, so the reminder won’t come here.',
+      ],
+      [
+        'unavailable',
+        'Notifications aren’t available right now, so the reminder can’t be sent.',
+      ],
+    ] as const)(
+      'says why the reminder won’t come here when notifications are %s',
+      (push, note) => {
+        expect(reminderNote(push)).toBe(note)
+      },
+    )
+  })
+})

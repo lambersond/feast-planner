@@ -5,21 +5,34 @@ import {
   useState,
 } from 'react'
 import { useSession } from 'next-auth/react'
-import { changedPhrase, filterLeft, labelsKept, relabelEditable } from './utils'
+import {
+  addedPhrase,
+  addToEditable,
+  changedPhrase,
+  filterLeft,
+  labelsKept,
+  relabelEditable,
+} from './utils'
 import { useModals } from '@/hooks/use-modals'
 import { useDataApis, useRecipes } from '@/hooks/use-recipes'
 import { relabelPlan, storageKey } from '@/utils/meal-plan-store'
+import { tagsAToZ } from '@/utils/tags'
 import type { TagFilterProps } from './types'
-import type { RelabelData } from '@/schemas/recipe-schema'
-import type { RelabelCounts } from '@/schemas/types'
+import type { AddLabelsData, RelabelData } from '@/schemas/recipe-schema'
+import type {
+  AddLabelsCounts,
+  RecipeSummary,
+  RelabelCounts,
+} from '@/schemas/types'
 
 /**
  * Editing labels across the recipes in its dialog, opened with every label
- * in the library, and what follows a change: `status` says how many recipes
- * changed, and the library loads again. Then a tag filter on a label no
- * recipe has any more goes back to All, with `setTag`, the planner's choices
- * on this device follow, and once no label is left, focus moves to `search`,
- * as the button that edits them goes.
+ * in the library, or adding them to some recipes (`add`) in another, and
+ * what follows: `status` says how many recipes changed, and the library
+ * loads again. After an edit, a tag filter on a label no recipe has any
+ * more goes back to All, with `setTag`, the planner's choices on this device
+ * follow, and once no label is left, focus moves to `search`, as the button
+ * that edits them goes.
  */
 export function useLabelEditing(
   labels: TagFilterProps['counts'],
@@ -33,18 +46,21 @@ export function useLabelEditing(
   const [status, setStatus] = useState('')
 
   // The library once labels changed: loaded again, or, when it can't be,
-  // changed here as the server changed it, so it doesn't show what's gone
-  const reload = async (change: RelabelData) => {
+  // changed here as the server changed it (`changeHere`), so it shows what
+  // they have
+  const reload = async (
+    changeHere: (recipes: RecipeSummary[]) => RecipeSummary[],
+  ) => {
     const reloaded = await refreshRecipes()
     if (reloaded) return reloaded
-    const relabeled = relabelEditable(library, change)
-    setRecipes(relabeled)
-    return relabeled
+    const changed = changeHere(library)
+    setRecipes(changed)
+    return changed
   }
 
   const onChanged = (change: RelabelData, { changed }: RelabelCounts) => {
     setStatus(changedPhrase(changed))
-    void reload(change).then(recipes => {
+    void reload(recipes => relabelEditable(recipes, change)).then(recipes => {
       setTag(tag => filterLeft(tag, recipes))
       relabelPlan(
         storageKey(session?.user?.id),
@@ -57,11 +73,25 @@ export function useLabelEditing(
     })
   }
 
+  const onAdded = (change: AddLabelsData, { changed }: AddLabelsCounts) => {
+    setStatus(addedPhrase(changed))
+    void reload(recipes => addToEditable(recipes, change))
+  }
+
   const edit = () => {
     // Cleared, so the same words said again after another change are heard
     setStatus('')
     openModal('EditLabelsModal', { labels, onChanged })
   }
 
-  return { status, edit }
+  const add = (recipeIds: number[]) => {
+    setStatus('')
+    openModal('AddLabelsModal', {
+      recipeIds,
+      labels: tagsAToZ(labels.map(({ tag }) => tag)),
+      onAdded,
+    })
+  }
+
+  return { status, edit, add }
 }

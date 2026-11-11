@@ -3,6 +3,13 @@ import type { PushSupport } from './types'
 type AppleNavigator = Navigator & { standalone?: boolean }
 
 /**
+ * The key Feast Planner's notifications are sent with. Notifications are
+ * set up only when the app's built with it.
+ */
+export const vapidPublicKey = () =>
+  process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()
+
+/**
  * Whether this is an iPhone or iPad. iPads say they're Macs, but Macs have
  * no touch screen.
  */

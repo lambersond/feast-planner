@@ -1,19 +1,11 @@
 import { type NextRequest, NextResponse } from 'next/server'
+import { isFromVercelCron } from '../vercel-cron'
 import { errorResponse } from '@/lib/auth-handlers'
 import { recipeImageService } from '@/server/recipe-image'
 import { recipeShareService } from '@/server/recipe-share'
 
 // The cleanup stops starting deletes well before this
 export const maxDuration = 300
-
-// Vercel sends the project's CRON_SECRET with each run. With none set,
-// nothing can run it
-function isFromVercelCron(req: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  return (
-    Boolean(secret) && req.headers.get('authorization') === `Bearer ${secret}`
-  )
-}
 
 /**
  * The daily cleanup: deletes the share links that have ended, with the

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import { labelsPhrase } from './utils'
+import { labelsPhrase } from '../utils'
 import { Button, Input, ModalFooter } from '@/components/common'
 import type { ChooseActionProps } from './types'
 

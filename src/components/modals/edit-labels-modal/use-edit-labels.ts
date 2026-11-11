@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useRelabel } from './use-relabel'
+import { useChangeReview } from '../change-review'
+import { previewRelabel, relabelRecipes } from '../labels-api'
 import { checkChange, pickedProblem, togglePicked } from './utils'
 import type { EditLabelsStep, LabelAction, OnRelabeled } from './types'
 
@@ -17,7 +18,12 @@ export function useEditLabels(onChanged: OnRelabeled) {
   const [action, setAction] = useState<LabelAction>('change')
   const [target, setTarget] = useState('')
   const [problem, setProblem] = useState<string>()
-  const relabel = useRelabel(onChanged)
+  const relabel = useChangeReview({
+    preview: previewRelabel,
+    make: relabelRecipes,
+    onDone: onChanged,
+    failed: 'The labels couldn’t be changed.',
+  })
 
   const step: EditLabelsStep = relabel.change ? 'summary' : choosing
 

@@ -19,8 +19,8 @@ const PRESSED = {
 }
 
 /**
- * A group of tags to turn on and off, with the less used ones on request,
- * or the ones searched for. Chosen tags always stay in view.
+ * A group of tags to turn on and off, A to Z, with the less used ones on
+ * request, or the ones searched for. Chosen tags always stay in view.
  */
 export function TagChips({
   legend,

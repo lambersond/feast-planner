@@ -1,15 +1,4 @@
-import { normalizeTag } from '@/utils/tags'
-
 const MAX_SUGGESTIONS = 8
-
-/** The tags with each new one added once, trimmed and lowercased. */
-export function addTags(tags: string[], added: string[]) {
-  const next = [...tags]
-  for (const tag of added.map(item => normalizeTag(item))) {
-    if (tag && !next.includes(tag)) next.push(tag)
-  }
-  return next
-}
 
 /** The first few suggestions that match the query and aren't tags yet. */
 export function matchingSuggestions(

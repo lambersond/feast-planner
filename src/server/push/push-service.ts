@@ -3,7 +3,12 @@ import { sendNotification, WebPushError } from 'web-push'
 import { onPublicHost, publicAgent } from './public-agent'
 import * as repository from './push-repository'
 import { HOUSEHOLD_LIMITS as LIMITS, PRIVACY_CONTACT } from '@/constants'
-import type { NewPushDevice, PushDeviceRow, PushFailure } from './types'
+import type {
+  NewPushDevice,
+  PersonalMessage,
+  PushDeviceRow,
+  PushFailure,
+} from './types'
 import type { PushMessage } from '@/schemas/types'
 
 const UNAVAILABLE: PushFailure = {
@@ -83,19 +88,21 @@ const forget = (endpoint: string) =>
 
 /**
  * Sends a notification to one device, only ever to a push service on the
- * internet, never to Feast Planner's own network. It never throws.
+ * internet, never to Feast Planner's own network, for it to deliver within
+ * `ttl` seconds or not at all. It never throws.
  */
 async function sendTo(
   device: PushDeviceRow,
   payload: string,
   vapid: NonNullable<ReturnType<typeof vapidDetails>>,
+  ttl = TTL_SECONDS,
 ) {
   const { endpoint, p256dh, auth } = device
   // Never a push service's, so it can't be sent to
   if (!onPublicHost(endpoint)) return forget(endpoint)
   try {
     await sendNotification({ endpoint, keys: { p256dh, auth } }, payload, {
-      TTL: TTL_SECONDS,
+      TTL: ttl,
       timeout: TIMEOUT_MS,
       vapidDetails: vapid,
       agent: publicAgent,
@@ -105,6 +112,13 @@ async function sendTo(
     console.error('Sending a notification failed:', reason(error))
   }
 }
+
+// The devices of these people, or none when they can't be found
+const devicesOf = (userIds: number[]) =>
+  repository.findDevices(userIds).catch(error => {
+    console.error('Finding devices to notify failed:', reason(error))
+    return []
+  })
 
 /**
  * Notifies every device of these people at once. A device its push service
@@ -117,10 +131,31 @@ export async function notify(userIds: number[], message: PushMessage) {
   const vapid = vapidDetails()
   if (!vapid || userIds.length === 0) return
 
-  const devices = await repository.findDevices(userIds).catch(error => {
-    console.error('Finding devices to notify failed:', reason(error))
-    return []
-  })
+  const devices = await devicesOf(userIds)
   const payload = JSON.stringify(message)
   await Promise.all(devices.map(device => sendTo(device, payload, vapid)))
+}
+
+/**
+ * Sends each person their own notification, to every device of theirs at
+ * once, finding everyone's devices together, each for as long as it's worth
+ * delivering. Like notify, it never throws.
+ */
+export async function notifyEach(messages: PersonalMessage[]) {
+  const vapid = vapidDetails()
+  if (!vapid || messages.length === 0) return
+
+  const sends = new Map(
+    messages.map(({ userId, message, ttl }) => [
+      userId,
+      { payload: JSON.stringify(message), ttl },
+    ]),
+  )
+  const devices = await devicesOf([...sends.keys()])
+  await Promise.all(
+    devices.map(device => {
+      const send = sends.get(device.userId)
+      return send && sendTo(device, send.payload, vapid, send.ttl)
+    }),
+  )
 }

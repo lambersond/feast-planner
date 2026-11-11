@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Search } from 'lucide-react'
-import { findLabels, recipesPhrase } from './utils'
+import { recipesPhrase } from '../utils'
+import { findLabels } from './utils'
 import { Alert, Button, ModalFooter } from '@/components/common'
 import type { LabelOptionProps, PickLabelsProps } from './types'
 

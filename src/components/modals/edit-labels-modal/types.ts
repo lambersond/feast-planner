@@ -1,3 +1,4 @@
+import type { ChangePreview } from '../change-review'
 import type { ModalProps } from '../types'
 import type { RelabelData } from '@/schemas/recipe-schema'
 import type { RelabelCounts } from '@/schemas/types'
@@ -20,12 +21,6 @@ export type LabelAction = 'change' | 'remove'
 
 /** The dialog's steps: picking labels, what to do, then the summary. */
 export type EditLabelsStep = 'pick' | 'action' | 'summary'
-
-/** What the change would do, from the server's dry run. */
-export type RelabelPreview =
-  | { status: 'loading' }
-  | { status: 'ready'; counts: RelabelCounts }
-  | { status: 'failed'; message: string }
 
 export type PickLabelsProps = {
   /** Every label, A to Z. */
@@ -63,7 +58,7 @@ export type ChooseActionProps = {
 
 export type RelabelSummaryProps = {
   change: RelabelData
-  preview: RelabelPreview
+  preview: ChangePreview<RelabelCounts>
   saving: boolean
   /** Why the change couldn't be made, when it couldn't. */
   failure?: string
