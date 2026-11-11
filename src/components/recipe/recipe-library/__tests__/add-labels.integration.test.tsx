@@ -7,7 +7,7 @@ import { PlannedMealsProvider } from '@/components/providers/planned-meals-provi
 import { RecipesProvider } from '@/components/providers/recipes-provider'
 import { useLoadPlannedMeals } from '@/hooks/use-planned-meals'
 import { useLoadRecipes } from '@/hooks/use-recipes'
-import { addTags } from '@/utils/tags'
+import { addingTags } from '@/utils/tags'
 import type { RecipeSummary } from '@/schemas/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
@@ -50,26 +50,21 @@ const json = (body: unknown) =>
   Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
 
 // The API for adding labels, as its contract says: those of the recipes the
-// person can edit take the labels they lack, as many as fit, and the rest
-// are counted as kept
+// person can edit take the labels they lack, as many as fit, as the server
+// adds them, and the rest are counted as kept
 function addApi(recipeIds: number[], add: string[], apply: boolean) {
-  const counts = { changed: 0, unchanged: 0, full: 0, noRoom: 0, kept: 0 }
-  library = library.map(item => {
-    if (!recipeIds.includes(item.id)) return item
-    if (!item.editAs) {
-      counts.kept++
-      return item
-    }
-    const missing = add.filter(tag => !item.tags.includes(tag)).length
-    const tags = addTags(item.tags, add)
-    const taken = tags.length - item.tags.length
-    if (missing === 0) counts.unchanged++
-    if (taken < missing) counts.full++
-    if (taken > 0) counts.changed++
-    else if (missing > 0) counts.noRoom++
-    return apply ? { ...item, tags } : item
-  })
-  return json(counts)
+  const editable = library.filter(
+    item => recipeIds.includes(item.id) && item.editAs,
+  )
+  const { changes, counts } = addingTags(editable, add)
+  if (apply) {
+    const changed = new Map(changes.map(({ id, tags }) => [id, tags]))
+    library = library.map(item => ({
+      ...item,
+      tags: changed.get(item.id) ?? item.tags,
+    }))
+  }
+  return json({ ...counts, kept: recipeIds.length - editable.length })
 }
 
 function api(url: string, init?: RequestInit) {

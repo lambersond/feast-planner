@@ -73,7 +73,7 @@ function storeReminders() {
               timeZone === reminder.timeZone && hours.includes(reminder.hour),
           )
           return zone && userId > after && unsent(reminder, zone.today)
-            ? [{ userId, today: zone.today }]
+            ? [{ userId, today: zone.today, timeZone: reminder.timeZone }]
             : []
         })
         .slice(0, take),
@@ -169,6 +169,12 @@ describe('the daily reminder of the day’s meals', () => {
           url: '/',
         },
       ],
+    ])
+    // Each to be delivered by the end of the day in Chicago, 16 hours on,
+    // or not at all
+    expect(send.mock.calls.map(call => call[2]?.TTL)).toEqual([
+      16 * 3600,
+      16 * 3600,
     ])
     // Everyone's devices are found together
     expect(findDevices).toHaveBeenCalledTimes(1)

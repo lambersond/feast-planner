@@ -23,6 +23,9 @@ const prisma = prismaClient as unknown as ReturnType<
   typeof mockDeep<PrismaClient>
 >
 
+const CHICAGO = 'America/Chicago'
+const TOKYO = 'Asia/Tokyo'
+
 // The SQL a raw query ran, with ? for each value, and the values, with the
 // lists in it written out
 function ranSql(raw: { mock: { calls: unknown[][] } }) {
@@ -88,7 +91,9 @@ describe('server/meal-reminder/reminder-repository', () => {
 
   describe('findDue', () => {
     it('finds the next reminders at the hours due in each zone, not yet sent for the day there', async () => {
-      const due = [{ userId: 9, today: '2026-06-10' }]
+      const due = [
+        { userId: 9, today: '2026-03-08', timeZone: 'America/Chicago' },
+      ]
       prisma.$queryRaw.mockResolvedValue(due as never)
 
       await expect(
@@ -105,7 +110,7 @@ describe('server/meal-reminder/reminder-repository', () => {
       const { sql, values } = ranSql(prisma.$queryRaw)
       expect(sql).toBe(
         [
-          'SELECT r."userId", d."today" FROM "MealReminder" r',
+          'SELECT r."userId", d."today", r."timeZone" FROM "MealReminder" r',
           'JOIN (VALUES (?, ?::int, ?),(?, ?::int, ?),(?, ?::int, ?)) AS d("timeZone", "hour", "today")',
           'ON r."timeZone" = d."timeZone" AND r."hour" = d."hour"',
           'WHERE (r."lastSentOn" IS NULL OR r."lastSentOn" < d."today"::date)',
@@ -125,16 +130,12 @@ describe('server/meal-reminder/reminder-repository', () => {
 
   describe('claim', () => {
     it('marks each reminder sent for its day only if it wasn’t already, giving those it marked', async () => {
-      prisma.$queryRaw.mockResolvedValue([
-        { userId: 9, today: '2026-06-10' },
-      ] as never)
+      const chicago = { userId: 9, today: '2026-06-10', timeZone: CHICAGO }
+      prisma.$queryRaw.mockResolvedValue([chicago] as never)
 
       await expect(
-        claim([
-          { userId: 9, today: '2026-06-10' },
-          { userId: 12, today: '2026-06-11' },
-        ]),
-      ).resolves.toEqual([{ userId: 9, today: '2026-06-10' }])
+        claim([chicago, { userId: 12, today: '2026-06-11', timeZone: TOKYO }]),
+      ).resolves.toEqual([chicago])
 
       const { sql, values } = ranSql(prisma.$queryRaw)
       expect(sql).toBe(
@@ -143,7 +144,7 @@ describe('server/meal-reminder/reminder-repository', () => {
           'FROM (VALUES (?::int, ?),(?::int, ?)) AS d("userId", "today")',
           'WHERE r."userId" = d."userId"',
           'AND (r."lastSentOn" IS NULL OR r."lastSentOn" < d."today"::date)',
-          'RETURNING r."userId", d."today"',
+          'RETURNING r."userId", d."today", r."timeZone"',
         ].join(' '),
       )
       expect(values).toEqual([9, '2026-06-10', 12, '2026-06-11'])
@@ -153,8 +154,14 @@ describe('server/meal-reminder/reminder-repository', () => {
   describe('findDishes', () => {
     it('reads everyone’s dishes for their day at once, on their plans, from their library, not cooked', async () => {
       await findDishes([
-        { userId: 7, today: '2026-06-10', householdId: 3, memberIds: [7, 8] },
-        { userId: 9, today: '2026-06-11', memberIds: [9] },
+        {
+          userId: 7,
+          today: '2026-06-10',
+          timeZone: CHICAGO,
+          householdId: 3,
+          memberIds: [7, 8],
+        },
+        { userId: 9, today: '2026-06-11', timeZone: TOKYO, memberIds: [9] },
       ])
 
       expect(prisma.plannedMeal.findMany).toHaveBeenCalledTimes(1)

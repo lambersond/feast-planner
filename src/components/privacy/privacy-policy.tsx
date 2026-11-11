@@ -117,8 +117,9 @@ export function PrivacyPolicy() {
           </li>
           <li>
             <b>Your reminder of the day’s meals,</b> if you turn it on: that
-            it’s on, the hour and time zone it comes at, and the last day it was
-            sent, or found nothing planned.
+            it’s on, the hour and time zone it comes at, the last day it was
+            sent, or found nothing planned, and when you turned it on and last
+            changed it.
           </li>
         </List>
         <p>
@@ -455,8 +456,9 @@ export function PrivacyPolicy() {
             meals planned for that day on your own plan and your household’s, by
             each dish’s name and meal, such as “Dinner: Chili with Rice”,
             encrypted as the others are. They come only on days with meals
-            planned by then, and once at most. Turning the reminder off on the
-            Account page stops them, and deletes what’s kept about it.
+            planned by then, and once at most, unless you turn the reminder off
+            and back on that day for a later hour. Turning the reminder off on
+            the Account page stops them, and deletes what’s kept about it.
           </li>
           <li>
             Your browser’s push service delivers them: Google’s for Chrome and
@@ -665,7 +667,7 @@ export function PrivacyPolicy() {
           public recipe can share it too.
         </p>
         <p>
-          {`On ${POLICY_DATE}, Feast Planner began to offer a daily reminder of the day’s meals, which keeps the hour and time zone it comes at, and the last day it was sent.`}
+          {`On ${POLICY_DATE}, Feast Planner began to offer a daily reminder of the day’s meals, which keeps the hour and time zone it comes at, the last day it was sent, and when it was turned on and last changed.`}
         </p>
       </Section>
 

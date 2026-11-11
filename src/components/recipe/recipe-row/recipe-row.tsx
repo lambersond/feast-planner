@@ -30,13 +30,18 @@ function _RecipeRow({
       </div>
       <div className='min-w-0 flex-1'>
         <h2 className='line-clamp-2 font-display text-lg leading-snug text-text-primary'>
-          {/* The link covers the whole row */}
-          <Link
-            href={`/recipes/${recipe.id}`}
-            className='after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary'
-          >
-            {recipe.title}
-          </Link>
+          {/* The link covers the whole row, though not while it's read-only,
+          as while recipes are selected, for it not to be opened by mistake */}
+          {readonly ? (
+            recipe.title
+          ) : (
+            <Link
+              href={`/recipes/${recipe.id}`}
+              className='after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary'
+            >
+              {recipe.title}
+            </Link>
+          )}
         </h2>
         <AddedBy addedBy={recipe.addedBy} />
         {time && <p className='text-sm text-text-secondary'>{time}</p>}

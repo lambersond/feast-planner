@@ -40,7 +40,10 @@ export async function saveReminder(
   })
 }
 
-/** Turns someone's reminder off, forgetting it. */
+/**
+ * Turns someone's reminder off, forgetting it, with the day it was last
+ * sent: turned on again that day for a later hour, it comes again.
+ */
 export async function deleteReminder(userId: number) {
   await prisma.mealReminder.deleteMany({ where: { userId } })
 }
@@ -62,7 +65,7 @@ export function findDue(due: DueHours[], after: number, take: number) {
     dueHours.map(hour => Prisma.sql`(${timeZone}, ${hour}::int, ${today})`),
   )
   return prisma.$queryRaw<DueReminder[]>`
-    SELECT r."userId", d."today"
+    SELECT r."userId", d."today", r."timeZone"
     FROM "MealReminder" r
     JOIN (VALUES ${Prisma.join(hours)}) AS d("timeZone", "hour", "today")
       ON r."timeZone" = d."timeZone" AND r."hour" = d."hour"
@@ -87,7 +90,7 @@ export function claim(due: DueReminder[]) {
     FROM (VALUES ${Prisma.join(days)}) AS d("userId", "today")
     WHERE r."userId" = d."userId"
       AND (r."lastSentOn" IS NULL OR r."lastSentOn" < d."today"::date)
-    RETURNING r."userId", d."today"`
+    RETURNING r."userId", d."today", r."timeZone"`
 }
 
 /** The households of those of these people in one, with their members. */

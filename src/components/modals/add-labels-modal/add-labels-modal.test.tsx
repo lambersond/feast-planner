@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AddLabelsModal } from './add-labels-modal'
 import { useModals } from '@/hooks/use-modals'
@@ -157,6 +157,16 @@ describe('components/modals/add-labels-modal', () => {
     )
   })
 
+  // The suggestions open as it does, over what's below the field
+  it('leaves room under the field for its suggestions, clear of the buttons', () => {
+    api()
+    const dialog = renderModal()
+
+    expect(field(dialog).closest('.pb-44')).toContainElement(
+      dialog.getByRole('listbox', { name: 'Suggested labels' }),
+    )
+  })
+
   it('goes back keeping the labels, and cancels without adding anything', async () => {
     api()
     const dialog = renderModal()
@@ -195,6 +205,44 @@ describe('components/modals/add-labels-modal', () => {
     expect(
       dialog.queryByRole('button', { name: 'Add labels' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('can’t be closed while they’re being added, so it’s there to say if they couldn’t be', async () => {
+    let answer: ((response: unknown) => void) | undefined
+    globalThis.fetch = jest.fn((_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? new Promise(resolve => {
+            answer = resolve
+          })
+        : json(COUNTED),
+    ) as never
+    const dialog = renderModal()
+    await userEvent.type(field(dialog), 'quick{Enter}')
+    await click(dialog, 'Next')
+    await dialog.findByText('Add “quick” to 5 recipes.')
+    await click(dialog, 'Add labels')
+
+    await userEvent.keyboard('{Escape}')
+    await click(dialog, 'Close')
+    expect(closeModal).not.toHaveBeenCalled()
+
+    await act(async () =>
+      answer?.(json({ message: 'Something went wrong.' }, 500)),
+    )
+    expect(await dialog.findByRole('alert')).toHaveTextContent(
+      'Something went wrong.',
+    )
+  })
+
+  it('stays open on a stray click beside it, keeping the labels entered', async () => {
+    api()
+    const dialog = renderModal()
+    await userEvent.type(field(dialog), 'quick{Enter}')
+
+    await userEvent.click(screen.getByTestId('modal__backdrop'))
+
+    expect(closeModal).not.toHaveBeenCalled()
+    expect(chips(dialog)).toEqual(['quick'])
   })
 
   it('stays open and says why when the labels couldn’t be added', async () => {

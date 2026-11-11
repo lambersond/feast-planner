@@ -5,8 +5,7 @@ import type { RecipePickProps } from './types'
 /**
  * What covers a recipe while recipes are selected: for one the person can
  * edit, a checkbox named by its title, which a click anywhere on the recipe
- * ticks; for one they can't, a dimmed cover saying so, which keeps it from
- * being opened by mistake.
+ * ticks; for one they can't, a dimmed cover saying so.
  */
 export function RecipePick({
   recipe,

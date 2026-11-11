@@ -342,6 +342,26 @@ describe('server/push/push-service', () => {
       expect(sentTo(TABLET.endpoint)).toEqual([JSON.stringify(FOR_SAM)])
     })
 
+    it('sends each for as long as it’s worth delivering, or a day', async () => {
+      repo.findDevices.mockResolvedValue([PHONE, TABLET])
+
+      await notifyEach([
+        { userId: 7, message: MESSAGE },
+        { userId: 8, message: FOR_SAM, ttl: 3600 },
+      ])
+
+      const ttls = Object.fromEntries(
+        send.mock.calls.map(([device, , options]) => [
+          device.endpoint,
+          options?.TTL,
+        ]),
+      )
+      expect(ttls).toEqual({
+        [PHONE.endpoint]: 86_400,
+        [TABLET.endpoint]: 3600,
+      })
+    })
+
     it('sends nothing to a device of someone without a message', async () => {
       repo.findDevices.mockResolvedValue([PHONE, TABLET])
 

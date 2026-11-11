@@ -6,8 +6,8 @@ import type { MealSlot } from '@/constants'
  */
 export type DueHours = { timeZone: string; hours: number[]; today: string }
 
-/** Someone whose reminder is due, for their day `today`. */
-export type DueReminder = { userId: number; today: string }
+/** Someone whose reminder is due, for their day `today` where they are. */
+export type DueReminder = { userId: number; today: string; timeZone: string }
 
 /**
  * Someone reminded today, with whose recipes they see: their household's

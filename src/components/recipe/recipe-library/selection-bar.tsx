@@ -6,8 +6,9 @@ import type { SelectionBarProps } from './types'
 /**
  * While recipes are selected: how many, with ways to select every one
  * shown, clear them, add labels to them, and stop selecting. On phones it
- * stays at the bottom of the screen, above the tab bar; larger screens keep
- * it at the top of the recipes as they scroll.
+ * stays at the bottom of the screen, above the tab bar and over the button
+ * to save from anywhere, which a narrow window with a mouse shows there;
+ * larger screens keep it at the top of the recipes as they scroll.
  */
 export function SelectionBar({
   count,
@@ -21,7 +22,7 @@ export function SelectionBar({
     <div
       role='region'
       aria-label='Selected recipes'
-      className='z-30 border-border-light bg-appbar/95 backdrop-blur-sm max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(3.9375rem+max(0.625rem,env(safe-area-inset-bottom)))] max-md:border-t md:sticky md:top-18 md:rounded-2xl md:border'
+      className='z-30 border-border-light bg-appbar/95 backdrop-blur-sm max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(3.9375rem+max(0.625rem,env(safe-area-inset-bottom)))] max-md:z-40 max-md:border-t md:sticky md:top-18 md:rounded-2xl md:border'
     >
       <div className='flex flex-wrap items-center gap-2 px-4 py-3'>
         <div className='flex min-w-0 items-center gap-3 max-md:basis-full max-md:justify-between'>

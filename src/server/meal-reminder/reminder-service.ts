@@ -2,7 +2,7 @@ import 'server-only'
 import { Prisma } from '@prisma/client'
 import { fromStoredDate } from '../calendar-day'
 import * as repository from './reminder-repository'
-import { dishesFor, dueHoursIn, reminderMessage } from './utils'
+import { dishesFor, dueHoursIn, reminderMessage, secondsLeft } from './utils'
 import { pushService } from '@/server/push'
 import type {
   DueHours,
@@ -75,12 +75,12 @@ async function plannedFor(people: RemindedPerson[]): Promise<PlannedDish[]> {
 }
 
 /**
- * Sends one lot of due reminders: marks each sent for the day first, so no
- * other run sends it again, then notifies each person marked of their day's
- * meals, or nobody, when they have none planned. A failure is only logged,
- * and the rest of the run carries on.
+ * Sends one lot of due reminders at `at`: marks each sent for the day
+ * first, so no other run sends it again, then notifies each person marked
+ * of their day's meals, for that day only, or nobody, when they have none
+ * planned. A failure is only logged, and the rest of the run carries on.
  */
-async function remind(due: DueReminder[]) {
+async function remind(due: DueReminder[], at: Date) {
   try {
     const claimed = await repository.claim(due)
     if (claimed.length === 0) return { sent: 0, empty: 0 }
@@ -89,7 +89,9 @@ async function remind(due: DueReminder[]) {
     const planned = await plannedFor(people)
     const messages = people.flatMap(person => {
       const message = reminderMessage(dishesFor(person, planned))
-      return message ? [{ userId: person.userId, message }] : []
+      if (!message) return []
+      const ttl = secondsLeft(person.today, person.timeZone, at)
+      return [{ userId: person.userId, message, ttl }]
     })
     await pushService.notifyEach(messages)
     return { sent: messages.length, empty: claimed.length - messages.length }
@@ -128,7 +130,7 @@ export async function sendDueReminders(at = new Date()): Promise<ReminderRun> {
     const due = await nextDue(hours, after)
     if (due.length === 0) break
 
-    const { sent, empty } = await remind(due)
+    const { sent, empty } = await remind(due, at)
     run.due += due.length
     run.sent += sent
     run.empty += empty

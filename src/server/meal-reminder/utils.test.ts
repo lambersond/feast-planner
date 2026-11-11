@@ -1,5 +1,11 @@
 /** @jest-environment node */
-import { dishesFor, dueHours, dueHoursIn, reminderMessage } from './utils'
+import {
+  dishesFor,
+  dueHours,
+  dueHoursIn,
+  reminderMessage,
+  secondsLeft,
+} from './utils'
 import type { PlannedDish, ReminderDish } from './types'
 
 const CHICAGO = 'America/Chicago'
@@ -71,6 +77,19 @@ describe('server/meal-reminder/utils', () => {
       expect(runs).toEqual([[1], [], [2]])
     })
 
+    it('sends no reminder for an hour skipped just before midnight, as the next is tomorrow', () => {
+      // On March 28, 2026, Nuuk's clocks went from 11 PM to midnight on the
+      // 29th
+      const runs = ['2026-03-29T00:00:00Z', '2026-03-29T01:00:00Z'].map(at =>
+        dueHours('America/Nuuk', new Date(at)),
+      )
+
+      expect(runs).toEqual([
+        { timeZone: 'America/Nuuk', hours: [22], today: '2026-03-28' },
+        { timeZone: 'America/Nuuk', hours: [0], today: '2026-03-29' },
+      ])
+    })
+
     it('sends half an hour after the hour where clocks are half an hour off', () => {
       // 07:00 UTC is 12:30 PM in India
       expect(
@@ -107,6 +126,51 @@ describe('server/meal-reminder/utils', () => {
     })
   })
 
+  describe('secondsLeft', () => {
+    it.each([
+      // 8 AM in Chicago, 16 hours before midnight there
+      [
+        'the rest of the day',
+        '2026-06-10',
+        CHICAGO,
+        '2026-06-10T13:00:00Z',
+        57_600,
+      ],
+      [
+        'the rest of the day where they are',
+        '2026-06-11',
+        'Asia/Tokyo',
+        '2026-06-10T22:00:00Z',
+        61_200,
+      ],
+      // Midnight in Chicago as its clocks fall back: a day of 25 hours
+      [
+        'a day the clocks fall back',
+        '2026-11-01',
+        CHICAGO,
+        '2026-11-01T05:00:00Z',
+        90_000,
+      ],
+      // 10 PM in Nuuk, an hour before its clocks spring forward to midnight
+      [
+        'a day the clocks spring forward at its end',
+        '2026-03-28',
+        'America/Nuuk',
+        '2026-03-29T00:00:00Z',
+        3600,
+      ],
+      [
+        'nothing once the day is over',
+        '2026-06-10',
+        CHICAGO,
+        '2026-06-11T05:00:01Z',
+        0,
+      ],
+    ])('gives %s', (_, today, timeZone, at, seconds) => {
+      expect(secondsLeft(today, timeZone, new Date(at))).toBe(seconds)
+    })
+  })
+
   describe('dishesFor', () => {
     const planned: PlannedDish[] = [
       { householdId: 3, date: '2026-06-10', slot: 'dinner', title: 'Chili' },
@@ -120,7 +184,13 @@ describe('server/meal-reminder/utils', () => {
     it('gives the dishes on their household’s plan and their own for their day', () => {
       expect(
         dishesFor(
-          { userId: 7, today: '2026-06-10', householdId: 3, memberIds: [7, 8] },
+          {
+            userId: 7,
+            today: '2026-06-10',
+            timeZone: CHICAGO,
+            householdId: 3,
+            memberIds: [7, 8],
+          },
           planned,
         ),
       ).toEqual([
@@ -131,7 +201,10 @@ describe('server/meal-reminder/utils', () => {
 
     it('gives only their own out of a household', () => {
       expect(
-        dishesFor({ userId: 7, today: '2026-06-10', memberIds: [7] }, planned),
+        dishesFor(
+          { userId: 7, today: '2026-06-10', timeZone: CHICAGO, memberIds: [7] },
+          planned,
+        ),
       ).toEqual([{ slot: 'lunch', title: 'Soup', plan: 'me' }])
     })
   })
@@ -187,6 +260,20 @@ describe('server/meal-reminder/utils', () => {
       expect(body?.length).toBeLessThanOrEqual(200)
       expect(body).toMatch(/^Dinner: Side dish number 1 with Side dish/)
       expect(body).toMatch(/\S…$/)
+    })
+
+    it.each([
+      // An emoji where the body is cut, taking two places, or three with the
+      // mark that shows it in colour
+      ['leaves out an emoji that doesn’t fit', 190, ''],
+      ['keeps an emoji that fits whole', 188, '🌶️'],
+    ])('%s, never cutting it in two', (_, length, kept) => {
+      const title = `${'x'.repeat(length)}🌶️ Chili`
+
+      const body = reminderMessage([dish('dinner', title)])?.body
+
+      expect(body).toBe(`Dinner: ${'x'.repeat(length)}${kept}…`)
+      expect(body?.isWellFormed()).toBe(true)
     })
 
     it('says nothing when nothing’s planned', () => {

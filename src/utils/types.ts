@@ -1,6 +1,7 @@
 import type { MealSlot } from '@/constants'
 import type { RecipePhoto } from '@/schemas/recipe-schema'
 import type {
+  AddLabelsCounts,
   PlannedMeal,
   PlanNoticeView,
   RecipeSummary,
@@ -104,3 +105,16 @@ export type CapturedPage = { url: string; html: string; text?: string }
  * someone shared.
  */
 export type PrivateReason = 'imported' | 'shared'
+
+/** A recipe's tags, by its id, such as those it's to have in place of its own. */
+export type RecipeTags = { id: number; tags: string[] }
+
+/**
+ * What adding tags to some recipes does: the tags of each that changes, and
+ * how many recipes get any of them, already have them all, or can't take
+ * them all, and of those, how many have no room for any.
+ */
+export type TagsAdded = {
+  changes: RecipeTags[]
+  counts: Omit<AddLabelsCounts, 'kept'>
+}

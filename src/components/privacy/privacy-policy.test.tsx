@@ -596,13 +596,13 @@ describe('components/privacy', () => {
         .getByText(/^Your reminder of the day’s meals,/)
         .closest('li'),
     ).toHaveTextContent(
-      'if you turn it on: that it’s on, the hour and time zone it comes at, and the last day it was sent, or found nothing planned.',
+      'if you turn it on: that it’s on, the hour and time zone it comes at, the last day it was sent, or found nothing planned, and when you turned it on and last changed it.',
     )
     const notifications = section('Notifications')
     expect(
       notifications.getByText(/If you turn on the reminder of today’s meals/),
     ).toHaveTextContent(
-      'If you turn on the reminder of today’s meals on the Account page, once a day, at the hour you choose in your time zone, they say the meals planned for that day on your own plan and your household’s, by each dish’s name and meal, such as “Dinner: Chili with Rice”, encrypted as the others are. They come only on days with meals planned by then, and once at most. Turning the reminder off on the Account page stops them, and deletes what’s kept about it.',
+      'If you turn on the reminder of today’s meals on the Account page, once a day, at the hour you choose in your time zone, they say the meals planned for that day on your own plan and your household’s, by each dish’s name and meal, such as “Dinner: Chili with Rice”, encrypted as the others are. They come only on days with meals planned by then, and once at most, unless you turn the reminder off and back on that day for a later hour. Turning the reminder off on the Account page stops them, and deletes what’s kept about it.',
     )
     expect(
       notifications.getByRole('link', { name: 'Account' }),
@@ -615,7 +615,7 @@ describe('components/privacy', () => {
     expect(
       section('Changes').getByText(/began to offer a daily reminder/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, Feast Planner began to offer a daily reminder of the day’s meals, which keeps the hour and time zone it comes at, and the last day it was sent.`,
+      `On ${POLICY_DATE}, Feast Planner began to offer a daily reminder of the day’s meals, which keeps the hour and time zone it comes at, the last day it was sent, and when it was turned on and last changed.`,
     )
   })
 

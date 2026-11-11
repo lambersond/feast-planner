@@ -113,8 +113,11 @@ async function renderLibrary({
   await screen.findByRole('heading', { name: 'My recipes', level: 1 })
 }
 
-// The recipes shown, in order
-const shown = () => screen.queryAllByRole('link').map(link => link.textContent)
+// The recipes shown, in order, by their titles
+const shown = () =>
+  screen
+    .queryAllByRole('article')
+    .map(item => within(item).getByRole('heading').textContent)
 
 const tags = () => within(screen.getByRole('group', { name: 'Filter by tag' }))
 const tag = (name: string) =>
@@ -563,7 +566,24 @@ describe('components/recipe/recipe-library', () => {
       await startSelecting()
 
       expect(selectButton()).toHaveAttribute('aria-pressed', 'true')
-      expect(bar().getByText('None selected')).toBeInTheDocument()
+      expect(bar().getByText('None selected')).toHaveAttribute(
+        'aria-live',
+        'polite',
+      )
+      expect(bar().getByRole('button', { name: 'Add labels' })).toBeDisabled()
+      // On phones, at the bottom just above the tab bar, over the button to
+      // save from anywhere, with room left below the recipes for it
+      expect(
+        screen.getByRole('region', { name: 'Selected recipes' }),
+      ).toHaveClass(
+        'max-md:fixed',
+        'max-md:bottom-[calc(3.9375rem+max(0.625rem,env(safe-area-inset-bottom)))]',
+        'max-md:z-40',
+      )
+      expect(
+        screen.getByRole('heading', { level: 1 }).closest('header')
+          ?.parentElement,
+      ).toHaveClass('max-md:pb-32')
       expect(
         screen
           .getAllByRole('checkbox')
@@ -582,6 +602,32 @@ describe('components/recipe/recipe-library', () => {
       expect(box('Lasagna')).toBeChecked()
       expect(bar().getByText('1 selected')).toBeInTheDocument()
       expect(bar().getByRole('button', { name: 'Add labels' })).toBeEnabled()
+    })
+
+    it('puts a checkbox on each card in place of its menu', async () => {
+      screenIsLarge(true)
+      await renderLibrary({ recipes: MIXED })
+
+      await startSelecting()
+
+      expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+      expect(box('Lasagna')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /^More for/ }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('reaches only the checkboxes from the keyboard, so no recipe is opened by mistake', async () => {
+      await renderLibrary({ recipes: MIXED })
+      await startSelecting()
+      act(() => bar().getByRole('button', { name: 'Select all shown' }).focus())
+
+      await userEvent.tab()
+      expect(box('Tomato Soup')).toHaveFocus()
+      await userEvent.tab()
+      expect(box('Lasagna')).toHaveFocus()
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+      expect(shown()).toEqual(['Tomato Soup', 'Lasagna', 'Shakshuka'])
     })
 
     it('selects every recipe shown, keeping those the search and filter leave out, until cleared', async () => {
@@ -689,6 +735,32 @@ describe('components/recipe/recipe-library', () => {
       ).toBeVisible()
       expect(bar().getByText('2 selected')).toBeInTheDocument()
       expect(box('Tomato Soup')).toBeChecked()
+    })
+
+    it('adds labels to no recipe deleted since it was selected', async () => {
+      await renderLibrary({
+        reloaded: RECIPES.filter(item => item.title !== 'Pancakes'),
+      })
+      await startSelecting()
+      await userEvent.click(box('Tomato Soup'))
+      await userEvent.click(box('Pancakes'))
+      await userEvent.click(bar().getByRole('button', { name: 'Add labels' }))
+      // The library loads again once they're added, without Pancakes
+      const { onAdded } = openModal.mock.calls.at(-1)[1]
+      await act(async () =>
+        onAdded(
+          { recipeIds: [1, 2], add: ['quick'] },
+          { changed: 2, unchanged: 0, full: 0, noRoom: 0, kept: 0 },
+        ),
+      )
+      expect(await bar().findByText('1 selected')).toBeInTheDocument()
+
+      await userEvent.click(bar().getByRole('button', { name: 'Add labels' }))
+
+      expect(openModal).toHaveBeenLastCalledWith(
+        'AddLabelsModal',
+        expect.objectContaining({ recipeIds: [1] }),
+      )
     })
 
     it('adds the labels itself to the recipes it can edit when the library can’t load again', async () => {

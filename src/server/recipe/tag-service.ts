@@ -1,8 +1,7 @@
 import 'server-only'
 import { asHouseholdEditor, householdOf } from './recipe-access'
 import * as repository from './tag-repository'
-import { addTags, relabel } from '@/utils/tags'
-import type { TagChange } from './types'
+import { addingTags, relabel } from '@/utils/tags'
 import type { AddLabelsData, RelabelData } from '@/schemas/recipe-schema'
 import type { AddLabelsCounts, RelabelCounts } from '@/schemas/types'
 
@@ -49,31 +48,6 @@ export function relabelRecipes(
 }
 
 /**
- * What adding labels (`add`) does to recipes the person can edit: the tags
- * each that changes is to have, and how many get any of them, already have
- * them all, or can't take them all, as a recipe has 20 at most, of which
- * how many have no room for any.
- */
-function adding(recipes: TagChange[], add: string[]) {
-  const changes: TagChange[] = []
-  const counts = { changed: 0, unchanged: 0, full: 0, noRoom: 0 }
-  for (const { id, tags } of recipes) {
-    const missing = add.filter(tag => !tags.includes(tag)).length
-    const added = addTags(tags, add)
-    const taken = added.length - tags.length
-    if (missing === 0) counts.unchanged++
-    if (taken < missing) counts.full++
-    if (taken > 0) {
-      counts.changed++
-      changes.push({ id, tags: added })
-    } else if (missing > 0) {
-      counts.noRoom++
-    }
-  }
-  return { changes, counts }
-}
-
-/**
  * What adding labels to some recipes would do, changing nothing: of those
  * the person can edit, their own and those anyone in their household made,
  * how many would get any of them, already have them all, or can't take
@@ -86,7 +60,7 @@ export async function previewAddLabels(
   const people = await householdOf(userId)
   const ids = people.map(person => person.userId)
   const recipes = await repository.findMadeBy(ids, recipeIds)
-  const { counts } = adding(recipes, add)
+  const { counts } = addingTags(recipes, add)
   return { ...counts, kept: recipeIds.length - recipes.length }
 }
 
@@ -103,7 +77,7 @@ export function addLabels(
 ): Promise<AddLabelsCounts> {
   return asHouseholdEditor(userId, async (db, makerIds) => {
     const recipes = await repository.lockMadeBy(db, makerIds, recipeIds)
-    const { changes, counts } = adding(recipes, add)
+    const { changes, counts } = addingTags(recipes, add)
     await repository.setTags(db, changes)
     return { ...counts, kept: recipeIds.length - recipes.length }
   })

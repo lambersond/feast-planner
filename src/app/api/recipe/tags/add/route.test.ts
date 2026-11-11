@@ -100,6 +100,11 @@ describe('app/api/recipe/tags/add', () => {
         { recipeIds: [1], add: ['x'.repeat(41)] },
         'A label is 1 to 40 characters',
       ],
+      [
+        'a recipe past any the database can keep',
+        { recipeIds: [2_147_483_648], add: ['quick'] },
+        expect.any(String),
+      ],
     ])('turns away %s', async (_, body, message) => {
       const response = await add(body)
 

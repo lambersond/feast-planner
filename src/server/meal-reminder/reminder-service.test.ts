@@ -22,13 +22,15 @@ jest.mock('@/server/push', () => ({
 const repo = jest.mocked(repository)
 const notifyEach = jest.mocked(pushService.notifyEach)
 
-// 13:00 UTC is 8 AM in Chicago
+// 13:00 UTC is 8 AM in Chicago, 16 hours before its day ends
 const AT = new Date('2026-06-10T13:00:00Z')
 const TODAY = '2026-06-10'
 const DAY = new Date(`${TODAY}T00:00:00Z`)
+const CHICAGO = 'America/Chicago'
+const DAY_LEFT = 16 * 3600
 
 const due = (...userIds: number[]) =>
-  userIds.map(userId => ({ userId, today: TODAY }))
+  userIds.map(userId => ({ userId, today: TODAY, timeZone: CHICAGO }))
 
 const dish = (
   owner: { userId: number } | { householdId: number },
@@ -42,7 +44,7 @@ const dish = (
 })
 
 beforeEach(() => {
-  repo.findTimeZones.mockResolvedValue(['America/Chicago'])
+  repo.findTimeZones.mockResolvedValue([CHICAGO])
   repo.findDue.mockResolvedValueOnce(due(7, 8, 9)).mockResolvedValue([])
   repo.claim.mockImplementation(
     (async (reminders: unknown) => reminders) as never,
@@ -110,7 +112,7 @@ describe('server/meal-reminder/reminder-service', () => {
       await sendDueReminders(AT)
 
       expect(repo.findDue).toHaveBeenCalledWith(
-        [{ timeZone: 'America/Chicago', hours: [8], today: TODAY }],
+        [{ timeZone: CHICAGO, hours: [8], today: TODAY }],
         0,
         100,
       )
@@ -131,13 +133,16 @@ describe('server/meal-reminder/reminder-service', () => {
       expect(repo.findHouseholds).toHaveBeenCalledTimes(1)
       expect(repo.findDishes).toHaveBeenCalledTimes(1)
       expect(repo.findDishes).toHaveBeenCalledWith([
-        { userId: 7, today: TODAY, householdId: 3, memberIds: [7, 8] },
-        { userId: 8, today: TODAY, householdId: 3, memberIds: [7, 8] },
-        { userId: 9, today: TODAY, memberIds: [9] },
+        ...due(7, 8).map(person => ({
+          ...person,
+          householdId: 3,
+          memberIds: [7, 8],
+        })),
+        ...due(9).map(person => ({ ...person, memberIds: [9] })),
       ])
     })
 
-    it('sends each person one notification of their day’s meals, and nobody with none planned', async () => {
+    it('sends each person one notification of their day’s meals, for that day only, and nobody with none planned', async () => {
       await expect(sendDueReminders(AT)).resolves.toEqual({
         due: 3,
         sent: 2,
@@ -153,6 +158,7 @@ describe('server/meal-reminder/reminder-service', () => {
             body: 'Breakfast: Pancakes · Dinner: Chili with Rice',
             url: '/',
           },
+          ttl: DAY_LEFT,
         },
         {
           userId: 8,
@@ -161,14 +167,17 @@ describe('server/meal-reminder/reminder-service', () => {
             body: 'Dinner: Chili with Rice',
             url: '/',
           },
+          ttl: DAY_LEFT,
         },
       ])
     })
 
     it('never sends one another run already sent that day', async () => {
-      // Another run marked 7 and 8 first
+      // Another run marked 7 and 8 first, though their meals are planned
       repo.claim.mockResolvedValue(due(9))
       repo.findDishes.mockResolvedValue([
+        dish({ householdId: 3 }, 'DINNER', 'Chili'),
+        dish({ userId: 7 }, 'BREAKFAST', 'Pancakes'),
         dish({ userId: 9 }, 'LUNCH', 'Soup'),
       ] as never)
 
@@ -178,8 +187,16 @@ describe('server/meal-reminder/reminder-service', () => {
         empty: 0,
       })
 
+      expect(repo.findHouseholds).toHaveBeenCalledWith([9])
+      expect(repo.findDishes).toHaveBeenCalledWith([
+        { ...due(9)[0], memberIds: [9] },
+      ])
       expect(notifyEach).toHaveBeenCalledWith([
-        expect.objectContaining({ userId: 9 }),
+        {
+          userId: 9,
+          message: expect.objectContaining({ body: 'Lunch: Soup' }),
+          ttl: DAY_LEFT,
+        },
       ])
     })
 

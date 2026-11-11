@@ -19,5 +19,12 @@ export type PushFailure = {
   message: string
 }
 
-/** A notification for one person. */
-export type PersonalMessage = { userId: number; message: PushMessage }
+/**
+ * A notification for one person, and how many seconds it's worth
+ * delivering for (`ttl`), when it's not a day.
+ */
+export type PersonalMessage = {
+  userId: number
+  message: PushMessage
+  ttl?: number
+}

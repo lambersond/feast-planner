@@ -41,16 +41,21 @@ export function LabelsToAdd({
           {`To ${recipesPhrase(count)}, after the labels each has.`}
         </p>
       </div>
-      <TagInput
-        label='Labels'
-        value={added}
-        onChange={onChange}
-        suggestions={labels}
-        inputRef={field}
-        error={problem}
-        placeholder='Pick a label or type a new one'
-        hint='Press Enter after each one.'
-      />
+      {/* Room under the field for its suggestions, which open over what's
+          below it as it takes focus, so the dialog never cuts them off and
+          they never cover its buttons */}
+      <div className='pb-44'>
+        <TagInput
+          label='Labels'
+          value={added}
+          onChange={onChange}
+          suggestions={labels}
+          inputRef={field}
+          error={problem}
+          placeholder='Pick a label or type a new one'
+          hint='Press Enter after each one.'
+        />
+      </div>
       <ModalFooter>
         <Button variant='secondary' onClick={onCancel}>
           Cancel

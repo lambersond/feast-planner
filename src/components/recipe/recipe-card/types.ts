@@ -4,7 +4,10 @@ export type RecipeCardProps = {
   recipe: RecipeSummary
   /** Such as "On your plan tomorrow", for a recipe that's coming up. */
   status?: string
-  /** Leaves out the menu to add, edit or delete it. */
+  /**
+   * Shows it only, without the menu to add, edit or delete it or the link
+   * to open it, as while recipes are being selected.
+   */
   readonly?: boolean
   /** Called when the card opens the recipe, e.g. to close a modal first. */
   onNavigate?: VoidFunction

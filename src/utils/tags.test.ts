@@ -1,4 +1,13 @@
-import { addTags, normalizeTag, relabel } from './tags'
+import { addingTags, addTags, normalizeTag, relabel } from './tags'
+
+// How many recipes adding tags changes, finds with them already, finds too
+// full to take them all, and of those, finds with no room for any
+const counts = (
+  changed: number,
+  unchanged: number,
+  full: number,
+  noRoom: number,
+) => ({ changed, unchanged, full, noRoom })
 
 describe('utils/tags', () => {
   it('normalizes a tag as recipes keep it', () => {
@@ -131,6 +140,85 @@ describe('utils/tags', () => {
         'quick',
         'weeknight',
       ])
+    })
+  })
+
+  describe('addingTags', () => {
+    const TWENTY = Array.from({ length: 20 }, (_, index) => `tag ${index}`)
+    const NINETEEN = TWENTY.slice(0, 19)
+
+    it.each<
+      [
+        string,
+        string[],
+        string[],
+        string[] | undefined,
+        ReturnType<typeof counts>,
+      ]
+    >([
+      [
+        'takes those it lacks',
+        ['soup', 'quick'],
+        ['quick', 'weeknight'],
+        ['soup', 'quick', 'weeknight'],
+        counts(1, 0, 0, 0),
+      ],
+      [
+        'has them all',
+        ['soup', 'quick'],
+        ['quick'],
+        undefined,
+        counts(0, 1, 0, 0),
+      ],
+      [
+        'has them all among 20',
+        TWENTY,
+        ['tag 0', 'tag 1'],
+        undefined,
+        counts(0, 1, 0, 0),
+      ],
+      [
+        'lacks one, with 20 already',
+        TWENTY,
+        ['tag 0', 'quick'],
+        undefined,
+        counts(0, 0, 1, 1),
+      ],
+      [
+        'lacks two, with 19',
+        NINETEEN,
+        ['quick', 'weeknight'],
+        [...NINETEEN, 'quick'],
+        counts(1, 0, 1, 0),
+      ],
+      [
+        'lacks one, with more than 20',
+        [...TWENTY, 'extra'],
+        ['quick'],
+        undefined,
+        counts(0, 0, 1, 1),
+      ],
+    ])('counts a recipe that %s', (_, tags, added, changed, expected) => {
+      expect(addingTags([{ id: 7, tags }], added)).toEqual({
+        changes: changed ? [{ id: 7, tags: changed }] : [],
+        counts: expected,
+      })
+    })
+
+    it('counts every recipe, changing only those that take any', () => {
+      expect(
+        addingTags(
+          [
+            { id: 1, tags: ['soup'] },
+            { id: 2, tags: ['quick'] },
+            { id: 3, tags: TWENTY },
+          ],
+          ['quick'],
+        ),
+      ).toEqual({
+        changes: [{ id: 1, tags: ['soup', 'quick'] }],
+        counts: counts(1, 1, 1, 1),
+      })
     })
   })
 })

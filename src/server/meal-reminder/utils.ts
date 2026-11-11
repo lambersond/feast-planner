@@ -67,9 +67,12 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
  * zone, and the day it is there. Each run sends those whose hour on clocks
  * there began since the run before, an hour earlier: the hour it is, and an
  * hour the clocks skipped as they sprang forward, so a reminder then comes
- * at the next. As they fall back, an hour clocks go through twice began
- * only once, so it's sent once. Where clocks are half an hour off the hour,
- * as in India, a reminder comes half an hour after its hour.
+ * at the next. One skipped just before midnight, as in Greenland, has no
+ * next hour that day, so that day's doesn't come: the next is tomorrow,
+ * when the day's meals would be yesterday's. As clocks fall back, an hour
+ * they go through twice began only once, so it's sent once. Where clocks
+ * are half an hour off the hour, as in India, a reminder comes half an hour
+ * after its hour.
  */
 export function dueHours(timeZone: string, at: Date): DueHours {
   const run = Math.floor((at.getTime() + EARLY_MS) / HOUR_MS) * HOUR_MS
@@ -98,6 +101,21 @@ export function dueHoursIn(timeZones: string[], at: Date): DueHours[] {
       return []
     }
   })
+}
+
+/**
+ * How many seconds are left at `at` of the day `today` in a time zone, so a
+ * reminder of its meals isn't delivered once it's over, as to a phone that
+ * was off till then. None once it's over.
+ */
+export function secondsLeft(today: string, timeZone: string, at: Date) {
+  // The midnight it ends at there, as UTC has that time; then as it is,
+  // by how far clocks there are from UTC then, found again from the first
+  // guess in case they changed in between
+  const midnight = Date.parse(today) + DAY_MS
+  const guess = midnight - (wallClock(midnight, timeZone) - midnight)
+  const end = midnight - (wallClock(guess, timeZone) - guess)
+  return Math.max(0, Math.floor((end - at.getTime()) / 1000))
 }
 
 /**
@@ -139,8 +157,19 @@ function slotText(dishes: ReminderDish[]) {
   return `${SLOT_LABELS[dishes[0].slot]}: ${plans.map(titles => mealText(titles)).join('; ')}`
 }
 
-const trimmed = (text: string) =>
-  text.length <= MAX_BODY ? text : `${text.slice(0, MAX_BODY - 1).trimEnd()}…`
+const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' })
+
+// The text, or as much of it as fits with "…", cut between the characters
+// people see, so an emoji in a dish's name is never cut in two
+function trimmed(text: string) {
+  if (text.length <= MAX_BODY) return text
+  let kept = ''
+  for (const { segment } of graphemes.segment(text)) {
+    if (kept.length + segment.length >= MAX_BODY) break
+    kept += segment
+  }
+  return `${kept.trimEnd()}…`
+}
 
 /**
  * The notification of someone's day's meals, such as "Breakfast: Pancakes ·
