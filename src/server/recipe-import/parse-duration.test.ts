@@ -10,6 +10,13 @@ describe('server/recipe-import/parse-duration', () => {
     ['PT1.5H', 90],
     ['P1D', 1440],
     ['PT24H0M', 1440],
+    // Food Network writes every part, with years, months and fractional
+    // seconds
+    ['P0Y0M0DT0H20M0.000S', 20],
+    ['P0Y0M0DT0H10M0.000S', 10],
+    ['P0Y0M0DT1H30M0.000S', 90],
+    ['P0Y0M1DT0H0M0.000S', 1440],
+    ['P0Y0M0DT0H0M90.000S', 2],
     ['pt45m', 45],
   ])('reads the ISO 8601 duration %s', (value, minutes) => {
     expect(parseDuration(value)).toBe(minutes)

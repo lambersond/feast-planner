@@ -50,7 +50,7 @@ describe('server/recipe-import/import-cache', () => {
       prisma.recipeImport.findFirst.mockResolvedValue({
         id: 3,
         urls: [URL_A],
-        recipe: { ...SOUP, reader: 2 },
+        recipe: { ...SOUP, reader: 3 },
         method: 'AI',
         fromBrowser: false,
       } as never)
@@ -81,7 +81,7 @@ describe('server/recipe-import/import-cache', () => {
       const read = (id: number, fromBrowser: boolean, sentById?: number) => ({
         id,
         urls: [URL_A],
-        recipe: { ...SOUP, reader: 2 },
+        recipe: { ...SOUP, reader: 3 },
         method: 'AI',
         fromBrowser,
         sentById,
@@ -109,7 +109,7 @@ describe('server/recipe-import/import-cache', () => {
         prisma.recipeImport.findFirst.mockResolvedValue({
           id: 3,
           urls: [URL_A],
-          recipe: { ...SOUP, reader: 2 },
+          recipe: { ...SOUP, reader: 3 },
           method: 'MARKUP',
           fromBrowser: true,
           sentById,
@@ -124,6 +124,7 @@ describe('server/recipe-import/import-cache', () => {
     it.each([
       ['an importer that didn’t say which it was', SOUP],
       ['an older importer', { ...SOUP, reader: 1 }],
+      ['the importer before this one', { ...SOUP, reader: 2 }],
     ])('reads the page again when it was read by %s', async (_by, recipe) => {
       prisma.recipeImport.findFirst.mockResolvedValue({
         id: 3,
@@ -139,7 +140,7 @@ describe('server/recipe-import/import-cache', () => {
       prisma.recipeImport.findFirst.mockResolvedValue({
         id: 3,
         urls: [URL_A],
-        recipe: { ...SOUP, reader: 3 },
+        recipe: { ...SOUP, reader: 4 },
         method: 'MARKUP',
       } as never)
 
@@ -152,7 +153,7 @@ describe('server/recipe-import/import-cache', () => {
       prisma.recipeImport.findFirst.mockResolvedValue({
         id: 3,
         urls: [URL_A],
-        recipe: { title: '', reader: 2 },
+        recipe: { title: '', reader: 3 },
         method: 'MARKUP',
       } as never)
 
@@ -168,7 +169,7 @@ describe('server/recipe-import/import-cache', () => {
   describe('saveImport', () => {
     const DAY_MS = 86_400_000
     // An earlier import of the page, read so many days ago
-    const earlier = (fromBrowser: boolean, daysAgo = 1, reader = 2) => ({
+    const earlier = (fromBrowser: boolean, daysAgo = 1, reader = 3) => ({
       id: 3,
       urls: [URL_B],
       readAt: new Date(Date.now() - daysAgo * DAY_MS),
@@ -200,7 +201,7 @@ describe('server/recipe-import/import-cache', () => {
         data: {
           urls: [URL_A],
           // Saying which importer read it, so a later one can read it again
-          recipe: { ...SOUP, reader: 2 },
+          recipe: { ...SOUP, reader: 3 },
           method: 'MARKUP',
           readAt: expect.any(Date),
           fromBrowser: false,
@@ -258,7 +259,7 @@ describe('server/recipe-import/import-cache', () => {
           where: { id: 3 },
           data: {
             urls: [URL_B, URL_A],
-            recipe: { ...SOUP, reader: 2 },
+            recipe: { ...SOUP, reader: 3 },
             method: 'AI',
             readAt: expect.any(Date),
             ...sender,

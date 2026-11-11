@@ -13,7 +13,8 @@ const FRESH_FOR_DAYS = 90
 // page read before it learned something is read again rather than reused.
 // Raise it when the importer learns something that changes what it reads
 // from a page. 2: the headings a recipe card shows between its steps.
-const READER_VERSION = 2
+// 3: times written with every part, as "P0Y0M0DT0H20M0.000S".
+const READER_VERSION = 3
 
 // The version of the importer that read a kept page, if it says
 function readerOf(recipe: Prisma.JsonValue) {
