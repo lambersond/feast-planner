@@ -2,10 +2,17 @@
 export const MAX_MINUTES = 10_080
 
 const PART = String.raw`(\d+(?:\.\d+)?)`
+// Some sites write every part, years and months too, as Food Network does
+// with "P0Y0M0DT0H20M0.000S". The M before T is months, the one after it
+// minutes
 const ISO_DURATION = new RegExp(
-  `^P(?:${PART}W)?(?:${PART}D)?(?:T(?:${PART}H)?(?:${PART}M)?(?:${PART}S)?)?$`,
+  `^P(?:${PART}Y)?(?:${PART}M)?(?:${PART}W)?(?:${PART}D)?(?:T(?:${PART}H)?(?:${PART}M)?(?:${PART}S)?)?$`,
   'i',
 )
+
+// Minutes in each part of an ISO duration, a year and a month taken at
+// their shortest, which the one-week cap makes moot for a recipe
+const ISO_MINUTES = [525_600, 40_320, 10_080, 1440, 60, 1, 1 / 60]
 
 const HUMAN_PARTS: [RegExp, number][] = [
   [/(\d+(?:\.\d+)?)\s*(?:days?|d)\b/i, 1440],
@@ -15,7 +22,7 @@ const HUMAN_PARTS: [RegExp, number][] = [
 
 /**
  * Converts a recipe duration to whole minutes. Accepts ISO 8601 durations
- * (`PT1H30M`, `P0DT20M`), as used by schema.org, and loose text such as
+ * (`PT1H30M`, `P0DT20M`, `P0Y0M0DT0H20M0.000S`), as used by schema.org, and loose text such as
  * `1 hour 30 mins`. Returns `undefined` for missing, zero or unreadable values.
  */
 export function parseDuration(value: unknown): number | undefined {
@@ -27,13 +34,12 @@ export function parseDuration(value: unknown): number | undefined {
 
   const iso = ISO_DURATION.exec(text)
   if (iso) {
-    const [, weeks, days, hours, minutes, seconds] = iso.map(Number)
+    const parts = iso.slice(1).map(part => Number(part ?? 0))
     return toMinutes(
-      (weeks || 0) * 10_080 +
-        (days || 0) * 1440 +
-        (hours || 0) * 60 +
-        (minutes || 0) +
-        (seconds || 0) / 60,
+      parts.reduce(
+        (total, part, index) => total + part * ISO_MINUTES[index],
+        0,
+      ),
     )
   }
 

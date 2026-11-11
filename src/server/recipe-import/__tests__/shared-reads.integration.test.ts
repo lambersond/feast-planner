@@ -176,7 +176,7 @@ describe('reading a page sent from a browser once for everyone', () => {
       id: 1,
       urls: [CHILI_URL],
       readAt: new Date(Date.now() - 2 * 86_400_000),
-      recipe: { ...chili, reader: 2 },
+      recipe: { ...chili, reader: 3 },
       method: 'AI',
       fromBrowser: false,
     })
