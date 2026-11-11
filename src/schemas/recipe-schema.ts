@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import {
   RECIPE_LIMITS as LIMITS,
+  MAX_ID,
   MAX_LABELS_CHANGED,
+  MAX_RECIPES_LABELED,
   PAGE_LIMITS,
   PHOTO_LIMITS,
 } from '@/constants'
@@ -159,6 +161,35 @@ export const relabelSchema = z
 
 /** Which labels to change on recipes, and to what, as validated. */
 export type RelabelData = z.output<typeof relabelSchema>
+
+const NO_RECIPES = 'Pick the recipes to add labels to'
+const NO_LABELS_TO_ADD = 'Enter the labels to add'
+
+/**
+ * Labels to add to recipes: the recipes, by id, and the labels, each once,
+ * in the order they're to be added, no more than a recipe can have.
+ */
+export const addLabelsSchema = z.object(
+  {
+    recipeIds: z
+      .array(z.number().int().positive().max(MAX_ID), { error: NO_RECIPES })
+      .min(1, NO_RECIPES)
+      .max(
+        MAX_RECIPES_LABELED,
+        `Pick up to ${MAX_RECIPES_LABELED} recipes at once`,
+      )
+      .transform(ids => [...new Set(ids)]),
+    add: z
+      .array(tagSchema(NOT_A_LABEL), { error: NO_LABELS_TO_ADD })
+      .min(1, NO_LABELS_TO_ADD)
+      .max(LIMITS.tags, `Add up to ${LIMITS.tags} labels at once`)
+      .transform(tags => [...new Set(tags)]),
+  },
+  { error: NO_LABELS_TO_ADD },
+)
+
+/** Which labels to add to which recipes, as validated. */
+export type AddLabelsData = z.output<typeof addLabelsSchema>
 
 export const importRequestSchema = z.object({
   url: z

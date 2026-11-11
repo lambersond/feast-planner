@@ -113,14 +113,19 @@ export function PrivacyPolicy() {
             <b>The devices you’ve turned notifications on for:</b> the address
             your browser’s push service gave each one for Feast Planner’s
             notifications, the keys to encrypt them with, and when you turned
-            them on, or last opened the Household page on it.
+            them on, or last opened the Account or Household page on it.
+          </li>
+          <li>
+            <b>Your reminder of the day’s meals,</b> if you turn it on: that
+            it’s on, the hour and time zone it comes at, and the last day it was
+            sent, or found nothing planned.
           </li>
         </List>
         <p>
           It’s used only to run Feast Planner for you: to show your recipes,
           plan your meals, make your shopping list, read recipes from the pages
-          and photos you give it, and keep your household, what it shares and
-          its notifications.
+          and photos you give it, keep your household and what it shares, and
+          send the notifications you turn on.
         </p>
       </Section>
 
@@ -417,6 +422,10 @@ export function PrivacyPolicy() {
           <li>
             Feast Planner sends notifications only to a device you turn them on
             for, on the{' '}
+            <Link href='/account' className={LINK}>
+              Account
+            </Link>{' '}
+            or{' '}
             <Link href='/household' className={LINK}>
               Household
             </Link>{' '}
@@ -441,6 +450,15 @@ export function PrivacyPolicy() {
             plans in the bell.
           </li>
           <li>
+            If you turn on the reminder of today’s meals on the Account page,
+            once a day, at the hour you choose in your time zone, they say the
+            meals planned for that day on your own plan and your household’s, by
+            each dish’s name and meal, such as “Dinner: Chili with Rice”,
+            encrypted as the others are. They come only on days with meals
+            planned by then, and once at most. Turning the reminder off on the
+            Account page stops them, and deletes what’s kept about it.
+          </li>
+          <li>
             Your browser’s push service delivers them: Google’s for Chrome and
             on Android phones, Apple’s for Safari and on iPhones and iPads,
             Mozilla’s for Firefox, and Microsoft’s for Edge on a computer. What
@@ -450,8 +468,8 @@ export function PrivacyPolicy() {
             Turning them off, or signing out, stops them for that device, and
             tells Feast Planner to forget it. Feast Planner keeps up to 10 of
             your devices, forgetting first the one you turned them on for, or
-            last opened the Household page on, longest ago, and forgets one its
-            push service says is gone.
+            last opened the Account or Household page on, longest ago, and
+            forgets one its push service says is gone.
           </li>
         </List>
       </Section>
@@ -574,6 +592,10 @@ export function PrivacyPolicy() {
           until they delete them.
         </p>
         <p>
+          Your reminder of the day’s meals is kept while it’s on. Turning it off
+          deletes it, as does deleting your account.
+        </p>
+        <p>
           To report a public recipe, email <Email />.
         </p>
       </Section>
@@ -625,13 +647,25 @@ export function PrivacyPolicy() {
           Pot or on the stovetop.
         </p>
         <p>
-          {`On ${POLICY_DATE}, Feast Planner began to keep the recipes it reads from the pages the extension and the bookmark send, with who sent them, for them to import again and for others whose own page shows the same recipe.`}
+          On November 1, 2026, Feast Planner began to keep the recipes it reads
+          from the pages the extension and the bookmark send, with who sent
+          them, for them to import again and for others whose own page shows the
+          same recipe.
         </p>
         <p>
-          {`On ${POLICY_DATE}, the people in a household began to be able to change each other’s recipes and their photos, and recipes imported from a site began to stay private: those that were public became private.`}
+          On November 1, 2026, the people in a household began to be able to
+          change each other’s recipes and their photos, and recipes imported
+          from a site began to stay private: those that were public became
+          private.
         </p>
         <p>
-          {`On ${POLICY_DATE}, you began to be able to share a copy of a recipe with a link, which keeps a copy of the recipe for anyone signed in who opens it to add to their own recipes, privately. Anyone who saved a public recipe can share it too.`}
+          On November 1, 2026, you began to be able to share a copy of a recipe
+          with a link, which keeps a copy of the recipe for anyone signed in who
+          opens it to add to their own recipes, privately. Anyone who saved a
+          public recipe can share it too.
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, Feast Planner began to offer a daily reminder of the day’s meals, which keeps the hour and time zone it comes at, and the last day it was sent.`}
         </p>
       </Section>
 

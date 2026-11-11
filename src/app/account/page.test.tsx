@@ -83,9 +83,13 @@ async function renderAccount() {
 
 beforeEach(() => {
   jest.mocked(useSession).mockReturnValue({ status: 'authenticated' } as never)
+  const replies: Record<string, unknown> = {
+    '/api/user/me': ME,
+    '/api/account/reminder': { on: false },
+  }
   globalThis.fetch = jest.fn((url: string) =>
-    url === '/api/user/me'
-      ? Promise.resolve({ ok: true, json: () => Promise.resolve(ME) })
+    url in replies
+      ? Promise.resolve({ ok: true, json: () => Promise.resolve(replies[url]) })
       : Promise.reject(new Error(`Unexpected fetch: ${url}`)),
   ) as never
   ready(HOUSEHOLD)
@@ -148,6 +152,29 @@ describe('app/account', () => {
       ) & following,
     ).toBeTruthy()
     expect(app).toHaveClass(CARD)
+  })
+
+  it('has the notifications after installing the app, before saving from other sites', async () => {
+    await renderAccount()
+
+    const notifications = screen.getByRole('region', { name: 'Notifications' })
+    const following = Node.DOCUMENT_POSITION_FOLLOWING
+    expect(
+      screen
+        .getByRole('region', { name: 'Feast Planner app' })
+        .compareDocumentPosition(notifications) & following,
+    ).toBeTruthy()
+    expect(
+      notifications.compareDocumentPosition(
+        screen.getByRole('region', { name: 'Save recipes from any site' }),
+      ) & following,
+    ).toBeTruthy()
+    expect(notifications).toHaveClass(CARD)
+    expect(
+      await within(notifications).findByRole('switch', {
+        name: 'Remind me of today’s meals',
+      }),
+    ).toBeInTheDocument()
   })
 
   it('names the household, with each member by first name, the owner and who’s them', async () => {

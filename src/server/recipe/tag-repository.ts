@@ -19,6 +19,34 @@ export async function findTaggedBy(db: Db, makerIds: number[], tags: string[]) {
     FOR UPDATE`
 }
 
+/**
+ * Those of some recipes, by id, that any of some people made, with their
+ * tags, locked until `db`'s transaction ends, in order, as findTaggedBy
+ * locks them. Found by id, with the primary key: at most a few hundred.
+ */
+export async function lockMadeBy(
+  db: Db,
+  makerIds: number[],
+  recipeIds: number[],
+) {
+  return db.$queryRaw<TagChange[]>`
+    SELECT "id", "tags" FROM "Recipe"
+    WHERE "id" = ANY(${recipeIds}::int[]) AND "authorId" = ANY(${makerIds}::int[])
+    ORDER BY "id"
+    FOR UPDATE`
+}
+
+/** Those of some recipes, by id, that any of some people made, with their tags. */
+export async function findMadeBy(
+  makerIds: number[],
+  recipeIds: number[],
+): Promise<TagChange[]> {
+  return prisma.recipe.findMany({
+    where: { id: { in: recipeIds }, authorId: { in: makerIds } },
+    select: { id: true, tags: true },
+  })
+}
+
 /** How many recipes any of some people made have any of `tags`. */
 export async function countTaggedBy(makerIds: number[], tags: string[]) {
   return prisma.recipe.count({

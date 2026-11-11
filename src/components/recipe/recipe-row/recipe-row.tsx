@@ -13,6 +13,7 @@ import type { RecipeRowProps } from './types'
 function _RecipeRow({
   recipe,
   status,
+  readonly = false,
   eager = false,
 }: Readonly<RecipeRowProps>) {
   const time = formatMinutes(totalMinutes(recipe))
@@ -43,10 +44,12 @@ function _RecipeRow({
           <p className='text-sm font-semibold text-primary'>{status}</p>
         )}
       </div>
-      <RecipeActionsMenu
-        recipe={recipe}
-        className='relative text-text-secondary hover:bg-hover hover:text-text-primary data-[state=open]:bg-hover'
-      />
+      {!readonly && (
+        <RecipeActionsMenu
+          recipe={recipe}
+          className='relative text-text-secondary hover:bg-hover hover:text-text-primary data-[state=open]:bg-hover'
+        />
+      )}
     </article>
   )
 }

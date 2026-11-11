@@ -29,8 +29,9 @@ function OpenModal({
   const id = useId()
   const panelRef = useModalFocus(id, onClose)
 
+  // A gap keeps a long title off the close button
   const headerClassNames = clsx(
-    'flex shrink-0 justify-between items-center p-3',
+    'flex shrink-0 justify-between items-center gap-3 p-3',
     headerClassName,
   )
 
@@ -75,7 +76,16 @@ function OpenModal({
             </p>
             {subtitle && <div id={`${id}-subtitle`}>{subtitle}</div>}
           </div>
-          <IconButton icon={X} onClick={onClose} size='lg' label='Close' />
+          {/* 44 px to tap, the smallest comfortable size, with the icon where
+              it was: the margins give back what the larger target takes, so
+              the header keeps its height */}
+          <IconButton
+            icon={X}
+            onClick={onClose}
+            size='lg'
+            label='Close'
+            className='-my-1.5 -mr-1.5 min-h-11 min-w-11 shrink-0 justify-center'
+          />
         </div>
         {/* Scrolling past its ends stays in it, with no pull to refresh or
             bounce of the page, which globals.css already keeps still while

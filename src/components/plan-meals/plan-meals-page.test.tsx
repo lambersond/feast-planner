@@ -325,6 +325,21 @@ describe('components/plan-meals', () => {
       expect(skip).toHaveAttribute('aria-pressed', 'false')
     })
 
+    it('lists the tags A to Z, and keeps them in place as they’re chosen', async () => {
+      renderPage()
+
+      await pickButton()
+      const aToZ = ['breakfast', 'dinner', 'soup', 'summer']
+      expect(tagsIn(included())).toEqual(aToZ)
+      expect(tagsIn(skipped())).toEqual(aToZ)
+
+      await userEvent.click(included().getByRole('button', { name: 'summer' }))
+      await userEvent.click(skipped().getByRole('button', { name: 'dinner' }))
+
+      expect(tagsIn(included())).toEqual(aToZ)
+      expect(tagsIn(skipped())).toEqual(aToZ)
+    })
+
     it('shows the most used tags, and the rest on request', async () => {
       const many = Array.from({ length: 14 }, (_, index) =>
         recipe(10 + index, `Recipe ${index}`, [

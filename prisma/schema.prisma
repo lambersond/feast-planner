@@ -39,6 +39,8 @@ model User {
   sentImports  RecipeImport[]
   // Links they made to give others a copy of a recipe
   recipeShares RecipeShare[]
+  // Their daily reminder of the day's meals, while it's on
+  mealReminder MealReminder?
 }
 
 model Recipe {
@@ -434,4 +436,27 @@ model PlanNotice {
   updatedAt   DateTime  @default(now())
 
   @@index([userId, updatedAt])
+}
+
+// Someone's daily notification of the meals planned for their day, on their
+// own plan and their household's, kept while they have it on. Its own table,
+// so the hourly run marking it sent never changes the person's row, whose
+// lastLogon Prisma moves with every change to it
+model MealReminder {
+  userId     Int       @id
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The hour of the day it comes, 0 to 23, where they are, as the migration
+  // checks
+  hour       Int
+  // Where they are, as an IANA time zone such as America/Chicago
+  timeZone   String
+  // The last day it was sent, or found nothing planned, in their time zone,
+  // so it comes once a day at most
+  lastSentOn DateTime? @db.Date
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  // The hourly run finds the time zones people are in, then whose hour it is
+  // in each
+  @@index([timeZone, hour])
 }

@@ -5,8 +5,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import { addTags, matchingSuggestions, nextIndex, previousIndex } from './utils'
-import { normalizeTag } from '@/utils/tags'
+import { matchingSuggestions, nextIndex, previousIndex } from './utils'
+import { addTags, normalizeTag } from '@/utils/tags'
 import type { TagInputStateOptions } from './types'
 
 const SEPARATORS = /[\n,]/
@@ -33,7 +33,9 @@ export function useTagInput({
   const activeOption = showOptions ? options[active] : undefined
 
   const add = (...tags: string[]) => {
-    const next = addTags(value, tags)
+    // As many as are typed: a form says when there are too many, rather
+    // than leaving some off unsaid
+    const next = addTags(value, tags, Infinity)
     if (next.length !== value.length) onChange(next)
     setText('')
     setActive(-1)

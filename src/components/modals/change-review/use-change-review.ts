@@ -1,27 +1,33 @@
 import { useRef, useState } from 'react'
-import { previewRelabel, relabelRecipes } from './relabel-api'
 import { errorMessage } from '@/utils/error-message'
-import type { OnRelabeled, RelabelPreview } from './types'
-import type { RelabelData } from '@/schemas/recipe-schema'
+import type { ChangePreview, ChangeReviewOptions } from './types'
 
 /**
- * The change to labels being reviewed: what it would do, as the server's dry
- * run says, asked for with `review`, and making it once confirmed, which
- * calls `onChanged`. `drop` forgets it, as on going back. A dry run that
- * answers after a later one was asked for is ignored.
+ * A change being reviewed before it's made, as to labels on many recipes:
+ * what it would do, as the server's dry run (`preview`) says, asked for
+ * with `review`, and making it (`make`) once confirmed, which calls
+ * `onDone`. `drop` forgets it, as on going back. A dry run that answers
+ * after a later one was asked for is ignored.
  */
-export function useRelabel(onChanged: OnRelabeled) {
-  const [change, setChange] = useState<RelabelData>()
-  const [preview, setPreview] = useState<RelabelPreview>({ status: 'loading' })
+export function useChangeReview<Change, Counts>({
+  preview: count,
+  make,
+  onDone,
+  failed,
+}: ChangeReviewOptions<Change, Counts>) {
+  const [change, setChange] = useState<Change>()
+  const [preview, setPreview] = useState<ChangePreview<Counts>>({
+    status: 'loading',
+  })
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string>()
   // Counts the dry runs asked for, so only the latest one's answer shows
   const asked = useRef(0)
 
-  const ask = (next: RelabelData) => {
+  const ask = (next: Change) => {
     const request = ++asked.current
     setPreview({ status: 'loading' })
-    previewRelabel(next).then(
+    count(next).then(
       counts => {
         if (asked.current === request) setPreview({ status: 'ready', counts })
       },
@@ -33,7 +39,7 @@ export function useRelabel(onChanged: OnRelabeled) {
     )
   }
 
-  const review = (next: RelabelData) => {
+  const review = (next: Change) => {
     setChange(next)
     setFailure(undefined)
     ask(next)
@@ -52,9 +58,9 @@ export function useRelabel(onChanged: OnRelabeled) {
     setSaving(true)
     setFailure(undefined)
     try {
-      onChanged(change, await relabelRecipes(change))
+      onDone(change, await make(change))
     } catch (error) {
-      setFailure(errorMessage(error, 'The labels couldn’t be changed.'))
+      setFailure(errorMessage(error, failed))
       setSaving(false)
     }
   }

@@ -8,7 +8,7 @@ import {
   turnOffThisDevice,
   turnOnThisDevice,
 } from '@/utils/push-device'
-import type { PushState } from './types'
+import type { PushSettingsState, PushState } from './types'
 
 const DIDNT_WORK = 'That didn’t work. Try again.'
 
@@ -36,7 +36,7 @@ async function workOut(key: string): Promise<{
  * they're on, or what's stopping them, and turning them on or off, with
  * where focus goes once that's done.
  */
-export function usePushSettings(key: string) {
+export function usePushSettings(key: string): PushSettingsState {
   const [state, setState] = useState<PushState>('checking')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()

@@ -1,3 +1,4 @@
+import { listOf } from '@/utils/list-of'
 import { MealPlanError } from '@/utils/meal-plan-api'
 import type { MealTime } from '@/utils/types'
 
@@ -18,3 +19,14 @@ const saysWhy = (error: unknown): error is MealPlanError =>
 export function planFailure(error: unknown, fallback: string) {
   return saysWhy(error) ? error.message : fallback
 }
+
+/** A label in quotes, such as "“quick”". */
+export const quoted = (label: string) => `“${label}”`
+
+/** How many recipes, such as "1 recipe" or "12 recipes". */
+export const recipesPhrase = (count: number) =>
+  `${count} ${count === 1 ? 'recipe' : 'recipes'}`
+
+/** Labels quoted and listed, such as "“main-dish” and “main dish”". */
+export const labelsPhrase = (labels: string[]) =>
+  listOf(labels.map(label => quoted(label)))

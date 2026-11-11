@@ -3,7 +3,9 @@ import { mockDeep, mockReset } from 'jest-mock-extended'
 import {
   countOthersTagged,
   countTaggedBy,
+  findMadeBy,
   findTaggedBy,
+  lockMadeBy,
   setTags,
 } from './tag-repository'
 import prismaClient from '@/lib/prisma'
@@ -39,6 +41,28 @@ describe('server/recipe/tag-repository', () => {
       [7, 8],
       ['main-dish', 'quick'],
     ])
+  })
+
+  it('finds those of the recipes the makers made, locked in order', async () => {
+    await lockMadeBy(prisma, [7, 8], [12, 3])
+
+    const { sql, values } = statement(prisma.$queryRaw.mock.calls[0])
+    expect(sql.trim()).toBe(
+      'SELECT "id", "tags" FROM "Recipe" WHERE "id" = ANY(?::int[]) AND "authorId" = ANY(?::int[]) ORDER BY "id" FOR UPDATE',
+    )
+    expect(values).toEqual([
+      [12, 3],
+      [7, 8],
+    ])
+  })
+
+  it('finds those of the recipes the makers made, with just their tags', async () => {
+    await findMadeBy([7, 8], [12, 3])
+
+    expect(prisma.recipe.findMany).toHaveBeenCalledWith({
+      where: { id: { in: [12, 3] }, authorId: { in: [7, 8] } },
+      select: { id: true, tags: true },
+    })
   })
 
   it('counts the makers’ recipes with any of the tags', async () => {

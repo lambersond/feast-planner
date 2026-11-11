@@ -1,4 +1,5 @@
 import { TAGS_SHOWN } from '../constants'
+import { tagsAToZ } from '@/utils/tags'
 import type { MealPlanSettings } from '../types'
 
 type TagLists = Pick<MealPlanSettings, 'tags' | 'exclude'>
@@ -30,25 +31,32 @@ export function toggleTag(
   return { [list]: [...lists[list], tag], [other]: without(lists[other], tag) }
 }
 
-// The tags with the words in them, the ones that start with them first
+// The tags with the words in them, A to Z, the ones that start with them
+// first
 export function findTags(tags: string[], words: string) {
-  const matching = tags.filter(tag => tag.toLowerCase().includes(words))
+  const matching = tagsAToZ(
+    tags.filter(tag => tag.toLowerCase().includes(words)),
+  )
   const starting = matching.filter(tag => tag.toLowerCase().startsWith(words))
   return [...starting, ...matching.filter(tag => !starting.includes(tag))]
 }
 
 /**
- * The tags to show in a group: the ones found by a search when there is one,
- * or the most used unless all are asked for. Chosen tags always stay in view.
+ * The tags to show in a group, A to Z: the ones found by a search when there
+ * is one, or the most used (`allTags` has them first) unless all are asked
+ * for. Chosen tags always stay in view, in their place, so choosing one
+ * doesn't move it, or after the ones found.
  */
 export function shownTags(
   allTags: string[],
   chosen: string[],
   { found, showAll }: { found?: string[]; showAll: boolean },
 ) {
-  if (found) return [...found, ...chosen.filter(tag => !found.includes(tag))]
-  if (showAll) return allTags
-  return allTags.filter(
-    (tag, index) => index < TAGS_SHOWN || chosen.includes(tag),
+  if (found) {
+    return [...found, ...tagsAToZ(chosen.filter(tag => !found.includes(tag)))]
+  }
+  if (showAll) return tagsAToZ(allTags)
+  return tagsAToZ(
+    allTags.filter((tag, index) => index < TAGS_SHOWN || chosen.includes(tag)),
   )
 }
