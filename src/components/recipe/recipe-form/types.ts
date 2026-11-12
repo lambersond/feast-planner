@@ -1,4 +1,8 @@
-import type { RecipeData, RecipeInput } from '@/schemas/recipe-schema'
+import type {
+  RecipeData,
+  RecipeFormInput,
+  RecipeInput,
+} from '@/schemas/recipe-schema'
 import type { RecipeDetail } from '@/schemas/types'
 import type { ShrunkPhoto } from '@/utils/types'
 import type { UseFormReturn } from 'react-hook-form'
@@ -30,4 +34,8 @@ export type RecipeFormProps = {
   focusTitle?: boolean
 }
 
-export type RecipeFormMethods = UseFormReturn<RecipeInput, unknown, RecipeData>
+export type RecipeFormMethods = UseFormReturn<
+  RecipeFormInput,
+  unknown,
+  RecipeData
+>

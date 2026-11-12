@@ -1,6 +1,8 @@
+import type { RecipeFormInput } from '@/schemas/recipe-schema'
 import type { RecipeDetail } from '@/schemas/types'
 import type { ShrunkPhoto } from '@/utils/types'
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, RefObject } from 'react'
+import type { FieldArrayMethodProps, FieldPath } from 'react-hook-form'
 
 /** What a list holds, like "ingredient" and "ingredients". */
 export type ListNoun = { one: string; many: string }
@@ -13,6 +15,19 @@ export type ListStatus = { message: string; key: number }
 
 /** A row of an ingredient or step list, in the section shown above it. */
 export type SectionedRow = { section?: string | null }
+
+/**
+ * The section a row of the form is in: its name, and the key that tells it
+ * from the others, whatever their names, while the form's open. Rows in a
+ * row with the same key are one section, under one heading.
+ */
+export type RowSection = { section?: string | null; sectionKey?: string }
+
+/** The rows whose section changes, by index, and the section each is then in. */
+export type SectionChanges = Map<number, RowSection>
+
+/** A list of the recipe form whose rows can be in sections. */
+export type SectionedList = 'ingredients' | 'steps'
 
 /**
  * Where a row goes when it's moved, and the sections the rows are then in.
@@ -44,7 +59,12 @@ export type RowMenuProps = {
   onAddBelow?: VoidFunction
   onMoveUp?: VoidFunction
   onMoveDown?: VoidFunction
+  /** Puts a heading over the row, starting a section there. */
+  onStartSection?: VoidFunction
 }
+
+/** What a row's More menu can do, which its list works out. */
+export type RowMenuActions = Omit<RowMenuProps, 'noun' | 'label'>
 
 export type DragHandleProps = {
   /** What the handle moves, like "Move step 3". */
@@ -64,6 +84,8 @@ export type DragHandleProps = {
 export type DropLineProps = { at: 'top' | 'bottom' }
 
 export type RowDragOptions = {
+  /** The list, whose rows carry `data-row`. */
+  listRef: RefObject<HTMLElement | null>
   /** Puts the row dragged from `from` in the gap before row `gap`. */
   onDrop: (from: number, gap: number) => void
   /** Moves the row one place up (-1) or down (1), as its arrow keys do. */
@@ -104,7 +126,55 @@ export type ListActionsProps = {
   severalPlaceholder: string
   /** Adds the rows typed or pasted in, returning how many were added. */
   onAddSeveral: (text: string) => number
+  /** Adds a heading at the end; left out once the list's full. */
+  onAddSection?: VoidFunction
   status: ListStatus
+}
+
+/** A section's heading in a list of the form: its name, to type in. */
+export type SectionFieldProps = {
+  /** The name's field, that of the section's first row. */
+  name: `${SectionedList}.${number}.section`
+  /** Its field's label, like "Name of the section before step 3". */
+  label: string
+  /**
+   * Its remove button's label, like "Remove the heading Sauce before step
+   * 3", where it is telling it from another heading with the same name.
+   */
+  removeLabel: string
+  error?: string
+  /** Called with the name as it's typed, to give it the section's rows. */
+  onRename: (name: string) => void
+  /** Moves on from the name, on Enter, to the section's first row. */
+  onNext: VoidFunction
+  onRemove: VoidFunction
+}
+
+/** A button that removes a row of a list, or a heading. */
+export type RemoveButtonProps = {
+  label: string
+  onClick: VoidFunction
+}
+
+export type ListSectionsOptions = {
+  name: SectionedList
+  noun: ListNoun
+  /** The most rows the list can have. */
+  limit: number
+  /** The list, whose rows carry `data-row`. */
+  listRef: RefObject<HTMLElement | null>
+  /** Puts an empty row in a section at `index`. */
+  addRow: (
+    index: number,
+    section: RowSection,
+    options: FieldArrayMethodProps,
+  ) => void
+  /** The list's own field array method, which moves a row's error with it. */
+  move: (from: number, to: number) => void
+  /** The field to focus in a row, like its amount. */
+  firstField: (index: number) => FieldPath<RecipeFormInput>
+  /** Says what changed in the list, as its status. */
+  say: (message: string) => void
 }
 
 export type SeveralPanelProps = {

@@ -25,9 +25,12 @@ export function stubPointerEvents() {
   Element.prototype.setPointerCapture = jest.fn()
 }
 
-/** Lays a list's rows out one under another, from a row's height down. */
-export function layOutRows() {
-  const rows = document.querySelectorAll<HTMLElement>('[data-row]')
+/**
+ * Lays a list's rows out one under another, from a row's height down: those
+ * in `list`, or in the page.
+ */
+export function layOutRows(list: ParentNode = document) {
+  const rows = list.querySelectorAll<HTMLElement>('[data-row]')
   for (const [index, row] of [...rows].entries()) {
     const top = ROW * (index + 1)
     jest
@@ -51,7 +54,7 @@ export function dragRow(
 ) {
   const from = middleOf(row)
   const at = (clientY: number) => ({ pointerId: 1, pointerType, clientY })
-  layOutRows()
+  layOutRows(handle.closest('[data-row]')?.parentElement ?? document)
   fireEvent.pointerDown(handle, at(from))
   fireEvent.pointerMove(handle, at((from + y) / 2))
   fireEvent.pointerMove(handle, at(y))

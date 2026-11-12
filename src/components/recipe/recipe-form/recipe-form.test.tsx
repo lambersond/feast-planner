@@ -12,6 +12,7 @@ import { useSession } from 'next-auth/react'
 import { RecipeForm } from './recipe-form'
 import { RecipesProvider } from '@/components/providers/recipes-provider'
 import { useDataApis } from '@/hooks/use-recipes'
+import { methodsOf } from '@/utils/cooking-methods'
 import { PhotoError, RECIPE_PHOTO, shrinkPhoto } from '@/utils/shrink-photo'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 import type { RecipeDetail } from '@/schemas/types'
@@ -163,6 +164,12 @@ const stepRows = () =>
     .queryAllByRole('textbox', { name: /^Step \d+$/ })
     .map(step => (step as HTMLTextAreaElement).value)
 
+// The names of a list's section headings, in order
+const headings = (list: HTMLElement) =>
+  within(list)
+    .queryAllByRole('textbox', { name: /^Name of the section/ })
+    .map(heading => (heading as HTMLInputElement).value)
+
 // Opens Add several under a list, and types or pastes the lines into it
 async function addSeveral(many: 'ingredients' | 'steps', text: string) {
   await userEvent.click(button(`Add several ${many}`))
@@ -233,7 +240,7 @@ describe('components/recipe/recipe-form', () => {
     expect(screen.getByLabelText('Calories each')).toHaveValue(180)
     expect(screen.getByLabelText('Amount 1')).toHaveValue('2 lbs')
     expect(screen.getByLabelText('Ingredient 2')).toHaveValue('salt')
-    expect(screen.getByText('To finish')).toBeInTheDocument()
+    expect(headings(ingredientList())).toEqual(['To finish'])
     expect(screen.getByLabelText('Step 2')).toHaveValue('Blend.')
     expect(screen.getByText('soup')).toBeInTheDocument()
     expect(
@@ -289,6 +296,33 @@ describe('components/recipe/recipe-form', () => {
     expect(fetchMock.mock.calls[0][1].method).toBe('PUT')
   })
 
+  it('saves rows without a section as they were, as a step every way to cook shares', async () => {
+    const fetchMock = mockFetch(200, saved)
+    const ingredients = [...draft.ingredients, { quantity: '1', name: 'lemon' }]
+    const steps = [
+      { text: 'Chop the onion.' },
+      { text: 'Simmer 40 minutes.', section: 'Stovetop' },
+      { text: 'Pressure cook 10 minutes.', section: 'Instant Pot' },
+      { text: 'Serve with lemon.' },
+    ]
+    render(
+      <RecipeForm
+        defaultValues={{ ...draft, ingredients, steps }}
+        recipeId={9}
+        onSaved={jest.fn()}
+      />,
+    )
+
+    await userEvent.type(screen.getByLabelText(/Title/), '!')
+    await userEvent.click(button('Save recipe'))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    const sent = sentBody(fetchMock)
+    expect(sent.ingredients[2]).toEqual(ingredients[2])
+    expect(sent.steps).toEqual(steps)
+    expect(methodsOf(sent.steps)?.after).toEqual([steps[3]])
+  })
+
   it('requires a title before saving', async () => {
     const fetchMock = mockFetch(201, saved)
     render(
@@ -302,6 +336,61 @@ describe('components/recipe/recipe-form', () => {
 
     expect(await screen.findByText('Title is required')).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses a heading left without a name, focusing it, until it’s named', async () => {
+    const fetchMock = mockFetch(201, saved)
+    render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+    const heading = field('Name of the section before ingredient 2')
+
+    await userEvent.clear(heading)
+    await userEvent.click(button('Save recipe'))
+
+    expect(heading).toHaveFocus()
+    expect(heading).toHaveAccessibleDescription(
+      'Name this section, or remove it.',
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    // Enter moves on to the section's first row, rather than saving
+    await userEvent.type(heading, 'To serve{Enter}')
+    expect(heading).not.toHaveAccessibleDescription()
+    expect(field('Amount 2')).toHaveFocus()
+    expect(fetchMock).not.toHaveBeenCalled()
+    await userEvent.click(button('Save recipe'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(sentBody(fetchMock).ingredients).toEqual([
+      { quantity: '2 lbs', name: 'tomatoes' },
+      { quantity: '1 tsp', name: 'salt', section: 'To serve' },
+    ])
+  })
+
+  it('drops a heading’s error once it’s removed, so it isn’t shown on another', async () => {
+    mockFetch(201, saved)
+    const steps = [
+      { text: 'Melt.', section: 'Sauce' },
+      { text: 'Stir.', section: 'Sauce' },
+      { text: 'Serve.', section: 'Serve' },
+    ]
+    render(
+      <RecipeForm defaultValues={{ ...draft, steps }} onSaved={jest.fn()} />,
+    )
+    await userEvent.click(button('More for step 2'))
+    await userEvent.click(button('Start a section here'))
+    await userEvent.click(button('Save recipe'))
+    expect(
+      field('Name of the section before step 2'),
+    ).toHaveAccessibleDescription('Name this section, or remove it.')
+
+    await userEvent.click(button('Remove the heading before step 2'))
+    // Into the next section, its heading now over this step
+    await userEvent.click(button('More for step 2'))
+    await userEvent.click(button('Move down'))
+
+    const serve = field('Name of the section before step 2')
+    expect(serve).toHaveValue('Serve')
+    expect(serve).not.toHaveAccessibleDescription()
+    expect(serve).not.toHaveAttribute('aria-invalid', 'true')
   })
 
   it('keeps the amount narrow beside the ingredient on a phone', () => {
@@ -523,7 +612,7 @@ describe('components/recipe/recipe-form', () => {
       expect(field('Ingredient 3')).toHaveFocus()
       await userEvent.type(field('Ingredient 3'), 'pepper')
       // Still one heading: the row is in the section it was added from
-      expect(within(ingredientList()).getAllByText('To finish')).toHaveLength(1)
+      expect(headings(ingredientList())).toEqual(['To finish'])
 
       await userEvent.type(field('Ingredient 1'), '{Enter}')
       expect(field('Amount 2')).toHaveFocus()
@@ -644,7 +733,7 @@ describe('components/recipe/recipe-form', () => {
         ['3 tbsp', 'butter'],
         ['1 cup', 'cream'],
       ])
-      expect(within(ingredientList()).getByText('For the sauce')).toBeVisible()
+      expect(headings(ingredientList())).toEqual(['For the sauce'])
       expect(field('Amount 1')).toHaveFocus()
       expect(within(ingredientList()).getByRole('status')).toHaveTextContent(
         'Added 4 ingredients.',
@@ -678,7 +767,7 @@ describe('components/recipe/recipe-form', () => {
         ['2 sprigs', 'mint'],
       ])
       expect(field('Amount 3')).toHaveFocus()
-      expect(within(ingredientList()).getAllByText('To finish')).toHaveLength(1)
+      expect(headings(ingredientList())).toEqual(['To finish'])
 
       await userEvent.click(button('Save recipe'))
       await waitFor(() => expect(fetchMock).toHaveBeenCalled())
@@ -686,6 +775,22 @@ describe('components/recipe/recipe-form', () => {
         { quantity: '1', name: 'lime', section: 'To finish' },
         { quantity: '2 sprigs', name: 'mint', section: 'To finish' },
       ])
+    })
+
+    it('adds them to a section just added, in place of its empty row', async () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      await userEvent.click(button('Add section to ingredients'))
+      await userEvent.keyboard('To serve')
+
+      await addSeveral('ingredients', '1 lime\n2 sprigs mint')
+
+      expect(ingredientRows()).toEqual([
+        ['2 lbs', 'tomatoes'],
+        ['1 tsp', 'salt'],
+        ['1', 'lime'],
+        ['2 sprigs', 'mint'],
+      ])
+      expect(headings(ingredientList())).toEqual(['To finish', 'To serve'])
     })
 
     it('adds as many ingredients as fit, and says how many didn’t', async () => {
@@ -786,8 +891,7 @@ describe('components/recipe/recipe-form', () => {
         'Pressure cook 10 minutes.',
         'Simmer 40 minutes.',
       ])
-      expect(within(stepList()).getByText('Instant Pot')).toBeInTheDocument()
-      expect(within(stepList()).getByText('Stovetop')).toBeInTheDocument()
+      expect(headings(stepList())).toEqual(['Instant Pot', 'Stovetop'])
       expect(within(stepList()).getByRole('status')).toHaveTextContent(
         'Added 2 steps.',
       )
@@ -964,8 +1068,7 @@ describe('components/recipe/recipe-form', () => {
         ['', 'Flaky salt'],
         ['1', 'lemon'],
       ])
-      expect(within(ingredientList()).getByText('To finish')).toBeVisible()
-      expect(within(ingredientList()).getByText('To serve')).toBeVisible()
+      expect(headings(ingredientList())).toEqual(['To finish', 'To serve'])
       expect(field('Amount 3')).toHaveFocus()
     })
 
@@ -1052,8 +1155,40 @@ describe('components/recipe/recipe-form', () => {
         'Pressure cook 10 minutes.',
         'Simmer 40 minutes.',
       ])
-      expect(within(stepList()).getByText('Instant Pot')).toBeInTheDocument()
-      expect(within(stepList()).getByText('Stovetop')).toBeInTheDocument()
+      expect(headings(stepList())).toEqual(['Instant Pot', 'Stovetop'])
+    })
+
+    it('keeps the steps after a heading pasted among them in their own section', async () => {
+      const fetchMock = mockFetch(201, saved)
+      const steps = [
+        { text: 'Brown the chicken.', section: 'Chicken' },
+        { text: 'Rest it.', section: 'Chicken' },
+      ]
+      render(
+        <RecipeForm defaultValues={{ ...draft, steps }} onSaved={jest.fn()} />,
+      )
+
+      await pasteInto('Step 1', '\nFor the sauce:\nMelt the butter.')
+      expect(headings(stepList())).toEqual([
+        'Chicken',
+        'For the sauce',
+        'Chicken',
+      ])
+
+      // Each its own section, renamed apart, and joined apart
+      const last = field('Name of the section before step 3')
+      await userEvent.clear(last)
+      await userEvent.type(last, 'To finish')
+      await userEvent.click(button('More for step 2'))
+      await userEvent.click(button('Move up'))
+      expect(headings(stepList())).toEqual(['Chicken', 'To finish'])
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock).steps).toEqual([
+        { text: 'Brown the chicken.', section: 'Chicken' },
+        { text: 'Melt the butter.', section: 'Chicken' },
+        { text: 'Rest it.', section: 'To finish' },
+      ])
     })
 
     it('keeps what a step says when more is pasted at its end', async () => {
@@ -1203,6 +1338,9 @@ describe('components/recipe/recipe-form', () => {
         'Split into 3 steps.',
       )
       expect(splitButton(2)).not.toBeInTheDocument()
+      // Its heading still over the first of them
+      expect(headings(stepList())).toEqual(['Chicken'])
+      expect(field('Name of the section before step 2')).toHaveValue('Chicken')
 
       await userEvent.click(button('Save recipe'))
       await waitFor(() => expect(fetchMock).toHaveBeenCalled())

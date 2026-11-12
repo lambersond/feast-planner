@@ -9,20 +9,24 @@ import {
   stubPointerEvents,
 } from './drag-test-utils'
 import { StepsField } from './steps-field'
+import { withSectionKeys } from './utils'
 import { RECIPE_LIMITS } from '@/constants'
-import type { RecipeInput } from '@/schemas/recipe-schema'
+import type { RecipeFormInput } from '@/schemas/recipe-schema'
 
-type Steps = RecipeInput['steps']
+type Steps = RecipeFormInput['steps']
 
 // The form's steps, each as its section and text
-let form: UseFormReturn<RecipeInput>
+let form: UseFormReturn<RecipeFormInput>
 const steps = () =>
   form
     .getValues('steps')
     .map(({ text, section }) => (section ? `${section}: ${text}` : text))
 
+// Its sections keyed, as the recipe form has them
 function Form({ value }: Readonly<{ value: Steps }>) {
-  form = useForm<RecipeInput>({ defaultValues: { steps: value } })
+  form = useForm<RecipeFormInput>({
+    defaultValues: { steps: withSectionKeys(value) },
+  })
   return (
     <FormProvider {...form}>
       <StepsField />
@@ -41,6 +45,14 @@ const SAUCE: Steps = [
 ]
 
 const button = (name: string) => screen.getByRole('button', { name })
+const textbox = (name: string) => screen.getByRole('textbox', { name })
+// The names of the list's section headings, in order
+const headings = () =>
+  screen
+    .queryAllByRole('textbox', { name: /^Name of the section/ })
+    .map(heading => (heading as HTMLInputElement).value)
+const heading = (step: number) =>
+  textbox(`Name of the section before step ${step}`)
 const noButton = (name: string | RegExp) =>
   expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
 const status = () => screen.getByRole('status')
@@ -300,6 +312,135 @@ describe('components/recipe/recipe-form/fields/steps-field', () => {
     expect(steps()).toEqual(['a', 'b', 'Sauce: c'])
     expect(button('Move step 2')).toHaveFocus()
     expect(status()).toHaveTextContent('Step 2 moved out of Sauce.')
+  })
+
+  it('keeps its controls beside its first line, its number and handle before it, its menu and remove button after it', () => {
+    renderSteps(...ABC)
+    const handle = button('Move step 2')
+    const more = button('More for step 2')
+    const remove = button('Remove step 2')
+
+    expect(within(rowOf(2)!).getAllByRole('button')).toEqual([
+      handle,
+      more,
+      remove,
+    ])
+    // Side by side, not one over the other
+    expect(handle.parentElement).toHaveTextContent('2')
+    expect(handle.parentElement).not.toHaveClass('flex-col')
+    expect(more.parentElement).toBe(remove.parentElement)
+    expect(more.parentElement).not.toHaveClass('flex-col')
+    // Its three dots one over another
+    expect(more.querySelector('svg')).toHaveClass('lucide-ellipsis-vertical')
+    // As tall as a finger needs, and narrow
+    expect(handle).toHaveClass('h-11', 'w-8')
+    // Its focus ring inside it, clear of the number right beside it
+    expect(handle).toHaveClass('focus-visible:-outline-offset-2')
+    expect(more).toHaveClass('h-11', 'w-8')
+    expect(remove).toHaveClass('min-h-11', 'min-w-8')
+  })
+
+  describe('sections', () => {
+    it('offers to start a section at a step, but not at one a heading’s over', async () => {
+      renderSteps(...SAUCE)
+
+      await openMenu(1)
+      expect(button('Start a section here')).toBeInTheDocument()
+
+      await openMenu(2)
+      noButton('Start a section here')
+    })
+
+    it('starts a section at a step, with the rest of its section, ready to name', async () => {
+      renderSteps(...SAUCE)
+
+      await choose(3, 'Start a section here')
+
+      expect(headings()).toEqual(['Sauce', ''])
+      expect(heading(3)).toHaveFocus()
+      expect(heading(3)).toHaveAttribute(
+        'placeholder',
+        'Section name, like For the sauce',
+      )
+      expect(status()).toHaveTextContent('Section added.')
+
+      await userEvent.keyboard('Gravy')
+      expect(steps()).toEqual(['a', 'Sauce: b', 'Gravy: c'])
+      // On to its first step, rather than send the form
+      expect(fireEvent.keyDown(heading(3), { key: 'Enter' })).toBe(false)
+      expect(textbox('Step 3')).toHaveFocus()
+    })
+
+    it('renames a section for all its steps, keeping its heading and focus while it’s emptied', async () => {
+      renderSteps(...SAUCE, { text: 'd', section: 'Serve' })
+
+      await userEvent.clear(heading(2))
+      expect(headings()).toEqual(['', 'Serve'])
+      expect(heading(2)).toHaveFocus()
+      expect(steps()).toEqual(['a', 'b', 'c', 'Serve: d'])
+
+      // Not joined to the next while it has the same name
+      await userEvent.type(heading(2), 'Serve')
+      expect(headings()).toEqual(['Serve', 'Serve'])
+      expect(heading(2)).toHaveFocus()
+      expect(steps()).toEqual(['a', 'Serve: b', 'Serve: c', 'Serve: d'])
+    })
+
+    it('removes a heading, its steps joining the section above, or none, and says so', async () => {
+      renderSteps(...SAUCE, { text: 'd', section: 'Serve' })
+
+      // Named by where it is too, as two headings can have one name
+      await userEvent.click(button('Remove the heading Serve before step 4'))
+      expect(headings()).toEqual(['Sauce'])
+      expect(steps()).toEqual(['a', 'Sauce: b', 'Sauce: c', 'Sauce: d'])
+      expect(textbox('Step 4')).toHaveFocus()
+      expect(status()).toHaveTextContent(
+        'Heading removed; its steps joined Sauce.',
+      )
+
+      await userEvent.click(button('Remove the heading Sauce before step 2'))
+      expect(headings()).toEqual([])
+      expect(steps()).toEqual(['a', 'b', 'c', 'd'])
+      expect(textbox('Step 2')).toHaveFocus()
+      expect(status()).toHaveTextContent(
+        'Heading removed; its steps are in no section.',
+      )
+    })
+
+    it('adds a section at the end, with an empty step, ready to name', async () => {
+      renderSteps(...SAUCE)
+
+      await userEvent.click(button('Add section to steps'))
+
+      expect(headings()).toEqual(['Sauce', ''])
+      expect(heading(4)).toHaveFocus()
+      expect(textbox('Step 4')).toHaveValue('')
+      expect(status()).toHaveTextContent('Section added.')
+
+      await userEvent.keyboard('To serve')
+      expect(steps()).toEqual(['a', 'Sauce: b', 'Sauce: c', 'To serve: '])
+    })
+
+    it('adds no section once there are as many steps as can be', () => {
+      renderSteps(
+        ...Array.from({ length: RECIPE_LIMITS.steps }, (_, i) => ({
+          text: `Step ${i + 1}`,
+        })),
+      )
+
+      expect(button('Add several steps')).toBeInTheDocument()
+      noButton('Add section to steps')
+    })
+
+    it('takes away a heading once its steps are all removed', async () => {
+      renderSteps(...SAUCE)
+
+      await userEvent.click(button('Remove step 3'))
+      expect(headings()).toEqual(['Sauce'])
+      await userEvent.click(button('Remove step 2'))
+
+      expect(headings()).toEqual([])
+    })
   })
 
   it('keeps a step moved by its arrow keys or menu in view, as the list doesn’t follow it', async () => {
