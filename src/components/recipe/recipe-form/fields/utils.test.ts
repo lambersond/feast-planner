@@ -2,12 +2,23 @@ import {
   addedMessage,
   edgeScroll,
   gapAt,
+  headingRemoved,
+  headingRemovedMessage,
+  keyedLines,
   movedMessage,
   rowDropped,
   rowNudged,
+  sectionAdded,
+  sectionKeysOf,
+  sectionName,
+  sectionRenamed,
+  sectionsMoved,
+  sectionStarted,
   sectionStartedBy,
+  sectionsTidied,
+  withSectionKeys,
 } from './utils'
-import type { RowMove } from './types'
+import type { RowMove, RowSection, SectionChanges } from './types'
 
 const INGREDIENT = { one: 'ingredient', many: 'ingredients' }
 const STEP = { one: 'step', many: 'steps' }
@@ -37,6 +48,29 @@ function moved(steps: Step[], from: number, move: RowMove | undefined) {
     section ? `${section}: ${text}` : text,
   )
 }
+
+// Two rows before any heading, a section for the sauce, a neighbouring one
+// given the same name, and one to serve
+const KEYED: RowSection[] = [
+  {},
+  {},
+  { section: 'Sauce', sectionKey: 's1' },
+  { section: 'Sauce', sectionKey: 's1' },
+  { section: 'Sauce', sectionKey: 's2' },
+  { section: 'Serve', sectionKey: 's3' },
+]
+
+// A row's section as its key and name, or "-" for none
+const keyed = ({ section, sectionKey }: RowSection) =>
+  sectionKey ? `${sectionKey}:${section}` : '-'
+
+// Each row's section once the changes are made
+const changed = (rows: RowSection[], changes: SectionChanges) =>
+  rows.map((row, index) => keyed(changes.get(index) ?? row))
+
+// Lines read from text, in these sections, or none for those without one
+const lines = (...sections: (string | undefined)[]) =>
+  sections.map((section, i) => ({ text: `line ${i + 1}`, section }))
 
 describe('components/recipe/recipe-form/fields/utils', () => {
   describe('addedMessage', () => {
@@ -83,6 +117,185 @@ describe('components/recipe/recipe-form/fields/utils', () => {
     it('heads the first row with its section', () => {
       expect(sectionStartedBy([{ section: 'Prep' }], 0)).toBe('Prep')
     })
+  })
+
+  describe('withSectionKeys', () => {
+    it('keys each section a recipe has, by name, leaving a row without one as it is', () => {
+      const rows = [
+        { text: 'a' },
+        { text: 'b', section: 'Sauce' },
+        { text: 'c', section: 'Sauce' },
+        { text: 'd' },
+        { text: 'e', section: 'Sauce' },
+        { text: 'f', section: 'Serve' },
+        { text: 'g', section: 'Sauce' },
+      ]
+
+      expect(withSectionKeys(rows)).toEqual([
+        { text: 'a' },
+        { text: 'b', section: 'Sauce', sectionKey: 's1' },
+        { text: 'c', section: 'Sauce', sectionKey: 's1' },
+        { text: 'd' },
+        { text: 'e', section: 'Sauce', sectionKey: 's2' },
+        { text: 'f', section: 'Serve', sectionKey: 's3' },
+        { text: 'g', section: 'Sauce', sectionKey: 's4' },
+      ])
+    })
+  })
+
+  describe('headings by key', () => {
+    it('heads each section, telling apart neighbours with the same name', () => {
+      const keys = sectionKeysOf(KEYED)
+
+      expect(KEYED.map((_, index) => sectionStartedBy(keys, index))).toEqual([
+        undefined,
+        undefined,
+        's1',
+        undefined,
+        's2',
+        's3',
+      ])
+    })
+
+    it('moves a row past a heading into a neighbour with the same name, keeping the two apart', () => {
+      const move = rowNudged(sectionKeysOf(KEYED), 3, 1)
+
+      expect(move?.to).toBe(3)
+      expect(changed(KEYED, sectionsMoved(KEYED, move!))).toEqual([
+        '-',
+        '-',
+        's1:Sauce',
+        's2:Sauce',
+        's2:Sauce',
+        's3:Serve',
+      ])
+    })
+  })
+
+  describe('sectionStarted', () => {
+    it.each([
+      [
+        'a row before any heading, with the rest of them',
+        0,
+        ['s4:', 's4:', 's1:Sauce', 's1:Sauce', 's2:Sauce', 's3:Serve'],
+      ],
+      [
+        'the last row before any heading, on its own',
+        1,
+        ['-', 's4:', 's1:Sauce', 's1:Sauce', 's2:Sauce', 's3:Serve'],
+      ],
+      [
+        'a row in a section, with the rest of it, but not the next',
+        3,
+        ['-', '-', 's1:Sauce', 's4:', 's2:Sauce', 's3:Serve'],
+      ],
+    ])('starts a section without a name yet at %s', (_, index, after) => {
+      expect(changed(KEYED, sectionStarted(KEYED, index))).toEqual(after)
+    })
+  })
+
+  it('names a section’s other rows as its heading is typed, but not a neighbour’s with the same name', () => {
+    expect(changed(KEYED, sectionRenamed(KEYED, 2, 'Gravy'))).toEqual([
+      '-',
+      '-',
+      // The heading's own field sets its row's
+      's1:Sauce',
+      's1:Gravy',
+      's2:Sauce',
+      's3:Serve',
+    ])
+  })
+
+  describe('headingRemoved', () => {
+    it.each([
+      [
+        'into the section above',
+        4,
+        ['-', '-', 's1:Sauce', 's1:Sauce', 's1:Sauce', 's3:Serve'],
+      ],
+      [
+        'out of any section, when none is above',
+        2,
+        ['-', '-', '-', '-', 's2:Sauce', 's3:Serve'],
+      ],
+    ])('puts the heading’s rows %s', (_, index, after) => {
+      expect(changed(KEYED, headingRemoved(KEYED, index))).toEqual(after)
+    })
+  })
+
+  it('adds a section with a key no row has, without a name yet', () => {
+    expect(sectionAdded(KEYED)).toEqual({ section: '', sectionKey: 's4' })
+    expect(sectionAdded([])).toEqual({ section: '', sectionKey: 's1' })
+  })
+
+  it.each([
+    ['s1', 'Sauce'],
+    ['s4', 'a section without a name'],
+    [undefined, undefined],
+  ])('names section %s in a status as %s', (sectionKey, name) => {
+    const rows = [...KEYED, { section: ' ', sectionKey: 's4' }]
+
+    expect(sectionName(rows, sectionKey)).toBe(name)
+  })
+
+  describe('keyedLines', () => {
+    it.each([
+      [
+        'in the section of the row they’re added from, until a heading',
+        lines('Sauce', 'Sauce', 'Topping'),
+        KEYED[2],
+        ['s1:Sauce', 's1:Sauce', 's4:Topping'],
+      ],
+      [
+        'in no section from a row in none, a heading starting a new one',
+        lines(undefined, 'Sauce', 'Serve'),
+        KEYED[0],
+        ['-', 's4:Sauce', 's5:Serve'],
+      ],
+      [
+        'in a section without a name yet, from a row in one',
+        lines(''),
+        { section: '', sectionKey: 's9' },
+        ['s9:'],
+      ],
+    ])('keys lines read from text %s', (_, read, from, sections) => {
+      expect(keyedLines(read, from, KEYED).map(row => keyed(row))).toEqual(
+        sections,
+      )
+    })
+  })
+
+  describe('sectionsTidied', () => {
+    it('gives a section that rows added split in two a key for its second part', () => {
+      const rows = [
+        { section: 'Sauce', sectionKey: 's1' },
+        { section: 'Topping', sectionKey: 's2' },
+        { section: 'Sauce', sectionKey: 's1' },
+      ]
+
+      expect(changed(rows, sectionsTidied(rows))).toEqual([
+        's1:Sauce',
+        's2:Topping',
+        's3:Sauce',
+      ])
+    })
+
+    it('leaves rows without a section without one, under a heading added above them', () => {
+      const rows = [{}, { section: 'Sauce', sectionKey: 's1' }, {}, {}]
+
+      expect(sectionsTidied(rows).size).toBe(0)
+    })
+
+    it('changes nothing when the sections are already right', () => {
+      expect(sectionsTidied(KEYED).size).toBe(0)
+    })
+  })
+
+  it.each([
+    ['Sauce', 'Heading removed; its steps joined Sauce.'],
+    [undefined, 'Heading removed; its steps are in no section.'],
+  ])('says the heading’s steps joined %s', (joined, message) => {
+    expect(headingRemovedMessage(STEP, joined)).toBe(message)
   })
 
   describe('rowNudged', () => {

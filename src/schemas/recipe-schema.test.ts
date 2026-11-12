@@ -140,6 +140,68 @@ describe('schemas/recipe-schema', () => {
       ])
     })
 
+    describe('sections', () => {
+      const SAUCE = { section: 'Sauce', sectionKey: 's1' }
+
+      it('saves rows by their section’s name, without the key the form tells sections apart by', () => {
+        const result = recipeFormSchema.parse({
+          ...valid,
+          ingredients: [{ quantity: '1', name: 'lemon', ...SAUCE }],
+          // Neighbours with the same name are one section once saved
+          steps: [
+            { text: 'Melt.', ...SAUCE },
+            { text: 'Stir.', section: ' Sauce ', sectionKey: 's2' },
+          ],
+        })
+
+        expect(result.ingredients).toEqual([
+          { quantity: '1', name: 'lemon', section: 'Sauce' },
+        ])
+        expect(result.steps).toEqual([
+          { text: 'Melt.', section: 'Sauce' },
+          { text: 'Stir.', section: 'Sauce' },
+        ])
+      })
+
+      it('refuses a section with something in it but no name, on its heading', () => {
+        const unnamed = { section: ' ', sectionKey: 's2' }
+        const result = recipeFormSchema.safeParse({
+          ...valid,
+          ingredients: [
+            { quantity: '', name: 'salt', section: '', sectionKey: 's1' },
+          ],
+          steps: [
+            { text: 'Melt.', ...SAUCE },
+            { text: '', ...unnamed },
+            { text: 'Stir.', ...unnamed },
+          ],
+        })
+
+        expect(result.error?.issues).toEqual([
+          expect.objectContaining({
+            path: ['ingredients', 0, 'section'],
+            message: 'Name this section, or remove it.',
+          }),
+          expect.objectContaining({
+            path: ['steps', 1, 'section'],
+            message: 'Name this section, or remove it.',
+          }),
+        ])
+      })
+
+      it('drops a section without a name when nothing’s in it, as it does empty rows', () => {
+        const result = recipeFormSchema.parse({
+          ...valid,
+          steps: [
+            { text: 'Melt.', ...SAUCE },
+            { text: ' ', section: '', sectionKey: 's2' },
+          ],
+        })
+
+        expect(result.steps).toEqual([{ text: 'Melt.', section: 'Sauce' }])
+      })
+    })
+
     it('counts only the rows it keeps against the limits', () => {
       const ingredients = Array.from({ length: 200 }, (_, i) => ({
         quantity: '1',

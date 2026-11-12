@@ -92,6 +92,45 @@ export type CookingModeProps = {
 
 export type Tab = 'ingredients' | 'steps'
 
+/** Where a finger was, sideways, and when, in milliseconds. */
+export type SwipeSample = { x: number; t: number }
+
+/** How a swipe across the tab panels ended. */
+export type SwipeEnd = {
+  /** How far it went from where it began, sideways and down. */
+  dx: number
+  dy: number
+  /** How fast it was going sideways at the end, in pixels a millisecond. */
+  velocity: number
+  /** How wide the panel it's on is. */
+  width: number
+}
+
+/** Which side of the tab shown another tab shows, while a swipe's followed. */
+export type SwipeSide = 'before' | 'after'
+
+/** A touch on the tab panels, followed to see whether it's a swipe. */
+export type TabSwipe = {
+  pointerId: number
+  /** Where it began. */
+  startX: number
+  startY: number
+  /** Once it's moved far enough sideways to be a swipe, not a scroll. */
+  sideways: boolean
+  /** Where it's been, for how fast it's going. */
+  samples: SwipeSample[]
+}
+
+export type TabSwipeOptions = {
+  tabs: readonly Tab[]
+  /** The tab shown. */
+  tab: Tab
+  /** Swiping's for phones, where the parts are tabs. */
+  enabled: boolean
+  /** Shows the tab swiped to, as choosing it does. */
+  onSwipe: (tab: Tab) => void
+}
+
 export type RecipeTabsProps = {
   ingredients: ReactNode
   steps: ReactNode

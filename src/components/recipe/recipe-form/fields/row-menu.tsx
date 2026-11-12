@@ -3,7 +3,8 @@ import {
   ArrowUp,
   BetweenHorizontalEnd,
   BetweenHorizontalStart,
-  Ellipsis,
+  EllipsisVertical,
+  Heading,
   type LucideIcon,
 } from 'lucide-react'
 import { flushSync } from 'react-dom'
@@ -16,6 +17,7 @@ function RowActions({
   onAddBelow,
   onMoveUp,
   onMoveDown,
+  onStartSection,
 }: Readonly<Omit<RowMenuProps, 'label'>>) {
   const { setOpen } = usePopover()
 
@@ -25,8 +27,8 @@ function RowActions({
     setOpen(false)
     action()
   }
-  // The row's added first, moving focus into it, so the menu then closes
-  // without taking focus back
+  // The row or heading's added first, moving focus into it, so the menu
+  // then closes without taking focus back
   const thenInNew = (action: VoidFunction) => () => {
     flushSync(action)
     setOpen(false)
@@ -58,6 +60,7 @@ function RowActions({
           onAddBelow,
           thenInNew,
         ),
+        ...item('Start a section here', Heading, onStartSection, thenInNew),
         ...item('Move up', ArrowUp, onMoveUp),
         ...item('Move down', ArrowDown, onMoveDown),
       ]}
@@ -65,7 +68,10 @@ function RowActions({
   )
 }
 
-/** A row's More menu: add a row above or below it, or move it up or down. */
+/**
+ * A row's More menu: add a row above or below it, start a section there, or
+ * move it up or down. Its button is as tall as a finger needs, and narrow.
+ */
 export function RowMenu({ label, ...actions }: Readonly<RowMenuProps>) {
   return (
     <Popover
@@ -76,9 +82,9 @@ export function RowMenu({ label, ...actions }: Readonly<RowMenuProps>) {
       <button
         type='button'
         aria-label={label}
-        className='grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-text-secondary transition-colors hover:bg-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=open]:bg-hover'
+        className='grid h-11 w-8 shrink-0 cursor-pointer place-items-center rounded-xl text-text-secondary transition-colors hover:bg-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=open]:bg-hover'
       >
-        <Ellipsis aria-hidden className='size-5' />
+        <EllipsisVertical aria-hidden className='size-5' />
       </button>
     </Popover>
   )

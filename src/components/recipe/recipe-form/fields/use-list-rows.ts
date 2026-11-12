@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import { addedMessage, limitOf, range, startOfEmptyEnd } from './utils'
 import type { ListNoun, ListStatus } from './types'
-import type { RecipeInput } from '@/schemas/recipe-schema'
+import type { RecipeFormInput } from '@/schemas/recipe-schema'
 import type { FieldArrayMethodProps, FieldPath } from 'react-hook-form'
 
-type Row = { section?: string | null }
-
-type ListRowsOptions<R extends Row> = {
+type ListRowsOptions<R> = {
   /** The list's rows as they are now. */
   rows: () => R[]
   /**
@@ -19,7 +17,7 @@ type ListRowsOptions<R extends Row> = {
   /** The most rows the list can have. */
   limit: number
   /** The field to focus in a row, like its amount. */
-  firstField: (index: number) => FieldPath<RecipeInput>
+  firstField: (index: number) => FieldPath<RecipeFormInput>
   noun: ListNoun
 }
 
@@ -28,7 +26,7 @@ type ListRowsOptions<R extends Row> = {
  * or puts them in place of one, moving focus to the first one added and
  * saying what was added. Other changes to the list are said with `say`.
  */
-export function useListRows<R extends Row>({
+export function useListRows<R>({
   rows,
   remove,
   insert,
@@ -60,11 +58,6 @@ export function useListRows<R extends Row>({
     status,
     /** Says what changed in the list, as its status. */
     say,
-    /** The section rows added at the end go in: the last filled row's. */
-    endSection: () => {
-      const current = rows()
-      return current[startOfEmptyEnd(current, isEmpty) - 1]?.section
-    },
     /** Adds rows after the last filled one, in place of empty rows after it. */
     addAtEnd: (items: R[]) => {
       const current = rows()

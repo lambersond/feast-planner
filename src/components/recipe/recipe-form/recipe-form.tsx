@@ -11,6 +11,7 @@ import { PhotoField } from './fields/photo-field'
 import { PublicField } from './fields/public-field'
 import { StepsField } from './fields/steps-field'
 import { TagsField } from './fields/tags-field'
+import { withSectionKeys } from './fields/utils'
 import { useSaveRecipe } from './use-save-recipe'
 import {
   Alert,
@@ -22,7 +23,7 @@ import {
 } from '@/components/common'
 import {
   type RecipeData,
-  type RecipeInput,
+  type RecipeFormInput,
   recipeFormSchema,
 } from '@/schemas/recipe-schema'
 import type { RecipeFormProps } from './types'
@@ -58,9 +59,16 @@ export function RecipeForm({
   // Lines typed in Add several but not added yet, by panel
   const [pendingLines] = useState(() => new Set<VoidFunction>())
 
-  const form = useForm<RecipeInput, unknown, RecipeData>({
+  // Its rows' sections keyed, so each heading stays put as it's named
+  const [keyedValues] = useState<RecipeFormInput>(() => ({
+    ...defaultValues,
+    ingredients: withSectionKeys(defaultValues.ingredients),
+    steps: withSectionKeys(defaultValues.steps),
+  }))
+
+  const form = useForm<RecipeFormInput, unknown, RecipeData>({
     resolver: zodResolver(recipeFormSchema),
-    defaultValues,
+    defaultValues: keyedValues,
   })
   const {
     control,

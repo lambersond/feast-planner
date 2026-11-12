@@ -107,29 +107,75 @@ export function isEmptyStep({ text }: Step) {
   return !text.trim()
 }
 
+// While the form's open, the section a row's in is told apart from others by
+// its key, whatever their names, so a heading stays while its name's typed
+// or emptied. Rows in a row with the same key are one section, under one
+// heading. Nothing keeps the key once the recipe's saved.
+const sectionKey = z.string().optional()
+
+type FormRow = { section?: string | null; sectionKey?: string }
+
+/**
+ * Refuses a section without a name, on its heading, the name of the first
+ * of its rows, unless nothing's in its rows, which are then dropped.
+ */
+function namedSections<R extends FormRow>(isEmpty: (row: R) => boolean) {
+  return (rows: R[], context: z.RefinementCtx) => {
+    for (const [index, row] of rows.entries()) {
+      const key = row.sectionKey
+      const startsSection = key && key !== rows[index - 1]?.sectionKey
+      if (!startsSection || row.section) continue
+      const end = rows.findIndex(
+        (next, at) => at > index && next.sectionKey !== key,
+      )
+      const section = rows.slice(index, end === -1 ? undefined : end)
+      if (section.every(sectionRow => isEmpty(sectionRow))) continue
+      context.addIssue({
+        code: 'custom',
+        path: [index, 'section'],
+        message: 'Name this section, or remove it.',
+      })
+    }
+  }
+}
+
 /**
  * What the recipe form saves: what the API accepts, except that rows left
  * completely empty, like the ones a new recipe starts with, are dropped
  * rather than refused. Rows are checked where they are first, so a
- * half-filled row's error stays on that row.
+ * half-filled row's error stays on that row, as a heading left without a
+ * name has its error on it.
  */
 export const recipeFormSchema = recipeSchema.extend({
   ingredients: z
     .array(
       ingredientSchema
-        .extend({ name: z.string().trim().max(LIMITS.ingredientName) })
+        .extend({
+          name: z.string().trim().max(LIMITS.ingredientName),
+          sectionKey,
+        })
         .refine(row => row.name || !row.quantity, {
           path: ['name'],
           message: NO_INGREDIENT,
         }),
     )
+    .superRefine(namedSections(isEmptyIngredient))
     .transform(rows => rows.filter(row => !isEmptyIngredient(row)))
     .pipe(recipeSchema.shape.ingredients),
   steps: z
-    .array(stepSchema.extend({ text: z.string().trim().max(LIMITS.step) }))
+    .array(
+      stepSchema.extend({
+        text: z.string().trim().max(LIMITS.step),
+        sectionKey,
+      }),
+    )
+    .superRefine(namedSections(isEmptyStep))
     .transform(steps => steps.filter(step => !isEmptyStep(step)))
     .pipe(recipeSchema.shape.steps),
 })
+
+/** What the recipe form edits: a recipe, its rows keyed by section. */
+export type RecipeFormInput = z.input<typeof recipeFormSchema>
 
 const NO_LABELS = 'Pick the labels to change'
 const NOT_A_LABEL = `A label is 1 to ${LIMITS.tag} characters`

@@ -47,8 +47,7 @@ function middleOf(row: Element) {
  * the row's dropped in the gap shown once it's let go. The arrow keys move
  * it a place at a time. Rows carry `data-row`, in the element `listRef` is on.
  */
-export function useRowDrag({ onDrop, onNudge }: RowDragOptions) {
-  const listRef = useRef<HTMLElement>(null)
+export function useRowDrag({ listRef, onDrop, onNudge }: RowDragOptions) {
   const drag = useRef<RowDrag>(undefined)
   const [dragging, setDragging] = useState<RowDragging>()
 
@@ -169,7 +168,6 @@ export function useRowDrag({ onDrop, onNudge }: RowDragOptions) {
     }
 
   return {
-    listRef,
     /** The row being dragged, and where it would land. */
     dragging,
     /** What the drag handle of the row at `index` does. */

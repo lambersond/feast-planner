@@ -1,5 +1,12 @@
 import { MAX_PUBLIC_RECIPES } from '@/constants'
-import type { ListNoun, RowMove, ScrollView, SectionedRow } from './types'
+import type {
+  ListNoun,
+  RowMove,
+  RowSection,
+  ScrollView,
+  SectionChanges,
+  SectionedRow,
+} from './types'
 
 // How near the top or bottom of what a list scrolls in a row's dragged for
 // it to scroll, and how far it then scrolls a frame at most, in pixels
@@ -113,6 +120,182 @@ export function rowDropped(
     gap > from ? gap - 1 : gap,
     shownSections(rows)[beside],
   )
+}
+
+/**
+ * Keys the sections of rows as a recipe has them, by name: rows in a row in
+ * the same section are one. A row without one gets no key, so it's saved
+ * without one, as a step every way to cook shares is, unless it's moved.
+ */
+export function withSectionKeys<R extends SectionedRow>(
+  rows: readonly R[],
+): (R & RowSection)[] {
+  let count = 0
+  return rows.map((row, index) => {
+    if (!row.section) return row
+    if (sectionStartedBy(rows, index)) count += 1
+    return { ...row, sectionKey: `s${count}` }
+  })
+}
+
+/**
+ * The rows as their sections' keys, which the move rules and headings go by,
+ * so sections are told apart whatever their names.
+ */
+export const sectionKeysOf = (rows: readonly RowSection[]): SectionedRow[] =>
+  rows.map(({ sectionKey }) => ({ section: sectionKey }))
+
+// Makes keys for new sections that no row has yet
+function keyMaker(rows: readonly RowSection[]) {
+  let last = Math.max(
+    0,
+    ...rows.map(({ sectionKey }) => Number(sectionKey?.slice(1)) || 0),
+  )
+  return () => {
+    last += 1
+    return `s${last}`
+  }
+}
+
+// Where the section of the row at `index` ends, after its last row
+function endOfSection(rows: readonly RowSection[], index: number) {
+  const { sectionKey } = rows[index]
+  let end = index + 1
+  while (end < rows.length && rows[end].sectionKey === sectionKey) end += 1
+  return end
+}
+
+// The rows from `start` to the end of its section, each then in `section`
+function changesTo(
+  rows: readonly RowSection[],
+  start: number,
+  section: RowSection,
+): SectionChanges {
+  const end = endOfSection(rows, start)
+  return new Map(range(start, end - start).map(index => [index, section]))
+}
+
+/**
+ * Starting a section at the row at `index`: it and the rest of its section
+ * go in a new one, under a heading without a name yet.
+ */
+export const sectionStarted = (rows: readonly RowSection[], index: number) =>
+  changesTo(rows, index, { section: '', sectionKey: keyMaker(rows)() })
+
+/**
+ * A heading's name, as it's typed, for the rest of its section's rows: those
+ * after its first, at `index`, whose name is the heading's own field.
+ */
+export function sectionRenamed(
+  rows: readonly RowSection[],
+  index: number,
+  section: string,
+) {
+  const changes = changesTo(rows, index, {
+    section,
+    sectionKey: rows[index].sectionKey,
+  })
+  changes.delete(index)
+  return changes
+}
+
+/**
+ * Removing the heading over the row at `index`: its rows join the section
+ * above, or none when it's the first.
+ */
+export function headingRemoved(rows: readonly RowSection[], index: number) {
+  const above = rows[index - 1]
+  return changesTo(rows, index, {
+    section: above?.section,
+    sectionKey: above?.sectionKey,
+  })
+}
+
+/** An empty section at the end of the list, for a new heading. */
+export const sectionAdded = (rows: readonly RowSection[]): RowSection => ({
+  section: '',
+  sectionKey: keyMaker(rows)(),
+})
+
+/**
+ * The sections the rows are in once a move worked out on their keys is
+ * made, named as the sections they join are.
+ */
+export function sectionsMoved(
+  rows: readonly RowSection[],
+  { sections }: RowMove,
+): SectionChanges {
+  const names = new Map(rows.map(row => [row.sectionKey, row.section]))
+  return new Map(
+    [...sections].map(([index, sectionKey]) => [
+      index,
+      { section: sectionKey && names.get(sectionKey), sectionKey },
+    ]),
+  )
+}
+
+/** A section as a status names it: by its name, if it has one yet. */
+export function sectionName(rows: readonly RowSection[], sectionKey?: string) {
+  if (sectionKey === undefined) return
+  const row = rows.find(row => row.sectionKey === sectionKey)
+  return row?.section?.trim() || 'a section without a name'
+}
+
+/**
+ * Rows read from text, added from a row in `from`, keyed by section: those
+ * in its section, before any heading in the text, stay in it, and each
+ * heading starts a new section.
+ */
+export function keyedLines<R extends SectionedRow>(
+  lines: readonly R[],
+  from: RowSection,
+  rows: readonly RowSection[],
+): (R & RowSection)[] {
+  const nextKey = keyMaker(rows)
+  let name = from.section || undefined
+  let section: RowSection = from
+  return lines.map(line => {
+    if ((line.section || undefined) !== name) {
+      name = line.section || undefined
+      section = { section: name, sectionKey: nextKey() }
+    }
+    return { ...line, ...section }
+  })
+}
+
+/**
+ * Puts the sections right once rows read from text are added among the
+ * others: a section the rows added split in two is two, the second with a
+ * key of its own. A row without a section keeps none. Only the rows whose
+ * section changes.
+ */
+export function sectionsTidied(rows: readonly RowSection[]): SectionChanges {
+  const nextKey = keyMaker(rows)
+  const seen = new Set<string>()
+  const changes: SectionChanges = new Map()
+  let section: RowSection = {}
+  for (const [index, { sectionKey }] of rows.entries()) {
+    if (!sectionKey) continue
+    if (sectionKey !== rows[index - 1]?.sectionKey) {
+      section = {
+        section: rows[index].section,
+        sectionKey: seen.has(sectionKey) ? nextKey() : sectionKey,
+      }
+      seen.add(sectionKey)
+    }
+    if (section.sectionKey !== sectionKey) changes.set(index, section)
+  }
+  return changes
+}
+
+/** What removing a heading did, its rows joining `joined`, for the status. */
+export function headingRemovedMessage(
+  { many }: ListNoun,
+  joined: string | undefined,
+) {
+  return joined
+    ? `Heading removed; its ${many} joined ${joined}.`
+    : `Heading removed; its ${many} are in no section.`
 }
 
 /** What moving a row did, for the list's status. */

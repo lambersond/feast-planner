@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react'
-import { ListPlus, Plus } from 'lucide-react'
+import { Heading, ListPlus, Plus } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { SeveralPanel } from './several-panel'
 import { Button } from '@/components/common/button'
 import type { ListActionsProps } from './types'
 
 /**
- * The buttons under an ingredient or step list: add one row, or several
- * typed or pasted one a line.
+ * The buttons under an ingredient or step list: add one row, several typed
+ * or pasted one a line, or a section, under a heading.
  */
 export function ListActions({
   noun,
@@ -16,6 +16,7 @@ export function ListActions({
   severalLabel,
   severalPlaceholder,
   onAddSeveral,
+  onAddSection,
   status,
 }: Readonly<ListActionsProps>) {
   const [open, setOpen] = useState(false)
@@ -59,6 +60,17 @@ export function ListActions({
           >
             Add several
           </Button>
+          {onAddSection && (
+            <Button
+              variant='ghost'
+              size='sm'
+              icon={Heading}
+              aria-label={`Add section to ${noun.many}`}
+              onClick={onAddSection}
+            >
+              Add section
+            </Button>
+          )}
         </div>
       )}
       <p role='status' className='text-sm text-text-secondary'>
