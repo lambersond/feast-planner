@@ -1,16 +1,15 @@
-import { useId } from 'react'
 import { CalendarPlus } from 'lucide-react'
+import { MealTimeFields } from '../meal-time-fields'
+import { joinNote, mealCompany } from '../utils'
 import { useAddToPlan } from './use-add-to-plan'
-import { joinNote, mealCompany } from './utils'
 import {
   Alert,
   Button,
   CircularLoader,
   Modal,
   ModalFooter,
-  Select,
 } from '@/components/common'
-import { MEAL_SLOTS, type MealSlot } from '@/constants'
+import { MEAL_SLOTS } from '@/constants'
 import { usePlanScope } from '@/hooks/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
@@ -20,7 +19,6 @@ import {
   useUpcomingMeals,
 } from '@/hooks/use-planned-meals'
 import { useVariety } from '@/hooks/use-variety'
-import { dayLabel, SLOT_LABELS } from '@/utils/meal-schedule'
 import type { AddToPlanProps } from './types'
 
 /**
@@ -42,7 +40,6 @@ export function AddToPlanModal({
   const upcoming = useUpcomingMeals()
   const { repeatNote } = useVariety()
   const now = useNow()
-  const id = useId()
 
   const onClose = () => {
     closeModal('AddToPlanModal')
@@ -85,34 +82,13 @@ export function AddToPlanModal({
         </div>
       ) : (
         <div className='flex flex-col gap-4'>
-          <div className='flex flex-wrap gap-3'>
-            <Select
-              name={`${id}-day`}
-              label='Day'
-              value={time.date}
-              onChange={event => move({ date: event.target.value })}
-              containerClassName='min-w-0 flex-1'
-            >
-              {days.map(day => (
-                <option key={day} value={day}>
-                  {dayLabel(day, now)}
-                </option>
-              ))}
-            </Select>
-            <Select
-              name={`${id}-slot`}
-              label='Meal'
-              value={time.slot}
-              onChange={event => move({ slot: event.target.value as MealSlot })}
-              containerClassName='w-36'
-            >
-              {MEAL_SLOTS.map(meal => (
-                <option key={meal} value={meal}>
-                  {SLOT_LABELS[meal]}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <MealTimeFields
+            time={time}
+            days={days}
+            slots={MEAL_SLOTS}
+            now={now}
+            onChange={move}
+          />
 
           <div className='flex flex-col gap-1 text-sm text-text-secondary'>
             <p aria-live='polite'>{joinNote(already, others)}</p>

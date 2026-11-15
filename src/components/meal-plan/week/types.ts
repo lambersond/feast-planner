@@ -1,6 +1,10 @@
 import type { CookMeal, RemoveMeal } from '../types'
 import type { PlanScopeName } from '@/schemas/household-schema'
+import type { MealAssignment } from '@/schemas/meal-plan-schema'
 import type { MealTime, UpcomingMeal } from '@/utils/types'
+
+/** Something done to one dish of the week, from its menu. */
+export type DishAction = (dish: UpcomingMeal) => void
 
 export type WeekPageProps = {
   /** A day in the week to show; this week without. */
@@ -19,19 +23,31 @@ export type WeekViewProps = {
   next?: MealTime
   /** Meals being marked cooked right now, by `mealKey`. */
   cooking: ReadonlySet<string>
-  /** Dishes being taken off the plan right now. */
+  /** Dishes being taken off their meal right now: moved, or off the plan. */
   removing: ReadonlySet<number>
   onAddDish: (time: MealTime) => void
   /** Marks the dishes of a meal that's over cooked. */
   onCook: CookMeal
-  /** Takes a dish of a meal that's over off the plan. */
+  /** Takes a dish of a meal that's over off the plan, from its More menu. */
   onRemove: RemoveMeal
+  /** Opens the dialog to move a dish not cooked to another meal. */
+  onMoveDish: DishAction
+  /** Takes a dish not cooked off the plan, from its own menu, with Undo. */
+  onRemoveDish: DishAction
 }
 
 /** What each meal of the week shares, from the week's props. */
 export type MealActions = Pick<
   WeekViewProps,
-  'now' | 'next' | 'cooking' | 'removing' | 'onAddDish' | 'onCook' | 'onRemove'
+  | 'now'
+  | 'next'
+  | 'cooking'
+  | 'removing'
+  | 'onAddDish'
+  | 'onCook'
+  | 'onRemove'
+  | 'onMoveDish'
+  | 'onRemoveDish'
 >
 
 export type WeekCellProps = Omit<MealActions, 'next'> & {
@@ -46,12 +62,24 @@ export type WeekCellProps = Omit<MealActions, 'next'> & {
   variant: 'grid' | 'day'
 }
 
-export type DishesProps = Pick<WeekCellProps, 'dishes' | 'variant'> & {
+export type DishesProps = Pick<
+  WeekCellProps,
+  | 'time'
+  | 'dishes'
+  | 'variant'
+  | 'now'
+  | 'removing'
+  | 'onMoveDish'
+  | 'onRemoveDish'
+> & {
   /** Whether the meal can still take a dish. */
   open: boolean
 }
 
-export type OverMealMenuProps = Omit<WeekCellProps, 'isNext' | 'variant'> & {
+export type OverMealMenuProps = Omit<
+  WeekCellProps,
+  'isNext' | 'variant' | 'onMoveDish' | 'onRemoveDish'
+> & {
   className: string
 }
 
@@ -79,14 +107,24 @@ export type WeekNavProps = {
   thisWeek: boolean
 }
 
-// The meal last marked cooked, in the week it's in, which can still be put
-// back on the plan it was on
-export type Cooked = {
-  ids: number[]
-  key: string
+// What was last done to the week, which Undo can put back in the week it
+// was done in, while the plan it was done on shows: a meal marked cooked, a
+// dish moved, or a dish taken off the plan
+export type Done = {
+  /** What was done, such as "Moved Chili to dinner tomorrow." */
   message: string
   week: string
   /** Whether it was before today, so not on the plan loaded from today on. */
   past: boolean
   scope?: PlanScopeName
-}
+} & (
+  | { kind: 'cook'; ids: number[]; key: string }
+  | { kind: 'move'; id: number; from: MealTime; to: MealTime }
+  | { kind: 'remove'; meal: MealAssignment }
+)
+
+/**
+ * Where focus goes once something's done or put back: Undo, a meal's More
+ * button by its key, or a dish's link by its id, or else the page heading.
+ */
+export type FocusTarget = 'undo' | { meal: string } | { dish?: number }

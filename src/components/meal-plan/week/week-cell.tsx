@@ -21,6 +21,8 @@ const upNext = {
 export function WeekCell({
   isNext,
   variant,
+  onMoveDish,
+  onRemoveDish,
   ...meal
 }: Readonly<WeekCellProps>) {
   const { time, dishes, now, cooking, removing, onAddDish } = meal
@@ -29,9 +31,21 @@ export function WeekCell({
   const addLabel = `Add a dish to ${mealWhen(time, now)}`
   const add = () => onAddDish(time)
   const label = SLOT_LABELS[time.slot]
-  // Dimmed while it's being marked cooked, or a dish taken off
+  // Dimmed while it's being marked cooked, or a dish moved or taken off
   const busy =
     cooking.has(mealKey(time)) || dishes.some(dish => removing.has(dish.id))
+  const list = (
+    <Dishes
+      time={time}
+      dishes={dishes}
+      open={open}
+      variant={variant}
+      now={now}
+      removing={removing}
+      onMoveDish={onMoveDish}
+      onRemoveDish={onRemoveDish}
+    />
+  )
 
   if (variant === 'grid') {
     return (
@@ -42,9 +56,7 @@ export function WeekCell({
         )}
       >
         {isNext && <span className={upNext.grid}>Up next</span>}
-        {dishes.length > 0 && (
-          <Dishes dishes={dishes} open={open} variant={variant} />
-        )}
+        {dishes.length > 0 && list}
         <OverMealMenu {...meal} className='-my-1 -ml-3 self-start' />
         {open && dishes.length > 0 && (
           <button
@@ -111,7 +123,7 @@ export function WeekCell({
         {/* Beside the meal's name, without making its row taller */}
         <OverMealMenu {...meal} className='-my-2.5 -mr-2.5' />
       </div>
-      <Dishes dishes={dishes} open={open} variant={variant} />
+      {list}
       {open && (
         <button
           type='button'

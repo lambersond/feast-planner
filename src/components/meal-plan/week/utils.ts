@@ -9,6 +9,8 @@ import {
   fromDateKey,
   isMealOver,
   mealCount,
+  mealName,
+  mealPhrase,
   shortDate,
   weekStart,
 } from '@/utils/meal-schedule'
@@ -117,3 +119,38 @@ export function dayButtonLabel(date: string, planned: number, now: Date) {
   const day = `${dayName(date, now)}, ${shortDate(date)}`
   return planned > 0 ? `${day}, ${mealCount(planned)}` : day
 }
+
+/**
+ * Whether a dish gets a menu to move it or take it off the plan: one not
+ * marked cooked, still to come or missed. A dish cooked is part of what was
+ * had, so it stays.
+ */
+export const getsDishMenu = (dish: PlannedMeal) => !dish.cookedOn
+
+/**
+ * A dish's meal, to go in the middle of a sentence: when it's to be had,
+ * such as "dinner tonight" or "lunch on Friday", or, once it's over, which
+ * it was, such as "today’s breakfast" or "Tuesday’s dinner".
+ */
+export const dishMealPhrase = (time: MealTime, now: Date) =>
+  isMealOver(time, now) ? mealName(time, now) : mealPhrase(time, now)
+
+const capitalized = (phrase: string) =>
+  phrase.charAt(0).toUpperCase() + phrase.slice(1)
+
+/**
+ * A dish's menu's heading: the dish and its meal, such as "Chili · Dinner
+ * tonight", or "Chili · Tuesday’s dinner, missed" once it's over.
+ */
+export function dishMenuHeading(title: string, time: MealTime, now: Date) {
+  const meal = capitalized(dishMealPhrase(time, now))
+  return `${title} · ${isMealOver(time, now) ? `${meal}, missed` : meal}`
+}
+
+/** Such as "Moved Chili to dinner on Thursday." */
+export const movedMessage = (title: string, to: MealTime, now: Date) =>
+  `Moved ${title} to ${mealPhrase(to, now)}.`
+
+/** Such as "Removed Chili from Tuesday’s dinner." */
+export const removedMessage = (title: string, from: MealTime, now: Date) =>
+  `Removed ${title} from ${dishMealPhrase(from, now)}.`

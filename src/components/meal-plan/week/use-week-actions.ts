@@ -2,28 +2,36 @@ import { useRef, useState } from 'react'
 import { useBusy } from '../hooks/use-busy'
 import { useFocusAfterRender } from '../hooks/use-focus-after-render'
 import {
+  dishLinkOf,
   moreButtonAfterRemoval,
   moreButtonIndex,
   moreButtonOf,
 } from '../utils/meal-buttons'
 import { mealKey } from '../utils/meals'
-import {
-  useMealPlanApis,
-  usePlannedMealsScope,
-} from '@/hooks/use-planned-meals'
+import { movedMessage, removedMessage } from './utils'
+import { useMealPlanApis } from '@/hooks/use-planned-meals'
 import { errorMessage } from '@/utils/error-message'
+import { saysWhy } from '@/utils/meal-plan-api'
 import { mealName, toDateKey } from '@/utils/meal-schedule'
 import type { usePastMeals } from '../hooks/use-past-meals'
 import type { CookMeal, RemovedFrom, RemoveMeal } from '../types'
-import type { Cooked } from './types'
-import type { MealTime } from '@/utils/types'
+import type { Done, FocusTarget } from './types'
+import type { MealAssignment } from '@/schemas/meal-plan-schema'
+import type { MealTime, UpcomingMeal } from '@/utils/types'
+
+// What to say when Undo can't put back what was done
+const UNDO_FAILED: Record<Done['kind'], string> = {
+  cook: 'That meal couldn’t be put back on the plan. Try again.',
+  move: 'That dish couldn’t be moved back. Try again.',
+  remove: 'That dish couldn’t be put back on the plan. Try again.',
+}
 
 /**
- * What the week's buttons do for the week starting `start`: take a dish off
- * the plan, mark a meal cooked, and put it back, saying when any of it
- * couldn't be done. Meals before today change in `past`, where they were
- * loaded. Focus moves on as meals change, so `refs` go on the elements it
- * moves between.
+ * What the week's buttons and menus do for the week starting `start`: take
+ * a dish off the plan, move one, mark a meal cooked, and put what was last
+ * done back, saying when any of it couldn't be done. Meals before today
+ * change in `past`, where they were loaded. Focus moves on as meals change,
+ * so `refs` go on the elements it moves between.
  */
 export function useWeekActions(
   now: Date,
@@ -31,11 +39,26 @@ export function useWeekActions(
   past: ReturnType<typeof usePastMeals>,
 ) {
   const today = toDateKey(now)
-  const { removeMeal, setCooked } = useMealPlanApis()
-  const planShown = usePlannedMealsScope()
+  // The plan from today on that changes go to, which is the one chosen
+  // when it couldn't be loaded
+  const {
+    scope: planChanged,
+    removeMeal,
+    setCooked,
+    moveMeal,
+    placeMeal,
+    planMeals,
+  } = useMealPlanApis()
   const [cooking, whileCooking] = useBusy<string>()
   const [removing, whileRemoving] = useBusy<number>()
-  const [cookedMeal, setCookedMeal] = useState<Cooked>()
+  const [done, setDoneShown] = useState<Done>()
+  // What was last done as soon as it's done, so an Undo that finishes once
+  // something newer is done leaves that be
+  const lastDone = useRef<Done>(undefined)
+  const setDone = (next: Done | undefined) => {
+    lastDone.current = next
+    setDoneShown(next)
+  }
   const [undoing, setUndoing] = useState(false)
   const [actionError, setActionError] = useState<string>()
   const page = useRef<HTMLDivElement>(null)
@@ -50,23 +73,24 @@ export function useWeekActions(
     from => moreButtonAfterRemoval(page.current, from) ?? heading.current,
   )
 
-  // Where focus goes once a meal is marked cooked, or put back on the plan:
-  // Undo, or the meal's More button. A meal marked cooked has no More menu,
-  // so focus moves to Undo. Put back, it returns to the meal's More button.
-  const focusAfterCook = useFocusAfterRender<'undo' | { key: string }>(
-    target => {
-      const button =
-        target === 'undo'
-          ? undoButton.current
-          : moreButtonOf(page.current, target.key)
-      return button ?? heading.current
-    },
-  )
+  // Where focus goes once something's done, or put back: Undo, as a meal
+  // marked cooked has no More menu, or once it's put back, the meal's More
+  // button or the dish, where it is, or the page heading when it's out of
+  // sight
+  const focusAfter = useFocusAfterRender<FocusTarget>(target => {
+    if (target === 'undo') return undoButton.current ?? heading.current
+    const found =
+      'meal' in target
+        ? moreButtonOf(page.current, target.meal)
+        : dishLinkOf(page.current, target.dish)
+    return found ?? heading.current
+  })
 
   // Meals before today aren't on the plan loaded from today on, so they
   // change where they were loaded; today's change on the plan, so every
   // page shows them as they are
   const isPast = (time: MealTime) => time.date < today
+  const planOf = (time: MealTime) => (isPast(time) ? past.scope : planChanged)
 
   const remove: RemoveMeal = meal => {
     const key = mealKey(meal)
@@ -94,15 +118,16 @@ export function useWeekActions(
     void whileCooking(key, async () => {
       try {
         await (before ? past.setCooked(ids, true) : setCooked(ids, true))
-        setCookedMeal({
+        setDone({
+          kind: 'cook',
           ids,
           key,
           message: `Marked ${mealName(group, now)} cooked.`,
           week: start,
           past: before,
-          scope: before ? past.scope : planShown,
+          scope: planOf(group),
         })
-        focusAfterCook('undo')
+        focusAfter('undo')
       } catch (error) {
         setActionError(
           errorMessage(
@@ -114,46 +139,137 @@ export function useWeekActions(
     })
   }
 
-  // Puts a meal marked cooked back on the plan
-  const putBack = async (cooked: Cooked) => {
+  // A dish moves where it is, the days before today or the plan from today
+  // on, and the other follows it, as when a missed dish moves onto the plan
+  // or back
+  const moveFrom = async (id: number, at: MealTime, to: MealTime) => {
+    if (isPast(at)) {
+      placeMeal(await past.moveMeal(id, to), past.scope)
+    } else {
+      past.placeMeal(await moveMeal(id, to), planChanged)
+    }
+  }
+
+  /** Moves a dish to another meal, failing as the plan does, for the dialog to say. */
+  const moveDish = (dish: UpcomingMeal, to: MealTime) => {
+    setActionError(undefined)
+    return whileRemoving(dish.id, () => moveFrom(dish.id, dish, to))
+  }
+
+  /** Says a dish moved, with Undo, once its dialog closes. */
+  const movedDish = (dish: UpcomingMeal, to: MealTime) => {
+    setDone({
+      kind: 'move',
+      id: dish.id,
+      from: { date: dish.date, slot: dish.slot },
+      to,
+      message: movedMessage(dish.recipe.title, to, now),
+      week: start,
+      past: isPast(dish),
+      scope: planOf(dish),
+    })
+    focusAfter('undo')
+  }
+
+  /** Takes a dish off the plan from its own menu, saying so, with Undo. */
+  const removeDish = (dish: UpcomingMeal) => {
+    const before = isPast(dish)
+    const { recipeId, date, slot } = dish
+    setActionError(undefined)
+    void whileRemoving(dish.id, async () => {
+      try {
+        await (before ? past.removeMeals([dish.id]) : removeMeal(dish.id))
+        setDone({
+          kind: 'remove',
+          meal: { recipeId, date, slot },
+          message: removedMessage(dish.recipe.title, dish, now),
+          week: start,
+          past: before,
+          scope: planOf(dish),
+        })
+        focusAfter('undo')
+      } catch (error) {
+        setActionError(
+          errorMessage(error, 'That meal couldn’t be removed. Try again.'),
+        )
+      }
+    })
+  }
+
+  // Puts a dish taken off back on its meal, where it was loaded, telling the
+  // household nothing. It's as it's back, unless it was already.
+  const restoreDish = async (meal: MealAssignment, before: boolean) => {
+    if (before) return past.restoreMeal(meal)
+    const added = await planMeals([meal], { quiet: true })
+    return added.at(0)
+  }
+
+  // Puts back what was done, saying where focus goes then: a meal marked
+  // cooked back on the plan, a dish moved back where it was, a day gone
+  // too, or one taken off back on its meal, which the household isn't told
+  // of again
+  const putBack = async (last: Done): Promise<FocusTarget> => {
+    switch (last.kind) {
+      case 'cook': {
+        await (last.past
+          ? past.setCooked(last.ids, false)
+          : setCooked(last.ids, false))
+        return { meal: last.key }
+      }
+      case 'move': {
+        await whileRemoving(last.id, () =>
+          moveFrom(last.id, last.to, last.from),
+        )
+        return { dish: last.id }
+      }
+      case 'remove': {
+        const restored = await restoreDish(last.meal, last.past)
+        return { dish: restored?.id }
+      }
+    }
+  }
+
+  const undo = async (last: Done) => {
     setActionError(undefined)
     setUndoing(true)
     try {
-      await (cooked.past
-        ? past.setCooked(cooked.ids, false)
-        : setCooked(cooked.ids, false))
-      setCookedMeal(undefined)
-      focusAfterCook({ key: cooked.key })
+      const target = await putBack(last)
+      if (lastDone.current === last) {
+        setDone(undefined)
+        focusAfter(target)
+      }
     } catch (error) {
-      setActionError(
-        errorMessage(
-          error,
-          'That meal couldn’t be put back on the plan. Try again.',
-        ),
-      )
+      setActionError(saysWhy(error) ? error.message : UNDO_FAILED[last.kind])
     }
     setUndoing(false)
   }
 
-  const undoCook = () => {
-    if (cookedMeal) void putBack(cookedMeal)
-  }
+  // The plans it goes back on: a move's, where the dish was and where it is
+  // now, as it can cross from the days before today onto the plan
+  const plansOf = (last: Done) =>
+    last.kind === 'move'
+      ? [planOf(last.from), planOf(last.to)]
+      : [last.past ? past.scope : planChanged]
 
-  // Only in its week, while its plan shows, as that's the plan it goes back on
+  // Only in its week, while its plans show
   const undoable =
-    cookedMeal?.week === start &&
-    cookedMeal.scope === (cookedMeal.past ? past.scope : planShown)
+    done?.week === start && plansOf(done).every(plan => plan === done.scope)
 
   return {
     refs: { page, heading, undoButton },
     cooking,
     removing,
-    /** The meal last marked cooked, while it can be put back. */
-    cooked: undoable ? cookedMeal : undefined,
+    /** What was last done, while it can be put back. */
+    done: undoable ? done : undefined,
     undoing,
     actionError,
     remove,
     cook,
-    undoCook,
+    moveDish,
+    movedDish,
+    removeDish,
+    undo: () => {
+      if (done) void undo(done)
+    },
   }
 }

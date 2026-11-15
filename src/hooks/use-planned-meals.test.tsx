@@ -14,7 +14,9 @@ import {
 import { useLoadRecipes } from './use-recipes'
 import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
 import { RecipesProvider } from '@/components/providers/recipes-provider'
+import { addDays, toDateKey } from '@/utils/meal-schedule'
 import type { PlanScopeName } from '@/schemas/household-schema'
+import type { MealMove } from '@/schemas/meal-plan-schema'
 import type { PlannedMeal } from '@/schemas/types'
 
 const RECIPES = [
@@ -39,6 +41,8 @@ const reply = ({ status = 200, body = {} }: Reply) =>
   })
 
 let planned: PlannedMeal[] = []
+// Where Move soup moves it to
+let moveTo: MealMove = { date: '2026-10-12', slot: 'lunch' }
 let history: Reply = {}
 let mutation: Reply = {}
 // The plan the API says the meals are from, when it says
@@ -68,7 +72,7 @@ function Plan() {
   const status = usePlannedMealsStatus()
   const meals = useUpcomingMeals()
   const taken = useMealTimesTaken()
-  const { planMeals, removeMeal, setCooked } = useMealPlanApis()
+  const { planMeals, moveMeal, removeMeal, setCooked } = useMealPlanApis()
   const scope = usePlannedMealsScope()
   const [error, setError] = useState('')
 
@@ -89,6 +93,24 @@ function Plan() {
         }
       >
         Plan chili
+      </button>
+      <button
+        type='button'
+        onClick={() =>
+          planMeals([{ recipeId: 1, date: '2026-10-11', slot: 'dinner' }], {
+            quiet: true,
+          }).catch((error_: Error) => setError(error_.message))
+        }
+      >
+        Put soup back quietly
+      </button>
+      <button
+        type='button'
+        onClick={() =>
+          moveMeal(5, moveTo).catch((error_: Error) => setError(error_.message))
+        }
+      >
+        Move soup
       </button>
       <button
         type='button'
@@ -232,6 +254,101 @@ describe('hooks/use-planned-meals', () => {
     expect(
       screen.getByText('ready: 2026-10-11 Tomato Soup'),
     ).toBeInTheDocument()
+  })
+
+  it('puts a meal back quietly, telling the household nothing', async () => {
+    mutation = { status: 201, body: { meals: [dinner(8, 1, '2026-10-11')] } }
+    renderPlan()
+    await screen.findByText(/^ready/)
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Put soup back quietly' }),
+    )
+
+    expect(
+      await screen.findByText('ready: 2026-10-11 Tomato Soup'),
+    ).toBeInTheDocument()
+    const [, init] =
+      jest
+        .mocked(globalThis.fetch)
+        .mock.calls.find(([, init]) => init?.method === 'POST') ?? []
+    expect(JSON.parse(String(init?.body))).toEqual({
+      meals: [{ recipeId: 1, date: '2026-10-11', slot: 'dinner' }],
+      quiet: true,
+      scope: 'household',
+    })
+  })
+
+  describe('moving a meal', () => {
+    const today = toDateKey(new Date())
+    const inDays = (days: number) => addDays(today, days)
+
+    it('moves it to another meal, in the order they’re eaten', async () => {
+      planned = [dinner(5, 1, inDays(1)), dinner(6, 2, inDays(2))]
+      moveTo = { date: inDays(3), slot: 'lunch' }
+      mutation = {
+        body: { meal: { id: 5, recipeId: 1, ...moveTo }, scope: 'household' },
+      }
+      renderPlan()
+      await screen.findByText(/^ready: .+ Tomato Soup, /)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Move soup' }))
+
+      expect(
+        await screen.findByText(
+          `ready: ${inDays(2)} Chili, ${inDays(3)} Tomato Soup`,
+        ),
+      ).toBeInTheDocument()
+      const [url, init] =
+        jest
+          .mocked(globalThis.fetch)
+          .mock.calls.find(([, init]) => init?.method === 'PATCH') ?? []
+      expect(url).toBe('/api/meal-plan/5')
+      expect(JSON.parse(String(init?.body))).toEqual({
+        ...moveTo,
+        scope: 'household',
+      })
+    })
+
+    it('takes it off the plan from today on once it’s moved to a day gone', async () => {
+      planned = [dinner(5, 1, inDays(1))]
+      moveTo = { date: inDays(-1), slot: 'dinner' }
+      mutation = { body: { meal: { id: 5, recipeId: 1, ...moveTo } } }
+      renderPlan()
+      await screen.findByText(/Tomato Soup/)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Move soup' }))
+
+      expect(await screen.findByText('ready:')).toBeInTheDocument()
+    })
+
+    it.each([
+      [409, 'It’s planned for that meal already.'],
+      [500, 'That dish couldn’t be moved. Try again.'],
+    ])(
+      'keeps it where it was when it can’t be (%s)',
+      async (status, message) => {
+        planned = [dinner(5, 1, inDays(1))]
+        mutation = {
+          status,
+          body: {
+            error: 'ALREADY_PLANNED',
+            message: 'It’s planned for that meal already.',
+          },
+        }
+        renderPlan()
+        await screen.findByText(/Tomato Soup/)
+
+        await userEvent.click(screen.getByRole('button', { name: 'Move soup' }))
+
+        expect(
+          await screen.findByRole('status', { name: 'Error' }),
+        ).toHaveTextContent(message)
+        expect(
+          screen.getByText(`ready: ${inDays(1)} Tomato Soup`),
+        ).toBeInTheDocument()
+      },
+    )
   })
 
   it('says why meals couldn’t be added when it can', async () => {

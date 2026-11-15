@@ -6,11 +6,20 @@ import {
   deletePlannedMeal,
   fetchPlannedMeals,
   patchCookedMeals,
+  patchPlannedMeal,
+  postPlannedMeals,
 } from '@/utils/meal-plan-api'
 import { addDays, groupByDay, toDateKey } from '@/utils/meal-schedule'
-import { cookedOnDay, withRecipes } from '@/utils/planned-meals'
+import {
+  cookedOnDay,
+  isHeld,
+  withMealPlaced,
+  withMealsAdded,
+  withRecipes,
+} from '@/utils/planned-meals'
 import type { PastDays, PastMealsStatus } from '../types'
 import type { PlanScopeName } from '@/schemas/household-schema'
+import type { MealAssignment, MealMove } from '@/schemas/meal-plan-schema'
 import type { PlannedMeal } from '@/schemas/types'
 import type { UpcomingMeal } from '@/utils/types'
 
@@ -40,8 +49,9 @@ function statusOf(
  * cooked or not, which the plan loaded from today on doesn't hold, from the
  * plan chosen on this device; nothing without days. Loads again when
  * another plan is chosen, when the person joins or leaves a household, and
- * whenever the tab comes back into view. Marking them cooked or taking them
- * off the plan changes them here straight away.
+ * whenever the tab comes back into view. Marking them cooked, moving them or
+ * taking them off the plan changes them here straight away, as does a meal
+ * moved onto these days from the plan from today on.
  */
 export function usePastMeals(days?: PastDays) {
   const { scope, householdChanges } = usePlanToLoad()
@@ -137,6 +147,41 @@ export function usePastMeals(days?: PastDays) {
     if (failed) throw failed.reason
   }
 
+  /**
+   * Shows a meal moved on the plan `on` where it is now, among these days
+   * or gone from them, while they show that plan's meals: as one moved
+   * back onto them from the plan from today on, when a move is undone.
+   */
+  const placeMeal = (meal: PlannedMeal, on: PlanScopeName | undefined) => {
+    if (!days || on !== planOf) return
+    change(meals => withMealPlaced(meals, meal, days))
+    // A meal of a day gone counts as had while it's planned for it
+    if (isHeld(meal.date, days)) refreshHistory()
+  }
+
+  /**
+   * Moves a meal of these days to another meal, which is off them unless
+   * it's of these days too. Returns it as moved.
+   */
+  const moveMeal = async (id: number, to: MealMove) => {
+    const moved = await patchPlannedMeal(planOf, id, to)
+    if (days) change(meals => withMealPlaced(meals, moved, days))
+    refreshHistory()
+    return moved
+  }
+
+  /**
+   * Puts a meal just taken off these days back, without telling the
+   * household of it again. Returns it as it's back, unless it was already.
+   */
+  const restoreMeal = async (meal: MealAssignment) => {
+    const added = await postPlannedMeals(planOf, [meal], { quiet: true })
+    const restored = added.at(0)
+    if (restored) change(meals => withMealsAdded(meals, [restored]))
+    refreshHistory()
+    return restored
+  }
+
   return {
     status: statusOf(key, loaded),
     meals: shown?.meals ?? [],
@@ -144,6 +189,9 @@ export function usePastMeals(days?: PastDays) {
     scope: shown?.scope,
     setCooked,
     removeMeals,
+    moveMeal,
+    placeMeal,
+    restoreMeal,
   }
 }
 

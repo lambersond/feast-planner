@@ -95,9 +95,10 @@ const PopoverContent = forwardRef<
           ref={ref}
           className='z-1000 print:hidden'
           style={{ ...context.floatingStyles, ...style }}
-          aria-labelledby={context.labelId}
           aria-describedby={context.descriptionId}
           {...context.getFloatingProps(props)}
+          // Its heading names it, over what it's opened from, as a menu is
+          {...(context.labelId ? { 'aria-labelledby': context.labelId } : {})}
         >
           {props.children}
         </div>
@@ -115,13 +116,23 @@ export function Popover({
   children,
   hidePopover,
   trigger,
+  role,
+  open,
+  onOpenChange,
 }: Readonly<PopoverProps>) {
   if (hidePopover) {
     return <>{children}</>
   }
 
   return (
-    <PopoverContainer placement={placement} modal={modal} trigger={trigger}>
+    <PopoverContainer
+      placement={placement}
+      modal={modal}
+      trigger={trigger}
+      role={role}
+      open={open}
+      onOpenChange={onOpenChange}
+    >
       <PopoverTrigger asChild={asChild}>
         {asKabab ? <Kebab /> : children}
       </PopoverTrigger>

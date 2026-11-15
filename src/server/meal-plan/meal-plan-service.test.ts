@@ -1,11 +1,11 @@
 /** @jest-environment node */
+import { Prisma, type PrismaClient } from '@prisma/client'
 import { mockDeep, mockReset } from 'jest-mock-extended'
 import * as householdRepository from '../household/household-repository'
 import { libraryRecipeIds, visibleRecipeIds } from '../recipe/recipe-access'
 import * as mealPlanService from './meal-plan-service'
 import prismaClient from '@/lib/prisma'
 import type { PlanScope } from '../household/types'
-import type { PrismaClient } from '@prisma/client'
 
 jest.mock('@/lib/prisma', () => ({
   __esModule: true,
@@ -95,6 +95,16 @@ const mealsWith = (recipes: Record<number, number>, date = '2026-10-12') =>
       date,
     })),
   )
+
+// Monday's dinner, a dish of a meal that's over and was never cooked
+const missed = () => mealsWith({ 5: 3 }, '2026-10-12')
+
+// What the database throws when the plan has a recipe for a meal already
+const clash = () =>
+  new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+    code: 'P2002',
+    clientVersion: '6.19.3',
+  })
 
 // What changes to the household run in, one at a time, in place of the
 // database these tests mock
@@ -440,6 +450,156 @@ describe('server/meal-plan/meal-plan-service', () => {
       await expect(mealPlanService.removePlannedMeal(ME, 5)).resolves.toBe(
         false,
       )
+    })
+  })
+
+  describe('moveMeal', () => {
+    const FRIDAY_LUNCH = { date: '2026-10-16', slot: 'lunch' } as const
+    it.each(PLANS)(
+      'moves a dish on %s to another meal in place, as the same meal',
+      async (_, scope, owner) => {
+        missed()
+        visible.mockResolvedValue(new Set([3]))
+        prisma.plannedMeal.updateManyAndReturn.mockResolvedValue([
+          stored(5, '2026-10-16', 'LUNCH', 3),
+        ])
+
+        await expect(
+          mealPlanService.moveMeal(scope, 5, FRIDAY_LUNCH),
+        ).resolves.toEqual({
+          id: 5,
+          recipeId: 3,
+          date: '2026-10-16',
+          slot: 'lunch',
+        })
+        // Only its day and meal change, and only while it isn't cooked
+        expect(prisma.plannedMeal.updateManyAndReturn).toHaveBeenCalledWith({
+          where: { id: 5, ...owner, ...NOT_COOKED },
+          data: { date: day('2026-10-16'), slot: 'LUNCH' },
+          select: {
+            id: true,
+            date: true,
+            slot: true,
+            recipeId: true,
+            cookedOn: true,
+          },
+        })
+        expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith({
+          where: { id: { in: [5] }, ...owner },
+          select: { id: true, recipeId: true, date: true },
+        })
+        expect(visible).toHaveBeenCalledWith(USER, [3], prisma)
+        expect(prisma.plannedMeal.createManyAndReturn).not.toHaveBeenCalled()
+        expect(prisma.plannedMeal.deleteMany).not.toHaveBeenCalled()
+      },
+    )
+
+    it('moves a dish back to a day gone, as Undo does', async () => {
+      mealsWith({ 5: 3 }, '2026-10-16')
+      visible.mockResolvedValue(new Set([3]))
+      prisma.plannedMeal.updateManyAndReturn.mockResolvedValue([
+        stored(5, '2026-10-12', 'DINNER', 3),
+      ])
+
+      await expect(
+        mealPlanService.moveMeal(ME, 5, { date: '2026-10-12', slot: 'dinner' }),
+      ).resolves.toEqual({
+        id: 5,
+        recipeId: 3,
+        date: '2026-10-12',
+        slot: 'dinner',
+      })
+    })
+
+    it.each([
+      ['isn’t on the plan', {}],
+      ['was cooked', { 5: 3 }],
+    ])('says the meal isn’t on the plan when it %s', async (_, recipes) => {
+      mealsWith(recipes)
+      visible.mockResolvedValue(new Set([3]))
+      // Moving finds no meal that isn't cooked
+      prisma.plannedMeal.updateManyAndReturn.mockResolvedValue([])
+
+      await expect(
+        mealPlanService.moveMeal(HOME, 5, FRIDAY_LUNCH),
+      ).resolves.toEqual({
+        error: 'NOT_FOUND',
+        message: 'That meal isn’t on your plan.',
+      })
+    })
+
+    it('moves no meal whose recipe the person can’t see', async () => {
+      // As one a member took with them as they left, kept on a day gone
+      mealsWith({ 5: 20 })
+      visible.mockResolvedValue(new Set())
+
+      await expect(
+        mealPlanService.moveMeal(HOME, 5, FRIDAY_LUNCH),
+      ).resolves.toEqual({
+        error: 'NOT_FOUND',
+        message: 'That meal isn’t on your plan.',
+      })
+      expect(prisma.plannedMeal.updateManyAndReturn).not.toHaveBeenCalled()
+    })
+
+    it('says when the plan has its recipe for that meal already', async () => {
+      missed()
+      visible.mockResolvedValue(new Set([3]))
+      prisma.plannedMeal.updateManyAndReturn.mockRejectedValue(clash())
+
+      await expect(
+        mealPlanService.moveMeal(HOME, 5, FRIDAY_LUNCH),
+      ).resolves.toEqual({
+        error: 'ALREADY_PLANNED',
+        message: 'It’s planned for that meal already.',
+      })
+    })
+
+    it('lets other failures through', async () => {
+      missed()
+      visible.mockResolvedValue(new Set([3]))
+      prisma.plannedMeal.updateManyAndReturn.mockRejectedValue(
+        new Error('Gone away'),
+      )
+
+      await expect(
+        mealPlanService.moveMeal(HOME, 5, FRIDAY_LUNCH),
+      ).rejects.toThrow('Gone away')
+    })
+
+    it('checks and moves it in turn with changes to the household', async () => {
+      const tx = inTurn()
+      tx.plannedMeal.findMany.mockResolvedValue([
+        { id: 5, recipeId: 3, date: day('2026-10-12') },
+      ] as never)
+      tx.plannedMeal.updateManyAndReturn.mockResolvedValue([
+        stored(5, '2026-10-16', 'LUNCH', 3),
+      ])
+      visible.mockResolvedValue(new Set([3]))
+
+      await expect(
+        mealPlanService.moveMeal(HOME, 5, FRIDAY_LUNCH),
+      ).resolves.toMatchObject({ id: 5 })
+
+      expect(households.changeHousehold).toHaveBeenCalledWith(
+        HOUSEHOLD,
+        expect.any(Function),
+      )
+      expect(visible).toHaveBeenCalledWith(USER, [3], tx)
+      expect(prisma.plannedMeal.updateManyAndReturn).not.toHaveBeenCalled()
+    })
+
+    it('moves nothing on the household’s plan once they’ve left it', async () => {
+      const tx = inTurn()
+      inTurnIn()
+
+      await expect(
+        mealPlanService.moveMeal(HOME, 5, FRIDAY_LUNCH),
+      ).resolves.toEqual({
+        error: 'NOT_FOUND',
+        message: 'Your household changed just then. Try again.',
+      })
+      expect(tx.plannedMeal.updateManyAndReturn).not.toHaveBeenCalled()
     })
   })
 
