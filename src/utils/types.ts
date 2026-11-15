@@ -10,6 +10,9 @@ import type {
 /** A meal of a day, such as dinner on 2026-10-12. */
 export type MealTime = { date: string; slot: MealSlot }
 
+/** The days a list of meals holds: from one day on, or up to another too. */
+export type HeldDays = { from: string; to?: string }
+
 /** The recipes planned for one meal of one day. */
 export type MealGroup<T extends MealTime> = MealTime & { meals: T[] }
 

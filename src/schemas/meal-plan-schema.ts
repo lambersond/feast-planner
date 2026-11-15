@@ -20,7 +20,18 @@ export const planMealsSchema = z.object({
     .array(mealAssignmentSchema)
     .min(1, 'Pick at least one meal')
     .max(MAX_MEALS, `Plan up to ${MAX_MEALS} meals at a time`),
+  // Putting back a dish just taken off, which nobody is told of again
+  quiet: z.boolean().optional(),
 })
+
+/** The meal of a day to move a planned meal to. */
+export const moveMealSchema = z.object({
+  date: dateKeySchema,
+  slot: mealSlotSchema,
+})
+
+/** Which meal of which day a planned meal moves to. */
+export type MealMove = z.infer<typeof moveMealSchema>
 
 export const cookMealsSchema = z.object({
   ids: z

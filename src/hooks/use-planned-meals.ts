@@ -13,11 +13,19 @@ import {
   fetchMealHistory,
   fetchPlannedMeals,
   patchCookedMeals,
+  patchPlannedMeal,
   postPlannedMeals,
 } from '@/utils/meal-plan-api'
 import { toDateKey } from '@/utils/meal-schedule'
-import { cookedOnDay, withMealsAdded, withRecipes } from '@/utils/planned-meals'
-import type { MealAssignment } from '@/schemas/meal-plan-schema'
+import {
+  cookedOnDay,
+  withMealPlaced,
+  withMealsAdded,
+  withRecipes,
+} from '@/utils/planned-meals'
+import type { PlanScopeName } from '@/schemas/household-schema'
+import type { MealAssignment, MealMove } from '@/schemas/meal-plan-schema'
+import type { PlannedMeal } from '@/schemas/types'
 import type { MealTime, UpcomingMeal } from '@/utils/types'
 
 /**
@@ -107,8 +115,8 @@ export function usePlannedMealsScope() {
 }
 
 /**
- * Adds meals to the plan whose meals are shown, takes them off and marks
- * them cooked, keeping every page in step.
+ * Adds meals to the plan whose meals are shown, moves them, takes them off
+ * and marks them cooked, keeping every page in step.
  */
 export function useMealPlanApis() {
   const { setMeals, setHistory, changes, shown } = use(PlannedMealsApiContext)
@@ -117,13 +125,39 @@ export function useMealPlanApis() {
   // Before a plan has loaded, as when it failed to, the one chosen
   const scope = shownScope ?? chosen
 
-  const planMeals = async (meals: MealAssignment[]) => {
-    const added = await postPlannedMeals(scope, meals)
+  /**
+   * Adds meals to the plan. `quiet` ones, as a dish just taken off and put
+   * back, aren't told of to the household.
+   */
+  const planMeals = async (
+    meals: MealAssignment[],
+    options?: { quiet?: boolean },
+  ) => {
+    const added = await postPlannedMeals(scope, meals, options)
     changes.count++
     // Another plan shown since has its own meals
     if (shown.scope !== shownScope) return added
     setMeals(current => withMealsAdded(current, added))
     return added
+  }
+
+  /**
+   * Shows a meal moved on the plan `on` where it is now, among the meals
+   * from today on or gone from them, while that plan shows: as one moved
+   * from a day before today onto the plan, or back.
+   */
+  const placeMeal = (meal: PlannedMeal, on: PlanScopeName | undefined) => {
+    changes.count++
+    if (on !== shown.scope) return
+    const fromToday = { from: toDateKey(new Date()) }
+    setMeals(current => withMealPlaced(current, meal, fromToday))
+  }
+
+  /** Moves a meal to another meal of the plan. Returns it as moved. */
+  const moveMeal = async (id: number, to: MealMove) => {
+    const moved = await patchPlannedMeal(scope, id, to)
+    placeMeal(moved, scope)
+    return moved
   }
 
   const removeMeal = async (id: number) => {
@@ -159,7 +193,16 @@ export function useMealPlanApis() {
     refreshHistory()
   }
 
-  return { planMeals, removeMeal, setCooked, refreshHistory }
+  return {
+    /** The plan its changes go to. */
+    scope,
+    planMeals,
+    moveMeal,
+    placeMeal,
+    removeMeal,
+    setCooked,
+    refreshHistory,
+  }
 }
 
 /**

@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { after, NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
-import { DELETE } from './[id]/route'
+import { DELETE, PATCH as MOVE } from './[id]/route'
 import { GET as COOKED } from './cooked/route'
 import { GET as HISTORY } from './history/route'
 import { GET, PATCH, POST } from './route'
@@ -20,6 +20,7 @@ jest.mock('@/server/meal-plan', () => ({
     cookedMeals: jest.fn(),
     recentMeals: jest.fn(),
     listPlannedMeals: jest.fn(),
+    moveMeal: jest.fn(),
     planMeals: jest.fn(),
     removePlannedMeal: jest.fn(),
     setCooked: jest.fn(),
@@ -40,9 +41,15 @@ const ME = { name: 'me', userId: 1 } as const
 const signIn = (id?: number) =>
   jest.mocked(getToken).mockResolvedValue((id ? { id } : undefined) as never)
 
-function request(method: string, path = '', body?: unknown) {
+function request(
+  method: string,
+  path = '',
+  body?: unknown,
+  headers?: HeadersInit,
+) {
   return new NextRequest(`http://localhost/api/meal-plan${path}`, {
     method,
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
@@ -60,6 +67,8 @@ const afterResponse = () =>
       .mock.calls.map(([task]) => (typeof task === 'function' ? task() : task)),
   )
 const cook = { ids: [4, 5], cooked: true, today: '2026-10-12' }
+// Where a dish moves to: Friday's lunch
+const friday = { date: '2026-10-16', slot: 'lunch' }
 
 beforeEach(() => {
   scopeFor.mockResolvedValue(HOME)
@@ -74,11 +83,13 @@ describe('app/api/meal-plan', () => {
       POST(request('POST', '', { meals: [dinner] }), {}),
       PATCH(request('PATCH', '', cook), {}),
       DELETE(request('DELETE', '/5'), context('5')),
+      MOVE(request('PATCH', '/5', friday), context('5')),
     ])
 
     expect(responses.map(response => response.status)).toEqual([
-      401, 401, 401, 401,
+      401, 401, 401, 401, 401,
     ])
+    expect(service.moveMeal).not.toHaveBeenCalled()
     expect(service.listPlannedMeals).not.toHaveBeenCalled()
     expect(service.planMeals).not.toHaveBeenCalled()
     expect(service.setCooked).not.toHaveBeenCalled()
@@ -300,6 +311,33 @@ describe('app/api/meal-plan', () => {
         ])
       })
 
+      it('tells nobody of a dish put back quietly, as Undo does', async () => {
+        signIn(1)
+        service.planMeals.mockResolvedValue([{ id: 9, ...dinner }] as never)
+
+        const response = await POST(
+          request('POST', '', { meals: [dinner], quiet: true }),
+          {},
+        )
+
+        expect(response.status).toBe(201)
+        expect(service.planMeals).toHaveBeenCalledWith(HOME, [dinner])
+        expect(after).not.toHaveBeenCalled()
+        expect(notices.tellHousehold).not.toHaveBeenCalled()
+      })
+
+      it('turns away a quiet that isn’t yes or no', async () => {
+        signIn(1)
+
+        const response = await POST(
+          request('POST', '', { meals: [dinner], quiet: 'yes' }),
+          {},
+        )
+
+        expect(response.status).toBe(400)
+        expect(service.planMeals).not.toHaveBeenCalled()
+      })
+
       it('tells nobody when nothing was added', async () => {
         signIn(1)
         service.planMeals.mockResolvedValue([])
@@ -483,6 +521,135 @@ describe('app/api/meal-plan', () => {
         expect(service.removePlannedMeal).not.toHaveBeenCalled()
       },
     )
+  })
+
+  describe('PATCH a meal', () => {
+    const moved = { id: 5, recipeId: 3, ...friday }
+
+    it('moves it in place on the household’s plan, telling nobody', async () => {
+      signIn(1)
+      service.moveMeal.mockResolvedValue(moved as never)
+
+      const response = await MOVE(
+        request('PATCH', '/5', friday, { 'sec-fetch-site': 'same-origin' }),
+        context('5'),
+      )
+
+      expect(response.status).toBe(200)
+      await expect(response.json()).resolves.toEqual({
+        meal: moved,
+        scope: 'household',
+      })
+      expect(scopeFor).toHaveBeenCalledWith(1, undefined)
+      expect(service.moveMeal).toHaveBeenCalledWith(HOME, 5, friday)
+      expect(after).not.toHaveBeenCalled()
+      expect(notices.tellHousehold).not.toHaveBeenCalled()
+    })
+
+    it('moves it on the plan the body names', async () => {
+      signIn(1)
+      scopeFor.mockResolvedValue(ME)
+      service.moveMeal.mockResolvedValue(moved as never)
+
+      const response = await MOVE(
+        request('PATCH', '/5', { ...friday, scope: 'me' }),
+        context('5'),
+      )
+
+      await expect(response.json()).resolves.toMatchObject({ scope: 'me' })
+      expect(scopeFor).toHaveBeenCalledWith(1, 'me')
+      expect(service.moveMeal).toHaveBeenCalledWith(ME, 5, friday)
+    })
+
+    it('turns away a move from another site', async () => {
+      signIn(1)
+
+      const response = await MOVE(
+        request('PATCH', '/5', friday, { 'sec-fetch-site': 'cross-site' }),
+        context('5'),
+      )
+
+      expect(response.status).toBe(403)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'CROSS_SITE',
+      })
+      expect(service.moveMeal).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['no meal', { date: '2026-10-16' }],
+      ['an unknown meal', { ...friday, slot: 'brunch' }],
+      ['a made-up day', { ...friday, date: '2026-02-30' }],
+      ['no day', { slot: 'lunch' }],
+      ['something else', 'lunch'],
+      ['nothing', undefined],
+    ])('turns away %s', async (_, body) => {
+      signIn(1)
+
+      const response = await MOVE(request('PATCH', '/5', body), context('5'))
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'INVALID_MEAL',
+      })
+      expect(service.moveMeal).not.toHaveBeenCalled()
+    })
+
+    it('turns away a plan that isn’t one', async () => {
+      signIn(1)
+
+      const response = await MOVE(
+        request('PATCH', '/5', { ...friday, scope: 'ours' }),
+        context('5'),
+      )
+
+      expect(response.status).toBe(400)
+      expect(service.moveMeal).not.toHaveBeenCalled()
+    })
+
+    it.each([['x'], ['0'], [String(2 ** 31)]])(
+      'ignores ids that aren’t ids (%s)',
+      async id => {
+        signIn(1)
+
+        const response = await MOVE(
+          request('PATCH', `/${id}`, friday),
+          context(id),
+        )
+
+        expect(response.status).toBe(404)
+        expect(service.moveMeal).not.toHaveBeenCalled()
+      },
+    )
+
+    // On another plan, cooked, or gone
+    it('says when the meal isn’t on the plan', async () => {
+      signIn(1)
+      const failure = {
+        error: 'NOT_FOUND',
+        message: 'That meal isn’t on your plan.',
+      } as const
+      service.moveMeal.mockResolvedValue(failure)
+
+      const response = await MOVE(request('PATCH', '/5', friday), context('5'))
+
+      expect(response.status).toBe(404)
+      await expect(response.json()).resolves.toEqual(failure)
+    })
+
+    it('says when the plan has its recipe for that meal already', async () => {
+      signIn(1)
+      const failure = {
+        error: 'ALREADY_PLANNED',
+        message: 'It’s planned for that meal already.',
+      } as const
+      service.moveMeal.mockResolvedValue(failure)
+
+      const response = await MOVE(request('PATCH', '/5', friday), context('5'))
+
+      expect(response.status).toBe(409)
+      await expect(response.json()).resolves.toEqual(failure)
+    })
   })
 
   describe('cooked', () => {

@@ -47,7 +47,8 @@ export const GET = withUser(async (req: NextRequest, _context, user) => {
 /**
  * Adds meals to the plan. When they're on the household's, its other
  * members are told what was added, after the response, so planning never
- * waits on that or fails because of it.
+ * waits on that or fails because of it; unless the body says `quiet`, as
+ * when a dish just taken off is put back.
  */
 export const POST = withUser(async (req: NextRequest, _context, user) => {
   const body = await readJson(req)
@@ -61,7 +62,8 @@ export const POST = withUser(async (req: NextRequest, _context, user) => {
   const result = await mealPlanService.planMeals(scope, parsed.data.meals)
   if ('error' in result) return NextResponse.json(result, { status: 404 })
   // Meals already on the plan were skipped, so only those added are told of
-  if (scope.name === 'household' && result.length > 0) {
+  const tell = scope.name === 'household' && !parsed.data.quiet
+  if (tell && result.length > 0) {
     after(() => planNoticeService.tellHousehold(scope, result))
   }
 

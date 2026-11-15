@@ -12,6 +12,13 @@ export const buttonsIn = (element: HTMLElement | null, selector: string) => [
 export const moreButtonOf = (element: HTMLElement | null, key: string) =>
   buttonsIn(element, MORE_BUTTONS).find(more => more.dataset.meal === key)
 
+/** A dish's link in an element, by the dish's id, if it's there. */
+export function dishLinkOf(element: HTMLElement | null, id?: number) {
+  if (id === undefined) return
+  const links = element?.querySelectorAll<HTMLElement>('a[data-dish]') ?? []
+  return [...links].find(link => link.dataset.dish === String(id))
+}
+
 /** Where a meal's More button is among an element's, or -1. */
 export const moreButtonIndex = (element: HTMLElement | null, key: string) =>
   buttonsIn(element, MORE_BUTTONS).findIndex(

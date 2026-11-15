@@ -7,8 +7,9 @@ import { useSession } from 'next-auth/react'
 import { usePastMeals } from '../hooks/use-past-meals'
 import { UndoAlert } from '../undo-alert'
 import { isLoading } from '../utils/status'
+import { DishMenuHint, useDishMenuOpened } from './dish-menu'
 import { useWeekActions } from './use-week-actions'
-import { nextMeal, weekMeals, weekOf, weekSummary } from './utils'
+import { getsDishMenu, nextMeal, weekMeals, weekOf, weekSummary } from './utils'
 import { WeekNav } from './week-nav'
 import { WeekView } from './week-view'
 import { Alert, buttonStyles, LogoLoader } from '@/components/common'
@@ -27,7 +28,7 @@ import {
 } from '@/hooks/use-planned-meals'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
 import { shortDate, toDateKey } from '@/utils/meal-schedule'
-import type { WeekPageProps, WeekViewProps } from './types'
+import type { DishAction, WeekPageProps, WeekViewProps } from './types'
 import type { MealTime } from '@/utils/types'
 
 const navLink = buttonStyles({ variant: 'secondary' })
@@ -48,17 +49,9 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
   // again when the person joins or leaves a household; the rest are on the
   // plan loaded already
   const past = usePastMeals(week.past)
-  const {
-    refs,
-    cooking,
-    removing,
-    cooked,
-    undoing,
-    actionError,
-    remove,
-    cook,
-    undoCook,
-  } = useWeekActions(now, start, past)
+  const actions = useWeekActions(now, start, past)
+  const { refs, done, undoing, actionError } = actions
+  const menuOpened = useDishMenuOpened()
 
   // Another plan, just chosen, loads under the switch
   const switching = isLoading(planStatus) && planShown !== undefined
@@ -69,8 +62,19 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
   const pastLoading = past.status === 'loading'
   const shown = weekMeals(past.meals, fromToday, recipes, week, today)
 
+  // Until someone's opened a dish's menu, the week says how
+  const showHint = !menuOpened && shown.some(dish => getsDishMenu(dish))
+
   const addDish = ({ date, slot }: MealTime) => {
     openModal('AddDishModal', { date, slot })
+  }
+
+  const moveDish: DishAction = dish => {
+    openModal('MoveDishModal', {
+      dish,
+      onMove: to => actions.moveDish(dish, to),
+      onMoved: to => actions.movedDish(dish, to),
+    })
   }
 
   const view: WeekViewProps = {
@@ -82,11 +86,13 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
     today,
     now,
     next: nextMeal(fromToday, now),
-    cooking,
-    removing,
+    cooking: actions.cooking,
+    removing: actions.removing,
     onAddDish: addDish,
-    onCook: cook,
-    onRemove: remove,
+    onCook: actions.cook,
+    onRemove: actions.remove,
+    onMoveDish: moveDish,
+    onRemoveDish: actions.removeDish,
   }
 
   return (
@@ -151,17 +157,22 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
         </Alert>
       )}
       {actionError && <Alert tone='error'>{actionError}</Alert>}
-      {cooked && (
+      {done && (
         <UndoAlert
-          message={cooked.message}
+          message={done.message}
           undoing={undoing}
           undoRef={refs.undoButton}
-          onUndo={undoCook}
+          onUndo={actions.undo}
         />
       )}
 
       {switching && <PlanScopeLoading scope={plan.scope} />}
-      {!switching && <WeekView {...view} />}
+      {!switching && (
+        <div className='flex flex-col gap-3'>
+          {showHint && <DishMenuHint />}
+          <WeekView {...view} />
+        </div>
+      )}
     </div>
   )
 }

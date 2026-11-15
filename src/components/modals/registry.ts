@@ -4,6 +4,7 @@ import type { AddLabelsModalProps } from './add-labels-modal/types'
 import type { AddToPlanProps } from './add-to-plan-modal/types'
 import type { ConfirmationModalProps } from './confirmation-modal/types'
 import type { EditLabelsModalProps } from './edit-labels-modal/types'
+import type { MoveDishProps } from './move-dish-modal/types'
 import type { RecipeModalProps } from './recipe-modal/types'
 import type { ShareModalProps } from './share-modal/types'
 import type { ModalName, ModalPropsByName } from '@/hooks/types'
@@ -15,6 +16,7 @@ declare module '@/hooks/types' {
     ConfirmationModal: ConfirmationModalProps
     AddDishModal: AddDishProps
     AddToPlanModal: AddToPlanProps
+    MoveDishModal: MoveDishProps
     ShareModal: ShareModalProps
     EditLabelsModal: EditLabelsModalProps
     AddLabelsModal: AddLabelsModalProps
@@ -40,6 +42,11 @@ export const MODALS = {
   AddToPlanModal: lazy(() =>
     import('./add-to-plan-modal').then(module => ({
       default: module.AddToPlanModal,
+    })),
+  ),
+  MoveDishModal: lazy(() =>
+    import('./move-dish-modal').then(module => ({
+      default: module.MoveDishModal,
     })),
   ),
   ShareModal: lazy(() =>

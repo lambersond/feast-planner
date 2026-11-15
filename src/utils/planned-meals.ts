@@ -1,5 +1,5 @@
 import { compareMealTimes } from './meal-schedule'
-import type { UpcomingMeal } from './types'
+import type { HeldDays, UpcomingMeal } from './types'
 import type { PlannedMeal, RecipeSummary } from '@/schemas/types'
 
 const byTime = (a: PlannedMeal, b: PlannedMeal) =>
@@ -22,6 +22,24 @@ export function withMealsAdded(meals: PlannedMeal[], added: PlannedMeal[]) {
   return [...meals, ...added.filter(meal => !known.has(meal.id))].toSorted(
     byTime,
   )
+}
+
+/** Whether a day is among those a list of meals holds. */
+export const isHeld = (date: string, { from, to }: HeldDays) =>
+  date >= from && (to === undefined || date <= to)
+
+/**
+ * The meals with `meal` where it is now, as once it's moved: among them in
+ * the order they're eaten while its day is among those they hold, or gone
+ * from them.
+ */
+export function withMealPlaced(
+  meals: PlannedMeal[],
+  meal: PlannedMeal,
+  days: HeldDays,
+) {
+  const rest = meals.filter(held => held.id !== meal.id)
+  return isHeld(meal.date, days) ? withMealsAdded(rest, [meal]) : rest
 }
 
 /**

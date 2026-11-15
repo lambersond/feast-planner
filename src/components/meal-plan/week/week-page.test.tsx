@@ -1,4 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
@@ -19,6 +26,7 @@ import type {
   PlannedMeal,
   RecipeSummary,
 } from '@/schemas/types'
+import type { MealTime } from '@/utils/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 // The address has no plan in it unless a test says, as a notice's does
@@ -80,6 +88,7 @@ const json = (body: unknown, status = 200) =>
 type Api = {
   /** Meals from today on, as the plan loads them. */
   planned?: PlannedMeal[]
+  plannedStatus?: number
   /** Meals of days before today. */
   past?: PlannedMeal[]
   pastStatus?: number
@@ -89,18 +98,46 @@ type Api = {
   household?: HouseholdState
   cookStatus?: number
   removeStatus?: number
+  /** What putting a dish back gives, as Undo of a removal does. */
+  restoreStatus?: number
 }
+
+// Requests held back, as on a slow network, until `letThrough`
+let holding: ((url: string, init?: RequestInit) => boolean) | undefined
+let held: VoidFunction[] = []
+const holdBack = (matches: typeof holding) => {
+  holding = matches
+}
+const letThrough = () =>
+  act(async () => {
+    for (const answer of held.splice(0)) answer()
+  })
 
 function mockApi({
   planned = [],
   past = [],
   pastStatus = 200,
+  plannedStatus = 200,
   mine,
   household,
   cookStatus = 204,
   removeStatus = 204,
+  restoreStatus = 201,
 }: Api) {
-  globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
+  const answer = (url: string, init?: RequestInit) => {
+    const moving = /^\/api\/meal-plan\/(\d+)$/.exec(url)
+    if (init?.method === 'PATCH' && moving) {
+      const { date, slot } = JSON.parse(String(init.body))
+      const dish = [...planned, ...past].find(
+        meal => meal.id === Number(moving[1]),
+      )
+      return json({ meal: { ...dish, date, slot } })
+    }
+    if (init?.method === 'POST') {
+      const { meals } = JSON.parse(String(init.body))
+      const back = meals.map((meal: object) => ({ id: 100, ...meal }))
+      return json({ meals: back }, restoreStatus)
+    }
     if (init?.method === 'PATCH') return json({}, cookStatus)
     if (init?.method === 'DELETE') return json({}, removeStatus)
     if (url === '/api/user') return json({ recipes: RECIPES })
@@ -114,10 +151,15 @@ function mockApi({
       return json({ meals: plan.past, scope }, pastStatus)
     }
     if (url.startsWith('/api/meal-plan?')) {
-      return json({ meals: plan.planned, scope })
+      return json({ meals: plan.planned, scope }, plannedStatus)
     }
     return Promise.reject(new Error(`Unexpected fetch: ${url}`))
-  }) as never
+  }
+  globalThis.fetch = jest.fn((url: string, init?: RequestInit) =>
+    holding?.(url, init)
+      ? new Promise(resolve => held.push(() => resolve(answer(url, init))))
+      : answer(url, init),
+  ) as never
 }
 
 // What the meal plan holds from today on, not cooked, as the home page
@@ -198,6 +240,14 @@ const removeRequests = () =>
     .mock.calls.filter(([, init]) => init?.method === 'DELETE')
     .map(([url, init]) => [url, JSON.parse(String(init?.body)).scope])
 
+// Each dish moved, with where to and on which plan
+const moveRequests = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([url]) => /\/api\/meal-plan\/\d+$/.test(String(url)))
+    .filter(([, init]) => init?.method === 'PATCH')
+    .map(([url, init]) => [url, JSON.parse(String(init?.body))])
+
 // What a meal's More menu offers, once open
 async function openMenu(button: HTMLElement) {
   await userEvent.click(button)
@@ -210,6 +260,35 @@ const fromMenu = (item: string) =>
   userEvent.click(
     within(screen.getByRole('dialog')).getByRole('button', { name: item }),
   )
+
+// Opens a dish's own menu with a right-click, and chooses from it
+async function fromDishMenu(dish: HTMLElement, item: string) {
+  fireEvent.contextMenu(dish)
+  await userEvent.click(screen.getByRole('menuitem', { name: item }))
+}
+
+// Moves a dish as its dialog does, once its menu has asked for the dialog
+async function moveDish(dish: HTMLElement, to: MealTime) {
+  await fromDishMenu(dish, 'Move…')
+  await waitFor(() => expect(openModal).toHaveBeenCalled())
+  const { onMove, onMoved } = openModal.mock.lastCall[1]
+  await act(() => onMove(to))
+  act(() => onMoved(to))
+}
+
+// The dishes shown with a menu, by name
+const withMenus = () =>
+  screen
+    .getAllByRole('link')
+    .filter(link => link.getAttribute('aria-haspopup') === 'menu')
+    .map(link => link.textContent)
+
+// What was sent each time a dish was put back
+const restoreRequests = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([, init]) => init?.method === 'POST')
+    .map(([, init]) => JSON.parse(String(init?.body)))
 
 // Meals over by noon on Wednesday that nobody marked cooked: Monday's
 // dinner, with a side, and today's breakfast; and ones cooked or to come
@@ -238,6 +317,8 @@ const THIS_WEEK = {
 
 beforeEach(() => {
   nextId = 1
+  holding = undefined
+  held = []
   localStorage.clear()
   resetHouseholdState()
   forgetPlanScope()
@@ -622,6 +703,263 @@ describe('components/meal-plan/week', () => {
     })
   })
 
+  describe('each dish’s menu', () => {
+    it.each([['laptop'], ['tablet']] as const)(
+      'is on every dish not cooked, missed or to come, on a %s',
+      async size => {
+        screenIs(size)
+        renderWeek(OVER)
+        await screen.findByText('5 meals, 2 cooked')
+
+        // Cooked on Sunday and Monday, so part of what was had
+        expect(withMenus().toSorted()).toEqual([
+          'Chili',
+          'Cornbread',
+          'Pancakes',
+          'Tacos',
+        ])
+        expect(
+          screen.getByRole('link', { name: 'Cooked: Chili' }),
+        ).not.toHaveAttribute('aria-haspopup')
+      },
+    )
+
+    it('is on the day’s dishes on a phone', async () => {
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+
+      expect(withMenus()).toEqual(['Pancakes', 'Chili'])
+      await userEvent.click(dayButton(/^Monday/))
+      expect(withMenus()).toEqual(['Tacos', 'Cornbread'])
+    })
+
+    it('names the dish and its meal, missed or to come', async () => {
+      screenIs('laptop')
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+
+      fireEvent.contextMenu(
+        cell('Dinner', 1).getByRole('link', { name: 'Cornbread' }),
+      )
+      expect(
+        screen.getByRole('menu', {
+          name: 'Cornbread · Monday’s dinner, missed',
+        }),
+      ).toBeInTheDocument()
+      await userEvent.keyboard('{Escape}')
+
+      fireEvent.contextMenu(
+        cell('Dinner', 3).getByRole('link', { name: 'Chili' }),
+      )
+      expect(
+        screen.getByRole('menu', { name: 'Chili · Dinner tonight' }),
+      ).toBeInTheDocument()
+    })
+
+    it('opens the Move dialog for the dish', async () => {
+      screenIs('laptop')
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+      const cornbread = OVER.past[3]
+
+      await fromDishMenu(
+        cell('Dinner', 1).getByRole('link', { name: 'Cornbread' }),
+        'Move…',
+      )
+
+      await waitFor(() =>
+        expect(openModal).toHaveBeenCalledWith('MoveDishModal', {
+          dish: expect.objectContaining({
+            id: cornbread.id,
+            date: '2026-10-12',
+          }),
+          onMove: expect.any(Function),
+          onMoved: expect.any(Function),
+        }),
+      )
+    })
+
+    it('takes a missed dish off, and Undo puts it back on its day without telling anyone', async () => {
+      screenIs('laptop')
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+      const cornbread = OVER.past[3]
+
+      await fromDishMenu(
+        cell('Dinner', 1).getByRole('link', { name: 'Cornbread' }),
+        'Remove from plan',
+      )
+
+      expect(
+        await screen.findByText('Removed Cornbread from Monday’s dinner.'),
+      ).toBeInTheDocument()
+      // The meal keeps its other dish
+      expect(
+        cell('Dinner', 1).queryByRole('link', { name: 'Cornbread' }),
+      ).toBeNull()
+      expect(
+        cell('Dinner', 1).getByRole('link', { name: 'Tacos' }),
+      ).toBeInTheDocument()
+      const undo = screen.getByRole('button', { name: 'Undo' })
+      await waitFor(() => expect(undo).toHaveFocus())
+      expect(removeRequests()).toEqual([
+        [`/api/meal-plan/${cornbread.id}`, 'household'],
+      ])
+
+      await userEvent.click(undo)
+
+      const back = await cell('Dinner', 1).findByRole('link', {
+        name: 'Cornbread',
+      })
+      await waitFor(() => expect(back).toHaveFocus())
+      expect(restoreRequests()).toEqual([
+        {
+          meals: [{ recipeId: 2, date: '2026-10-12', slot: 'dinner' }],
+          quiet: true,
+          scope: 'household',
+        },
+      ])
+      expect(screen.queryByText(/^Removed/)).toBeNull()
+    })
+
+    it('says when a dish couldn’t be put back, keeping Undo', async () => {
+      screenIs('laptop')
+      renderWeek({ ...OVER, restoreStatus: 500 })
+      await screen.findByText('5 meals, 2 cooked')
+
+      await fromDishMenu(
+        cell('Dinner', 3).getByRole('link', { name: 'Chili' }),
+        'Remove from plan',
+      )
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That dish couldn’t be put back on the plan. Try again.',
+      )
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+      expect(onThePlan()).toHaveTextContent(/^Pancakes$/)
+    })
+
+    it('waits while its dish comes off the plan', async () => {
+      screenIs('laptop')
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+      const chili = cell('Dinner', 3).getByRole('link', { name: 'Chili' })
+      holdBack((_, init) => init?.method === 'DELETE')
+
+      await fromDishMenu(chili, 'Remove from plan')
+      fireEvent.contextMenu(chili)
+
+      expect(screen.queryByRole('menu')).toBeNull()
+      await letThrough()
+      expect(
+        await screen.findByText('Removed Chili from dinner tonight.'),
+      ).toBeInTheDocument()
+    })
+
+    it('leaves the Undo of what was done since be as an older Undo finishes', async () => {
+      screenIs('laptop')
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+      await fromDishMenu(
+        cell('Dinner', 1).getByRole('link', { name: 'Tacos' }),
+        'Remove from plan',
+      )
+      holdBack((_, init) => init?.method === 'POST')
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+
+      // Tonight's chili comes off while the tacos go back
+      await fromDishMenu(
+        cell('Dinner', 3).getByRole('link', { name: 'Chili' }),
+        'Remove from plan',
+      )
+      await screen.findByText('Removed Chili from dinner tonight.')
+      await letThrough()
+
+      expect(
+        await cell('Dinner', 1).findByRole('link', { name: 'Tacos' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText('Removed Chili from dinner tonight.'),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled()
+    })
+
+    it('puts a missed dish moved back on its day though the plan from today on couldn’t be loaded', async () => {
+      screenIs('laptop')
+      renderWeek({ ...OVER, plannedStatus: 500 })
+      await screen.findByText(/Your meal plan couldn’t be loaded/)
+      const cornbread = await cell('Dinner', 1).findByRole('link', {
+        name: 'Cornbread',
+      })
+
+      await moveDish(cornbread, { date: '2026-10-15', slot: 'lunch' })
+      expect(
+        cell('Dinner', 1).queryByRole('link', { name: 'Cornbread' }),
+      ).toBeNull()
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+
+      expect(
+        await cell('Dinner', 1).findByRole('link', { name: 'Cornbread' }),
+      ).toBeInTheDocument()
+      expect(moveRequests()).toEqual([
+        [
+          `/api/meal-plan/${OVER.past[3].id}`,
+          { date: '2026-10-15', slot: 'lunch', scope: 'household' },
+        ],
+        [
+          `/api/meal-plan/${OVER.past[3].id}`,
+          { date: '2026-10-12', slot: 'dinner', scope: 'household' },
+        ],
+      ])
+    })
+
+    it('says how to open it until it’s been opened on this device', async () => {
+      screenIs('laptop')
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+
+      expect(
+        screen.getByText('Right-click a dish to move or remove it.'),
+      ).toBeInTheDocument()
+
+      fireEvent.contextMenu(
+        cell('Dinner', 3).getByRole('link', { name: 'Chili' }),
+      )
+      // Not while the menu's open, which would move the week under a finger
+      expect(
+        screen.getByText('Right-click a dish to move or remove it.'),
+      ).toBeInTheDocument()
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+
+      expect(screen.queryByText(/a dish to move or remove it/)).toBeNull()
+    })
+
+    it('says to long-press by touch, and nothing in a week with no dish to move', async () => {
+      // A phone, whose pointer is a finger
+      jest.mocked(globalThis.matchMedia).mockImplementation(
+        (query: string) =>
+          ({
+            matches: query === '(pointer: coarse)',
+            media: query,
+            addEventListener: jest.fn(),
+            removeEventListener: jest.fn(),
+          }) as never,
+      )
+      const { unmount } = renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+
+      expect(
+        screen.getByText('Long-press a dish to move or remove it.'),
+      ).toBeInTheDocument()
+      unmount()
+
+      renderWeek({ past: [meal(1, '2026-10-12', 'dinner', '2026-10-12')] })
+      await screen.findByText('1 meal, 1 cooked')
+      expect(screen.queryByText(/a dish to move or remove it/)).toBeNull()
+    })
+  })
+
   describe('on a phone', () => {
     it('opens on today, with a dot for each meal planned', async () => {
       renderWeek(THIS_WEEK)
@@ -884,6 +1222,41 @@ describe('components/meal-plan/week', () => {
       expect(
         await screen.findByRole('button', { name: 'Undo' }),
       ).toBeInTheDocument()
+    })
+
+    it('offers to undo a missed dish’s move only once both plans it crossed show again', async () => {
+      screenIs('laptop')
+      renderWeek({
+        ...OVER,
+        household: IN_A_HOUSEHOLD,
+        mine: { planned: [], past: [] },
+      })
+      await screen.findByText('5 meals, 2 cooked')
+      await moveDish(
+        cell('Dinner', 1).getByRole('link', { name: 'Cornbread' }),
+        { date: '2026-10-15', slot: 'lunch' },
+      )
+      await screen.findByRole('button', { name: 'Undo' })
+      await userEvent.click(screen.getByRole('radio', { name: 'Just me' }))
+      await screen.findByText('Nothing planned')
+
+      // Back on the household's plan, the days before today come first
+      holdBack(
+        url => url.startsWith('/api/meal-plan?') && !url.includes('&to='),
+      )
+      await userEvent.click(screen.getByRole('radio', { name: 'Household' }))
+      await waitFor(() => expect(pastRequests()).toHaveLength(3))
+      await act(() => new Promise(resolve => setTimeout(resolve)))
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+      await letThrough()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+      await waitFor(() => expect(moveRequests()).toHaveLength(2))
+      expect(moveRequests()[1][1]).toEqual({
+        date: '2026-10-12',
+        slot: 'dinner',
+        scope: 'household',
+      })
     })
 
     it('shows the household’s week from a notice, on a device set to Just me', async () => {

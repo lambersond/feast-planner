@@ -1,12 +1,14 @@
 import 'server-only'
 import { fromStoredDate, toStoredDate } from '../calendar-day'
+import { isUniqueViolation } from '../db-errors'
 import { changePlan } from '../household/plan-scope'
 import { libraryRecipeIds, visibleRecipeIds } from '../recipe/recipe-access'
 import * as repository from './meal-plan-repository'
 import type { MealPlanFailure } from './types'
 import type { PlanScope } from '../household/types'
+import type { Db } from '../types'
 import type { MealSlot } from '@/constants'
-import type { MealAssignment } from '@/schemas/meal-plan-schema'
+import type { MealAssignment, MealMove } from '@/schemas/meal-plan-schema'
 import type { CookedMeals, PlannedMeal, RecentMeal } from '@/schemas/types'
 import type { MealSlot as StoredMealSlot } from '@prisma/client'
 
@@ -17,6 +19,14 @@ const RECIPE_NOT_FOUND: MealPlanFailure = {
 const HOUSEHOLD_CHANGED: MealPlanFailure = {
   error: 'NOT_FOUND',
   message: 'Your household changed just then. Try again.',
+}
+const MEAL_NOT_FOUND: MealPlanFailure = {
+  error: 'NOT_FOUND',
+  message: 'That meal isn’t on your plan.',
+}
+const ALREADY_PLANNED: MealPlanFailure = {
+  error: 'ALREADY_PLANNED',
+  message: 'It’s planned for that meal already.',
 }
 
 // How far back picking looks at what someone has had
@@ -102,6 +112,55 @@ export async function planMeals(
   if (!added) return HOUSEHOLD_CHANGED
   if ('error' in added) return added
   return added.map(row => toPlannedMeal(row))
+}
+
+// Moves the meal, when it's on the plan, not cooked, and made with a recipe
+// the person moving it can see, as planning it takes
+async function moveIfSeen(
+  scope: PlanScope,
+  id: number,
+  { date, slot }: MealMove,
+  db: Db,
+) {
+  const [meal] = await repository.findMealRecipes(scope, [id], db)
+  if (!meal) return MEAL_NOT_FOUND
+  const visible = await visibleRecipeIds(scope.userId, [meal.recipeId], db)
+  if (!visible.has(meal.recipeId)) return MEAL_NOT_FOUND
+
+  const moved = await repository.moveNotCookedMeal(
+    scope,
+    id,
+    { date: toStoredDate(date), slot: toStoredSlot(slot) },
+    db,
+  )
+  return moved ?? MEAL_NOT_FOUND
+}
+
+/**
+ * Moves a meal of the plan that hasn't been cooked to another meal of any
+ * day, before today too, as when a move is undone: it stays the same meal,
+ * with its recipe, on its plan. Checked and moved in turn with changes to
+ * the household, as planning is, so a recipe someone took with them as they
+ * left can't come back onto the plan from a day gone. Nobody is told of it.
+ * Refused when the plan has its recipe for that meal already.
+ */
+export async function moveMeal(
+  scope: PlanScope,
+  id: number,
+  to: MealMove,
+): Promise<PlannedMeal | MealPlanFailure> {
+  let moved
+  try {
+    moved = await changePlan(scope, db => moveIfSeen(scope, id, to, db))
+  } catch (error) {
+    // The plan holds a recipe once a meal, which the database checks as it
+    // moves, so two moves at once can't both get there
+    if (isUniqueViolation(error)) return ALREADY_PLANNED
+    throw error
+  }
+  if (!moved) return HOUSEHOLD_CHANGED
+  if ('error' in moved) return moved
+  return toPlannedMeal(moved)
 }
 
 /** Takes a meal off the plan. False when it isn't on it. */

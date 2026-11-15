@@ -16,8 +16,15 @@ export function usePopoverState({
   placement = 'bottom',
   modal,
   trigger = 'click',
+  role = 'dialog',
+  open: openAsked,
+  onOpenChange,
 }: PopoverOptions = {}) {
-  const [open, setOpen] = useState(false)
+  const [openHere, setOpenHere] = useState(false)
+  // Open as it's told to be, when it's told, as when it opens on a long
+  // press, or else as it's clicked
+  const open = openAsked ?? openHere
+  const setOpen = onOpenChange ?? setOpenHere
   const [labelId, setLabelId] = useState<string | undefined>()
   const [descriptionId, setDescriptionId] = useState<string | undefined>()
 
@@ -45,9 +52,9 @@ export function usePopoverState({
   // Escape closes it first, before anything else on the page hears it, such
   // as the modal it's in
   const dismiss = useDismiss(context, { capture: { escapeKey: true } })
-  const role = useRole(context)
+  const aria = useRole(context, { role })
 
-  const interactions = useInteractions([click, dismiss, role])
+  const interactions = useInteractions([click, dismiss, aria])
 
   return useMemo(
     () => ({

@@ -1,5 +1,5 @@
 import { type PlanScopeName, planScopeSchema } from '@/schemas/household-schema'
-import type { MealAssignment } from '@/schemas/meal-plan-schema'
+import type { MealAssignment, MealMove } from '@/schemas/meal-plan-schema'
 import type { CookedMeals, PlannedMeal, RecentMeal } from '@/schemas/types'
 
 /** A failed request, with the HTTP status when there was a response. */
@@ -13,9 +13,18 @@ export class MealPlanError extends Error {
   }
 }
 
-// Errors the user can act on, such as signing in again, keep the API's words
+// Errors the user can act on, such as signing in again or choosing another
+// meal, keep the API's words
+const SAYS_WHY = new Set([401, 404, 409])
+
+/** Whether a failure is in the API's words, which say what to do. */
+export const saysWhy = (error: unknown): error is MealPlanError =>
+  error instanceof MealPlanError &&
+  error.status !== undefined &&
+  SAYS_WHY.has(error.status)
+
 async function failure(response: Response | void, fallback: string) {
-  if (response?.status === 401 || response?.status === 404) {
+  if (response && SAYS_WHY.has(response.status)) {
     const body = await response.json().catch(() => {})
     if (typeof body?.message === 'string') {
       return new MealPlanError(body.message, response.status)
@@ -106,16 +115,20 @@ export async function fetchCookedMeals(
   }
 }
 
-/** Adds meals to the plan. Returns the ones it added. */
+/**
+ * Adds meals to the plan. Returns the ones it added. `quiet` ones, as a
+ * dish just taken off and put back, aren't told of to the household.
+ */
 export async function postPlannedMeals(
   scope: PlanScopeName,
   meals: MealAssignment[],
+  { quiet = false }: { quiet?: boolean } = {},
 ): Promise<PlannedMeal[]> {
   const response = await fetch('/api/meal-plan', {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },
-    body: planBody(scope, { meals }),
+    body: planBody(scope, quiet ? { meals, quiet } : { meals }),
   }).catch(() => {})
 
   if (!response?.ok) {
@@ -124,6 +137,30 @@ export async function postPlannedMeals(
 
   const data = await response.json()
   return data?.meals ?? []
+}
+
+/**
+ * Moves a planned meal that hasn't been cooked to another meal of a day.
+ * Returns it as moved.
+ */
+export async function patchPlannedMeal(
+  scope: PlanScopeName,
+  id: number,
+  { date, slot }: MealMove,
+): Promise<PlannedMeal> {
+  const response = await fetch(`/api/meal-plan/${id}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: planBody(scope, { date, slot }),
+  }).catch(() => {})
+
+  if (!response?.ok) {
+    throw await failure(response, 'That dish couldn’t be moved. Try again.')
+  }
+
+  const data = await response.json()
+  return data.meal
 }
 
 /** Takes a meal off the plan. */

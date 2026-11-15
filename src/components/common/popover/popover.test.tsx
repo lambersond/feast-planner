@@ -1,6 +1,28 @@
+import { useState } from 'react'
 import { useUser } from '@test-utils'
-import { act, within } from '@testing-library/react'
+import { act, fireEvent, within } from '@testing-library/react'
 import { Popover } from './popover'
+
+// Opened from outside, as by a long press, which it asks to close
+function Opened() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type='button' onClick={() => setOpen(true)}>
+        Hold
+      </button>
+      <Popover
+        asChild
+        trigger='contextmenu'
+        open={open}
+        onOpenChange={setOpen}
+        content={<p>content</p>}
+      >
+        <button type='button'>Chili</button>
+      </Popover>
+    </>
+  )
+}
 
 describe('components/common/popover', () => {
   it('should open & close popover on click', async () => {
@@ -67,6 +89,42 @@ describe('components/common/popover', () => {
     await user.click(getByTestId('MoreVertIcon'))
 
     expect(getByText('content')).toBeInTheDocument()
+  })
+
+  describe('opened from outside', () => {
+    it('opens when it’s told to, and asks to close', async () => {
+      const { getByRole, queryByText, user } = useUser(<Opened />)
+
+      await user.click(getByRole('button', { name: 'Hold' }))
+      expect(queryByText('content')).toBeInTheDocument()
+
+      await user.keyboard('{Escape}')
+      expect(queryByText('content')).not.toBeInTheDocument()
+    })
+
+    it('only asks to open on a right-click, keeping the browser’s menu shut', () => {
+      const onOpenChange = jest.fn()
+      const { getByRole, queryByText } = useUser(
+        <Popover
+          asChild
+          trigger='contextmenu'
+          open={false}
+          onOpenChange={onOpenChange}
+          content='content'
+        >
+          <button type='button'>Chili</button>
+        </Popover>,
+      )
+
+      const shown = fireEvent.contextMenu(
+        getByRole('button', { name: 'Chili' }),
+      )
+
+      expect(shown).toBe(false)
+      expect(onOpenChange).toHaveBeenCalledWith(true)
+      // Whoever opens it says when it's open
+      expect(queryByText('content')).not.toBeInTheDocument()
+    })
   })
 
   describe('in a modal', () => {

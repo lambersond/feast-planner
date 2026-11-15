@@ -4,7 +4,7 @@ import prisma from '@/lib/prisma'
 import type { PlanScope } from '../household/types'
 import type { Db } from '../types'
 import type { PlannedMealInput } from './types'
-import type { Prisma } from '@prisma/client'
+import type { MealSlot, Prisma } from '@prisma/client'
 
 const plannedMealFields = {
   id: true,
@@ -81,6 +81,25 @@ export async function deletePlannedMeal(scope: PlanScope, id: number) {
     where: { id, ...ownedBy(scope) },
   })
   return count
+}
+
+/**
+ * Moves a meal on the plan that hasn't been cooked to another meal of a
+ * day, as it is otherwise. Undefined when there's no such meal. Throws when
+ * the plan has its recipe for that meal already.
+ */
+export async function moveNotCookedMeal(
+  scope: PlanScope,
+  id: number,
+  to: { date: Date; slot: MealSlot },
+  db: Db = prisma,
+) {
+  const [moved] = await db.plannedMeal.updateManyAndReturn({
+    where: { id, ...ownedBy(scope), ...NOT_COOKED },
+    data: to,
+    select: plannedMealFields,
+  })
+  return moved
 }
 
 /** The recipe and day of each of these meals that's on the plan. */
