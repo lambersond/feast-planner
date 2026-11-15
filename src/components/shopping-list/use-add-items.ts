@@ -13,25 +13,32 @@ import {
   withHeard,
 } from './added-items'
 import { FAILED } from './constants'
+import { useJustForMe } from './just-for-me'
 import { addShoppingItems } from './shopping-list-api'
 import { useDictation } from './use-dictation'
+import { notePlanScope } from '@/hooks/plan-scope'
 import { errorMessage } from '@/utils/error-message'
 import type { AddItemsProps } from './types'
+import type { PlanScopeName } from '@/schemas/household-schema'
 
 const LISTENING = 'Listening… pause or say “next” between things'
 
 /**
  * What's written to add to the list, typed or said, and adding it: the
  * things it splits into, what's said once they're added, and where focus
- * goes after an add or once one of them is taken out.
+ * goes after an add or once one of them is taken out. In a household, it
+ * goes on the household's list, unless the person chose, in this browser,
+ * to add things just for themselves.
  */
 export function useAddItems({
-  scope,
+  inHousehold,
   today,
-  list,
+  lists,
   onAdded,
   fieldRef,
 }: AddItemsProps) {
+  const [justForMe, chooseJustForMe] = useJustForMe()
+  const scope: PlanScopeName = inHousehold && !justForMe ? 'household' : 'me'
   const microphone = useRef<HTMLButtonElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const preview = useRef<HTMLUListElement>(null)
@@ -130,9 +137,22 @@ export function useAddItems({
     // keyboard; after typing, back to the field to keep adding
     refocus.current = said.current ? 'microphone' : 'field'
     try {
-      const added = await addShoppingItems(scope, today, names)
-      const message = addedMessage(names, list, added)
-      onAdded(added)
+      const { list, scope: addedTo } = await addShoppingItems(
+        scope,
+        today,
+        names,
+      )
+      // Their own, when the household's was asked for, as after they left it
+      // on another device, which loads the lists again
+      notePlanScope(scope, addedTo)
+      const justForYou = inHousehold && addedTo === 'me'
+      const message = addedMessage(
+        names,
+        lists[addedTo]?.list,
+        list,
+        justForYou,
+      )
+      onAdded(addedTo, list)
       setText(current => afterSending(current, sent, rest.join(', ')))
       said.current = false
       setStatus(rest.length > 0 ? `${message} ${LEFT_OVER}` : message)
@@ -144,6 +164,8 @@ export function useAddItems({
   }
 
   return {
+    justForMe,
+    chooseJustForMe,
     text,
     names,
     rest,

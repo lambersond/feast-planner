@@ -170,10 +170,13 @@ function toShoppingList(row: repository.ShoppingListRow): ShoppingList {
     lastDay: fromStoredDate(row.lastDay),
     // Lists made before meals were counted this way count every dish
     meals: row.meals || row.mealIds.length,
-    // The key, meals and position only matter to the server
+    // The meals and position only matter to the server. The key is made
+    // from the name, for what was added too, so the same thing pairs across
+    // lists however each was written
     items: row.items.map(
       ({ id, name, amount, recipes, checked, uses, custom }) => ({
         id,
+        key: listKey(name),
         name,
         amount,
         recipes,
@@ -248,7 +251,10 @@ export async function getShoppingList(
  * now added up with something that wasn't checked off. What people added
  * themselves stays as it was, unless the last shop is over: then only what
  * wasn't checked off stays.
- * Undefined when nothing's planned.
+ * With nothing planned, a list the plan has is made all the same, so what
+ * came from meals taken off goes: with no meals, for the day alone, and
+ * only what people added, as above. Undefined when nothing's planned and
+ * the plan has no list, as there's nothing to make one from.
  */
 export async function makeShoppingList(
   scope: PlanScope,
@@ -256,13 +262,12 @@ export async function makeShoppingList(
   now = new Date(),
 ) {
   const day = shopFrom(from, now)
+  const firstDay = toStoredDate(day)
   const meals = await repository.findMealsWithIngredients(
     scope,
-    toStoredDate(day),
+    firstDay,
     await seenOn(scope),
   )
-  const last = meals.at(-1)
-  if (!last) return
   const uses = usesOf(meals)
   const needs = shoppingItems(linesOf(meals))
 
@@ -270,6 +275,7 @@ export async function makeShoppingList(
   // the list made here, and the list can't be made twice at once
   const row = await repository.changeList(scope, async db => {
     const previous = await repository.findList(scope, db)
+    if (meals.length === 0 && !previous) return
     const newShop = !!previous && shopOver(previous, day)
 
     // The meals each thing checked off was bought for, and each thing not
@@ -303,15 +309,15 @@ export async function makeShoppingList(
       {
         mealIds: meals.map(meal => meal.id),
         meals: groupMeals(meals, mealTimeOf).length,
-        firstDay: toStoredDate(day),
-        lastDay: last.date,
+        firstDay,
+        lastDay: meals.at(-1)?.date ?? firstDay,
         items,
       },
       newShop,
       db,
     )
   })
-  return toShoppingList(row)
+  return row && toShoppingList(row)
 }
 
 /**

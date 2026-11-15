@@ -1,8 +1,7 @@
 import { FAILED } from './constants'
 import { planScopeOf } from '@/utils/meal-plan-api'
-import type { PlanShoppingList } from './types'
+import type { PlanShoppingList, SavedList, ShownLists } from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { ShoppingList } from '@/schemas/types'
 
 // What went wrong, in the API's words when it says
 async function failure(response: Response | void, fallback: string) {
@@ -38,11 +37,14 @@ async function fetchShoppingList(
   return { ...data, scope: planScopeOf(data, scope) }
 }
 
-/** Makes the plan's list from its meals planned from `from` on. */
+/**
+ * Makes the plan's list from its meals planned from `from` on, with the plan
+ * it's made for.
+ */
 export async function makeShoppingList(
   scope: PlanScopeName,
   from: string,
-): Promise<ShoppingList> {
+): Promise<SavedList> {
   const response = await fetch(
     '/api/shopping-list',
     sendTo('POST', { from, scope }),
@@ -52,28 +54,64 @@ export async function makeShoppingList(
     throw await failure(response, FAILED.make)
   }
   const data = await response.json()
-  return data.list
+  return { list: data.list, scope: planScopeOf(data, scope) }
 }
 
 /**
- * The list of the plan `scope` asks for, from `from` on. The first visit
- * makes a list as soon as there's a plan to make it from, as it does when
- * the list is only things people added, or a new shop's. It's made for the
- * plan the list came from, which is the person's own when they asked for
- * the household's and are in none.
+ * A list as the first visit opens it: made as soon as there's a plan to
+ * make it from, as it is when the list is only things people added, or a
+ * new shop's, for the plan the list came from.
  */
-export async function openShoppingList(
-  scope: PlanScopeName,
+async function opened(
+  state: PlanShoppingList,
   from: string,
 ): Promise<PlanShoppingList> {
-  const state = await fetchShoppingList(scope, from)
   if (state.planned === 0 || (state.list && state.list.meals > 0)) return state
+  const made = await makeShoppingList(state.scope, from)
   return {
-    list: await makeShoppingList(state.scope, from),
+    list: made.list,
     planned: state.planned,
     changed: false,
     scope: state.scope,
   }
+}
+
+// A list loaded, opened as the first visit does, or why it couldn't be
+async function openLoaded(
+  loaded: PromiseSettledResult<PlanShoppingList>,
+  from: string,
+) {
+  if (loaded.status === 'rejected') throw loaded.reason
+  return opened(loaded.value, from)
+}
+
+/**
+ * The household's list and the person's own, from `from` on, loaded
+ * together and each opened as the first visit does. The household's comes
+ * back as their own when they're in none, so that's the one list. When one
+ * can't be loaded or made, the other shows, saying which couldn't; when
+ * neither can, it fails.
+ */
+export async function openShoppingLists(from: string): Promise<ShownLists> {
+  const [household, own] = await Promise.allSettled([
+    fetchShoppingList('household', from),
+    fetchShoppingList('me', from),
+  ])
+  if (household.status === 'fulfilled' && household.value.scope === 'me') {
+    return { me: await opened(household.value, from) }
+  }
+
+  const [shared, mine] = await Promise.allSettled([
+    openLoaded(household, from),
+    openLoaded(own, from),
+  ])
+  if (shared.status === 'rejected') {
+    if (mine.status === 'rejected') throw shared.reason
+    return { me: mine.value, failed: 'household' }
+  }
+  return mine.status === 'fulfilled'
+    ? { household: shared.value, me: mine.value }
+    : { household: shared.value, failed: 'me' }
 }
 
 /**
@@ -98,13 +136,13 @@ export async function checkShoppingItem(
 
 /**
  * Adds things to the list for the shop from `from` on, making a list when
- * there's none, and returns the list.
+ * there's none, and returns the list, with the plan it's on.
  */
 export async function addShoppingItems(
   scope: PlanScopeName,
   from: string,
   names: string[],
-): Promise<ShoppingList> {
+): Promise<SavedList> {
   const response = await fetch(
     '/api/shopping-list/items',
     sendTo('POST', { from, names, scope }),
@@ -114,7 +152,7 @@ export async function addShoppingItems(
     throw await failure(response, FAILED.add)
   }
   const data = await response.json()
-  return data.list
+  return { list: data.list, scope: planScopeOf(data, scope) }
 }
 
 /** Takes something people added off the list. */

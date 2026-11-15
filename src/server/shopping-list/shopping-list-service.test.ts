@@ -221,7 +221,7 @@ describe('server/shopping-list/shopping-list-service', () => {
       )
     })
 
-    it('returns the list, without the keys it keeps checks by', async () => {
+    it('returns the list, with the key each thing pairs by', async () => {
       prisma.shoppingList.findUnique.mockResolvedValue(
         storedList(
           [1, 2],
@@ -242,6 +242,7 @@ describe('server/shopping-list/shopping-list-service', () => {
           items: [
             {
               id: 1,
+              key: 'flour',
               name: 'Flour',
               amount: '3 cups',
               recipes: [],
@@ -279,6 +280,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         expect.objectContaining({ name: 'Flour', custom: false }),
         {
           id: 2,
+          key: 'paper towel',
           name: 'Paper towels',
           amount: '',
           recipes: [],
@@ -297,6 +299,34 @@ describe('server/shopping-list/shopping-list-service', () => {
           }),
         }),
       })
+    })
+
+    it('keys each thing by its name as the list has it, planned or added, so the same thing pairs however it’s written', async () => {
+      prisma.shoppingList.findUnique.mockResolvedValue(
+        storedList(
+          [1],
+          [
+            // Kept by a key made another way, on a list made before
+            { key: 'large onion', name: 'Onions', amount: '2' },
+            // Kept by its name as it was added
+            added('Onion'),
+            added('Onion powder'),
+          ],
+        ),
+      )
+      plannedIds(1)
+      plannedIds(1)
+
+      const { list } = await shoppingListService.getShoppingList(
+        ME,
+        '2026-10-12',
+      )
+
+      expect(list?.items.map(({ key }) => key)).toEqual([
+        'onion',
+        'onion',
+        'onion powder',
+      ])
     })
 
     it('counts dishes eaten together as one meal', async () => {
@@ -818,7 +848,65 @@ describe('server/shopping-list/shopping-list-service', () => {
       expect(lockTaken().values).toEqual(made.values)
     })
 
-    it('makes nothing when no meals are planned', async () => {
+    it.each([
+      [
+        'keeping what the user added, checked off or not, while the shop isn’t over',
+        '2026-10-13',
+        { custom: false },
+      ],
+      [
+        'keeping only what the user added and hasn’t checked off once the shop is over',
+        '2026-10-19',
+        { OR: [{ custom: false }, { checked: true }] },
+      ],
+    ])(
+      'makes a list whose plan has nothing planned any more with no meals, %s',
+      async (_, from, dropped) => {
+        prisma.plannedMeal.findMany.mockResolvedValue([])
+        prisma.shoppingList.findUnique.mockResolvedValue(
+          storedList(
+            [1],
+            [
+              { key: 'beef', name: 'Beef', amount: '1 lb', mealIds: [1] },
+              added('Milk', { checked: true }),
+              added('Paper towels'),
+            ],
+            1,
+          ),
+        )
+        // Saved as the write says, with what it keeps of the list
+        const { items } = storedList(
+          [],
+          [added('Paper towels', { id: 3 })],
+        ) as { items: unknown }
+        prisma.shoppingList.upsert.mockImplementation(
+          ({ update }) => ({ ...update, items }) as never,
+        )
+
+        const list = await shoppingListService.makeShoppingList(ME, from)
+
+        const [{ update }] = prisma.shoppingList.upsert.mock.calls[0]
+        // Nothing from the plan, for the day alone
+        expect(update).toMatchObject({
+          mealIds: [],
+          meals: 0,
+          firstDay: day(from),
+          lastDay: day(from),
+        })
+        expect(update.items).toMatchObject({ deleteMany: dropped })
+        expect(update.items?.createMany?.data).toEqual([])
+        expect(list).toEqual({
+          firstDay: from,
+          lastDay: from,
+          meals: 0,
+          items: [
+            expect.objectContaining({ name: 'Paper towels', custom: true }),
+          ],
+        })
+      },
+    )
+
+    it('makes nothing when no meals are planned and there’s no list', async () => {
       prisma.plannedMeal.findMany.mockResolvedValue([])
       prisma.shoppingList.findUnique.mockResolvedValue(NO_LIST)
 
@@ -849,6 +937,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         items: [
           {
             id: 1,
+            key: 'milk',
             name: 'Milk',
             amount: '',
             recipes: [],

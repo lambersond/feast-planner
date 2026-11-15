@@ -11,7 +11,7 @@ export function ItemList({
   return (
     <ul aria-label={label} className={LIST_STYLES}>
       {items.map(item => (
-        <ItemRow key={item.id} item={item} {...actions} />
+        <ItemRow key={`${item.scope} ${item.id}`} item={item} {...actions} />
       ))}
     </ul>
   )

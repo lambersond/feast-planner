@@ -24,6 +24,7 @@ const LIST: ShoppingList = {
   items: [
     {
       id: 1,
+      key: 'beef',
       name: 'Beef',
       amount: '1 lb',
       recipes: ['Chili'],
@@ -43,6 +44,7 @@ const LIST: ShoppingList = {
     },
     {
       id: 2,
+      key: 'flour',
       name: 'Flour',
       amount: '4 cups',
       recipes: ['Pancakes', 'Bread'],
@@ -75,6 +77,7 @@ const LIST: ShoppingList = {
 // Things people added themselves, after the recipes' on the list
 const added = (id: number, name: string, checked = false) => ({
   id,
+  key: name.toLowerCase(),
   name,
   amount: '',
   recipes: [],
@@ -115,8 +118,16 @@ let addedTo: Reply
 let removed: Reply
 // What GET /api/household gives; it fails without
 let household: HouseholdState | undefined
-// The person's own list, when they're in a household and ask for it
+// The person's own list, as the page asks for it beside the household's
 let mine: Reply | undefined
+
+// The household's list as the API gives it, saying which plan it's for:
+// out of a household, it's the person's own
+const householdsList = (): Reply => {
+  const body = shown.body as object | undefined
+  if (!body || 'scope' in body) return shown
+  return { ...shown, body: { ...body, scope: household ? 'household' : 'me' } }
+}
 
 const ITEMS = '/api/shopping-list/items'
 
@@ -142,7 +153,7 @@ beforeEach(() => {
         ? reply({ body: household })
         : Promise.reject(new TypeError('Failed to fetch'))
     }
-    return reply(url.endsWith('&scope=me') && mine ? mine : shown)
+    return reply(url.endsWith('&scope=me') ? (mine ?? shown) : householdsList())
   }) as never
 })
 
@@ -204,9 +215,10 @@ describe('components/shopping-list', () => {
 
     expect(await screen.findByText('Flour')).toBeInTheDocument()
     expect(calls('POST')).toHaveLength(1)
+    // Out of a household, the list is the person's own
     expect(JSON.parse(calls('POST')[0][1]?.body as string)).toEqual({
       from: toDateKey(new Date()),
-      scope: 'household',
+      scope: 'me',
     })
   })
 
@@ -235,7 +247,7 @@ describe('components/shopping-list', () => {
         body: JSON.stringify({
           checked: true,
           from: toDateKey(new Date()),
-          scope: 'household',
+          scope: 'me',
         }),
       }),
     ])
@@ -829,30 +841,45 @@ describe('components/shopping-list', () => {
         full: false,
       },
     })
+    // The person's own list, with nothing planned for it or on it
+    const NOTHING_OF_THEIR_OWN: Reply = {
+      body: { planned: 0, changed: false, scope: 'me' },
+    }
     beforeEach(() => {
       household = IN_A_HOUSEHOLD
       shown = {
         body: { list: LIST, planned: 3, changed: false, scope: 'household' },
       }
+      mine = NOTHING_OF_THEIR_OWN
     })
 
-    it('shows the household’s list first, saying whose it is', async () => {
+    it('shows the household’s list, saying whose it is, with no plan switch', async () => {
       render(<ShoppingListPage />)
 
       // A long household name wraps, rather than widening the page
       expect(await screen.findByText('For The Testers')).toHaveClass(
         'wrap-anywhere',
       )
-      expect(screen.getByRole('radio', { name: 'Household' })).toBeChecked()
       // Under whose it is, the meals it's for don't say "For" again
       expect(screen.getByText(/^3 meals through /)).toBeInTheDocument()
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        `/api/shopping-list?from=${toDateKey(new Date())}&scope=household`,
-        expect.anything(),
-      )
+      // Both lists show on the one page, so there's no switching between
+      expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull()
+      expect(screen.queryByRole('radio', { name: 'Just me' })).toBeNull()
+      // With nothing of their own, nothing is theirs alone
+      expect(screen.queryByText('Just you')).toBeNull()
+      expect(
+        screen.getByRole('switch', { name: 'Just for me' }),
+      ).toBeInTheDocument()
+      for (const scope of ['household', 'me']) {
+        expect(globalThis.fetch).toHaveBeenCalledWith(
+          `/api/shopping-list?from=${toDateKey(new Date())}&scope=${scope}`,
+          expect.anything(),
+        )
+      }
     })
 
-    it('shows the person’s own list once they choose it, and changes that one', async () => {
+    it('shows both whichever plan this device shows elsewhere, leaving it chosen', async () => {
+      localStorage.setItem('feast-planner:plan-scope', 'me')
       mine = {
         body: {
           list: onlyAdded(added(10, 'Milk')),
@@ -862,26 +889,42 @@ describe('components/shopping-list', () => {
         },
       }
       render(<ShoppingListPage />)
-      await screen.findByText('Flour')
 
-      const justMe = screen.getByRole('radio', { name: 'Just me' })
-      await userEvent.click(justMe)
-      // The switch stays, so focus does too, while the other list loads
-      expect(screen.getByRole('radio', { name: 'Just me' })).toBe(justMe)
+      expect(await screen.findByText('Flour')).toBeInTheDocument()
+      expect(screen.getByText('Milk')).toBeInTheDocument()
+      expect(localStorage.getItem('feast-planner:plan-scope')).toBe('me')
+    })
 
-      expect(await screen.findByText('Just for you')).toBeInTheDocument()
-      expect(await screen.findByText('Milk')).toBeInTheDocument()
-      expect(screen.queryByText('Flour')).not.toBeInTheDocument()
-      await userEvent.click(screen.getByRole('checkbox', { name: /Milk/ }))
-      await userEvent.click(
-        await screen.findByRole('button', { name: 'Checked off (1)' }),
-      )
-      await userEvent.click(screen.getByRole('button', { name: 'Remove Milk' }))
-      await userEvent.type(await addField(), 'eggs{Enter}')
+    it('shows the person’s own list with the household’s, each of its lines saying it’s theirs', async () => {
+      mine = {
+        body: {
+          list: onlyAdded(added(10, 'Milk')),
+          planned: 0,
+          changed: false,
+          scope: 'me',
+        },
+      }
+      render(<ShoppingListPage />)
 
-      await waitFor(() =>
-        expect(changes()).toEqual(['PATCH me', 'DELETE me', 'POST me']),
-      )
+      expect(
+        await screen.findByText('For The Testers and you'),
+      ).toBeInTheDocument()
+      expect(toBuyRows()).toEqual([
+        'Beef, 1 lbChili',
+        'Flour, 4 cupsPancakes, Bread',
+        'Milk, Just youAdded by you',
+      ])
+      // Its checkbox says so too, as in "Milk, Just you"
+      expect(
+        screen.getByRole('checkbox', { name: /^Milk ?, Just you/ }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('checkbox', { name: /^Flour/ }),
+      ).not.toHaveAccessibleName(/Just you/)
+      expect(
+        screen.getByRole('button', { name: 'Remove Milk, just you' }),
+      ).toBeInTheDocument()
+      expect(screen.getByText('0 of 3 checked off')).toBeInTheDocument()
     })
 
     it('makes and changes the person’s own list when the household’s came back as theirs', async () => {
@@ -894,7 +937,7 @@ describe('components/shopping-list', () => {
 
       expect(await screen.findByText('Flour')).toBeInTheDocument()
       expect(changes()).toEqual(['POST me'])
-      expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull()
+      expect(screen.queryByRole('switch', { name: 'Just for me' })).toBeNull()
       expect(screen.getByText(/^For 3 meals through /)).toBeInTheDocument()
     })
 
@@ -911,6 +954,7 @@ describe('components/shopping-list', () => {
       ).toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'Update list' }))
 
+      // Their own list has nothing to make it from
       await waitFor(() => expect(changes()).toEqual(['POST household']))
     })
 
@@ -934,18 +978,77 @@ describe('components/shopping-list', () => {
       render(<ShoppingListPage />)
       await screen.findByText('Milk')
 
-      // Whoever added it, as the list doesn't keep who did
+      // Whoever added it, as the list doesn't keep who did; on their own
+      // list, it's theirs
       expect(toBuyRows()).toContain('MilkAdded by hand')
-      expect(screen.queryByText('Added by you')).toBeNull()
+      expect(toBuyRows()).toContain('Eggs, Just youAdded by you')
       await groupBy('Meal')
       expect(rows('Added by hand')).toEqual(['Milk'])
+      expect(rows('Added by you · Just you')).toEqual(['Eggs, Just you'])
       await groupBy('Dish')
       expect(rows('Added by hand')).toEqual(['Milk'])
+    })
 
-      // On their own list, it's theirs
-      await userEvent.click(screen.getByRole('radio', { name: 'Just me' }))
-      await screen.findByText('Eggs')
-      expect(toBuyRows()).toEqual(['EggsAdded by you'])
+    it('moves on from the last thing to buy to what’s checked off, not to the switch', async () => {
+      const user = userEvent.setup()
+      shown = {
+        body: {
+          list: onlyAdded(added(10, 'Milk'), added(11, 'Eggs', true)),
+          planned: 0,
+          changed: false,
+          scope: 'household',
+        },
+      }
+      render(<ShoppingListPage />)
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Remove Milk' }),
+      )
+
+      expect(
+        screen.getByRole('button', { name: 'Checked off (1)' }),
+      ).toHaveFocus()
+    })
+
+    it('loads the lists again when an add for the household goes on the person’s own, as after they left it', async () => {
+      mine = {
+        body: {
+          list: onlyAdded(added(20, 'Milk')),
+          planned: 0,
+          changed: false,
+          scope: 'me',
+        },
+      }
+      render(<ShoppingListPage />)
+      await screen.findByText('Flour')
+      // They left on another device, so it's their own list from now on
+      const theirs = {
+        list: onlyAdded(added(20, 'Milk'), added(30, 'Bread')),
+        scope: 'me',
+      }
+      addedTo = { status: 201, body: theirs }
+      shown = { body: { ...theirs, planned: 0, changed: false } }
+      household = householdState()
+
+      await userEvent.type(await addField(), 'bread{Enter}')
+
+      // Their own, once, and nothing of the household's
+      await waitFor(() =>
+        expect(toBuyRows()).toEqual(['BreadAdded by you', 'MilkAdded by you']),
+      )
+      expect(screen.queryByRole('switch', { name: 'Just for me' })).toBeNull()
+    })
+
+    it('says only that the household’s list couldn’t be loaded when the person’s own is empty', async () => {
+      shown = { status: 500 }
+      render(<ShoppingListPage />)
+
+      expect(
+        await screen.findByText(
+          'The household’s list couldn’t be loaded. Refresh to try again.',
+        ),
+      ).toBeInTheDocument()
+      expect(screen.queryByText('Nothing to shop for yet')).toBeNull()
     })
 
     it('has no switch out of a household', async () => {
@@ -958,6 +1061,8 @@ describe('components/shopping-list', () => {
       ).toBeInTheDocument()
       await act(async () => {})
       expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull()
+      expect(screen.queryByRole('switch', { name: 'Just for me' })).toBeNull()
+      expect(screen.queryByText('Just you')).toBeNull()
     })
   })
 })

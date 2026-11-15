@@ -186,6 +186,24 @@ describe('app/api/shopping-list', () => {
     expect(service.makeShoppingList).toHaveBeenCalledWith(ME, '2026-10-12')
   })
 
+  it('makes the list of a plan with nothing planned any more, as nothing from it', async () => {
+    signIn(1)
+    scopeFor.mockResolvedValue(ME)
+    const emptied = { ...LIST, lastDay: LIST.firstDay, meals: 0 }
+    service.makeShoppingList.mockResolvedValue(emptied)
+
+    const response = await POST(
+      request('POST', '', { from: '2026-10-12', scope: 'me' }),
+      {},
+    )
+
+    expect(response.status).toBe(201)
+    await expect(response.json()).resolves.toEqual({
+      list: emptied,
+      scope: 'me',
+    })
+  })
+
   it('says when there’s nothing planned to shop for', async () => {
     signIn(1)
     service.makeShoppingList.mockResolvedValue(undefined as never)

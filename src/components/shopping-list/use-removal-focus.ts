@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 
-// The checkboxes of the rows shown, in the order they're shown
-const CHECKBOXES = 'input[type="checkbox"]'
+// The checkboxes of the rows shown, in the order they're shown, and not the
+// page's other checkboxes, as the Just for me switch
+const CHECKBOXES = 'li input[type="checkbox"]'
 
 // Where a row is among the rows shown
 function rowIndex(page: HTMLElement | null, row: Element | null) {

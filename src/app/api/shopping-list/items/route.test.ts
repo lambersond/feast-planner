@@ -37,6 +37,7 @@ const LIST = {
   items: [
     {
       id: 1,
+      key: 'milk',
       name: 'Milk',
       amount: '',
       recipes: [],
