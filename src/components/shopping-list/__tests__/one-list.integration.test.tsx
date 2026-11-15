@@ -18,6 +18,7 @@ const TOMORROW = addDays(TODAY, 1)
 // The onions a dish planned for tomorrow's dinner needs
 const onions = (id: number, amount: string, dish: string) => ({
   id,
+  key: 'onion',
   name: 'Onions',
   amount,
   recipes: [dish],
@@ -33,6 +34,7 @@ const onions = (id: number, amount: string, dish: string) => ({
 
 const added = (id: number, name: string): ShoppingListItem => ({
   id,
+  key: name.toLowerCase(),
   name,
   amount: '',
   recipes: [],
@@ -179,6 +181,23 @@ describe('the household’s shopping list and the person’s own, as one', () =>
     ])
   })
 
+  it('shows the person’s own onion right below the household’s onions', async () => {
+    lists.household = stateOf(onions(1, '2', 'Soup'), {
+      ...onions(2, '1 tsp', 'Soup'),
+      key: 'onion powder',
+      name: 'Onion powder',
+    })
+    lists.me = stateOf({ ...onions(21, '1', 'Omelette'), name: 'Onion' })
+    render(<ShoppingListPage />)
+
+    await screen.findByText('For The Smiths and you')
+    expect(toBuyRows()).toEqual([
+      'Onion powder, 1 tspSoup',
+      'Onions, 2Soup',
+      'Onion, 1, Just youOmelette',
+    ])
+  })
+
   it('updates both lists once a plan has changed', async () => {
     const user = userEvent.setup()
     render(<ShoppingListPage />)
@@ -208,5 +227,38 @@ describe('the household’s shopping list and the person’s own, as one', () =>
       'POST /api/shopping-list me',
     ])
     expect(screen.queryByRole('button', { name: 'Update list' })).toBeNull()
+  })
+
+  it('takes the person’s own part off once their plan has nothing on it', async () => {
+    const user = userEvent.setup()
+    // Their own meals were taken off the plan since their list was made
+    lists.me = { ...lists.me, planned: 0, changed: true }
+    remade.household = lists.household
+    remade.me = {
+      list: { firstDay: TODAY, lastDay: TODAY, meals: 0, items: [] },
+      planned: 0,
+      changed: false,
+    }
+    render(<ShoppingListPage />)
+
+    expect(
+      await screen.findByText(
+        /^Your own meal plan has changed since this list was made\./,
+      ),
+    ).toBeVisible()
+    expect(screen.getByText('2 meals through tomorrow')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Update list' }))
+
+    // Just the household's, as nothing's left of their own
+    await waitFor(() => expect(toBuyRows()).toEqual(['Onions, 2Soup']))
+    expect(screen.getByText('For The Smiths')).toBeVisible()
+    expect(screen.getByText('1 meal through tomorrow')).toBeVisible()
+    expect(screen.queryByText('Just you')).toBeNull()
+    expect(screen.queryByText(/changed since this list was made/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Update list' })).toBeNull()
+    expect(changes()).toEqual([
+      'POST /api/shopping-list household',
+      'POST /api/shopping-list me',
+    ])
   })
 })

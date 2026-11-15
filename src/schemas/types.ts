@@ -245,6 +245,12 @@ export type AddLabelsCounts = {
 /** One thing to buy, as the API returns it. */
 export type ShoppingListItem = {
   id: number
+  /**
+   * The same for every way the thing's name is written, as "Onion" and
+   * "Onions" both are "onion", so it pairs with the same thing on another
+   * list.
+   */
+  key: string
   name: string
   /** How much the meals need altogether, such as "3 cups". */
   amount: string

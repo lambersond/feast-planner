@@ -27,6 +27,7 @@ const withMilk: ShoppingList = {
   items: [
     {
       id: 9,
+      key: 'milk',
       name: 'Milk',
       amount: '',
       recipes: [],

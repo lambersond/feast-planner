@@ -16,10 +16,12 @@ const NOW = new Date('2026-10-12T09:00:00')
 
 const item = (
   id: number,
-  changes: Partial<ShoppingListItem> = {},
+  { name = `Thing ${id}`, ...changes }: Partial<ShoppingListItem> = {},
 ): ShoppingListItem => ({
   id,
-  name: `Thing ${id}`,
+  // The same for the same name, as the server's is
+  key: name.toLowerCase(),
+  name,
   amount: '',
   recipes: ['Chili'],
   checked: false,
@@ -177,6 +179,38 @@ describe('components/shopping-list/utils', () => {
         'household',
         'household',
         'me',
+      ])
+    })
+
+    it('puts the person’s own line right after the household’s, however each is written', () => {
+      const view = listView(
+        [
+          own(
+            listOf(
+              1,
+              item(21, { name: 'Onion', key: 'onion', amount: '1' }),
+              // Nothing of the household's is the same, so it goes by name
+              added(22, 'Apples'),
+            ),
+          ),
+          shared(
+            listOf(
+              1,
+              item(1, { name: 'Onions', key: 'onion', amount: '2' }),
+              item(2, { name: 'Onion powder', key: 'onion powder' }),
+            ),
+          ),
+        ],
+        'item',
+        NOW,
+      )
+
+      // By name, "Onion" would go above "Onion powder", away from "Onions"
+      expect(rows(view.toBuy)).toEqual([
+        'Apples · just you',
+        'Onion powder',
+        'Onions · 2',
+        'Onion · 1 · just you',
       ])
     })
 

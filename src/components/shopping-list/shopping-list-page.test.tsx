@@ -24,6 +24,7 @@ const LIST: ShoppingList = {
   items: [
     {
       id: 1,
+      key: 'beef',
       name: 'Beef',
       amount: '1 lb',
       recipes: ['Chili'],
@@ -43,6 +44,7 @@ const LIST: ShoppingList = {
     },
     {
       id: 2,
+      key: 'flour',
       name: 'Flour',
       amount: '4 cups',
       recipes: ['Pancakes', 'Bread'],
@@ -75,6 +77,7 @@ const LIST: ShoppingList = {
 // Things people added themselves, after the recipes' on the list
 const added = (id: number, name: string, checked = false) => ({
   id,
+  key: name.toLowerCase(),
   name,
   amount: '',
   recipes: [],

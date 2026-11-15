@@ -39,14 +39,27 @@ export const canGroup = (items: ShoppingListItem[]) =>
 /**
  * Each thing once a list, A to Z as the server sorts, whoever added it. The
  * same thing on the household's list and the person's own is two lines,
- * the household's first.
+ * the household's first and the person's own right after it, however each
+ * is written: their own "Onion" goes under the household's "Onions", not
+ * above "Onion powder".
  */
-export const byItem = (items: ListItem[]) =>
-  items.toSorted(
+export function byItem(items: ListItem[]) {
+  // The household's name for each thing on its list, by key. A key of ''
+  // says nothing of what it is, so it pairs with nothing.
+  const shared = new Map<string, string>()
+  for (const item of items) {
+    if (!item.own && item.key && !shared.has(item.key)) {
+      shared.set(item.key, item.name)
+    }
+  }
+  const sortName = (item: ListItem) =>
+    (item.own ? shared.get(item.key) : undefined) ?? item.name
+  return items.toSorted(
     (a, b) =>
-      a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
+      sortName(a).localeCompare(sortName(b), 'en', { sensitivity: 'base' }) ||
       householdFirst(a, b),
   )
+}
 
 // What people added themselves, first, the household's list's then the
 // person's own, each in the order it was added, under what's said of it.

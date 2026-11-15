@@ -12,6 +12,7 @@ const added = (
   checked = false,
 ): ShoppingListItem => ({
   id,
+  key: name.toLowerCase(),
   name,
   amount: '',
   recipes: [],

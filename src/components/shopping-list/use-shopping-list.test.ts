@@ -7,6 +7,7 @@ import type { HouseholdState, ShoppingList } from '@/schemas/types'
 
 const onions = (id: number, amount: string, custom = false) => ({
   id,
+  key: 'onion',
   name: 'Onions',
   amount,
   recipes: custom ? [] : ['Soup'],
