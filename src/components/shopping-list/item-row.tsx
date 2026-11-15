@@ -1,22 +1,28 @@
 import clsx from 'clsx'
 import { X } from 'lucide-react'
+import { addedTitle } from './groups'
+import { JustYouTag } from './just-you-tag'
 import { formatAmount } from '@/utils/format-amount'
 import type { ItemRowProps } from './types'
 
 // One row for each thing to buy, with the recipes that need it underneath,
-// or, for what people added themselves, `added`. In a group, the amount and
-// note are the group's. What people added themselves can be removed.
+// or, for what people added themselves, what's said of what's added to its
+// list. In a group, the amount and note are the group's. A line of the
+// person's own list, beside the household's, says so. What people added
+// themselves can be removed.
 export function ItemRow({
   item,
   amount = item.amount,
   note,
-  added,
   onToggle,
   onRemove,
 }: Readonly<ItemRowProps>) {
+  const added = addedTitle(item.scope)
   const recipes = note ?? (item.custom ? added : item.recipes.join(', '))
   // As amounts are shown on a recipe's page: "1½ cups" for "1 1/2 cups"
   const shownAmount = formatAmount(amount)
+  // Which one, when the household's list and the person's own both have it
+  const removeLabel = `Remove ${item.name}${item.own ? ', just you' : ''}`
 
   return (
     <li className='flex items-center gap-2'>
@@ -39,6 +45,7 @@ export function ItemRow({
             {shownAmount && (
               <span className='text-text-secondary'>{`, ${shownAmount}`}</span>
             )}
+            {item.own && <JustYouTag />}
           </span>
           {recipes && (
             <span className='text-[0.8125rem] text-text-tertiary'>
@@ -51,7 +58,7 @@ export function ItemRow({
       {item.custom && (
         <button
           type='button'
-          aria-label={`Remove ${item.name}`}
+          aria-label={removeLabel}
           onClick={event => onRemove(item, event.currentTarget)}
           className='-mr-1.5 grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-text-secondary transition-colors hover:bg-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
         >

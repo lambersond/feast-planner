@@ -8,6 +8,11 @@ export const LIST_STYLES =
  */
 export const FAILED = {
   load: 'Your shopping list couldn’t be loaded. Refresh the page to try again.',
+  // When one of the household's list and the person's own loads, but not
+  // the other
+  loadHousehold:
+    'The household’s list couldn’t be loaded. Refresh to try again.',
+  loadOwn: 'Your own list couldn’t be loaded. Refresh to try again.',
   make: 'Your shopping list couldn’t be made. Try again.',
   check: 'That couldn’t be saved. Try again.',
   add: 'That couldn’t be added. Try again.',

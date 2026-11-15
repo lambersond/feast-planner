@@ -1,4 +1,3 @@
-import type { PlanScopeChoice } from '@/hooks/plan-scope'
 import type { PlanScopeName } from '@/schemas/household-schema'
 import type {
   ShoppingList,
@@ -10,9 +9,16 @@ import type { ReactNode, RefObject } from 'react'
 /** How the list is laid out: each item once, A to Z, or by meal or dish. */
 export type Grouping = 'item' | 'meal' | 'dish'
 
+/** A thing to buy, with the plan whose list it's on. */
+export type ListItem = ShoppingListItem & {
+  scope: PlanScopeName
+  /** Whether it's on the person's own list, shown beside the household's. */
+  own: boolean
+}
+
 /** One thing a meal or dish needs, and how much of it. */
 export type GroupRow = {
-  item: ShoppingListItem
+  item: ListItem
   amount: string
   /** Which dishes need it, when it's for some of the meal's dishes. */
   note: string
@@ -29,15 +35,46 @@ export type ListGroup = {
 /** A list, with the plan it's for. */
 export type PlanShoppingList = ShoppingListState & { scope: PlanScopeName }
 
-/** The list shown, as it loads. */
-export type LoadedList = {
-  /** The plan asked for, and the household changes counted then, as `loadKey` has them. */
+/**
+ * A list as an add or making it saved it, with the plan it's on: the
+ * person's own when the household's was asked for and they're in none.
+ */
+export type SavedList = { list: ShoppingList; scope: PlanScopeName }
+
+/**
+ * The lists shown as one, by plan: the household's, when the person's in
+ * one, and their own.
+ */
+export type ShownLists = Partial<Record<PlanScopeName, ShoppingListState>> & {
+  /** The one that couldn't be loaded, while the other could. */
+  failed?: PlanScopeName
+}
+
+/** The lists shown, as they load. */
+export type LoadedLists = {
+  /** The household changes counted when they were asked for, as `loadKey` has them. */
   key: string
 } & (
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; state: PlanShoppingList }
+  | { status: 'ready'; lists: ShownLists }
 )
+
+/** One plan's list, as a part of what shows. */
+export type ListPart = {
+  scope: PlanScopeName
+  /** Whether it's the person's own list, shown beside the household's. */
+  own: boolean
+  state: ShoppingListState
+}
+
+/** What the header says of the lists shown. */
+export type ListHeading = {
+  /** Whose they are, in a household, such as "For The Testers and you". */
+  owner?: string
+  /** The meals they're for together, such as "6 meals through Saturday". */
+  meals?: string
+}
 
 /** A change to the list's items, made to them as they are by then. */
 export type ItemsChange = (items: ShoppingListItem[]) => ShoppingListItem[]
@@ -45,9 +82,11 @@ export type ItemsChange = (items: ShoppingListItem[]) => ShoppingListItem[]
 /** What the list shows, worked out from it and how it's grouped. */
 export type ListView = {
   /** What's left to buy, A to Z. */
-  toBuy: ShoppingListItem[]
+  toBuy: ListItem[]
   /** What's been checked off, A to Z. */
-  done: ShoppingListItem[]
+  done: ListItem[]
+  /** How many things are on the lists, checked off or not. */
+  total: number
   /** Whether any of it is from recipes, so there's something to group by. */
   fromRecipes: boolean
   /** Nothing planned, and nothing added. */
@@ -70,25 +109,23 @@ export type ListView = {
  */
 export type Heard = { final: string[]; interim: string }
 
-/** Checks an item off, or back on, saving it. */
-export type OnToggle = (item: ShoppingListItem) => Promise<void>
+/** Checks an item off its list, or back on, saving it. */
+export type OnToggle = (item: ListItem) => Promise<void>
 
-/** Takes something people added off the list, from the button that did. */
+/** Takes something people added off its list, from the button that did. */
 export type OnRemove = (
-  item: ShoppingListItem,
+  item: ListItem,
   button: HTMLButtonElement,
 ) => Promise<void>
 
 /** What every row of the list is given, wherever it shows. */
 export type RowActions = {
-  /** What's said of things people added themselves, rather than planned. */
-  added: string
   onToggle: OnToggle
   onRemove: OnRemove
 }
 
 export type ItemRowProps = RowActions & {
-  item: ShoppingListItem
+  item: ListItem
   /** The group's amount, in a group. */
   amount?: string
   /** The group's note, in a group. */
@@ -96,7 +133,7 @@ export type ItemRowProps = RowActions & {
 }
 
 export type ItemListProps = RowActions & {
-  items: ShoppingListItem[]
+  items: ListItem[]
   /** What the list is called, where there's no heading to name it. */
   label?: string
 }
@@ -104,7 +141,7 @@ export type ItemListProps = RowActions & {
 export type GroupSectionProps = RowActions & { group: ListGroup }
 
 export type CheckedOffProps = RowActions & {
-  items: ShoppingListItem[]
+  items: ListItem[]
   /** Whether what's checked off shows, or is tucked away. */
   open: boolean
   onToggleOpen: VoidFunction
@@ -117,10 +154,8 @@ export type GroupingChoiceProps = {
 }
 
 export type ListHeaderProps = {
-  plan: Pick<PlanScopeChoice, 'scope' | 'household'>
-  list?: ShoppingList
-  now: Date
-  view: Pick<ListView, 'toBuy' | 'done'>
+  heading: ListHeading
+  view: Pick<ListView, 'toBuy' | 'done' | 'total'>
   copied: boolean
   onCopy: VoidFunction
 }
@@ -140,13 +175,23 @@ export type UpdateListAlertProps = {
 }
 
 export type AddItemsProps = {
-  /** The plan whose list it adds to. */
-  scope: PlanScopeName
+  /**
+   * Whether the person's in a household, so things go on its list unless
+   * they choose to add them just for themselves.
+   */
+  inHousehold: boolean
   today: string
-  /** The list as shown, to say what an add changed. */
-  list?: ShoppingList
-  onAdded: (list: ShoppingList) => void
+  /** The lists as shown, to say what an add changed. */
+  lists: ShownLists
+  /** Given the list an add returns, and the plan it's for. */
+  onAdded: (scope: PlanScopeName, list: ShoppingList) => void
   fieldRef: RefObject<HTMLInputElement | null>
+}
+
+export type JustForMeSwitchProps = {
+  /** Whether what's added goes on the person's own list. */
+  on: boolean
+  onChange: (on: boolean) => void
 }
 
 export type ToAddProps = {

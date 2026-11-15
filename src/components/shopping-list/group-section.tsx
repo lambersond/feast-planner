@@ -23,7 +23,7 @@ export function GroupSection({
       <ul className={LIST_STYLES}>
         {group.rows.map(row => (
           <ItemRow
-            key={row.item.id}
+            key={`${row.item.scope} ${row.item.id}`}
             item={row.item}
             amount={row.amount}
             note={row.note}

@@ -1,4 +1,5 @@
 import {
+  listText,
   listView,
   putBack,
   withAdded,
@@ -6,8 +7,10 @@ import {
   withMade,
   without,
 } from './utils'
-import type { LoadedList } from './types'
+import type { ListItem, ListPart, LoadedLists, ShownLists } from './types'
+import type { PlanScopeName } from '@/schemas/household-schema'
 import type { ShoppingList, ShoppingListItem } from '@/schemas/types'
+import type { MealTime } from '@/utils/types'
 
 const NOW = new Date('2026-10-12T09:00:00')
 
@@ -25,19 +28,27 @@ const item = (
   ...changes,
 })
 
+const DINNER: MealTime = { date: '2026-10-13', slot: 'dinner' }
+
 // A recipe's item that knows which meal and dish need it
-const grouped = (id: number, checked = false) =>
+const grouped = (
+  id: number,
+  checked = false,
+  name = `Thing ${id}`,
+  { date, slot } = DINNER,
+  dish = 'Chili',
+) =>
   item(id, {
+    name,
     checked,
     uses: {
-      meals: [
-        { date: '2026-10-13', slot: 'dinner', amount: '', dishes: ['Chili'] },
-      ],
-      dishes: [{ recipeId: 1, title: 'Chili', amount: '', meals: 1 }],
+      meals: [{ date, slot, amount: '', dishes: [dish] }],
+      dishes: [{ recipeId: dish.length, title: dish, amount: '', meals: 1 }],
     },
   })
 
-const added = (id: number) => item(id, { custom: true, recipes: [] })
+const added = (id: number, name = `Thing ${id}`, checked = false) =>
+  item(id, { name, checked, custom: true, recipes: [] })
 
 const listOf = (meals: number, ...items: ShoppingListItem[]): ShoppingList => ({
   firstDay: '2026-10-12',
@@ -46,58 +57,225 @@ const listOf = (meals: number, ...items: ShoppingListItem[]): ShoppingList => ({
   items,
 })
 
-const ready = (key: string, list?: ShoppingList): LoadedList => ({
+const partOf = (
+  scope: PlanScopeName,
+  own: boolean,
+  list?: ShoppingList,
+): ListPart => ({
+  scope,
+  own,
+  state: { list, planned: list?.meals ?? 0, changed: false },
+})
+// The person's list out of a household, and the two lists in one
+const theirs = (list?: ShoppingList) => partOf('me', false, list)
+const shared = (list?: ShoppingList) => partOf('household', false, list)
+const own = (list?: ShoppingList) => partOf('me', true, list)
+
+// The onions on both lists, the household's 2 and the person's own 1
+const onions = (id: number, amount: string, checked = false) =>
+  item(id, { name: id > 20 ? 'onions' : 'Onions', amount, checked })
+
+// Each line as "Onions · 2 · just you"
+const rows = (items: ListItem[]) =>
+  items.map(({ name, amount, own }) =>
+    [name, amount, own ? 'just you' : ''].filter(Boolean).join(' · '),
+  )
+
+const ready = (key: string, lists: ShownLists): LoadedLists => ({
   key,
   status: 'ready',
-  state: { list, planned: 3, changed: false, scope: 'me' },
+  lists,
 })
 
 describe('components/shopping-list/utils', () => {
   describe('what the list shows', () => {
     it.each([
-      ['nothing yet', undefined, 'item', { empty: true, aToZ: false }],
-      ['nothing planned or added', listOf(0), 'item', { empty: true }],
+      ['nothing yet', [theirs()], 'item', { empty: true, aToZ: false }],
+      [
+        'nothing planned or added',
+        [theirs(listOf(0))],
+        'item',
+        { empty: true },
+      ],
       [
         'only what was added',
-        listOf(0, added(1)),
+        [theirs(listOf(0, added(1)))],
         'meal',
         { fromRecipes: false, aToZ: true, madeBeforeGrouping: false },
       ],
       [
         'meals whose recipes list nothing',
-        listOf(2, added(1)),
+        [theirs(listOf(2, added(1)))],
         'item',
         { noIngredients: true, aToZ: true },
       ],
       [
         'a list made before it could be grouped',
-        listOf(2, item(1)),
+        [theirs(listOf(2, item(1)))],
         'dish',
         { madeBeforeGrouping: true, aToZ: true },
       ],
       [
+        'one of two lists made before it could be grouped',
+        [shared(listOf(1, grouped(1))), own(listOf(1, item(21)))],
+        'meal',
+        { madeBeforeGrouping: true, aToZ: true, groups: undefined },
+      ],
+      [
         'a list grouped by meal',
-        listOf(1, grouped(1)),
+        [theirs(listOf(1, grouped(1)))],
         'meal',
         { aToZ: false, madeBeforeGrouping: false },
       ],
       [
         'everything checked off',
-        listOf(1, grouped(1, true)),
+        [theirs(listOf(1, grouped(1, true)))],
         'item',
         { gotEverything: true, aToZ: true },
       ],
-    ] as const)('for %s', (_, list, grouping, view) => {
-      expect(listView(list, grouping, NOW, 'Added by you')).toMatchObject(view)
+      [
+        'the household’s with nothing on it, and their own',
+        [shared(listOf(0)), own(listOf(0, added(21)))],
+        'item',
+        { empty: false, aToZ: true, total: 1 },
+      ],
+    ] as const)('for %s', (_, parts, grouping, view) => {
+      expect(listView([...parts], grouping, NOW)).toMatchObject(view)
     })
 
     it('groups only a list that can be grouped, as chosen', () => {
-      const list = listOf(1, grouped(1), added(2))
+      const parts = [theirs(listOf(1, grouped(1), added(2)))]
+
+      expect(listView(parts, 'dish', NOW).groups?.map(g => g.title)).toEqual([
+        'Added by you',
+        'Chili',
+      ])
+      expect(listView(parts, 'item', NOW).groups).toBeUndefined()
+    })
+  })
+
+  describe('the household’s list and the person’s own, as one', () => {
+    it('shows the same thing on both as two lines, A to Z, the household’s first', () => {
+      // However the lists come, the household's line goes first
+      const view = listView(
+        [
+          own(listOf(1, onions(21, '1'), added(22, 'Apples'))),
+          shared(listOf(1, onions(1, '2'), item(2, { name: 'Garlic' }))),
+        ],
+        'item',
+        NOW,
+      )
+
+      expect(rows(view.toBuy)).toEqual([
+        'Apples · just you',
+        'Garlic',
+        'Onions · 2',
+        'onions · 1 · just you',
+      ])
+      expect(view.toBuy.map(({ scope }) => scope)).toEqual([
+        'me',
+        'household',
+        'household',
+        'me',
+      ])
+    })
+
+    it('checks off each list’s line on its own, counting both lists', () => {
+      const view = listView(
+        [
+          shared(listOf(1, onions(1, '2', true), item(2, { name: 'Garlic' }))),
+          own(listOf(1, onions(21, '1'), added(22, 'Apples', true))),
+        ],
+        'item',
+        NOW,
+      )
+
+      expect(rows(view.toBuy)).toEqual(['Garlic', 'onions · 1 · just you'])
+      expect(rows(view.done)).toEqual(['Apples · just you', 'Onions · 2'])
+      expect(view.total).toBe(4)
+      expect(view.gotEverything).toBe(false)
+    })
+
+    it('groups by meal, each plan’s meals their own, in time order', () => {
+      const lunch: MealTime = { date: '2026-10-13', slot: 'lunch' }
+      const breakfast: MealTime = { date: '2026-10-13', slot: 'breakfast' }
+      const view = listView(
+        [
+          // However the lists come, the household's goes first
+          own(
+            listOf(
+              2,
+              grouped(21, false, 'Onions'),
+              grouped(22, false, 'Bread', lunch),
+              added(23, 'Milk'),
+            ),
+          ),
+          shared(
+            listOf(
+              2,
+              grouped(1, false, 'Onions'),
+              grouped(2, false, 'Eggs', breakfast),
+              added(3, 'Foil'),
+            ),
+          ),
+        ],
+        'meal',
+        NOW,
+      )
 
       expect(
-        listView(list, 'dish', NOW, 'Added by you').groups?.map(g => g.title),
-      ).toEqual(['Added by you', 'Chili'])
-      expect(listView(list, 'item', NOW, 'Added by you').groups).toBeUndefined()
+        view.groups?.map(({ title, rows }) => [
+          title,
+          ...rows.map(({ item }) => item.name),
+        ]),
+      ).toEqual([
+        // What people added comes first, the household's list's first
+        ['Added by hand', 'Foil'],
+        ['Added by you · Just you', 'Milk'],
+        ['Breakfast tomorrow', 'Eggs'],
+        ['Lunch tomorrow · Just you', 'Bread'],
+        ['Dinner tomorrow', 'Onions'],
+        ['Dinner tomorrow · Just you', 'Onions'],
+      ])
+      expect(new Set(view.groups?.map(({ key }) => key)).size).toBe(6)
+    })
+
+    it('groups by dish, a dish on both plans twice, its own tagged', () => {
+      const view = listView(
+        [
+          own(
+            listOf(
+              2,
+              grouped(21, false, 'Onions'),
+              grouped(22, false, 'Rice', undefined, 'Biryani'),
+            ),
+          ),
+          shared(listOf(1, grouped(1, false, 'Onions'), added(2, 'Foil'))),
+        ],
+        'dish',
+        NOW,
+      )
+
+      expect(view.groups?.map(({ title }) => title)).toEqual([
+        'Added by hand',
+        'Biryani · Just you',
+        'Chili',
+        'Chili · Just you',
+      ])
+    })
+
+    it('copies the list as it’s shown, its own lines saying so', () => {
+      const parts = [
+        shared(listOf(1, { ...grouped(1, false, 'Onions'), amount: '2' })),
+        own(listOf(1, { ...grouped(21, false, 'Onions'), amount: '1' })),
+      ]
+
+      expect(listText(listView(parts, 'item', NOW))).toBe(
+        'Onions, 2\nOnions, 1 (just you)',
+      )
+      expect(listText(listView(parts, 'meal', NOW))).toBe(
+        'Dinner tomorrow\nOnions\n\nDinner tomorrow · Just you\nOnions (just you)',
+      )
     })
   })
 
@@ -111,29 +289,66 @@ describe('components/shopping-list/utils', () => {
       expect(putBack(item(1), 1)(items)).toBe(items)
     })
 
-    it('changes the items only of a list that shows', () => {
-      const loading: LoadedList = { key: 'me 0', status: 'loading' }
-      const noList = ready('me 0')
+    it('changes the items only of the plan’s list, when it shows', () => {
+      const loading: LoadedLists = { key: '0', status: 'loading' }
+      const noList = ready('0', { me: { planned: 0, changed: false } })
+      const both = ready('0', {
+        household: { list: listOf(1, item(1)), planned: 1, changed: false },
+        me: { list: listOf(1, item(21)), planned: 1, changed: false },
+      })
 
-      expect(withItems(loading, without(1))).toBe(loading)
-      expect(withItems(noList, without(1))).toBe(noList)
-      expect(withItems(ready('me 0', listOf(1, item(1))), without(1))).toEqual(
-        ready('me 0', listOf(1)),
+      expect(withItems(loading, 'me', without(1))).toBe(loading)
+      expect(withItems(noList, 'me', without(1))).toBe(noList)
+      expect(withItems(both, 'me', without(1))).toEqual(both)
+      expect(withItems(both, 'household', without(1))).toEqual(
+        ready('0', {
+          household: { list: listOf(1), planned: 1, changed: false },
+          me: { list: listOf(1, item(21)), planned: 1, changed: false },
+        }),
       )
     })
 
-    it('shows a list added to or made only while its plan’s shows', () => {
-      const shown = ready('me 0', listOf(1))
-      const list = listOf(2, item(1))
-
-      expect(withAdded(shown, 'household 0', list)).toBe(shown)
-      expect(withMade(shown, 'household 0', list, 'me')).toBe(shown)
-      expect(withAdded(shown, 'me 0', list)).toEqual(ready('me 0', list))
-      expect(withMade(shown, 'me 0', list, 'me')).toEqual({
-        key: 'me 0',
-        status: 'ready',
-        state: { list, planned: 2, changed: false, scope: 'me' },
+    it('shows a list added to or made only while the lists shown are still the ones loaded', () => {
+      const household = { list: listOf(1), planned: 3, changed: true }
+      const shown = ready('0', {
+        household,
+        me: { planned: 0, changed: false },
       })
+      const list = listOf(0, added(21))
+
+      expect(withAdded(shown, '1', 'me', list)).toBe(shown)
+      expect(withMade(shown, '1', 'me', list)).toBe(shown)
+      expect(withAdded(shown, '0', 'me', list)).toEqual(
+        ready('0', { household, me: { list, planned: 0, changed: false } }),
+      )
+      // An add leaves what's said of the plan, as the list isn't made again
+      expect(withAdded(shown, '0', 'household', listOf(0, added(2)))).toEqual(
+        ready('0', {
+          household: { ...household, list: listOf(0, added(2)) },
+          me: { planned: 0, changed: false },
+        }),
+      )
+      expect(withMade(shown, '0', 'household', listOf(4))).toEqual(
+        ready('0', {
+          household: { list: listOf(4), planned: 4, changed: false },
+          me: { planned: 0, changed: false },
+        }),
+      )
+    })
+
+    it('shows the list an add returns for a plan whose list couldn’t be loaded', () => {
+      const shown = ready('0', {
+        me: { planned: 0, changed: false },
+        failed: 'household',
+      })
+      const list = listOf(0, added(1))
+
+      expect(withAdded(shown, '0', 'household', list)).toEqual(
+        ready('0', {
+          household: { list, planned: 0, changed: false },
+          me: { planned: 0, changed: false },
+        }),
+      )
     })
   })
 })

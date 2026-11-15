@@ -2,7 +2,6 @@ import { createRef } from 'react'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AddItems } from './add-items'
-import type { PlanScopeName } from '@/schemas/household-schema'
 import type { ShoppingList, ShoppingListItem } from '@/schemas/types'
 
 const TODAY = '2026-10-24'
@@ -93,18 +92,35 @@ function holdAdd(done: () => Promise<unknown>) {
 
 let onAdded: jest.Mock
 
-function renderForm(list?: ShoppingList, scope: PlanScopeName = 'household') {
+// The form, adding to the household's list as shown, or out of a household
+// to the person's own, with their own list as shown when they're in one
+function renderForm(
+  list?: ShoppingList,
+  {
+    inHousehold = true,
+    mine,
+  }: { inHousehold?: boolean; mine?: ShoppingList } = {},
+) {
   onAdded = jest.fn()
-  render(
+  const shown = (shownList?: ShoppingList) => ({
+    list: shownList,
+    planned: 0,
+    changed: false,
+  })
+  const lists = inHousehold
+    ? { household: shown(list), me: shown(mine) }
+    : { me: shown(list) }
+  const { unmount } = render(
     <AddItems
-      scope={scope}
+      inHousehold={inHousehold}
       today={TODAY}
-      list={list}
+      lists={lists}
       onAdded={onAdded}
       fieldRef={createRef()}
     />,
   )
   return {
+    unmount,
     field: screen.getByRole('textbox', { name: 'Add to the list' }),
     // "Add" while there's one thing or none, "Add all 2" and so on for more
     addButton: screen.getByRole('button', { name: 'Add' }),
@@ -117,6 +133,8 @@ const sent = () =>
     .mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])
 
 const status = () => screen.getByRole('status')
+const field = () => screen.getByRole('textbox', { name: 'Add to the list' })
+const justForMe = () => screen.queryByRole('switch', { name: 'Just for me' })
 const microphone = () => screen.getByRole('button', { name: 'Dictate' })
 
 // What's written, as the things it'll add
@@ -129,6 +147,7 @@ const chip = (name: string) =>
   screen.getByRole('button', { name: `Don’t add ${name}` })
 
 beforeEach(() => {
+  localStorage.clear()
   answer = reply(201, { list: listOf(added(1, 'Milk')) })
   globalThis.fetch = jest.fn(() => answer()) as never
 })
@@ -139,8 +158,9 @@ afterEach(() => {
 })
 
 describe('components/shopping-list/add-items', () => {
-  it('adds to the list of the plan it’s given', async () => {
-    const { field, addButton } = renderForm(undefined, 'me')
+  it('adds to the person’s own list out of a household, with no choice of list', async () => {
+    const { field, addButton } = renderForm(undefined, { inHousehold: false })
+    expect(justForMe()).not.toBeInTheDocument()
 
     await userEvent.type(field, 'milk')
     await userEvent.click(addButton)
@@ -151,6 +171,58 @@ describe('components/shopping-list/add-items', () => {
         { from: TODAY, names: ['milk'], scope: 'me' },
       ],
     ])
+    expect(await screen.findByText('Added Milk.')).toBeInTheDocument()
+    expect(onAdded).toHaveBeenCalledWith('me', listOf(added(1, 'Milk')))
+  })
+
+  describe('in a household', () => {
+    it('adds to the household’s list until the person chooses just for them', async () => {
+      const { field } = renderForm()
+      const toggle = screen.getByRole('switch', { name: 'Just for me' })
+      expect(toggle).not.toBeChecked()
+      // A target big enough to tap
+      expect(toggle.closest('label')).toHaveClass('min-h-11')
+
+      await userEvent.type(field, 'bread{Enter}')
+
+      expect(sent()[0][1].scope).toBe('household')
+      expect(onAdded).toHaveBeenCalledWith('household', expect.anything())
+    })
+
+    it('adds just for the person, saying so, as each list has it', async () => {
+      // The household's list has milk, but their own doesn't yet
+      const milk = listOf(added(31, 'Milk'))
+      const { unmount } = renderForm(listOf(added(1, 'Milk')), {
+        mine: listOf(),
+      })
+      answer = reply(201, { list: milk })
+
+      await userEvent.click(screen.getByRole('switch', { name: 'Just for me' }))
+      await userEvent.type(field(), 'milk{Enter}')
+
+      expect(sent()[0][1].scope).toBe('me')
+      expect(
+        await screen.findByText('Added Milk, just for you.'),
+      ).toBeInTheDocument()
+      expect(onAdded).toHaveBeenCalledWith('me', milk)
+
+      // Once their own list has it too
+      unmount()
+      renderForm(listOf(), { mine: milk })
+      await userEvent.type(field(), 'milk{Enter}')
+      expect(
+        await screen.findByText('Milk is already on your own list.'),
+      ).toBeInTheDocument()
+    })
+
+    it('remembers just for the person in this browser', async () => {
+      const { unmount } = renderForm()
+      await userEvent.click(screen.getByRole('switch', { name: 'Just for me' }))
+      unmount()
+
+      renderForm()
+      expect(screen.getByRole('switch', { name: 'Just for me' })).toBeChecked()
+    })
   })
 
   it('adds one thing, keeping the field ready for the next', async () => {
@@ -171,7 +243,7 @@ describe('components/shopping-list/add-items', () => {
       ],
     ])
     expect(await screen.findByText('Added Milk.')).toBeInTheDocument()
-    expect(onAdded).toHaveBeenCalledWith(listOf(added(1, 'Milk')))
+    expect(onAdded).toHaveBeenCalledWith('household', listOf(added(1, 'Milk')))
     expect(field).toHaveValue('')
     expect(field).toHaveFocus()
   })

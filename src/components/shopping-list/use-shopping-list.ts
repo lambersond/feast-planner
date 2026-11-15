@@ -1,12 +1,19 @@
 import { useState } from 'react'
+import {
+  isInHousehold,
+  listHeading,
+  listNotLoaded,
+  listParts,
+  plansChanged,
+  plansToMake,
+} from './both-lists'
 import { FAILED } from './constants'
-import { addedTitle } from './groups'
 import {
   checkShoppingItem,
   makeShoppingList,
   removeShoppingItem,
 } from './shopping-list-api'
-import { useLoadedList } from './use-loaded-list'
+import { useLoadedLists } from './use-loaded-lists'
 import { useRemovalFocus } from './use-removal-focus'
 import {
   checkedAs,
@@ -18,45 +25,51 @@ import {
   withMade,
   without,
 } from './utils'
-import { usePlanScope } from '@/hooks/plan-scope'
+import { useHouseholdState } from '@/hooks/household-state'
+import { notePlanScope, usePlanToLoad } from '@/hooks/plan-scope'
 import { useNow } from '@/hooks/use-now'
 import { errorMessage } from '@/utils/error-message'
 import { toDateKey } from '@/utils/meal-schedule'
-import type { Grouping, ItemsChange } from './types'
-import type { ShoppingList, ShoppingListItem } from '@/schemas/types'
+import type { Grouping, ItemsChange, ListItem } from './types'
+import type { PlanScopeName } from '@/schemas/household-schema'
+import type { ShoppingList } from '@/schemas/types'
 
 /**
- * The shopping list of the plan chosen, laid out as `grouping` says, and
- * the changes made to it, which show straight away and go back when they
- * can't be saved.
+ * The household's shopping list and the person's own, as one, laid out as
+ * `grouping` says, and the changes made to them, each to the list it's on,
+ * which show straight away and go back when they can't be saved. Out of a
+ * household, it's their own.
  */
 export function useShoppingList(grouping: Grouping) {
   const now = useNow()
   const today = toDateKey(now)
-  const plan = usePlanScope()
-  // The plan chosen, loaded again when the person joins or leaves a household
-  const loadKey = `${plan.scope} ${plan.householdChanges}`
-  const { scope } = plan
-  const [loaded, setLoaded] = useLoadedList(scope, today, loadKey)
+  // Loaded again when the person joins or leaves a household. The plan
+  // chosen on this device is for other pages: this one shows both.
+  const { householdChanges } = usePlanToLoad()
+  const loadKey = String(householdChanges)
+  const household = useHouseholdState()
+  const [loaded, setLoaded] = useLoadedLists(today, loadKey)
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string>()
   const [copied, setCopied] = useState(false)
   const { removing, ...refs } = useRemovalFocus()
 
-  // Another plan's list, just chosen, loads under the switch
-  const switching = loaded.key !== loadKey && loaded.status !== 'loading'
-  const shownKey = loaded.key
-  const state =
-    loaded.status === 'ready' && !switching ? loaded.state : undefined
-  const list = state?.list
-  // Changes go to the plan whose list shows
-  const listScope = state?.scope ?? scope
-  // On the household's list, what members added themselves is nobody's
-  const addedBy = addedTitle(listScope)
-  const view = listView(list, grouping, now, addedBy)
+  // The lists of before the person joined or left a household are no
+  // longer theirs, so the page waits for the next
+  const current = loaded.key === loadKey ? loaded : undefined
+  const lists = current?.status === 'ready' ? current.lists : undefined
+  const known =
+    household.status === 'ready' ? household.state.household : undefined
+  const inHousehold = lists ? isInHousehold(lists, known !== undefined) : false
+  const parts = lists ? listParts(lists, inHousehold) : []
+  const view = listView(parts, grouping, now)
+  const notLoaded =
+    current?.status === 'error'
+      ? current.message
+      : lists && listNotLoaded(lists, inHousehold)
 
-  const changeItems = (change: ItemsChange) => {
-    setLoaded(current => withItems(current, change))
+  const changeItems = (scope: PlanScopeName, change: ItemsChange) => {
+    setLoaded(shown => withItems(shown, scope, change))
   }
 
   // What was said about the last change goes once there's another
@@ -65,48 +78,61 @@ export function useShoppingList(grouping: Grouping) {
     setCopied(false)
   }
 
-  const toggle = async (item: ShoppingListItem) => {
+  const toggle = async (item: ListItem) => {
     const checked = !item.checked
     clearMessages()
-    changeItems(checkedAs(item.id, checked))
+    changeItems(item.scope, checkedAs(item.id, checked))
     try {
-      await checkShoppingItem(listScope, item.id, checked, today)
+      await checkShoppingItem(item.scope, item.id, checked, today)
     } catch (error_) {
-      changeItems(checkedAs(item.id, item.checked))
+      changeItems(item.scope, checkedAs(item.id, item.checked))
       setError(errorMessage(error_, FAILED.check))
     }
   }
 
-  // Off the list straight away, and back where it was if that fails
-  const remove = async (item: ShoppingListItem, button: HTMLButtonElement) => {
-    const at = list?.items.findIndex(other => other.id === item.id) ?? -1
+  // Off its list straight away, and back where it was if that fails
+  const remove = async (item: ListItem, button: HTMLButtonElement) => {
+    const items = lists?.[item.scope]?.list?.items ?? []
+    const at = items.findIndex(other => other.id === item.id)
+    const listed = items[at] ?? item
     clearMessages()
     removing(button)
-    changeItems(without(item.id))
+    changeItems(item.scope, without(item.id))
     try {
-      await removeShoppingItem(listScope, item.id)
+      await removeShoppingItem(item.scope, item.id)
     } catch (error_) {
-      changeItems(putBack(item, at))
+      changeItems(item.scope, putBack(listed, at))
       setError(errorMessage(error_, FAILED.remove))
     }
   }
 
   // The list an add returns, which it made when there wasn't one, unless
-  // another plan's list shows by then
-  const added = (addedTo: ShoppingList) => {
+  // the lists were loaded again by then
+  const added = (scope: PlanScopeName, list: ShoppingList) => {
     clearMessages()
-    setLoaded(current => withAdded(current, shownKey, addedTo))
+    setLoaded(shown => withAdded(shown, loadKey, scope, list))
   }
 
+  // Makes a plan's list again, showing it once it's made. It's the person's
+  // own when the household's was asked for, as after they left it on
+  // another device, which loads the lists again.
+  const makeList = async (asked: PlanScopeName) => {
+    const { list, scope } = await makeShoppingList(asked, today)
+    notePlanScope(asked, scope)
+    setLoaded(shown => withMade(shown, loadKey, scope, list))
+  }
+
+  // Makes each plan's list again, at once
   const make = async () => {
     setMaking(true)
     clearMessages()
-    try {
-      const made = await makeShoppingList(listScope, today)
-      setLoaded(current => withMade(current, shownKey, made, listScope))
-    } catch (error_) {
-      setError(errorMessage(error_, FAILED.make))
-    }
+    const results = await Promise.allSettled(
+      plansToMake(parts).map(scope => makeList(scope)),
+    )
+    const failed = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    )
+    if (failed) setError(errorMessage(failed.reason, FAILED.make))
     setMaking(false)
   }
 
@@ -122,15 +148,14 @@ export function useShoppingList(grouping: Grouping) {
   }
 
   return {
-    now,
     today,
-    plan,
-    loaded,
-    switching,
-    state,
-    listScope,
-    addedBy,
+    loading: !current || current.status === 'loading',
+    lists,
+    notLoaded,
+    inHousehold,
+    heading: listHeading(parts, known, now),
     view,
+    changedNote: plansChanged(parts),
     making,
     error,
     copied,

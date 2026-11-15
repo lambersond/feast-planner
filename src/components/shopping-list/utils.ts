@@ -1,3 +1,4 @@
+import { partItems, plannedMeals } from './both-lists'
 import {
   byItem,
   canGroup,
@@ -6,58 +7,62 @@ import {
   groupsByMeal,
   itemLine,
 } from './groups'
-import { mealCount, throughDay } from '@/utils/meal-schedule'
-import type { Grouping, ItemsChange, ListView, LoadedList } from './types'
+import type {
+  Grouping,
+  ItemsChange,
+  ListItem,
+  ListPart,
+  ListView,
+  LoadedLists,
+} from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { ShoppingList, ShoppingListItem } from '@/schemas/types'
+import type {
+  ShoppingList,
+  ShoppingListItem,
+  ShoppingListState,
+} from '@/schemas/types'
 
-/**
- * How many meals the list is for, and through when. Under whose list it is,
- * it needn't say "For" again.
- */
-export const mealsFor = (list: ShoppingList, now: Date, underOwner: boolean) =>
-  `${underOwner ? '' : 'For '}${mealCount(list.meals)} ${throughDay(list.lastDay, now)}`
-
-/** Why the list could do with being made again, once its plan's changed. */
-export const planChanged = (scope: PlanScopeName) =>
-  `${scope === 'household' ? 'The household’s' : 'Your'} meal plan has changed since this list was made. Updating it keeps the checks, except on things the new meals need.`
-
-// The meals or dishes of a list that can be grouped, as chosen
-function groupsIn(
-  items: ShoppingListItem[],
-  grouping: Grouping,
-  now: Date,
-  addedBy: string,
-) {
-  if (grouping === 'meal') return groupsByMeal(items, now, addedBy)
-  if (grouping === 'dish') return groupsByDish(items, addedBy)
+// The meals or dishes of lists that can be grouped, as chosen
+function groupsIn(items: ListItem[], grouping: Grouping, now: Date) {
+  if (grouping === 'meal') return groupsByMeal(items, now)
+  if (grouping === 'dish') return groupsByDish(items)
 }
 
+// Things from recipes, without what each meal and dish needs of them, as
+// on a list made before it could be grouped
+const madeBeforeGrouping = (items: ShoppingListItem[] = []) =>
+  items.some(item => !item.custom) && !canGroup(items)
+
 /**
- * What the list shows, grouped as chosen when it can be, with what people
- * added themselves under `addedBy`.
+ * What the lists show as one, grouped as chosen when they can be: each
+ * thing on each list, the household's before the person's own where
+ * they're alike.
  */
 export function listView(
-  list: ShoppingList | undefined,
+  parts: ListPart[],
   grouping: Grouping,
   now: Date,
-  addedBy: string,
 ): ListView {
-  const items = list?.items ?? []
+  const items = partItems(parts)
+  const meals = plannedMeals(parts)?.meals ?? 0
   const toBuy = byItem(items.filter(item => !item.checked))
-  // A list of only what people added has nothing to group by
+  // Lists of only what people added have nothing to group by
   const fromRecipes = items.some(item => !item.custom)
-  const groupable = fromRecipes && canGroup(items)
-  const groups = groupable ? groupsIn(items, grouping, now, addedBy) : undefined
+  // Grouped only when every list can be, so nothing's left out of a group
+  const groupable =
+    fromRecipes &&
+    !parts.some(({ state }) => madeBeforeGrouping(state.list?.items))
+  const groups = groupable ? groupsIn(items, grouping, now) : undefined
   const listed = items.length > 0
 
   return {
     toBuy,
     done: byItem(items.filter(item => item.checked)),
+    total: items.length,
     fromRecipes,
     // Nothing planned, and nothing added
-    empty: !list || (list.meals === 0 && items.length === 0),
-    noIngredients: (list?.meals ?? 0) > 0 && !fromRecipes,
+    empty: meals === 0 && !listed,
+    noIngredients: meals > 0 && !fromRecipes,
     madeBeforeGrouping: fromRecipes && grouping !== 'item' && !groupable,
     groups,
     aToZ: listed && !groups,
@@ -69,25 +74,19 @@ export function listView(
 export const listText = ({ groups, toBuy }: ListView) =>
   groups
     ? groupedText(groups)
-    : toBuy.map(item => itemLine(item.name, item.amount)).join('\n')
+    : toBuy.map(item => itemLine(item, item.amount)).join('\n')
 
-/** The list shown with its items changed, when there's a list shown. */
-export const withItems = (
-  loaded: LoadedList,
+/** The lists shown with one plan's items changed, when its list shows. */
+export function withItems(
+  loaded: LoadedLists,
+  scope: PlanScopeName,
   change: ItemsChange,
-): LoadedList =>
-  loaded.status === 'ready' && loaded.state.list
-    ? {
-        ...loaded,
-        state: {
-          ...loaded.state,
-          list: {
-            ...loaded.state.list,
-            items: change(loaded.state.list.items),
-          },
-        },
-      }
-    : loaded
+): LoadedLists {
+  const state = loaded.status === 'ready' ? loaded.lists[scope] : undefined
+  if (loaded.status !== 'ready' || !state?.list) return loaded
+  const list = { ...state.list, items: change(state.list.items) }
+  return { ...loaded, lists: { ...loaded.lists, [scope]: { ...state, list } } }
+}
 
 /** Checks an item off, or back on. */
 export const checkedAs =
@@ -109,27 +108,50 @@ export const putBack =
       ? items
       : items.toSpliced(Math.max(at, 0), 0, item)
 
-/** Shows the list an add returns, unless another plan's list shows by then. */
-export const withAdded = (
-  loaded: LoadedList,
+// The lists shown with a plan's as it is now, unless they were loaded again
+// since `key`'s. Once it's there, it's no longer said it couldn't be loaded.
+function withList(
+  loaded: LoadedLists,
   key: string,
-  list: ShoppingList,
-): LoadedList =>
-  loaded.status === 'ready' && loaded.key === key
-    ? { ...loaded, state: { ...loaded.state, list } }
-    : loaded
-
-/** Shows the list just made, unless another plan's list shows by then. */
-export const withMade = (
-  loaded: LoadedList,
-  key: string,
-  made: ShoppingList,
   scope: PlanScopeName,
-): LoadedList =>
-  loaded.key === key
-    ? {
-        key,
-        status: 'ready',
-        state: { list: made, planned: made.meals, changed: false, scope },
-      }
-    : loaded
+  state: ShoppingListState,
+): LoadedLists {
+  if (loaded.status !== 'ready' || loaded.key !== key) return loaded
+  const { failed } = loaded.lists
+  return {
+    ...loaded,
+    lists: {
+      ...loaded.lists,
+      [scope]: state,
+      failed: failed === scope ? undefined : failed,
+    },
+  }
+}
+
+/**
+ * Shows the list of the plan an add returns, which it made when there
+ * wasn't one, unless the lists were loaded again since.
+ */
+export function withAdded(
+  loaded: LoadedLists,
+  key: string,
+  scope: PlanScopeName,
+  list: ShoppingList,
+): LoadedLists {
+  const shown = loaded.status === 'ready' ? loaded.lists[scope] : undefined
+  const state = { planned: list.meals, changed: false, ...shown, list }
+  return withList(loaded, key, scope, state)
+}
+
+/** Shows a plan's list just made, unless the lists were loaded again since. */
+export const withMade = (
+  loaded: LoadedLists,
+  key: string,
+  scope: PlanScopeName,
+  made: ShoppingList,
+): LoadedLists =>
+  withList(loaded, key, scope, {
+    list: made,
+    planned: made.meals,
+    changed: false,
+  })

@@ -2,6 +2,7 @@
 
 import { useId } from 'react'
 import { Mic, Plus } from 'lucide-react'
+import { JustForMeSwitch } from './just-for-me-switch'
 import { ToAdd } from './to-add'
 import { useAddItems } from './use-add-items'
 import { Alert, Button, Input } from '@/components/common'
@@ -9,11 +10,13 @@ import type { AddItemsProps } from './types'
 
 /**
  * Adds things to the shopping list that no recipe needs, typed or said, one
- * or several at once.
+ * or several at once: in a household, to its list, or just for the person.
  */
 export function AddItems(props: Readonly<AddItemsProps>) {
   const fieldId = useId()
   const {
+    justForMe,
+    chooseJustForMe,
     text,
     names,
     rest,
@@ -71,6 +74,9 @@ export function AddItems(props: Readonly<AddItemsProps>) {
           {names.length > 1 ? `Add all ${names.length}` : 'Add'}
         </Button>
       </div>
+      {props.inHousehold && (
+        <JustForMeSwitch on={justForMe} onChange={chooseJustForMe} />
+      )}
       {names.length > 1 && (
         <ToAdd
           names={names}

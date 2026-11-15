@@ -35,14 +35,21 @@ function newlyOn(
   )
 }
 
-/** What to say once things are added, comparing the list before and after. */
+/**
+ * What to say once things are added, comparing the list before and after,
+ * and saying so when they went on the person's own list, `justForYou`,
+ * rather than the household's.
+ */
 export function addedMessage(
   names: string[],
   before: ShoppingList | undefined,
   after: ShoppingList,
+  justForYou = false,
 ) {
   const added = newlyOn(names, before, after).map(item => item.name)
-  if (added.length > 0) return `Added ${thingsPhrase(added)}.`
+  if (added.length > 0) {
+    return `Added ${thingsPhrase(added)}${justForYou ? ', just for you' : ''}.`
+  }
 
   // As the list has them, which can differ from how they were written
   const already = names.map(
@@ -50,7 +57,8 @@ export function addedMessage(
       after.items.find(item => item.custom && sameName(item.name, name))
         ?.name ?? name,
   )
-  return `${thingsPhrase(already)} ${already.length === 1 ? 'is' : 'are'} already on the list.`
+  const list = justForYou ? 'your own list' : 'the list'
+  return `${thingsPhrase(already)} ${already.length === 1 ? 'is' : 'are'} already on ${list}.`
 }
 
 /** Said after an add that left some of what was written for the next. */
