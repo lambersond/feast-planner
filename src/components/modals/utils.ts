@@ -1,3 +1,4 @@
+import { failureMessage } from '@/utils/error-message'
 import { listOf } from '@/utils/list-of'
 import { saysWhy } from '@/utils/meal-plan-api'
 import type { MealTime } from '@/utils/types'
@@ -34,9 +35,12 @@ export function joinNote(already: boolean, others: string[]) {
   return 'Nothing else is planned for this meal yet.'
 }
 
-/** What to say when planning a meal fails: the API's reason, or `fallback`. */
+/**
+ * What to say when planning a meal fails: the API's reason, that it's
+ * offline, or `fallback`.
+ */
 export function planFailure(error: unknown, fallback: string) {
-  return saysWhy(error) ? error.message : fallback
+  return saysWhy(error) ? error.message : failureMessage(error, fallback)
 }
 
 /** A label in quotes, such as "“quick”". */

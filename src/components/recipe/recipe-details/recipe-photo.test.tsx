@@ -436,14 +436,14 @@ describe('components/recipe/recipe-details/recipe-photo', () => {
     expect(button('Choose a photo')).toHaveFocus()
   })
 
-  it('says to check the connection when the photo can’t be sent', async () => {
+  it('says it’s offline when the photo can’t be sent for want of a connection', async () => {
     globalThis.fetch = jest.fn().mockRejectedValue(new TypeError('Offline'))
     renderPhoto()
 
     choosePhoto()
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The photo couldn’t be saved. Check your connection.',
+      'You’re offline. Try again once you’re connected.',
     )
     expect(button('Try again')).toBeInTheDocument()
   })

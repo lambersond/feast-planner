@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# the service worker, as `next build` builds it from src/service-worker
+/public/sw.js
+/public/sw.js.map

@@ -145,6 +145,32 @@ describe('components/shopping-list/utils', () => {
       expect(listView([...parts], grouping, NOW)).toMatchObject(view)
     })
 
+    it('groups what people added in the order it was added, what’s waiting to be added after', () => {
+      const waiting = (id: number, name: string) => ({
+        ...added(id, name),
+        waiting: true,
+        adding: true,
+      })
+      const parts = [
+        theirs(
+          listOf(
+            1,
+            grouped(1),
+            waiting(-21, 'Bread'),
+            added(3, 'Foil'),
+            waiting(-22, 'Jam'),
+            added(2, 'Milk'),
+          ),
+        ),
+      ]
+
+      expect(
+        listView(parts, 'dish', NOW).groups?.[0].rows.map(
+          ({ item }) => item.name,
+        ),
+      ).toEqual(['Milk', 'Foil', 'Bread', 'Jam'])
+    })
+
     it('groups only a list that can be grouped, as chosen', () => {
       const parts = [theirs(listOf(1, grouped(1), added(2)))]
 

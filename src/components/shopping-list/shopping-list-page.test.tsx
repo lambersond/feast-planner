@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { redirect } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { ShoppingListPage } from './shopping-list-page'
 import { resetHouseholdState } from '@/hooks/household-state'
@@ -193,6 +194,32 @@ const changes = () =>
     )
 
 describe('components/shopping-list', () => {
+  it('sends someone who isn’t signed in home', () => {
+    jest
+      .mocked(useSession)
+      .mockReturnValue({ status: 'unauthenticated' } as never)
+
+    render(<ShoppingListPage />)
+
+    expect(redirect).toHaveBeenCalledWith('/')
+  })
+
+  it('sends nobody away offline, when who’s signed in can’t be checked', () => {
+    jest
+      .mocked(useSession)
+      .mockReturnValue({ status: 'unauthenticated' } as never)
+    jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+    try {
+      render(<ShoppingListPage />)
+
+      expect(redirect).not.toHaveBeenCalled()
+      expect(screen.getByRole('status')).toBeInTheDocument()
+    } finally {
+      jest.restoreAllMocks()
+    }
+  })
+
   it('shows the list, as of today', async () => {
     render(<ShoppingListPage />)
 

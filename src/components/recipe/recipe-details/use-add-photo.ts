@@ -9,6 +9,7 @@ import {
   uploadRecipePhoto,
 } from '../utils/recipe-photo'
 import { useDataApis } from '@/hooks/use-recipes'
+import { failureMessage } from '@/utils/error-message'
 import { PhotoError } from '@/utils/shrink-photo'
 import type { Adding } from './types'
 import type { PickedPhoto } from '../utils/types'
@@ -16,7 +17,10 @@ import type { PickedPhoto } from '../utils/types'
 function problemWith(error: unknown) {
   return error instanceof PhotoError || error instanceof PhotoUploadError
     ? error.message
-    : 'The photo couldn’t be saved. Check your connection.'
+    : failureMessage(
+        error,
+        'The photo couldn’t be saved. Check your connection.',
+      )
 }
 
 /**

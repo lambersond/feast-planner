@@ -52,8 +52,8 @@ type Api = {
   plannedOn?: PlanScopeName
   /** What was had lately. */
   history?: RecentMeal[]
-  /** How adding answers. */
-  addStatus?: number
+  /** How adding answers, or that it can't reach the network. */
+  addStatus?: number | 'offline'
 }
 
 const json = (body: unknown, status = 200) =>
@@ -78,6 +78,9 @@ function mockApi({
       return json({ meals: planned, scope: plannedOn })
     }
     if (url === '/api/meal-plan' && init?.method === 'POST') {
+      if (addStatus === 'offline') {
+        return Promise.reject(new TypeError('Failed to fetch'))
+      }
       if (addStatus >= 400) {
         return json(
           { error: 'NOT_FOUND', message: 'That one’s gone.' },
@@ -297,19 +300,26 @@ describe('components/modals/add-dish-modal', () => {
   it.each([
     [500, 'That dish couldn’t be added. Try again.'],
     [404, 'That one’s gone.'],
-  ])('says when the dish couldn’t be added (%s)', async (status, message) => {
-    const dialog = await openChooser({ addStatus: status })
+    ['offline', 'You’re offline. Try again once you’re connected.'],
+  ] as const)(
+    'says when the dish couldn’t be added (%s)',
+    async (status, message) => {
+      const dialog = await openChooser({ addStatus: status })
+      if (status === 'offline') {
+        jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      }
 
-    await userEvent.click(
-      within(dialog.getByRole('list', { name: 'Your recipes' })).getByRole(
-        'button',
-        { name: 'Add Rice' },
-      ),
-    )
+      await userEvent.click(
+        within(dialog.getByRole('list', { name: 'Your recipes' })).getByRole(
+          'button',
+          { name: 'Add Rice' },
+        ),
+      )
 
-    expect(await dialog.findByRole('alert')).toHaveTextContent(message)
-    expect(
-      screen.getByRole('dialog', { name: 'Add a dish' }),
-    ).toBeInTheDocument()
-  })
+      expect(await dialog.findByRole('alert')).toHaveTextContent(message)
+      expect(
+        screen.getByRole('dialog', { name: 'Add a dish' }),
+      ).toBeInTheDocument()
+    },
+  )
 })

@@ -61,6 +61,13 @@ export function byItem(items: ListItem[]) {
   )
 }
 
+// In the order they were added: by the server's ids, which count up, and
+// after them what was added offline and is waiting to sync, whose ids
+// count down from below zero
+const addedOrder = (a: ListItem, b: ListItem) =>
+  Number(a.adding ?? false) - Number(b.adding ?? false) ||
+  Math.abs(a.id) - Math.abs(b.id)
+
 // What people added themselves, first, the household's list's then the
 // person's own, each in the order it was added, under what's said of it.
 // It's for no meal or dish, so each list's is a group of its own.
@@ -68,7 +75,7 @@ function addedGroups(items: ListItem[]): ListGroup[] {
   return PLANS.flatMap(scope => {
     const added = items
       .filter(item => item.custom && item.scope === scope)
-      .toSorted((a, b) => a.id - b.id)
+      .toSorted(addedOrder)
     if (added.length === 0) return []
     return [
       {

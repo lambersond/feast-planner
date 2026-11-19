@@ -1,6 +1,7 @@
 import { type ChangeEvent, useState } from 'react'
 import { tooBigToRead } from './utils'
 import { PHOTO_LIMITS } from '@/constants'
+import { failureMessage } from '@/utils/error-message'
 import { PhotoError, shrinkPhoto } from '@/utils/shrink-photo'
 import type { ImportedRecipe, Photo, PhotoImportProps } from './types'
 
@@ -81,8 +82,13 @@ export function usePhotoImport({
         return
       }
       setError(body.message ?? 'That photo couldn’t be read. Try again.')
-    } catch {
-      setError('Feast Planner couldn’t be reached. Check your connection.')
+    } catch (error) {
+      setError(
+        failureMessage(
+          error,
+          'Feast Planner couldn’t be reached. Check your connection.',
+        ),
+      )
     } finally {
       setReading(false)
       onReading?.(false)

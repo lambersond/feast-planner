@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { PhotoUploadError, uploadRecipePhoto } from '../utils/recipe-photo'
+import { failureMessage } from '@/utils/error-message'
 import type { PickedPhoto } from '../utils/types'
 import type { RecipeData } from '@/schemas/recipe-schema'
 import type { RecipeDetail } from '@/schemas/types'
@@ -66,7 +67,14 @@ export function useSaveRecipe(
       if (signal.aborted) return
       // Nothing's saved, and a photo that wasn't added is still there to try
       if (error instanceof PhotoUploadError) setPhotoError(error.message)
-      else setSaveError("The recipe couldn't be saved. Check your connection.")
+      else {
+        setSaveError(
+          failureMessage(
+            error,
+            "The recipe couldn't be saved. Check your connection.",
+          ),
+        )
+      }
     }
   }
 

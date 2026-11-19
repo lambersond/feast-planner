@@ -509,10 +509,23 @@ export function PrivacyPolicy() {
         <p>
           Opening Feast Planner adds a small script to your browser, Feast
           Planner’s service worker. It shows the notifications you turn on, and
-          keeps one page, which it shows when you’re offline. It keeps nothing
-          about you, and sends nothing of its own, except, on a device you’ve
-          turned notifications on for, the new address your browser’s push
-          service gives it, so they keep coming.
+          keeps Feast Planner’s own code, the same for everyone, so it opens
+          without a connection. It sends nothing of its own, except the changes
+          to your shopping list made offline, once you’re connected again, even
+          with Feast Planner closed where your browser allows it, and, on a
+          device you’ve turned notifications on for, the new address your
+          browser’s push service gives it, so they keep coming.
+        </p>
+        <p>
+          So you can use Feast Planner offline, it also keeps copies of what you
+          see on your device: your account’s details, such as your name and
+          email address, your recipes, your meal plan, your shopping list, your
+          household’s details and the photos you’ve seen, and the recipes
+          planned for the week ahead, with their photos, even those you haven’t
+          opened. Changes to your shopping list made offline are kept there too,
+          until they’re sent. They stay on that device. Signing out deletes
+          them, and someone else who signs in on the device never sees them, as
+          they’re deleted first.
         </p>
         <p>
           Installing Feast Planner as an app is done by your browser, and sends
@@ -667,7 +680,12 @@ export function PrivacyPolicy() {
           public recipe can share it too.
         </p>
         <p>
-          {`On ${POLICY_DATE}, Feast Planner began to offer a daily reminder of the day’s meals, which keeps the hour and time zone it comes at, the last day it was sent, and when it was turned on and last changed.`}
+          On November 11, 2026, Feast Planner began to offer a daily reminder of
+          the day’s meals, which keeps the hour and time zone it comes at, the
+          last day it was sent, and when it was turned on and last changed.
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, Feast Planner’s service worker began to keep copies of what you see on your device, so you can use Feast Planner offline, until you sign out, and to send the changes to your shopping list made offline once you’re connected again.`}
         </p>
       </Section>
 

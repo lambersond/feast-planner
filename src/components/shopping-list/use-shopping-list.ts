@@ -13,6 +13,7 @@ import {
   makeShoppingList,
   removeShoppingItem,
 } from './shopping-list-api'
+import { useListOutbox } from './use-list-outbox'
 import { useLoadedLists } from './use-loaded-lists'
 import { useRemovalFocus } from './use-removal-focus'
 import {
@@ -25,6 +26,7 @@ import {
   withMade,
   without,
 } from './utils'
+import { withWaiting } from './waiting'
 import { useHouseholdState } from '@/hooks/household-state'
 import { notePlanScope, usePlanToLoad } from '@/hooks/plan-scope'
 import { useNow } from '@/hooks/use-now'
@@ -37,8 +39,9 @@ import type { ShoppingList } from '@/schemas/types'
 /**
  * The household's shopping list and the person's own, as one, laid out as
  * `grouping` says, and the changes made to them, each to the list it's on,
- * which show straight away and go back when they can't be saved. Out of a
- * household, it's their own.
+ * which show straight away and go back when they can't be saved. Offline,
+ * checks and removes are kept on the device to send once there's a
+ * connection, showing as waiting. Out of a household, it's their own.
  */
 export function useShoppingList(grouping: Grouping) {
   const now = useNow()
@@ -48,11 +51,12 @@ export function useShoppingList(grouping: Grouping) {
   const { householdChanges } = usePlanToLoad()
   const loadKey = String(householdChanges)
   const household = useHouseholdState()
-  const [loaded, setLoaded] = useLoadedLists(today, loadKey)
+  const [loaded, setLoaded, catchUp] = useLoadedLists(today, loadKey)
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string>()
   const [copied, setCopied] = useState(false)
   const { removing, ...refs } = useRemovalFocus()
+  const outbox = useListOutbox()
 
   // The lists of before the person joined or left a household are no
   // longer theirs, so the page waits for the next
@@ -61,7 +65,9 @@ export function useShoppingList(grouping: Grouping) {
   const known =
     household.status === 'ready' ? household.state.household : undefined
   const inHousehold = lists ? isInHousehold(lists, known !== undefined) : false
-  const parts = lists ? listParts(lists, inHousehold) : []
+  // With the changes waiting on the device to sync
+  const shown = lists && withWaiting(lists, outbox.waiting)
+  const parts = shown ? listParts(shown, inHousehold) : []
   const view = listView(parts, grouping, now)
   const notLoaded =
     current?.status === 'error'
@@ -83,7 +89,19 @@ export function useShoppingList(grouping: Grouping) {
     clearMessages()
     changeItems(item.scope, checkedAs(item.id, checked))
     try {
-      await checkShoppingItem(item.scope, item.id, checked, today)
+      await outbox.save(
+        {
+          kind: 'check',
+          scope: item.scope,
+          itemId: item.id,
+          checked,
+          from: today,
+        },
+        async () => {
+          await checkShoppingItem(item.scope, item.id, checked, today)
+          catchUp()
+        },
+      )
     } catch (error_) {
       changeItems(item.scope, checkedAs(item.id, item.checked))
       setError(errorMessage(error_, FAILED.check))
@@ -99,7 +117,13 @@ export function useShoppingList(grouping: Grouping) {
     removing(button)
     changeItems(item.scope, without(item.id))
     try {
-      await removeShoppingItem(item.scope, item.id)
+      await outbox.save(
+        { kind: 'remove', scope: item.scope, itemId: item.id, from: today },
+        async () => {
+          await removeShoppingItem(item.scope, item.id, today)
+          catchUp()
+        },
+      )
     } catch (error_) {
       changeItems(item.scope, putBack(listed, at))
       setError(errorMessage(error_, FAILED.remove))
@@ -111,6 +135,7 @@ export function useShoppingList(grouping: Grouping) {
   const added = (scope: PlanScopeName, list: ShoppingList) => {
     clearMessages()
     setLoaded(shown => withAdded(shown, loadKey, scope, list))
+    catchUp()
   }
 
   // Makes a plan's list again, showing it once it's made. It's the person's
@@ -120,6 +145,7 @@ export function useShoppingList(grouping: Grouping) {
     const { list, scope } = await makeShoppingList(asked, today)
     notePlanScope(asked, scope)
     setLoaded(shown => withMade(shown, loadKey, scope, list))
+    catchUp()
   }
 
   // Makes each plan's list again, at once

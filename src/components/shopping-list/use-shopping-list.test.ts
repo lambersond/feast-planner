@@ -2,8 +2,19 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { useShoppingList } from './use-shopping-list'
 import { resetHouseholdState } from '@/hooks/household-state'
 import { forgetPlanScope } from '@/hooks/plan-scope'
+import { watchConnection } from '@/utils/connectivity-store'
 import { householdState } from '@/utils/household-fixtures'
+import {
+  clearOutbox,
+  keepChange,
+  sendFromHere,
+} from '@/utils/shopping-list-outbox/outbox'
 import type { HouseholdState, ShoppingList } from '@/schemas/types'
+
+// Signed in, as the list's page is only shown to someone who is
+jest.mock('next-auth/react', () => ({
+  useSession: () => ({ status: 'authenticated', data: { user: { id: 7 } } }),
+}))
 
 const onions = (id: number, amount: string, custom = false) => ({
   id,
@@ -73,7 +84,8 @@ const calls = () =>
     .mock.calls.filter(([url]) => url !== '/api/household')
     .map(([url, init]) => callOf(String(url), init))
 
-beforeEach(() => {
+beforeEach(async () => {
+  await clearOutbox()
   resetHouseholdState()
   forgetPlanScope()
   household = IN_A_HOUSEHOLD
@@ -112,6 +124,16 @@ const tabBack = () =>
 const lines = (result: { current: ReturnType<typeof useShoppingList> }) =>
   result.current.view.toBuy.map(
     ({ name, amount, scope }) => `${name} ${amount} ${scope}`,
+  )
+
+// What shows of each line: its name, plan, and whether it's checked
+// off or waiting to sync
+const shown = (result: { current: ReturnType<typeof useShoppingList> }) =>
+  [...result.current.view.toBuy, ...result.current.view.done].map(
+    ({ id, scope, checked, waiting }) =>
+      [id, scope, checked && 'checked', waiting && 'waiting']
+        .filter(Boolean)
+        .join(' '),
   )
 
 describe('components/shopping-list/use-shopping-list', () => {
@@ -256,6 +278,30 @@ describe('components/shopping-list/use-shopping-list', () => {
     expect(result.current.making).toBe(false)
   })
 
+  it('loads the lists again once it’s made them, for the copy saved of them, which shows offline, to have them', async () => {
+    replies['GET me'] = { body: { planned: 1, changed: false, scope: 'me' } }
+    replies['POST me'] = {
+      status: 201,
+      body: { list: listOf(onions(21, '1')) },
+    }
+    jest.useFakeTimers()
+
+    try {
+      const { result } = renderList()
+      await waitFor(() => expect(lines(result)).toHaveLength(2))
+      expect(calls()).toEqual(['GET household', 'GET me', 'POST me'])
+      replies['GET me'] = {
+        body: { list: listOf(onions(21, '1')), planned: 1, changed: false },
+      }
+
+      await act(() => jest.advanceTimersByTimeAsync(2000))
+
+      expect(calls().slice(3)).toEqual(['GET household', 'GET me'])
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('says when a list couldn’t be made again, showing the other made', async () => {
     const { result } = renderList()
     await waitFor(() => expect(lines(result)).toHaveLength(2))
@@ -311,6 +357,26 @@ describe('components/shopping-list/use-shopping-list', () => {
     expect(result.current.view.toBuy[0].own).toBe(false)
   })
 
+  it('loads the lists again once changes saved online settle, for the copy saved of them, which shows offline, to have them', async () => {
+    jest.useFakeTimers()
+
+    try {
+      const { result } = renderList()
+      await waitFor(() => expect(lines(result)).toHaveLength(2))
+      await act(() => result.current.toggle(result.current.view.toBuy[0]))
+      await act(() => jest.advanceTimersByTimeAsync(1000))
+      await act(() => result.current.toggle(result.current.view.toBuy[0]))
+      await act(() => jest.advanceTimersByTimeAsync(1999))
+      expect(calls().slice(2)).toEqual(['PATCH household', 'PATCH me'])
+
+      await act(() => jest.advanceTimersByTimeAsync(1))
+
+      expect(calls().slice(4)).toEqual(['GET household', 'GET me'])
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('checks off and removes each thing on the list it’s on', async () => {
     replies['GET household'] = {
       body: {
@@ -344,5 +410,179 @@ describe('components/shopping-list/use-shopping-list', () => {
     ])
     expect(lines(result)).toEqual(['Onions 2 household'])
     expect(result.current.view.done.map(({ scope }) => scope)).toEqual(['me'])
+  })
+
+  describe('offline', () => {
+    // The lists, with a thing added to each
+    beforeEach(() => {
+      for (const scope of ['household', 'me'] as const) {
+        const id = scope === 'me' ? 21 : 1
+        replies[`GET ${scope}`] = {
+          body: {
+            list: listOf(onions(id, '2'), onions(id + 1, '', true)),
+            planned: 2,
+            changed: false,
+            scope,
+          },
+        }
+      }
+    })
+
+    it('keeps checks and removes on the device, showing them waiting, and sends them in turn once it’s back', async () => {
+      let online = false
+      jest.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
+      const { result } = renderList()
+      await waitFor(() => expect(result.current.view.toBuy).toHaveLength(4))
+      const [, shared, own] = result.current.view.toBuy
+
+      await act(() => result.current.toggle(own))
+      await act(() =>
+        result.current.remove(shared, document.createElement('button')),
+      )
+
+      expect(calls().slice(2)).toEqual([])
+      expect(shown(result)).toEqual([
+        '1 household',
+        '22 me',
+        '21 me checked waiting',
+      ])
+      expect(result.current.error).toBeUndefined()
+
+      // Back online, the lists load again as the server has them now
+      online = true
+      replies['GET household'] = {
+        body: { list: listOf(onions(1, '2')), planned: 2, changed: false },
+      }
+      replies['GET me'] = {
+        body: {
+          list: listOf(
+            { ...onions(21, '2'), checked: true },
+            onions(22, '', true),
+          ),
+          planned: 2,
+          changed: false,
+        },
+      }
+      await act(() => sendFromHere(7))
+
+      expect(calls().slice(2)).toEqual([
+        'PATCH me',
+        'DELETE household',
+        'GET household',
+        'GET me',
+      ])
+      expect(shown(result)).toEqual(['1 household', '22 me', '21 me checked'])
+      jest.restoreAllMocks()
+    })
+
+    it('leaves out someone else’s changes waiting on the device, sending the person’s own straight away', async () => {
+      // As kept by whoever was signed in here before
+      await keepChange({
+        kind: 'check',
+        scope: 'me',
+        itemId: 21,
+        checked: true,
+        from: '2026-10-12',
+        userId: 8,
+        at: 0,
+      })
+      const { result } = renderList()
+      await waitFor(() => expect(result.current.view.toBuy).toHaveLength(4))
+      expect(shown(result)).toContain('21 me')
+
+      await act(() => result.current.toggle(result.current.view.toBuy[0]))
+
+      expect(calls().slice(2)).toEqual(['PATCH household'])
+      expect(shown(result)).toContain('1 household checked')
+    })
+
+    it('keeps a check whose connection fails as it’s sent, as it shows, without saying it failed', async () => {
+      const { result } = renderList()
+      await waitFor(() => expect(result.current.view.toBuy).toHaveLength(4))
+      // Sent, and tried again straight away, as the browser says it's online
+      jest
+        .mocked(globalThis.fetch)
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      // As the app follows its requests, so it knows it's offline now
+      const stopWatching = watchConnection()
+
+      await act(() => result.current.toggle(result.current.view.toBuy[2]))
+      await settle()
+      stopWatching()
+
+      expect(shown(result)).toContain('21 me checked waiting')
+      expect(result.current.error).toBeUndefined()
+    })
+
+    it('sends what’s waiting with the next change once the site answers again, though only a failed request said it couldn’t be reached', async () => {
+      const { result } = renderList()
+      await waitFor(() => expect(result.current.view.toBuy).toHaveLength(4))
+      // A request dropped, and its retry, while the browser still says it's
+      // online
+      jest
+        .mocked(globalThis.fetch)
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      const stopWatching = watchConnection()
+      await act(() => result.current.toggle(result.current.view.toBuy[2]))
+      await settle()
+      expect(shown(result)).toContain('21 me checked waiting')
+
+      await act(() => result.current.toggle(result.current.view.toBuy[0]))
+      await settle()
+      stopWatching()
+
+      expect(calls().slice(-4)).toEqual([
+        'PATCH me',
+        'PATCH household',
+        'GET household',
+        'GET me',
+      ])
+      expect(shown(result).filter(line => line.includes('waiting'))).toEqual([])
+    })
+
+    it('sends a change made online behind those still waiting, after them, in order', async () => {
+      const { result } = renderList()
+      await waitFor(() => expect(result.current.view.toBuy).toHaveLength(4))
+      // The server couldn't take the first, so it's waiting
+      replies['PATCH me'] = { status: 503 }
+      jest
+        .mocked(globalThis.fetch)
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      await act(() => result.current.toggle(result.current.view.toBuy[2]))
+      await settle()
+      replies['PATCH me'] = { status: 204 }
+
+      await act(() => result.current.toggle(result.current.view.toBuy[0]))
+      await settle()
+
+      expect(calls().slice(2)).toEqual([
+        // The first, which failed, was kept, and tried again straight away
+        'PATCH me',
+        'PATCH me',
+        // The second was kept behind it, and both were sent in turn
+        'PATCH me',
+        'PATCH household',
+        'GET household',
+        'GET me',
+      ])
+    })
+
+    it('keeps what shows when catching up offline loads the copy saved before', async () => {
+      let online = true
+      jest.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
+      const { result } = renderList()
+      await waitFor(() => expect(result.current.view.toBuy).toHaveLength(4))
+      await act(() => result.current.toggle(result.current.view.toBuy[0]))
+
+      // Offline, the worker answers with the lists as they were loaded
+      online = false
+      tabBack()
+      await settle()
+
+      expect(shown(result)).toContain('1 household checked')
+      jest.restoreAllMocks()
+    })
   })
 })

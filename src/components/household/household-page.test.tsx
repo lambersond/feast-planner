@@ -806,6 +806,22 @@ describe('components/household', () => {
       expect(invitesStatus()).toHaveTextContent('')
     })
 
+    it('can’t send an invitation offline, saying why', async () => {
+      shows({ household: household(), invitations: [] })
+      jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      renderPage()
+
+      const send = await screen.findByRole('button', {
+        name: 'Send invitation',
+      })
+
+      expect(send).toBeDisabled()
+      expect(send).toHaveAccessibleDescription(
+        'You’re offline. Try again once you’re connected.',
+      )
+      jest.restoreAllMocks()
+    })
+
     it('asks for an email address before sending anything', async () => {
       shows({ household: household(), invitations: [] })
       renderPage()

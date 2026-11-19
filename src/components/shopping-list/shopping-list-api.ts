@@ -1,5 +1,7 @@
 import { FAILED } from './constants'
 import { planScopeOf } from '@/utils/meal-plan-api'
+import { sendChange } from '@/utils/shopping-list-outbox/send'
+import { sendAs } from '@/utils/shopping-list-outbox/utils'
 import type { PlanShoppingList, SavedList, ShownLists } from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
 
@@ -8,14 +10,6 @@ async function failure(response: Response | void, fallback: string) {
   const body = await response?.json().catch(() => {})
   return new Error(typeof body?.message === 'string' ? body.message : fallback)
 }
-
-// A change sent as JSON, whose body says which plan's list it's to
-const sendTo = (method: 'POST' | 'PATCH' | 'DELETE', body: object) => ({
-  method,
-  credentials: 'include' as const,
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify(body),
-})
 
 /**
  * The shopping list of the plan `scope` asks for, compared with the plan
@@ -47,7 +41,7 @@ export async function makeShoppingList(
 ): Promise<SavedList> {
   const response = await fetch(
     '/api/shopping-list',
-    sendTo('POST', { from, scope }),
+    sendAs('POST', { from, scope }),
   ).catch(() => {})
 
   if (!response?.ok) {
@@ -60,14 +54,17 @@ export async function makeShoppingList(
 /**
  * A list as the first visit opens it: made as soon as there's a plan to
  * make it from, as it is when the list is only things people added, or a
- * new shop's, for the plan the list came from.
+ * new shop's, for the plan the list came from. `onMade` is told when it's
+ * made, as what was loaded is from before.
  */
 async function opened(
   state: PlanShoppingList,
   from: string,
+  onMade?: VoidFunction,
 ): Promise<PlanShoppingList> {
   if (state.planned === 0 || (state.list && state.list.meals > 0)) return state
   const made = await makeShoppingList(state.scope, from)
+  onMade?.()
   return {
     list: made.list,
     planned: state.planned,
@@ -80,9 +77,10 @@ async function opened(
 async function openLoaded(
   loaded: PromiseSettledResult<PlanShoppingList>,
   from: string,
+  onMade?: VoidFunction,
 ) {
   if (loaded.status === 'rejected') throw loaded.reason
-  return opened(loaded.value, from)
+  return opened(loaded.value, from, onMade)
 }
 
 /**
@@ -90,20 +88,23 @@ async function openLoaded(
  * together and each opened as the first visit does. The household's comes
  * back as their own when they're in none, so that's the one list. When one
  * can't be loaded or made, the other shows, saying which couldn't; when
- * neither can, it fails.
+ * neither can, it fails. `onMade` is told when one was made.
  */
-export async function openShoppingLists(from: string): Promise<ShownLists> {
+export async function openShoppingLists(
+  from: string,
+  onMade?: VoidFunction,
+): Promise<ShownLists> {
   const [household, own] = await Promise.allSettled([
     fetchShoppingList('household', from),
     fetchShoppingList('me', from),
   ])
   if (household.status === 'fulfilled' && household.value.scope === 'me') {
-    return { me: await opened(household.value, from) }
+    return { me: await opened(household.value, from, onMade) }
   }
 
   const [shared, mine] = await Promise.allSettled([
-    openLoaded(household, from),
-    openLoaded(own, from),
+    openLoaded(household, from, onMade),
+    openLoaded(own, from, onMade),
   ])
   if (shared.status === 'rejected') {
     if (mine.status === 'rejected') throw shared.reason
@@ -116,7 +117,9 @@ export async function openShoppingLists(from: string): Promise<ShownLists> {
 
 /**
  * Checks an item off the list, or back on, in the shop from `from` on, which
- * starts a new shop when the last one's over.
+ * starts a new shop when the last one's over. Without a connection, it
+ * rejects as fetch does, so the change can be kept to send later; so do
+ * adding and removing.
  */
 export async function checkShoppingItem(
   scope: PlanScopeName,
@@ -124,12 +127,14 @@ export async function checkShoppingItem(
   checked: boolean,
   from: string,
 ) {
-  const response = await fetch(
-    `/api/shopping-list/items/${id}`,
-    sendTo('PATCH', { checked, from, scope }),
-  ).catch(() => {})
-
-  if (!response?.ok) {
+  const response = await sendChange({
+    kind: 'check',
+    scope,
+    itemId: id,
+    checked,
+    from,
+  })
+  if (!response.ok) {
     throw await failure(response, FAILED.check)
   }
 }
@@ -143,12 +148,8 @@ export async function addShoppingItems(
   from: string,
   names: string[],
 ): Promise<SavedList> {
-  const response = await fetch(
-    '/api/shopping-list/items',
-    sendTo('POST', { from, names, scope }),
-  ).catch(() => {})
-
-  if (!response?.ok) {
+  const response = await sendChange({ kind: 'add', scope, names, from })
+  if (!response.ok) {
     throw await failure(response, FAILED.add)
   }
   const data = await response.json()
@@ -159,13 +160,10 @@ export async function addShoppingItems(
 export async function removeShoppingItem(
   scope: PlanScopeName,
   id: number,
+  from: string,
 ): Promise<void> {
-  const response = await fetch(
-    `/api/shopping-list/items/${id}`,
-    sendTo('DELETE', { scope }),
-  ).catch(() => {})
-
-  if (!response?.ok) {
+  const response = await sendChange({ kind: 'remove', scope, itemId: id, from })
+  if (!response.ok) {
     throw await failure(response, FAILED.remove)
   }
 }

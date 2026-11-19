@@ -1,7 +1,6 @@
 'use client'
 
 import { redirect } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { HouseholdName } from './household-name'
 import { InvitationList } from './invitation-list'
 import { Invites } from './invites'
@@ -14,6 +13,7 @@ import { useFocusOnChange } from './use-focus-on-change'
 import { Alert, LogoLoader } from '@/components/common'
 import { PushSettings } from '@/components/push'
 import { useHouseholdState } from '@/hooks/household-state'
+import { useSessionStatus } from '@/hooks/use-session-status'
 import type { HouseholdState } from '@/schemas/types'
 
 const PAGE = 'flex w-full max-w-2xl flex-col gap-6 pt-8'
@@ -68,7 +68,7 @@ function LoadedHousehold() {
  * they're told when someone plans meals for it, and on this device.
  */
 export function HouseholdPage() {
-  const { status } = useSession()
+  const status = useSessionStatus()
 
   if (status === 'loading') return <LogoLoader />
   if (status === 'unauthenticated') redirect('/')

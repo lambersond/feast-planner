@@ -9,8 +9,19 @@ import type { ReactNode, RefObject } from 'react'
 /** How the list is laid out: each item once, A to Z, or by meal or dish. */
 export type Grouping = 'item' | 'meal' | 'dish'
 
+/** What shows of a line whose change, made offline, is waiting to sync. */
+export type SyncMarks = {
+  /** A change to it is waiting on the device to be sent. */
+  waiting?: boolean
+  /** It was added offline, so it isn't on the list on the server yet. */
+  adding?: boolean
+}
+
+/** A line of a list, as it shows with the changes waiting to sync. */
+export type MarkedItem = ShoppingListItem & SyncMarks
+
 /** A thing to buy, with the plan whose list it's on. */
-export type ListItem = ShoppingListItem & {
+export type ListItem = MarkedItem & {
   scope: PlanScopeName
   /** Whether it's on the person's own list, shown beside the household's. */
   own: boolean
@@ -122,6 +133,11 @@ export type OnRemove = (
 export type RowActions = {
   onToggle: OnToggle
   onRemove: OnRemove
+}
+
+export type WaitingTagProps = {
+  /** For what it can't do yet to say why. */
+  id: string
 }
 
 export type ItemRowProps = RowActions & {

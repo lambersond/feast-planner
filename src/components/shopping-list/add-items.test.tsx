@@ -2,7 +2,14 @@ import { createRef } from 'react'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AddItems } from './add-items'
+import { clearOutbox } from '@/utils/shopping-list-outbox/outbox'
+import { outboxStore } from '@/utils/shopping-list-outbox/storage'
 import type { ShoppingList, ShoppingListItem } from '@/schemas/types'
+
+// Signed in, as the list's page is only shown to someone who is
+jest.mock('next-auth/react', () => ({
+  useSession: () => ({ status: 'authenticated', data: { user: { id: 7 } } }),
+}))
 
 const TODAY = '2026-10-24'
 
@@ -147,8 +154,9 @@ const toAdd = () =>
 const chip = (name: string) =>
   screen.getByRole('button', { name: `Don’t add ${name}` })
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear()
+  await clearOutbox()
   answer = reply(201, { list: listOf(added(1, 'Milk')) })
   globalThis.fetch = jest.fn(() => answer()) as never
 })
@@ -214,6 +222,20 @@ describe('components/shopping-list/add-items', () => {
       expect(
         await screen.findByText('Milk is already on your own list.'),
       ).toBeInTheDocument()
+    })
+
+    it('keeps what’s added just for the person offline, saying so', async () => {
+      answer = () => Promise.reject(new TypeError('Failed to fetch'))
+      renderForm()
+
+      await userEvent.click(screen.getByRole('switch', { name: 'Just for me' }))
+      await userEvent.type(field(), 'milk{Enter}')
+
+      expect(
+        await screen.findByText(
+          'Milk will be added, just for you, once you’re connected.',
+        ),
+      ).toBeVisible()
     })
 
     it('remembers just for the person in this browser', async () => {
@@ -380,17 +402,21 @@ describe('components/shopping-list/add-items', () => {
     expect(onAdded).not.toHaveBeenCalled()
   })
 
-  it('says to try again when it can’t reach Feast Planner', async () => {
+  it('keeps what’s added on the device to add once it can reach Feast Planner', async () => {
     const user = userEvent.setup()
     answer = () => Promise.reject(new TypeError('Failed to fetch'))
     const { field } = renderForm()
 
     await user.type(field, 'milk{Enter}')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'That couldn’t be added. Try again.',
-    )
-    expect(field).toHaveValue('milk')
+    expect(
+      await screen.findByText('Milk will be added once you’re connected.'),
+    ).toBeVisible()
+    expect(field).toHaveValue('')
+    expect(await outboxStore().all()).toEqual([
+      expect.objectContaining({ kind: 'add', scope: 'household', userId: 7 }),
+    ])
+    expect(onAdded).not.toHaveBeenCalled()
   })
 
   it('adds as many as it can at once, leaving the rest to add next', async () => {

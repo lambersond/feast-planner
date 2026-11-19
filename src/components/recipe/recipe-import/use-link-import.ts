@@ -6,6 +6,7 @@ import {
   useState,
 } from 'react'
 import { importFailure } from './utils'
+import { failureMessage } from '@/utils/error-message'
 import { findLink } from '@/utils/find-link'
 import type { Failure, ImportedRecipe } from './types'
 
@@ -72,10 +73,13 @@ export function useLinkImport(onImported: (result: ImportedRecipe) => void) {
       setImporting(false)
       if (body && response.ok) onImported(body as ImportedRecipe)
       else fail(importFailure(response.status, body, link))
-    } catch {
+    } catch (error) {
       setImporting(false)
       fail({
-        message: "Feast Planner couldn't be reached. Check your connection.",
+        message: failureMessage(
+          error,
+          "Feast Planner couldn't be reached. Check your connection.",
+        ),
       })
     }
   }

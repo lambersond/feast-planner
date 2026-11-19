@@ -25,6 +25,8 @@ jest.mock('next/navigation', () => ({
 }))
 // Made by the push part of this change, and tested there
 jest.mock('@/utils/push-device', () => ({ forgetThisDevice: jest.fn() }))
+jest.mock('@/utils/device-data', () => ({ clearDeviceData: jest.fn() }))
+jest.mock('@/utils/page-load', () => ({ loadPage: jest.fn() }))
 
 const push = jest.fn()
 
@@ -43,6 +45,7 @@ beforeEach(() => {
   at('/')
   jest.mocked(useRouter).mockReturnValue({ push } as never)
   jest.mocked(forgetThisDevice).mockResolvedValue()
+  jest.mocked(signOut).mockResolvedValue({ url: '/' } as never)
 })
 
 describe('components/responsive-app-bar/tab-bar', () => {
@@ -233,7 +236,10 @@ describe('components/responsive-app-bar/user-settings', () => {
     await openMenu()
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
     await waitFor(() =>
-      expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/' }),
+      expect(signOut).toHaveBeenCalledWith({
+        redirect: false,
+        callbackUrl: '/',
+      }),
     )
   })
 
@@ -251,7 +257,7 @@ describe('components/responsive-app-bar/user-settings', () => {
     expect(forgetThisDevice).toHaveBeenCalledTimes(1)
     expect(signOut).not.toHaveBeenCalled()
     await act(async () => forgotten?.())
-    expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/' })
+    expect(signOut).toHaveBeenCalledWith({ redirect: false, callbackUrl: '/' })
   })
 
   it('logs out after a second when forgetting the device is slow', async () => {
@@ -265,7 +271,10 @@ describe('components/responsive-app-bar/user-settings', () => {
       expect(signOut).not.toHaveBeenCalled()
 
       await act(async () => jest.advanceTimersByTime(1))
-      expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/' })
+      expect(signOut).toHaveBeenCalledWith({
+        redirect: false,
+        callbackUrl: '/',
+      })
     } finally {
       jest.useRealTimers()
     }
@@ -278,7 +287,10 @@ describe('components/responsive-app-bar/user-settings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
 
     await waitFor(() =>
-      expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/' }),
+      expect(signOut).toHaveBeenCalledWith({
+        redirect: false,
+        callbackUrl: '/',
+      }),
     )
   })
 })

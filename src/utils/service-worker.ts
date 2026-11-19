@@ -1,10 +1,10 @@
 /**
- * Starts Feast Planner's service worker, public/sw.js, for the whole site:
- * it shows notifications, and a page of its own when a page can't load for
- * want of a connection. Fetched fresh each time, so a change to it reaches
- * every browser. Async, so a browser that won't let the page have one,
- * as in a sandboxed frame, where reading navigator.serviceWorker throws,
- * rejects rather than throwing.
+ * Starts Feast Planner's service worker, /sw.js, built from
+ * src/service-worker, for the whole site: it shows notifications, and keeps
+ * the app and what the person sees for offline. Fetched fresh each time, so
+ * a change to it reaches every browser. Async, so a browser that won't let
+ * the page have one, as in a sandboxed frame, where reading
+ * navigator.serviceWorker throws, rejects rather than throwing.
  */
 export async function registerServiceWorker() {
   return navigator.serviceWorker.register('/sw.js', {

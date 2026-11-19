@@ -8,6 +8,8 @@ import { useSendInvite } from './use-send-invite'
 import { WaitingInvite } from './waiting-invite'
 import { Alert, Button, Input } from '@/components/common'
 import { HOUSEHOLD_LIMITS } from '@/constants'
+import { OFFLINE_MESSAGE } from '@/constants/offline'
+import { useOffline } from '@/hooks/use-connectivity'
 import type { Household } from '@/schemas/types'
 
 const FULL = `Your household is full. It can have up to ${HOUSEHOLD_LIMITS.members} people, counting invitations waiting for an answer.`
@@ -16,6 +18,7 @@ const FULL = `Your household is full. It can have up to ${HOUSEHOLD_LIMITS.membe
  * The invitations the household has sent that are waiting for an answer,
  * and a form to invite someone by email while there's room. Sending says
  * the same whether or not the address has an account, as the API does.
+ * Offline, it can't be sent, and says why.
  */
 export function Invites({ household }: Readonly<{ household: Household }>) {
   const headingId = useId()
@@ -30,6 +33,7 @@ export function Invites({ household }: Readonly<{ household: Household }>) {
     field,
     feedback,
   )
+  const offline = useOffline()
 
   return (
     <section aria-labelledby={headingId} className={CARD}>
@@ -88,7 +92,13 @@ export function Invites({ household }: Readonly<{ household: Household }>) {
               containerClassName='min-w-0 flex-1'
               className='h-11'
             />
-            <Button type='submit' icon={Send} loading={sending}>
+            <Button
+              type='submit'
+              icon={Send}
+              loading={sending}
+              disabled={offline}
+              title={offline ? OFFLINE_MESSAGE : undefined}
+            >
               Send invitation
             </Button>
           </form>

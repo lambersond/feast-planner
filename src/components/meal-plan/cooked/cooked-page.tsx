@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { History } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { isLoading } from '../utils/status'
 import { CookedDay } from './cooked-day'
 import { useCookedMeals } from './use-cooked-meals'
@@ -24,6 +23,7 @@ import { usePlanScope } from '@/hooks/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
+import { useSessionStatus } from '@/hooks/use-session-status'
 import { mealPhrase, toDateKey } from '@/utils/meal-schedule'
 import type { PlanAgain } from './types'
 import type { MealTime } from '@/utils/types'
@@ -164,7 +164,7 @@ function CookedMeals() {
 
 /** The meals the user has cooked, the latest first. */
 export function CookedPage() {
-  const { status } = useSession()
+  const status = useSessionStatus()
 
   if (status === 'loading') return <LogoLoader />
   if (status === 'unauthenticated') redirect('/')

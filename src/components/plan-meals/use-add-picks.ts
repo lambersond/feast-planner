@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation'
 import { toAssignments } from './utils/picks'
 import { useMealPlanApis } from '@/hooks/use-planned-meals'
 import { useDataApis } from '@/hooks/use-recipes'
+import { errorMessage } from '@/utils/error-message'
 import { MealPlanError } from '@/utils/meal-plan-api'
 import type { PickedMeal } from './types'
 
@@ -40,9 +41,7 @@ export function useAddPicks(picks: PickedMeal[], clear: VoidFunction) {
         )
       } else {
         setSaveError(
-          error instanceof Error
-            ? error.message
-            : 'Your meals couldn’t be added. Try again.',
+          errorMessage(error, 'Your meals couldn’t be added. Try again.'),
         )
       }
       setSaving(false)
