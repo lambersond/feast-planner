@@ -56,7 +56,8 @@ export function AccountMenu({ user }: Readonly<{ user: Session['user'] }>) {
       divider: true,
       onClick: () => {
         setOpen(false)
-        signOutOfThisDevice()
+        // Offline, nothing changes, as the banner says
+        signOutOfThisDevice().catch(() => {})
       },
     },
   ]

@@ -5,6 +5,7 @@ import { listKey, shoppingItems } from './shopping-list'
 import * as repository from './shopping-list-repository'
 import { type MealSlot, SHOPPING_ITEM_LIMITS as LIMITS } from '@/constants'
 import { type ItemUses, readItemUses } from '@/schemas/shopping-list-schema'
+import { itemNameKey, tidyItemName } from '@/utils/shopping-item-name'
 import type { MealIngredient, ShoppingListFailure } from './types'
 import type { PlanScope } from '../household/types'
 import type { ShoppingList, ShoppingListState } from '@/schemas/types'
@@ -44,36 +45,12 @@ const seenOn = (scope: PlanScope) => seenBy(scope.userId)
 const shopOver = (row: { lastDay: Date }, from: string) =>
   fromStoredDate(row.lastDay) < from
 
-// A first letter in lower case is made a capital, unless the next letter is
-// a capital already, as in "iPhone charger"
-const LOWER_CASE = /^\p{Ll}$/u
-const UPPER_CASE = /^\p{Lu}$/u
-
-/**
- * A name as the list keeps it: spaced once, without the full stop or other
- * mark it ends with, as dictation adds, and starting with a capital letter.
- * Empty when nothing's left of it.
- */
-function tidyName(name: string) {
-  const tidied = name
-    .replaceAll(/\s+/g, ' ')
-    .replace(/[\s!.?]+$/, '')
-    .trim()
-  const [first = '', second = ''] = tidied
-  return LOWER_CASE.test(first) && !UPPER_CASE.test(second)
-    ? first.toLocaleUpperCase('en') + tidied.slice(first.length)
-    : tidied
-}
-
-// Names that match ignoring case are the same thing, as "milk" is "Milk"
-const nameKey = (name: string) => name.toLocaleLowerCase('en')
-
 // What people added to the list, by name: the one not checked off, when
 // there are two
 function addedByName(items: ListItem[]) {
   const added = new Map<string, ListItem>()
   for (const item of items) {
-    const key = nameKey(item.name)
+    const key = itemNameKey(item.name)
     if (item.custom && (added.get(key)?.checked ?? true)) added.set(key, item)
   }
   return added
@@ -90,8 +67,8 @@ function sortNames(names: string[], items: ListItem[]) {
   const add: string[] = []
   const uncheck: number[] = []
   for (const written of names) {
-    const name = tidyName(written)
-    const key = nameKey(name)
+    const name = tidyItemName(written)
+    const key = itemNameKey(name)
     if (!name || seen.has(key)) continue
     seen.add(key)
     const item = added.get(key)
@@ -353,7 +330,7 @@ export function addItems(
         day: toStoredDate(from),
         newShop,
         add: add.map((name, index) => ({
-          key: nameKey(name),
+          key: itemNameKey(name),
           name,
           position: next + index,
         })),

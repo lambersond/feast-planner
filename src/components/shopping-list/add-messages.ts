@@ -1,4 +1,5 @@
 import { SHOPPING_ITEM_LIMITS as LIMITS } from '@/constants'
+import { tidyItemName } from '@/utils/shopping-item-name'
 import type { ShoppingList, ShoppingListItem } from '@/schemas/types'
 
 // Past a few, how many reads better than every name
@@ -60,6 +61,15 @@ export function addedMessage(
   const list = justForYou ? 'your own list' : 'the list'
   return `${thingsPhrase(already)} ${already.length === 1 ? 'is' : 'are'} already on ${list}.`
 }
+
+/**
+ * What to say once things are kept on the device to add once there's a
+ * connection, as offline, named as the list will have them, saying so when
+ * they're for the person's own list, `justForYou`, rather than the
+ * household's.
+ */
+export const waitingToAdd = (names: string[], justForYou = false) =>
+  `${thingsPhrase(names.map(name => tidyItemName(name)))} will be added${justForYou ? ', just for you,' : ''} once you’re connected.`
 
 /** Said after an add that left some of what was written for the next. */
 export const LEFT_OVER = `You can add up to ${LIMITS.perAdd} at once, so the rest are left to add.`

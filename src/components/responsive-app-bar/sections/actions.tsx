@@ -2,6 +2,8 @@ import clsx from 'clsx'
 import { CalendarDays, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { Button, buttonStyles } from '@/components/common/button'
+import { OFFLINE_MESSAGE } from '@/constants/offline'
+import { useOffline } from '@/hooks/use-connectivity'
 import { useModals } from '@/hooks/use-modals'
 
 // Icons only on phones, and on tablets where the navigation needs the room.
@@ -9,8 +11,10 @@ import { useModals } from '@/hooks/use-modals'
 const COMPACT = 'max-sm:w-10 max-sm:px-0 md:max-lg:w-10 md:max-lg:px-0'
 const LABEL = 'max-sm:sr-only md:max-lg:sr-only'
 
+// Adding a recipe needs the internet, so offline it says so
 export default function Actions() {
   const { openModal } = useModals()
+  const offline = useOffline()
 
   return (
     <>
@@ -24,6 +28,8 @@ export default function Actions() {
       <Button
         icon={Plus}
         className={COMPACT}
+        disabled={offline}
+        title={offline ? OFFLINE_MESSAGE : undefined}
         onClick={() => openModal('RecipeModal', {})}
       >
         <span className={LABEL}>Add recipe</span>

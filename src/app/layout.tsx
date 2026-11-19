@@ -1,6 +1,7 @@
 // eslint-disable-next-line camelcase -- next/font's name for it
 import { Figtree, Young_Serif } from 'next/font/google'
 import { Providers } from './providers'
+import { OfflineBanner } from '@/components/offline-banner'
 import { ResponsiveAppBar, TabBar } from '@/components/responsive-app-bar'
 import { SaveAnywhereFab } from '@/components/save-anywhere'
 import { SHARE_LOGO, SITE_URL } from '@/constants'
@@ -56,6 +57,7 @@ export default function RootLayout({
       <body className='min-h-dvh'>
         <Providers>
           <ResponsiveAppBar />
+          <OfflineBanner />
           {/* On paper, the paper's margins are the page's */}
           <main className='mx-auto flex w-full max-w-6xl flex-col items-center px-4 pb-16 sm:px-6 lg:px-8 print:p-0'>
             {children}

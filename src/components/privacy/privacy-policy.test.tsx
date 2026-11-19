@@ -385,7 +385,7 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says the service worker is added for everyone, keeping one page for when they’re offline and nothing about them', () => {
+  it('says the service worker is added for everyone, keeping the app’s code, and what it sends of its own', () => {
     render(<PrivacyPolicy />)
 
     const notifications = section('Notifications')
@@ -409,7 +409,7 @@ describe('components/privacy', () => {
     expect(
       browser.getByText(/^Opening Feast Planner adds a small script/),
     ).toHaveTextContent(
-      'Opening Feast Planner adds a small script to your browser, Feast Planner’s service worker. It shows the notifications you turn on, and keeps one page, which it shows when you’re offline. It keeps nothing about you, and sends nothing of its own, except, on a device you’ve turned notifications on for, the new address your browser’s push service gives it, so they keep coming.',
+      'Opening Feast Planner adds a small script to your browser, Feast Planner’s service worker. It shows the notifications you turn on, and keeps Feast Planner’s own code, the same for everyone, so it opens without a connection. It sends nothing of its own, except the changes to your shopping list made offline, once you’re connected again, even with Feast Planner closed where your browser allows it, and, on a device you’ve turned notifications on for, the new address your browser’s push service gives it, so they keep coming.',
     )
   })
 
@@ -480,7 +480,7 @@ describe('components/privacy', () => {
     render(<PrivacyPolicy />)
 
     expect(
-      section('Changes').getByText(/service worker began/),
+      section('Changes').getByText(/service worker began to be added/),
     ).toHaveTextContent(
       'On October 26, 2026, Feast Planner’s service worker began to be added for everyone who opens Feast Planner, keeping a page to show when you’re offline, and this page began to cover installing Feast Planner as an app.',
     )
@@ -586,11 +586,28 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, what the reminder of the day’s meals keeps and says, when it comes, and how to stop it', () => {
+  it('says, on the day it changed, what the device keeps for offline, that it stays there, and who it’s deleted for', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('November 11, 2026')
+    expect(POLICY_DATE).toBe('November 19, 2026')
     expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
+    expect(
+      section('Cookies and your browser').getByText(
+        /^So you can use Feast Planner offline/,
+      ),
+    ).toHaveTextContent(
+      'So you can use Feast Planner offline, it also keeps copies of what you see on your device: your account’s details, such as your name and email address, your recipes, your meal plan, your shopping list, your household’s details and the photos you’ve seen, and the recipes planned for the week ahead, with their photos, even those you haven’t opened. Changes to your shopping list made offline are kept there too, until they’re sent. They stay on that device. Signing out deletes them, and someone else who signs in on the device never sees them, as they’re deleted first.',
+    )
+    expect(
+      section('Changes').getByText(/began to keep copies of what you see/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, Feast Planner’s service worker began to keep copies of what you see on your device, so you can use Feast Planner offline, until you sign out, and to send the changes to your shopping list made offline once you’re connected again.`,
+    )
+  })
+
+  it('says what the reminder of the day’s meals keeps and says, when it comes, and how to stop it', () => {
+    render(<PrivacyPolicy />)
+
     expect(
       section('What Feast Planner keeps')
         .getByText(/^Your reminder of the day’s meals,/)
@@ -615,7 +632,7 @@ describe('components/privacy', () => {
     expect(
       section('Changes').getByText(/began to offer a daily reminder/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, Feast Planner began to offer a daily reminder of the day’s meals, which keeps the hour and time zone it comes at, the last day it was sent, and when it was turned on and last changed.`,
+      'On November 11, 2026, Feast Planner began to offer a daily reminder of the day’s meals, which keeps the hour and time zone it comes at, the last day it was sent, and when it was turned on and last changed.',
     )
   })
 

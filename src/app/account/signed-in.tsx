@@ -1,8 +1,8 @@
 'use client'
 
 import { redirect } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import Loading from '../loading'
+import { useSessionStatus } from '@/hooks/use-session-status'
 import type { ReactNode } from 'react'
 
 /**
@@ -10,10 +10,10 @@ import type { ReactNode } from 'react'
  * drawn on the server. Anyone who isn't signed in is sent home.
  */
 export function SignedIn({ children }: Readonly<{ children: ReactNode }>) {
-  const session = useSession()
+  const status = useSessionStatus()
 
-  if (session.status === 'loading') return <Loading />
-  if (session.status === 'unauthenticated') redirect('/')
+  if (status === 'loading') return <Loading />
+  if (status === 'unauthenticated') redirect('/')
 
   return children
 }

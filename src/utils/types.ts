@@ -121,3 +121,28 @@ export type TagsAdded = {
   changes: RecipeTags[]
   counts: Omit<AddLabelsCounts, 'kept'>
 }
+
+/**
+ * An image a page loads first, as its HTML preloads it: the sizes it comes
+ * in, and how wide it's shown, for the browser to pick one, or one address.
+ */
+export type PreloadedImage = { srcset?: string; sizes?: string; src?: string }
+
+/** The browser, with what it says of the connection, where it does. */
+export type NavigatorOnConnection = Navigator & {
+  connection?: { saveData?: boolean }
+}
+
+/** What the app knows of reaching the site, besides what the browser says. */
+export type ConnectionState = {
+  /**
+   * A request to the site failed for want of a connection, or was answered
+   * with a copy saved before, since one last reached it.
+   */
+  unreachable: boolean
+  /**
+   * When the copies saved before that the API's paths answered with were
+   * saved, as times, by path, while they're what shows.
+   */
+  savedAt: Readonly<Record<string, number>>
+}

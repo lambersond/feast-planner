@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Modal, ModalFooter } from '@/components/common'
 import { useModals } from '@/hooks/use-modals'
+import { errorMessage } from '@/utils/error-message'
 import type { ConfirmationModalProps } from './types'
 
 export function ConfirmationModal({
@@ -25,9 +26,7 @@ export function ConfirmationModal({
       await onConfirm()
       closeModal('ConfirmationModal')
     } catch (error) {
-      setFailure(
-        error instanceof Error ? error.message : 'That didn’t work. Try again.',
-      )
+      setFailure(errorMessage(error, 'That didn’t work. Try again.'))
       setPending(false)
     }
   }

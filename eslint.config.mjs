@@ -162,5 +162,7 @@ export default [
     'next-env.d.ts',
     // What `npm run extension` builds
     'extension/dist/**',
+    // The service worker, as `next build` builds it from src/service-worker
+    'public/sw.js',
   ]),
 ].filter(Boolean)

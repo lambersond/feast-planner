@@ -1,7 +1,9 @@
+import { useId } from 'react'
 import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { addedTitle } from './groups'
 import { JustYouTag } from './just-you-tag'
+import { WaitingTag } from './waiting-tag'
 import { formatAmount } from '@/utils/format-amount'
 import type { ItemRowProps } from './types'
 
@@ -9,7 +11,8 @@ import type { ItemRowProps } from './types'
 // or, for what people added themselves, what's said of what's added to its
 // list. In a group, the amount and note are the group's. A line of the
 // person's own list, beside the household's, says so. What people added
-// themselves can be removed.
+// themselves can be removed. A line whose change is waiting to sync says
+// so; one added offline can't be checked off or removed until it has.
 export function ItemRow({
   item,
   amount = item.amount,
@@ -23,6 +26,9 @@ export function ItemRow({
   const shownAmount = formatAmount(amount)
   // Which one, when the household's list and the person's own both have it
   const removeLabel = `Remove ${item.name}${item.own ? ', just you' : ''}`
+  const markId = useId()
+  // Why it can't be checked off or removed yet, read with the button
+  const whyNot = item.adding ? markId : undefined
 
   return (
     <li className='flex items-center gap-2'>
@@ -30,8 +36,9 @@ export function ItemRow({
         <input
           type='checkbox'
           checked={item.checked}
+          disabled={item.adding}
           onChange={() => onToggle(item)}
-          className='size-5.5 shrink-0 cursor-pointer accent-primary'
+          className='size-5.5 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50'
         />
         {/* Names people add can be long without a space, as a link is */}
         <span className='flex min-w-0 flex-1 flex-col leading-snug wrap-anywhere'>
@@ -46,6 +53,7 @@ export function ItemRow({
               <span className='text-text-secondary'>{`, ${shownAmount}`}</span>
             )}
             {item.own && <JustYouTag />}
+            {item.waiting && <WaitingTag id={markId} />}
           </span>
           {recipes && (
             <span className='text-[0.8125rem] text-text-tertiary'>
@@ -59,8 +67,10 @@ export function ItemRow({
         <button
           type='button'
           aria-label={removeLabel}
+          aria-describedby={whyNot}
+          disabled={item.adding}
           onClick={event => onRemove(item, event.currentTarget)}
-          className='-mr-1.5 grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-text-secondary transition-colors hover:bg-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
+          className='-mr-1.5 grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-text-secondary transition-colors hover:bg-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent'
         >
           <X aria-hidden className='size-5' />
         </button>

@@ -3,7 +3,6 @@
 import { CalendarPlus, History } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { usePastMeals } from '../hooks/use-past-meals'
 import { UndoAlert } from '../undo-alert'
 import { isLoading } from '../utils/status'
@@ -27,6 +26,7 @@ import {
   usePlannedMealsStatus,
 } from '@/hooks/use-planned-meals'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
+import { useSessionStatus } from '@/hooks/use-session-status'
 import { shortDate, toDateKey } from '@/utils/meal-schedule'
 import type { DishAction, WeekPageProps, WeekViewProps } from './types'
 import type { MealTime } from '@/utils/types'
@@ -182,7 +182,7 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
  * what was cooked. `start` is a day in the week to show; this week without.
  */
 export function WeekPage({ start }: Readonly<WeekPageProps>) {
-  const { status } = useSession()
+  const status = useSessionStatus()
 
   if (status === 'loading') return <LogoLoader />
   if (status === 'unauthenticated') redirect('/')

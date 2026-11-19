@@ -2,7 +2,6 @@
 
 import { CalendarDays, Plus } from 'lucide-react'
 import { redirect } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { MealPlanner } from './meal-planner'
 import { Alert, Button, LogoLoader } from '@/components/common'
 import {
@@ -17,6 +16,7 @@ import {
   usePlannedMealsStatus,
 } from '@/hooks/use-planned-meals'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
+import { useSessionStatus } from '@/hooks/use-session-status'
 
 const isLoading = (status: string) => status === 'idle' || status === 'loading'
 
@@ -93,7 +93,7 @@ function PlanMeals() {
  * recipe and coming back loses nothing.
  */
 export function PlanMealsPage() {
-  const { status } = useSession()
+  const status = useSessionStatus()
 
   if (status === 'loading') return <LogoLoader />
   if (status === 'unauthenticated') redirect('/')

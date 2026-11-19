@@ -4,7 +4,6 @@ import { useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ListChecks, Tags } from 'lucide-react'
 import { redirect, useRouter } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { canEdit } from '../utils/recipe-access'
 import { DraftList } from './draft-list'
 import { EmptyLibrary } from './empty-library'
@@ -19,6 +18,7 @@ import { useRecipeStatus } from './use-recipe-status'
 import { countPhrase, filterRecipes } from './utils'
 import { Alert, Button, LogoLoader } from '@/components/common'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
+import { useSessionStatus } from '@/hooks/use-session-status'
 import { tagCounts } from '@/utils/pick-meals'
 import type { LibraryProps } from './types'
 
@@ -157,11 +157,11 @@ function Library({ draftId }: Readonly<LibraryProps>) {
  * screens, rows on phones. Some can be selected to add labels to at once.
  */
 export function RecipeLibrary({ draftId }: Readonly<LibraryProps>) {
-  const session = useSession()
+  const sessionStatus = useSessionStatus()
   const status = useRecipesStatus()
 
-  if (session.status === 'unauthenticated') redirect('/')
-  if (session.status === 'loading' || status === 'idle' || status === 'loading')
+  if (sessionStatus === 'unauthenticated') redirect('/')
+  if (sessionStatus === 'loading' || status === 'idle' || status === 'loading')
     return <LogoLoader />
 
   return <Library draftId={draftId} />
