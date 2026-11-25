@@ -20,6 +20,7 @@ jest.mock('@/server/meal-plan', () => ({
     cookedMeals: jest.fn(),
     recentMeals: jest.fn(),
     listPlannedMeals: jest.fn(),
+    makeMainDish: jest.fn(),
     moveMeal: jest.fn(),
     planMeals: jest.fn(),
     removePlannedMeal: jest.fn(),
@@ -326,6 +327,42 @@ describe('app/api/meal-plan', () => {
         expect(notices.tellHousehold).not.toHaveBeenCalled()
       })
 
+      it('puts a dish back as its meal’s main dish, as Undo does', async () => {
+        signIn(1)
+        const main = { ...dinner, main: true }
+        service.planMeals.mockResolvedValue([{ id: 9, ...main }] as never)
+
+        const response = await POST(
+          request('POST', '', { meals: [main], quiet: true }),
+          {},
+        )
+
+        expect(response.status).toBe(201)
+        await expect(response.json()).resolves.toEqual({
+          meals: [{ id: 9, ...main }],
+          scope: 'household',
+        })
+        expect(service.planMeals).toHaveBeenCalledWith(HOME, [main])
+      })
+
+      it.each([
+        ['a dish added, not put back', { meals: [{ ...dinner, main: true }] }],
+        [
+          'a main that isn’t yes or no',
+          { meals: [{ ...dinner, main: 'yes' }], quiet: true },
+        ],
+      ])('turns away a main dish on %s', async (_, body) => {
+        signIn(1)
+
+        const response = await POST(request('POST', '', body), {})
+
+        expect(response.status).toBe(400)
+        await expect(response.json()).resolves.toMatchObject({
+          error: 'INVALID_MEALS',
+        })
+        expect(service.planMeals).not.toHaveBeenCalled()
+      })
+
       it('turns away a quiet that isn’t yes or no', async () => {
         signIn(1)
 
@@ -561,6 +598,66 @@ describe('app/api/meal-plan', () => {
       expect(service.moveMeal).toHaveBeenCalledWith(ME, 5, friday)
     })
 
+    it('moves it back as its meal’s main dish, as Undo does', async () => {
+      signIn(1)
+      service.moveMeal.mockResolvedValue({ ...moved, main: true } as never)
+
+      const response = await MOVE(
+        request('PATCH', '/5', { ...friday, main: true }),
+        context('5'),
+      )
+
+      expect(response.status).toBe(200)
+      await expect(response.json()).resolves.toEqual({
+        meal: { ...moved, main: true },
+        scope: 'household',
+      })
+      expect(service.moveMeal).toHaveBeenCalledWith(HOME, 5, {
+        ...friday,
+        main: true,
+      })
+      expect(service.makeMainDish).not.toHaveBeenCalled()
+    })
+
+    it('makes it its meal’s main dish on the plan the body names, telling nobody', async () => {
+      signIn(1)
+      scopeFor.mockResolvedValue(ME)
+      const main = { id: 5, recipeId: 3, date: '2026-10-12', slot: 'dinner' }
+      service.makeMainDish.mockResolvedValue({ ...main, main: true } as never)
+
+      const response = await MOVE(
+        request('PATCH', '/5', { main: true, scope: 'me' }),
+        context('5'),
+      )
+
+      expect(response.status).toBe(200)
+      await expect(response.json()).resolves.toEqual({
+        meal: { ...main, main: true },
+        scope: 'me',
+      })
+      expect(scopeFor).toHaveBeenCalledWith(1, 'me')
+      expect(service.makeMainDish).toHaveBeenCalledWith(ME, 5)
+      expect(service.moveMeal).not.toHaveBeenCalled()
+      expect(after).not.toHaveBeenCalled()
+    })
+
+    it('says when the dish to make the main one isn’t on the plan', async () => {
+      signIn(1)
+      const failure = {
+        error: 'NOT_FOUND',
+        message: 'That meal isn’t on your plan.',
+      } as const
+      service.makeMainDish.mockResolvedValue(failure)
+
+      const response = await MOVE(
+        request('PATCH', '/5', { main: true }),
+        context('5'),
+      )
+
+      expect(response.status).toBe(404)
+      await expect(response.json()).resolves.toEqual(failure)
+    })
+
     it('turns away a move from another site', async () => {
       signIn(1)
 
@@ -583,6 +680,9 @@ describe('app/api/meal-plan', () => {
       ['no day', { slot: 'lunch' }],
       ['something else', 'lunch'],
       ['nothing', undefined],
+      ['a main that isn’t yes', { main: false }],
+      ['a main that isn’t yes or no', { ...friday, main: 'yes' }],
+      ['a main with half a move', { main: true, date: '2026-10-16' }],
     ])('turns away %s', async (_, body) => {
       signIn(1)
 
@@ -593,6 +693,7 @@ describe('app/api/meal-plan', () => {
         error: 'INVALID_MEAL',
       })
       expect(service.moveMeal).not.toHaveBeenCalled()
+      expect(service.makeMainDish).not.toHaveBeenCalled()
     })
 
     it('turns away a plan that isn’t one', async () => {

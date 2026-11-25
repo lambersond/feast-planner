@@ -12,6 +12,7 @@ import {
   isMealOver,
   mealName,
   mealPhrase,
+  mealTitle,
   mealWhen,
   openMealTimes,
   planningDays,
@@ -76,6 +77,18 @@ describe('utils/meal-schedule', () => {
       { date: '2026-10-10', slot: 'lunch' },
       { date: '2026-10-10', slot: 'dinner' },
       { date: '2026-10-11', slot: 'breakfast' },
+    ])
+  })
+
+  it('lists each meal’s main dish first, then the rest as planned', () => {
+    const meals = [
+      { id: 1, date: '2026-10-10', slot: 'dinner' as const },
+      { id: 4, date: '2026-10-10', slot: 'dinner' as const },
+      { id: 3, date: '2026-10-10', slot: 'dinner' as const, main: true },
+    ]
+
+    expect(groupByDay(meals)[0].slots[0].meals.map(meal => meal.id)).toEqual([
+      3, 1, 4,
     ])
   })
 
@@ -214,6 +227,12 @@ describe('utils/meal-schedule', () => {
     it('names a day by its date, however near it is', () => {
       expect(dateLabel('2026-10-10')).toBe('Sat, Oct 10')
       expect(dateLabel('2026-10-28')).toBe('Wed, Oct 28')
+    })
+
+    it('names a meal by its day for a page’s title, however near it is', () => {
+      expect(mealTitle({ date: '2026-11-25', slot: 'dinner' })).toBe(
+        'Dinner, Wed Nov 25',
+      )
     })
 
     it.each([

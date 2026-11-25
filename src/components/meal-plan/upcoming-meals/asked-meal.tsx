@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { mealKey } from '../utils/meals'
 import { Sides } from './sides'
 import { Button } from '@/components/common'
+import { dishHref } from '@/utils/meal-page'
 import {
   mealName,
   recentDayName,
@@ -12,11 +13,13 @@ import {
 import type { AskedMealProps } from './types'
 
 /**
- * A meal of the days just gone that the card asks about, with its Cooked
- * and Didn’t cook buttons, which carry the meal's key.
+ * A meal of the days just gone that the card asks about, its dishes linked
+ * to its page, or with one dish, to its recipe, with its Cooked and Didn’t
+ * cook buttons, which carry the meal's key.
  */
 export function AskedMeal({
   group,
+  scope,
   now,
   marking,
   onCooked,
@@ -26,6 +29,7 @@ export function AskedMeal({
   const name = mealName(group, now)
   const doing = marking.get(key)
   const [main, ...sides] = group.meals
+  const link = { scope, from: 'plan' } as const
 
   return (
     <li className='flex flex-wrap items-center gap-x-4 gap-y-2 py-3'>
@@ -38,12 +42,16 @@ export function AskedMeal({
           <span>{SLOT_LABELS[group.slot]}</span>
         </p>
         <Link
-          href={`/recipes/${main.recipe.id}`}
+          href={dishHref(main, group.meals.length, link)}
           className='line-clamp-2 font-display text-lg leading-snug text-text-primary hover:underline'
         >
           {main.recipe.title}
         </Link>
-        <Sides sides={sides} className='text-sm text-text-secondary' />
+        <Sides
+          sides={sides}
+          link={link}
+          className='text-sm text-text-secondary'
+        />
       </div>
       <div className='flex flex-wrap gap-2'>
         <Button

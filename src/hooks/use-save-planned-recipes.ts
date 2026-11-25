@@ -1,10 +1,13 @@
 import { use, useEffect } from 'react'
 import { PlannedMealsContext } from './planned-meals-context'
-import { usePlannedMealsStatus } from './use-planned-meals'
+import {
+  usePlannedMealsScope,
+  usePlannedMealsStatus,
+} from './use-planned-meals'
 import { toDateKey } from '@/utils/meal-schedule'
 import {
   canSaveInBackground,
-  plannedRecipePages,
+  plannedPages,
   savePages,
 } from '@/utils/save-planned-recipes'
 
@@ -20,16 +23,18 @@ function whenIdle(then: VoidFunction) {
 }
 
 /**
- * Saves the recipes on the plan for the week ahead, with their photos, for
- * offline, so tonight's recipe opens without a connection even if it was
- * never opened: once the plan has loaded, while the browser's idle, online
- * and not saving data. Each is saved again only after 12 hours.
+ * Saves the meals on the plan for the week ahead, with their photos, for
+ * offline, so tonight's dinner opens without a connection even if it was
+ * never opened: each meal's page, with every dish's photo, or for a meal of
+ * one dish, its recipe's; once the plan has loaded, while the browser's
+ * idle, online and not saving data. Each is saved again only after 12 hours.
  */
 export function useSavePlannedRecipes() {
   const meals = use(PlannedMealsContext)
   const status = usePlannedMealsStatus()
+  const scope = usePlannedMealsScope()
   // As one string, so the same pages don't start saving again
-  const pages = plannedRecipePages(meals, toDateKey(new Date())).join(' ')
+  const pages = plannedPages(meals, toDateKey(new Date()), scope).join(' ')
 
   useEffect(() => {
     if (status !== 'ready' || !pages || !canSaveInBackground()) return

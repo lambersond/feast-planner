@@ -2,6 +2,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client'
 import { mockDeep, mockReset } from 'jest-mock-extended'
 import * as householdRepository from '../household/household-repository'
+import { recipeService } from '../recipe'
 import { libraryRecipeIds, visibleRecipeIds } from '../recipe/recipe-access'
 import * as mealPlanService from './meal-plan-service'
 import prismaClient from '@/lib/prisma'
@@ -19,6 +20,7 @@ jest.mock('../household/household-repository', () => ({
   changeHousehold: jest.fn(),
   findMembership: jest.fn(),
 }))
+jest.mock('../recipe', () => ({ recipeService: { getRecipes: jest.fn() } }))
 
 const prisma = prismaClient as unknown as ReturnType<
   typeof mockDeep<PrismaClient>
@@ -73,9 +75,43 @@ const stored = (
     cookedOn: cookedOn ? day(cookedOn) : null,
   }) as never
 
+// A meal as Prisma finds it once it's marked its meal's main dish
+const mainDish = (meal: object) => ({ ...meal, main: true }) as never
+
+// What a meal's fields are read with, as each change answers with them
+const MEAL_FIELDS = {
+  id: true,
+  date: true,
+  slot: true,
+  recipeId: true,
+  cookedOn: true,
+  main: true,
+}
+
+// That each was first called after the one before it
+function expectInOrder(...mocks: jest.Mock[]) {
+  const order = mocks.map(mock => mock.mock.invocationCallOrder[0])
+  expect(order).toEqual(order.toSorted((a, b) => a - b))
+}
+
 // A cooked meal as Prisma finds it, with its recipe's title
 const cookedWith = (title: string, meal: object) =>
   ({ ...meal, recipe: { title } }) as never
+
+// The recipes as the person can open them, by id
+const opens = (...ids: number[]) =>
+  jest
+    .mocked(recipeService.getRecipes)
+    .mockResolvedValue(ids.map(id => ({ id, title: `Recipe ${id}` })) as never)
+
+// A dinner on the plan, with its recipes' titles: Chili marked main, then
+// Cornbread, planned first, and Slaw, cooked already
+const dinnerOnPlan = () =>
+  prisma.plannedMeal.findMany.mockResolvedValue([
+    cookedWith('Chili', mainDish(stored(12, '2026-11-25', 'DINNER', 4))),
+    cookedWith('Cornbread', stored(11, '2026-11-25', 'DINNER', 3)),
+    cookedWith('Slaw', stored(13, '2026-11-25', 'DINNER', 5, '2026-11-25')),
+  ])
 
 type Planned = { id: number; recipeId: number; date: string }
 
@@ -95,6 +131,15 @@ const mealsWith = (recipes: Record<number, number>, date = '2026-10-12') =>
       date,
     })),
   )
+
+// Monday's dinner, not cooked, as Prisma finds it to make its main dish
+const notCooked = (recipeId = 3) =>
+  prisma.plannedMeal.findFirst.mockResolvedValue({
+    id: 5,
+    recipeId,
+    date: day('2026-10-12'),
+    slot: 'DINNER',
+  } as never)
 
 // Monday's dinner, a dish of a meal that's over and was never cooked
 const missed = () => mealsWith({ 5: 3 }, '2026-10-12')
@@ -134,9 +179,10 @@ beforeEach(() => {
 
 describe('server/meal-plan/meal-plan-service', () => {
   describe('listPlannedMeals', () => {
-    it('lists the plan’s meals from a day on, as calendar days', async () => {
+    it('lists the plan’s meals from a day on, as calendar days, each meal’s main dish first', async () => {
       prisma.plannedMeal.findMany.mockResolvedValue([
         stored(1, '2026-10-12', 'BREAKFAST', 3, '2026-10-12'),
+        mainDish(stored(4, '2026-10-12', 'DINNER', 5)),
         stored(2, '2026-10-12', 'DINNER', 4),
       ])
 
@@ -150,6 +196,7 @@ describe('server/meal-plan/meal-plan-service', () => {
           slot: 'breakfast',
           cookedOn: '2026-10-12',
         },
+        { id: 4, recipeId: 5, date: '2026-10-12', slot: 'dinner', main: true },
         { id: 2, recipeId: 4, date: '2026-10-12', slot: 'dinner' },
       ])
       expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith(
@@ -158,7 +205,13 @@ describe('server/meal-plan/meal-plan-service', () => {
             ...MINE,
             date: { gte: new Date('2026-10-12T00:00:00.000Z') },
           },
-          orderBy: [{ date: 'asc' }, { slot: 'asc' }, { id: 'asc' }],
+          // A meal's dishes come main first, then as they were planned
+          orderBy: [
+            { date: 'asc' },
+            { slot: 'asc' },
+            { main: 'desc' },
+            { id: 'asc' },
+          ],
         }),
       )
     })
@@ -204,6 +257,97 @@ describe('server/meal-plan/meal-plan-service', () => {
     })
   })
 
+  describe('getMeal', () => {
+    const TUESDAY = { date: '2026-11-25', slot: 'dinner' } as const
+
+    it('gives the household’s meal, cooked dishes too, main first, each with its recipe’s title and recipe, read at once', async () => {
+      dinnerOnPlan()
+      opens(3, 4, 5)
+
+      const meal = await mealPlanService.getMeal(USER, undefined, TUESDAY)
+
+      expect(meal).toEqual({
+        scope: 'household',
+        justYou: false,
+        dishes: [
+          expect.objectContaining({ id: 12, main: true, title: 'Chili' }),
+          expect.objectContaining({ id: 11, title: 'Cornbread' }),
+          expect.objectContaining({ id: 13, cookedOn: '2026-11-25' }),
+        ],
+      })
+      expect(meal?.dishes[0]).toEqual({
+        id: 12,
+        recipeId: 4,
+        date: '2026-11-25',
+        slot: 'dinner',
+        main: true,
+        title: 'Chili',
+        recipe: { id: 4, title: 'Recipe 4' },
+      })
+      expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          // The meal on the plan, cooked or not
+          where: { ...OURS, date: day('2026-11-25'), slot: 'DINNER' },
+          orderBy: [{ main: 'desc' }, { id: 'asc' }],
+          select: expect.objectContaining({
+            recipe: { select: { title: true } },
+          }),
+        }),
+      )
+      // One read of every dish's recipe, as the person can open it
+      expect(recipeService.getRecipes).toHaveBeenCalledTimes(1)
+      expect(recipeService.getRecipes).toHaveBeenCalledWith([4, 3, 5], USER)
+    })
+
+    it('gives a dish whose recipe the person can’t open by its title alone', async () => {
+      dinnerOnPlan()
+      opens(4, 5)
+
+      const meal = await mealPlanService.getMeal(USER, undefined, TUESDAY)
+
+      expect(meal?.dishes[1]).toEqual({
+        id: 11,
+        recipeId: 3,
+        date: '2026-11-25',
+        slot: 'dinner',
+        title: 'Cornbread',
+      })
+    })
+
+    it.each([
+      ['asked for while in a household, as theirs alone', 'me', true],
+      [
+        'for someone in no household, whose plan is theirs anyway',
+        undefined,
+        false,
+      ],
+    ] as const)('gives the person’s own plan %s', async (_, asked, justYou) => {
+      if (!asked) {
+        households.findMembership.mockResolvedValue(undefined as never)
+      }
+      dinnerOnPlan()
+      opens(3, 4, 5)
+
+      const meal = await mealPlanService.getMeal(USER, asked, TUESDAY)
+
+      expect(meal).toMatchObject({ scope: 'me', justYou })
+      expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { ...MINE, date: day('2026-11-25'), slot: 'DINNER' },
+        }),
+      )
+    })
+
+    it('gives nothing, reading no recipes, when nothing’s planned for the meal', async () => {
+      prisma.plannedMeal.findMany.mockResolvedValue([])
+
+      await expect(
+        mealPlanService.getMeal(USER, undefined, TUESDAY),
+      ).resolves.toBeUndefined()
+      expect(recipeService.getRecipes).not.toHaveBeenCalled()
+    })
+  })
+
   describe('cookedMeals', () => {
     it('lists what was cooked between two days, the latest first, by name', async () => {
       prisma.plannedMeal.findMany.mockResolvedValue([
@@ -241,7 +385,12 @@ describe('server/meal-plan/meal-plan-service', () => {
             ...MINE,
             cookedOn: { gte: day('2026-07-13'), lte: day('2026-10-10') },
           },
-          orderBy: [{ cookedOn: 'desc' }, { slot: 'desc' }, { id: 'asc' }],
+          orderBy: [
+            { cookedOn: 'desc' },
+            { slot: 'desc' },
+            { main: 'desc' },
+            { id: 'asc' },
+          ],
           // Its recipe's title, which stays in history once it's out of sight
           select: expect.objectContaining({
             recipe: { select: { title: true } },
@@ -416,18 +565,84 @@ describe('server/meal-plan/meal-plan-service', () => {
       expect(tx.plannedMeal.createManyAndReturn).toHaveBeenCalled()
     })
 
-    it('adds to their own plan as it is out of a household', async () => {
+    it('checks and adds to their own plan in a transaction as they are out of a household', async () => {
       households.findMembership.mockResolvedValue(undefined as never)
+      const tx = mockDeep<PrismaClient>()
+      prisma.$transaction.mockImplementation((async (
+        change: (db: typeof tx) => unknown,
+      ) => change(tx)) as never)
+      visible.mockResolvedValue(new Set([3]))
+      tx.plannedMeal.createManyAndReturn.mockResolvedValue([])
+
+      await expect(
+        mealPlanService.planMeals(ME, [
+          { recipeId: 3, date: '2026-10-12', slot: 'dinner' },
+        ]),
+      ).resolves.toEqual([])
+
+      expect(households.changeHousehold).not.toHaveBeenCalled()
+      expect(visible).toHaveBeenCalledWith(USER, [3], tx)
+      expect(tx.plannedMeal.createManyAndReturn).toHaveBeenCalled()
+      expect(prisma.plannedMeal.createManyAndReturn).not.toHaveBeenCalled()
+      // In turn with their other changes to it, by their own lock
+      const [sql, ...values] = tx.$executeRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        ...unknown[],
+      ]
+      expect(sql.join('?')).toBe('SELECT pg_advisory_xact_lock(?::int, ?::int)')
+      expect(values).toEqual([expect.any(Number), USER])
+      expectInOrder(tx.$executeRaw, visible)
+    })
+
+    it('puts a dish back as its meal’s main dish, as Undo does, once it’s added as a side', async () => {
+      visible.mockResolvedValue(new Set([3, 4]))
+      prisma.plannedMeal.createManyAndReturn.mockResolvedValue([
+        stored(10, '2026-10-12', 'DINNER', 3),
+        stored(11, '2026-10-13', 'DINNER', 4),
+      ])
+      prisma.plannedMeal.updateManyAndReturn.mockResolvedValue([
+        mainDish(stored(10, '2026-10-12', 'DINNER', 3)),
+      ])
+
+      await expect(
+        mealPlanService.planMeals(HOME, [
+          { recipeId: 3, date: '2026-10-12', slot: 'dinner', main: true },
+          { recipeId: 4, date: '2026-10-13', slot: 'dinner' },
+        ]),
+      ).resolves.toEqual([
+        { id: 10, recipeId: 3, date: '2026-10-12', slot: 'dinner', main: true },
+        { id: 11, recipeId: 4, date: '2026-10-13', slot: 'dinner' },
+      ])
+      // Each added as a side
+      expect(prisma.plannedMeal.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            { ...OURS, recipeId: 3, date: day('2026-10-12'), slot: 'DINNER' },
+            { ...OURS, recipeId: 4, date: day('2026-10-13'), slot: 'DINNER' },
+          ],
+        }),
+      )
+      // Only the dish asked for is made the main one, as makeMainDish does
+      expect(prisma.plannedMeal.updateManyAndReturn).toHaveBeenCalledTimes(1)
+      expect(prisma.plannedMeal.updateManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 10, ...OURS, ...NOT_COOKED },
+          data: { main: true },
+        }),
+      )
+    })
+
+    it('leaves the main dish as it is when the dish put back was on the plan already', async () => {
       visible.mockResolvedValue(new Set([3]))
       prisma.plannedMeal.createManyAndReturn.mockResolvedValue([])
 
-      await mealPlanService.planMeals(ME, [
-        { recipeId: 3, date: '2026-10-12', slot: 'dinner' },
-      ])
-
-      expect(households.changeHousehold).not.toHaveBeenCalled()
-      expect(visible).toHaveBeenCalledWith(USER, [3], prisma)
-      expect(prisma.plannedMeal.createManyAndReturn).toHaveBeenCalled()
+      await expect(
+        mealPlanService.planMeals(HOME, [
+          { recipeId: 3, date: '2026-10-12', slot: 'dinner', main: true },
+        ]),
+      ).resolves.toEqual([])
+      expect(prisma.plannedMeal.updateMany).not.toHaveBeenCalled()
+      expect(prisma.plannedMeal.updateManyAndReturn).not.toHaveBeenCalled()
     })
   })
 
@@ -472,18 +687,14 @@ describe('server/meal-plan/meal-plan-service', () => {
           date: '2026-10-16',
           slot: 'lunch',
         })
-        // Only its day and meal change, and only while it isn't cooked
+        // Only its day and meal change, and only while it isn't cooked. It
+        // joins that meal as a side, so the meal keeps its main dish
         expect(prisma.plannedMeal.updateManyAndReturn).toHaveBeenCalledWith({
           where: { id: 5, ...owner, ...NOT_COOKED },
-          data: { date: day('2026-10-16'), slot: 'LUNCH' },
-          select: {
-            id: true,
-            date: true,
-            slot: true,
-            recipeId: true,
-            cookedOn: true,
-          },
+          data: { date: day('2026-10-16'), slot: 'LUNCH', main: false },
+          select: MEAL_FIELDS,
         })
+        expect(prisma.plannedMeal.updateMany).not.toHaveBeenCalled()
         expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith({
           where: { id: { in: [5] }, ...owner },
           select: { id: true, recipeId: true, date: true },
@@ -493,6 +704,54 @@ describe('server/meal-plan/meal-plan-service', () => {
         expect(prisma.plannedMeal.deleteMany).not.toHaveBeenCalled()
       },
     )
+
+    it.each(PLANS)(
+      'marks the main dish of the meal it joins on %s, the one planned first, so it stays a side though planned before it',
+      async (_, scope, owner) => {
+        missed()
+        visible.mockResolvedValue(new Set([3]))
+        prisma.plannedMeal.updateManyAndReturn.mockResolvedValue([
+          stored(5, '2026-10-16', 'LUNCH', 3),
+        ])
+        prisma.plannedMeal.findFirst.mockResolvedValue({
+          id: 8,
+          main: false,
+        } as never)
+
+        await mealPlanService.moveMeal(scope, 5, FRIDAY_LUNCH)
+
+        expect(prisma.plannedMeal.findFirst).toHaveBeenCalledWith({
+          where: {
+            ...owner,
+            date: day('2026-10-16'),
+            slot: 'LUNCH',
+            id: { not: 5 },
+          },
+          orderBy: [{ main: 'desc' }, { id: 'asc' }],
+          select: { id: true, main: true },
+        })
+        expect(prisma.plannedMeal.update).toHaveBeenCalledWith({
+          where: { id: 8 },
+          data: { main: true },
+        })
+      },
+    )
+
+    it.each([
+      ['its main dish marked', { id: 8, main: true }],
+      ['no other dish', undefined],
+    ])('marks nothing on the meal it joins with %s', async (_, first) => {
+      missed()
+      visible.mockResolvedValue(new Set([3]))
+      prisma.plannedMeal.updateManyAndReturn.mockResolvedValue([
+        stored(5, '2026-10-16', 'LUNCH', 3),
+      ])
+      prisma.plannedMeal.findFirst.mockResolvedValue(first as never)
+
+      await mealPlanService.moveMeal(HOME, 5, FRIDAY_LUNCH)
+
+      expect(prisma.plannedMeal.update).not.toHaveBeenCalled()
+    })
 
     it('moves a dish back to a day gone, as Undo does', async () => {
       mealsWith({ 5: 3 }, '2026-10-16')
@@ -509,6 +768,63 @@ describe('server/meal-plan/meal-plan-service', () => {
         date: '2026-10-12',
         slot: 'dinner',
       })
+    })
+
+    it('moves the main dish back as its meal’s main, as Undo does, once it’s moved as a side', async () => {
+      mealsWith({ 5: 3 }, '2026-10-16')
+      visible.mockResolvedValue(new Set([3]))
+      prisma.plannedMeal.updateManyAndReturn
+        .mockResolvedValueOnce([stored(5, '2026-10-12', 'DINNER', 3)])
+        .mockResolvedValueOnce([mainDish(stored(5, '2026-10-12', 'DINNER', 3))])
+
+      await expect(
+        mealPlanService.moveMeal(HOME, 5, {
+          date: '2026-10-12',
+          slot: 'dinner',
+          main: true,
+        }),
+      ).resolves.toEqual({
+        id: 5,
+        recipeId: 3,
+        date: '2026-10-12',
+        slot: 'dinner',
+        main: true,
+      })
+      const update = prisma.plannedMeal.updateManyAndReturn
+      expect(update).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          data: { date: day('2026-10-12'), slot: 'DINNER', main: false },
+        }),
+      )
+      // Then made the main one of the meal it's in now, as makeMainDish does
+      expect(prisma.plannedMeal.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            date: day('2026-10-12'),
+            slot: 'DINNER',
+          }),
+        }),
+      )
+      expect(update).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ data: { main: true } }),
+      )
+    })
+
+    it('makes nothing the main dish when there was no meal to move', async () => {
+      mealsWith({ 5: 3 })
+      visible.mockResolvedValue(new Set([3]))
+      prisma.plannedMeal.updateManyAndReturn.mockResolvedValue([])
+
+      await expect(
+        mealPlanService.moveMeal(HOME, 5, { ...FRIDAY_LUNCH, main: true }),
+      ).resolves.toEqual({
+        error: 'NOT_FOUND',
+        message: 'That meal isn’t on your plan.',
+      })
+      expect(prisma.plannedMeal.updateMany).not.toHaveBeenCalled()
+      expect(prisma.plannedMeal.updateManyAndReturn).toHaveBeenCalledTimes(1)
     })
 
     it.each([
@@ -600,6 +916,138 @@ describe('server/meal-plan/meal-plan-service', () => {
         message: 'Your household changed just then. Try again.',
       })
       expect(tx.plannedMeal.updateManyAndReturn).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('makeMainDish', () => {
+    it.each(PLANS)(
+      'makes a dish on %s its meal’s main dish, and the one marked before it not, first',
+      async (_, scope, owner) => {
+        notCooked()
+        visible.mockResolvedValue(new Set([3]))
+        prisma.plannedMeal.updateManyAndReturn.mockResolvedValue([
+          mainDish(stored(5, '2026-10-12', 'DINNER', 3)),
+        ])
+
+        await expect(mealPlanService.makeMainDish(scope, 5)).resolves.toEqual({
+          id: 5,
+          recipeId: 3,
+          date: '2026-10-12',
+          slot: 'dinner',
+          main: true,
+        })
+        // Only a dish on this plan that isn't cooked
+        expect(prisma.plannedMeal.findFirst).toHaveBeenCalledWith({
+          where: { id: 5, ...owner, ...NOT_COOKED },
+          select: { id: true, recipeId: true, date: true, slot: true },
+        })
+        expect(visible).toHaveBeenCalledWith(USER, [3], prisma)
+        // The plan's other dishes of that meal, cooked ones too, as the
+        // database allows one marked a meal
+        expect(prisma.plannedMeal.updateMany).toHaveBeenCalledWith({
+          where: {
+            ...owner,
+            date: day('2026-10-12'),
+            slot: 'DINNER',
+            main: true,
+            id: { not: 5 },
+          },
+          data: { main: false },
+        })
+        expect(prisma.plannedMeal.updateManyAndReturn).toHaveBeenCalledWith({
+          where: { id: 5, ...owner, ...NOT_COOKED },
+          data: { main: true },
+          select: MEAL_FIELDS,
+        })
+        expectInOrder(
+          prisma.plannedMeal.updateMany,
+          prisma.plannedMeal.updateManyAndReturn,
+        )
+      },
+    )
+
+    it('checks and changes it in one transaction, in turn with changes to the household', async () => {
+      const tx = inTurn()
+      tx.plannedMeal.findFirst.mockResolvedValue({
+        id: 5,
+        recipeId: 3,
+        date: day('2026-10-12'),
+        slot: 'DINNER',
+      } as never)
+      tx.plannedMeal.updateManyAndReturn.mockResolvedValue([
+        mainDish(stored(5, '2026-10-12', 'DINNER', 3)),
+      ])
+      visible.mockResolvedValue(new Set([3]))
+
+      await expect(
+        mealPlanService.makeMainDish(HOME, 5),
+      ).resolves.toMatchObject({ id: 5, main: true })
+
+      expect(households.changeHousehold).toHaveBeenCalledWith(
+        HOUSEHOLD,
+        expect.any(Function),
+      )
+      expect(visible).toHaveBeenCalledWith(USER, [3], tx)
+      expect(tx.plannedMeal.updateMany).toHaveBeenCalled()
+      expect(prisma.plannedMeal.updateMany).not.toHaveBeenCalled()
+      expect(prisma.plannedMeal.updateManyAndReturn).not.toHaveBeenCalled()
+    })
+
+    it('changes nothing when the dish isn’t on the plan, or was cooked', async () => {
+      prisma.plannedMeal.findFirst.mockResolvedValue(undefined as never)
+
+      await expect(mealPlanService.makeMainDish(HOME, 5)).resolves.toEqual({
+        error: 'NOT_FOUND',
+        message: 'That meal isn’t on your plan.',
+      })
+      expect(prisma.plannedMeal.updateMany).not.toHaveBeenCalled()
+      expect(prisma.plannedMeal.updateManyAndReturn).not.toHaveBeenCalled()
+    })
+
+    it('changes nothing for a dish whose recipe the person can’t see', async () => {
+      // As one a member took with them as they left
+      notCooked(20)
+      visible.mockResolvedValue(new Set())
+
+      await expect(mealPlanService.makeMainDish(HOME, 5)).resolves.toEqual({
+        error: 'NOT_FOUND',
+        message: 'That meal isn’t on your plan.',
+      })
+      expect(prisma.plannedMeal.updateMany).not.toHaveBeenCalled()
+      expect(prisma.plannedMeal.updateManyAndReturn).not.toHaveBeenCalled()
+    })
+
+    it('undoes it, saying the dish isn’t on the plan, when it went just then', async () => {
+      let undone = false
+      households.changeHousehold.mockImplementation(async (_id, change) =>
+        change(prisma as never).catch((error: unknown) => {
+          undone = true
+          throw error
+        }),
+      )
+      notCooked()
+      visible.mockResolvedValue(new Set([3]))
+      prisma.plannedMeal.updateManyAndReturn.mockResolvedValue([])
+
+      await expect(mealPlanService.makeMainDish(HOME, 5)).resolves.toEqual({
+        error: 'NOT_FOUND',
+        message: 'That meal isn’t on your plan.',
+      })
+      // Failing out of its transaction, so the dish marked main before keeps
+      // its mark
+      expect(undone).toBe(true)
+    })
+
+    it('changes nothing on the household’s plan once they’ve left it', async () => {
+      const tx = inTurn()
+      inTurnIn()
+
+      await expect(mealPlanService.makeMainDish(HOME, 5)).resolves.toEqual({
+        error: 'NOT_FOUND',
+        message: 'Your household changed just then. Try again.',
+      })
+      expect(tx.plannedMeal.findFirst).not.toHaveBeenCalled()
+      expect(tx.plannedMeal.updateMany).not.toHaveBeenCalled()
     })
   })
 

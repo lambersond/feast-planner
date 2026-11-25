@@ -16,7 +16,7 @@ import {
   PlanScopeLoading,
   PlanScopeSwitch,
 } from '@/components/plan-scope'
-import { usePlanScope } from '@/hooks/plan-scope'
+import { usePlanFromAddress, usePlanScope } from '@/hooks/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import {
@@ -37,6 +37,7 @@ export function UpcomingMeals() {
   const recipesStatus = useRecipesStatus()
   const planStatus = usePlannedMealsStatus()
   const planShown = usePlannedMealsScope()
+  usePlanFromAddress()
   const plan = usePlanScope()
   const upcoming = useUpcomingMeals()
   const { openModal } = useModals()
@@ -139,6 +140,7 @@ export function UpcomingMeals() {
           {toMark.status === 'ready' && toMark.groups.length > 0 && (
             <MealsToMark
               groups={toMark.groups}
+              scope={toMark.scope}
               now={now}
               marking={marking}
               onCooked={markCooked}
@@ -155,6 +157,7 @@ export function UpcomingMeals() {
           {next && (
             <NextMeal
               group={next}
+              scope={planShown}
               now={now}
               cooking={cooking.has(mealKey(next))}
               onCook={cook}
@@ -177,6 +180,7 @@ export function UpcomingMeals() {
           {days.length > 0 && (
             <ComingUp
               days={days}
+              scope={planShown}
               now={now}
               next={next}
               onlyEarlier={onlyEarlier}

@@ -185,9 +185,11 @@ export function choosePlanFor(href: string) {
  * or `plan=me`, so a notice about the household's plan opens it whichever
  * plan the device shows. The address then drops it, keeping the rest, so
  * going back or refreshing doesn't choose it again; any other value is
- * dropped without choosing.
+ * dropped without choosing. For the pages that show the plan chosen, not
+ * for a page whose address names the plan it shows, as a meal's does, or
+ * what opens on it.
  */
-function usePlanFromAddress() {
+export function usePlanFromAddress() {
   const params = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()
@@ -208,11 +210,9 @@ function usePlanFromAddress() {
 /**
  * The plan chosen on this device, how to choose another, and whether to show
  * the switch between them, from the person's household state. For pages
- * shown signed in, as it loads the household state. The address can choose
- * the plan too, with `plan=household` or `plan=me`.
+ * shown signed in, as it loads the household state, and what opens on them.
  */
 export function usePlanScope(): PlanScopeChoice {
-  usePlanFromAddress()
   const loaded = useHouseholdState()
   const plan = usePlanToLoad()
   const hasLeft = useSyncExternalStore(

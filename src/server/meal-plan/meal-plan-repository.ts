@@ -12,6 +12,7 @@ const plannedMealFields = {
   slot: true,
   recipeId: true,
   cookedOn: true,
+  main: true,
 } satisfies Prisma.PlannedMealSelect
 
 /** Planned meals that haven't been cooked, which are still on the plan. */
@@ -27,6 +28,14 @@ export type PlannedMealRow = Prisma.PlannedMealGetPayload<{
 // Far more than anyone plans ahead, so a runaway plan can't flood the page
 const MAX_LISTED = 500
 
+/**
+ * A meal's dishes in the order it lists them: its main dish first, the one
+ * marked main, then the rest in the order they were planned. For a query's
+ * order, after what tells its meals apart.
+ */
+export const MAIN_FIRST: readonly Prisma.PlannedMealOrderByWithRelationInput[] =
+  [{ main: 'desc' }, { id: 'asc' }]
+
 /** The plan's meals from the day `from` on, or up to the day `to`. */
 export function findPlannedMeals(scope: PlanScope, from: Date, to?: Date) {
   return prisma.plannedMeal.findMany({
@@ -34,7 +43,7 @@ export function findPlannedMeals(scope: PlanScope, from: Date, to?: Date) {
       ...ownedBy(scope),
       date: { gte: from, ...(to && { lte: to }) },
     },
-    orderBy: [{ date: 'asc' }, { slot: 'asc' }, { id: 'asc' }],
+    orderBy: [{ date: 'asc' }, { slot: 'asc' }, ...MAIN_FIRST],
     select: plannedMealFields,
     take: MAX_LISTED,
   })
@@ -47,7 +56,23 @@ export function findPlannedMeals(scope: PlanScope, from: Date, to?: Date) {
 export function findCookedMeals(scope: PlanScope, since: Date, until: Date) {
   return prisma.plannedMeal.findMany({
     where: { ...ownedBy(scope), cookedOn: { gte: since, lte: until } },
-    orderBy: [{ cookedOn: 'desc' }, { slot: 'desc' }, { id: 'asc' }],
+    orderBy: [{ cookedOn: 'desc' }, { slot: 'desc' }, ...MAIN_FIRST],
+    select: { ...plannedMealFields, recipe: { select: { title: true } } },
+    take: MAX_LISTED,
+  })
+}
+
+/**
+ * A meal's dishes on the plan, cooked ones too, in the order it lists them,
+ * with their recipes' titles.
+ */
+export function findMealDishes(
+  scope: PlanScope,
+  { date, slot }: { date: Date; slot: MealSlot },
+) {
+  return prisma.plannedMeal.findMany({
+    where: { ...ownedBy(scope), date, slot },
+    orderBy: [...MAIN_FIRST],
     select: { ...plannedMealFields, recipe: { select: { title: true } } },
     take: MAX_LISTED,
   })
@@ -85,8 +110,9 @@ export async function deletePlannedMeal(scope: PlanScope, id: number) {
 
 /**
  * Moves a meal on the plan that hasn't been cooked to another meal of a
- * day, as it is otherwise. Undefined when there's no such meal. Throws when
- * the plan has its recipe for that meal already.
+ * day, as it is otherwise but for being a main dish: it joins that meal as
+ * a side, so the meal keeps its main dish. Undefined when there's no such
+ * meal. Throws when the plan has its recipe for that meal already.
  */
 export async function moveNotCookedMeal(
   scope: PlanScope,
@@ -96,10 +122,69 @@ export async function moveNotCookedMeal(
 ) {
   const [moved] = await db.plannedMeal.updateManyAndReturn({
     where: { id, ...ownedBy(scope), ...NOT_COOKED },
-    data: to,
+    data: { ...to, main: false },
     select: plannedMealFields,
   })
   return moved
+}
+
+/**
+ * Marks the main dish of the meal the dish `id` has just joined as a side,
+ * when none of its other dishes is marked: the one planned first. So it
+ * stays the meal's main dish though the dish joining it was planned before
+ * it. In the transaction `db`, with the move.
+ */
+export async function keepMainDish(
+  scope: PlanScope,
+  { id, date, slot }: { id: number; date: Date; slot: MealSlot },
+  db: Db,
+) {
+  const main = await db.plannedMeal.findFirst({
+    where: { ...ownedBy(scope), date, slot, id: { not: id } },
+    orderBy: [...MAIN_FIRST],
+    select: { id: true, main: true },
+  })
+  if (main && !main.main) {
+    await db.plannedMeal.update({
+      where: { id: main.id },
+      data: { main: true },
+    })
+  }
+}
+
+/**
+ * A meal on the plan that hasn't been cooked, with its recipe and when it
+ * is. Undefined when there's no such meal.
+ */
+export async function findNotCookedMeal(scope: PlanScope, id: number, db: Db) {
+  const meal = await db.plannedMeal.findFirst({
+    where: { id, ...ownedBy(scope), ...NOT_COOKED },
+    select: { id: true, recipeId: true, date: true, slot: true },
+  })
+  return meal ?? undefined
+}
+
+/**
+ * Makes a dish on the plan that hasn't been cooked its meal's main dish,
+ * the meal's dish marked main before it, cooked or not, no longer, which
+ * the database needs done first. In the transaction `db`, so both are done
+ * or neither. Undefined when there's no such dish.
+ */
+export async function setMainDish(
+  scope: PlanScope,
+  { id, date, slot }: { id: number; date: Date; slot: MealSlot },
+  db: Db,
+) {
+  await db.plannedMeal.updateMany({
+    where: { ...ownedBy(scope), date, slot, main: true, id: { not: id } },
+    data: { main: false },
+  })
+  const [main] = await db.plannedMeal.updateManyAndReturn({
+    where: { id, ...ownedBy(scope), ...NOT_COOKED },
+    data: { main: true },
+    select: plannedMealFields,
+  })
+  return main
 }
 
 /** The recipe and day of each of these meals that's on the plan. */

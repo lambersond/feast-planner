@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useBusy } from '../hooks/use-busy'
 import { useFocusAfterRender } from '../hooks/use-focus-after-render'
+import { useMakeMain } from '../hooks/use-make-main'
 import {
   dishLinkOf,
   moreButtonAfterRemoval,
@@ -11,12 +12,13 @@ import { mealKey } from '../utils/meals'
 import { movedMessage, removedMessage } from './utils'
 import { useMealPlanApis } from '@/hooks/use-planned-meals'
 import { errorMessage } from '@/utils/error-message'
+import { showsAsMain } from '@/utils/main-dish'
 import { saysWhy } from '@/utils/meal-plan-api'
 import { mealName, toDateKey } from '@/utils/meal-schedule'
 import type { usePastMeals } from '../hooks/use-past-meals'
 import type { CookMeal, RemovedFrom, RemoveMeal } from '../types'
-import type { Done, FocusTarget } from './types'
-import type { MealAssignment } from '@/schemas/meal-plan-schema'
+import type { DishAction, Done, FocusTarget } from './types'
+import type { MealMove, MealToPlan } from '@/schemas/meal-plan-schema'
 import type { MealTime, UpcomingMeal } from '@/utils/types'
 
 // What to say when Undo can't put back what was done
@@ -28,10 +30,11 @@ const UNDO_FAILED: Record<Done['kind'], string> = {
 
 /**
  * What the week's buttons and menus do for the week starting `start`: take
- * a dish off the plan, move one, mark a meal cooked, and put what was last
- * done back, saying when any of it couldn't be done. Meals before today
- * change in `past`, where they were loaded. Focus moves on as meals change,
- * so `refs` go on the elements it moves between.
+ * a dish off the plan, move one, make one its meal's main dish, mark a meal
+ * cooked, and put what was last done back, main dish and all, saying when
+ * any of it couldn't be done. Meals before today change in `past`, where
+ * they were loaded. Focus moves on as meals change, so `refs` go on the
+ * elements it moves between.
  */
 export function useWeekActions(
   now: Date,
@@ -48,6 +51,8 @@ export function useWeekActions(
     moveMeal,
     placeMeal,
     planMeals,
+    showMainDish,
+    makeMain,
   } = useMealPlanApis()
   const [cooking, whileCooking] = useBusy<string>()
   const [removing, whileRemoving] = useBusy<number>()
@@ -91,6 +96,18 @@ export function useWeekActions(
   // page shows them as they are
   const isPast = (time: MealTime) => time.date < today
   const planOf = (time: MealTime) => (isPast(time) ? past.scope : planChanged)
+
+  // A dish made main shows first at once where it was loaded, and goes back
+  // there when it can't be made main
+  const mainDish = useMakeMain({
+    show: (time, id) =>
+      isPast(time)
+        ? past.showMainDish(time, id)
+        : showMainDish(time, id, planChanged),
+    save: dish => (isPast(dish) ? past.makeMain(dish.id) : makeMain(dish.id)),
+    find: id => dishLinkOf(page.current, id),
+    setError: setActionError,
+  })
 
   const remove: RemoveMeal = meal => {
     const key = mealKey(meal)
@@ -142,7 +159,7 @@ export function useWeekActions(
   // A dish moves where it is, the days before today or the plan from today
   // on, and the other follows it, as when a missed dish moves onto the plan
   // or back
-  const moveFrom = async (id: number, at: MealTime, to: MealTime) => {
+  const moveFrom = async (id: number, at: MealTime, to: MealMove) => {
     if (isPast(at)) {
       placeMeal(await past.moveMeal(id, to), past.scope)
     } else {
@@ -156,13 +173,21 @@ export function useWeekActions(
     return whileRemoving(dish.id, () => moveFrom(dish.id, dish, to))
   }
 
-  /** Says a dish moved, with Undo, once its dialog closes. */
-  const movedDish = (dish: UpcomingMeal, to: MealTime) => {
+  /**
+   * Says a dish of `meal` moved, with Undo, once its dialog closes. It goes
+   * as a side, so Undo puts back that it was the main dish, if it was.
+   */
+  const movedDish = (
+    dish: UpcomingMeal,
+    meal: UpcomingMeal[],
+    to: MealTime,
+  ) => {
     setDone({
       kind: 'move',
       id: dish.id,
       from: { date: dish.date, slot: dish.slot },
       to,
+      main: showsAsMain(dish, meal),
       message: movedMessage(dish.recipe.title, to, now),
       week: start,
       past: isPast(dish),
@@ -171,17 +196,23 @@ export function useWeekActions(
     focusAfter('undo')
   }
 
-  /** Takes a dish off the plan from its own menu, saying so, with Undo. */
-  const removeDish = (dish: UpcomingMeal) => {
+  /**
+   * Takes a dish off the plan from its own menu, saying so, with Undo, which
+   * puts it back as the main dish when it was.
+   */
+  const removeDish: DishAction = (dish, meal) => {
     const before = isPast(dish)
     const { recipeId, date, slot } = dish
+    const back: MealToPlan = showsAsMain(dish, meal)
+      ? { recipeId, date, slot, main: true }
+      : { recipeId, date, slot }
     setActionError(undefined)
     void whileRemoving(dish.id, async () => {
       try {
         await (before ? past.removeMeals([dish.id]) : removeMeal(dish.id))
         setDone({
           kind: 'remove',
-          meal: { recipeId, date, slot },
+          meal: back,
           message: removedMessage(dish.recipe.title, dish, now),
           week: start,
           past: before,
@@ -196,9 +227,14 @@ export function useWeekActions(
     })
   }
 
+  /** Makes a dish its meal's main dish, from its own menu. */
+  const makeMainDish: DishAction = (dish, meal) => {
+    void mainDish.makeMain({ ...dish, title: dish.recipe.title }, meal)
+  }
+
   // Puts a dish taken off back on its meal, where it was loaded, telling the
   // household nothing. It's as it's back, unless it was already.
-  const restoreDish = async (meal: MealAssignment, before: boolean) => {
+  const restoreDish = async (meal: MealToPlan, before: boolean) => {
     if (before) return past.restoreMeal(meal)
     const added = await planMeals([meal], { quiet: true })
     return added.at(0)
@@ -218,7 +254,7 @@ export function useWeekActions(
       }
       case 'move': {
         await whileRemoving(last.id, () =>
-          moveFrom(last.id, last.to, last.from),
+          moveFrom(last.id, last.to, { ...last.from, main: last.main }),
         )
         return { dish: last.id }
       }
@@ -259,6 +295,8 @@ export function useWeekActions(
     refs: { page, heading, undoButton },
     cooking,
     removing,
+    /** Meals a dish is being made the main dish of, one dish at a time. */
+    making: mainDish.making,
     /** What was last done, while it can be put back. */
     done: undoable ? done : undefined,
     undoing,
@@ -268,6 +306,10 @@ export function useWeekActions(
     moveDish,
     movedDish,
     removeDish,
+    makeMainDish,
+    /** What's said once a dish is made main, for a polite status. */
+    mainStatus: mainDish.status,
+    planOf,
     undo: () => {
       if (done) void undo(done)
     },

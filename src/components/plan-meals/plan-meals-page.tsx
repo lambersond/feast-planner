@@ -9,7 +9,7 @@ import {
   PlanScopeLoading,
   PlanScopeSwitch,
 } from '@/components/plan-scope'
-import { usePlanScope } from '@/hooks/plan-scope'
+import { usePlanFromAddress, usePlanScope } from '@/hooks/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import {
   usePlannedMealsScope,
@@ -26,6 +26,7 @@ function PlanMeals() {
   const status = useRecipesStatus()
   const planStatus = usePlannedMealsStatus()
   const planShown = usePlannedMealsScope()
+  usePlanFromAddress()
   const plan = usePlanScope()
 
   // Picking waits for the plan too, so picks don't land on meals already

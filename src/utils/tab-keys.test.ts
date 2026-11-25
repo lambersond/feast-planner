@@ -2,7 +2,7 @@ import { tabForKey } from './tab-keys'
 
 const TABS = ['ingredients', 'steps', 'notes']
 
-describe('components/recipe/recipe-details/tab-keys', () => {
+describe('utils/tab-keys', () => {
   it.each([
     ['ArrowRight', 'ingredients', 'steps'],
     ['ArrowRight', 'notes', 'ingredients'],

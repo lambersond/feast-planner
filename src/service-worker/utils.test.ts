@@ -1,6 +1,12 @@
 /** @jest-environment node */
 import { NavigationRequest, SITE } from './test-worker'
-import { codeLeftBehind, dataCacheKey, isData, isPage } from './utils'
+import {
+  codeLeftBehind,
+  dataCacheKey,
+  isData,
+  isPage,
+  pageCacheKey,
+} from './utils'
 
 const TODAY = '2026-11-19'
 
@@ -73,6 +79,26 @@ describe('service-worker/utils', () => {
     ['who the person is', '/api/user/me', false],
   ])('isData says whether %s is kept offline', (_, path, kept) => {
     expect(isData(new URL(`${SITE}${path}?scope=me`))).toBe(kept)
+  })
+
+  it.each([
+    [
+      'a meal’s page under its meal and plan, whichever dish and from wherever',
+      '/meals/2026-11-25/dinner?plan=me&dish=12&from=week',
+      '/meals/2026-11-25/dinner?plan=me',
+    ],
+    [
+      'the household’s meal’s page under its meal alone',
+      '/meals/2026-11-25/dinner?from=plan&dish=12',
+      '/meals/2026-11-25/dinner',
+    ],
+    [
+      'any other page under its own address',
+      '/week?start=2026-11-30&from=plan',
+      '/week?start=2026-11-30&from=plan',
+    ],
+  ])('pageCacheKey keeps %s', (_, asked, kept) => {
+    expect(pageCacheKey(`${SITE}${asked}`)).toBe(`${SITE}${kept}`)
   })
 
   describe('isPage', () => {

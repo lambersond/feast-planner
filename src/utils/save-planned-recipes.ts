@@ -1,15 +1,16 @@
-import { addDays } from './meal-schedule'
-import { MEAL_SLOTS } from '@/constants'
+import { mealPageHref } from './meal-page'
+import { addDays, groupByDay } from './meal-schedule'
 import { PERSONAL_CACHES } from '@/constants/offline'
 import type { NavigatorOnConnection, PreloadedImage } from './types'
+import type { PlanScopeName } from '@/schemas/household-schema'
 import type { PlannedMeal } from '@/schemas/types'
 
-// The days whose recipes are saved: today and the six after
+// The days whose meals are saved: today and the six after
 const DAYS_AHEAD = 7
 
-// The most recipes saved at once, which keeps what each device asks of the
+// The most pages saved at once, which keeps what each device asks of the
 // server bounded
-const MOST_RECIPES = 14
+const MOST_PAGES = 14
 
 // A page saved this lately isn't saved again
 const RESAVE_AFTER_MS = 12 * 60 * 60 * 1000
@@ -17,25 +18,28 @@ const RESAVE_AFTER_MS = 12 * 60 * 60 * 1000
 // The longest a photo is waited for before the next recipe's turn
 const PHOTO_WAIT_MS = 30_000
 
-// Soonest first: by day, then by meal
-const bySoonest = (a: PlannedMeal, b: PlannedMeal) =>
-  a.date.localeCompare(b.date) ||
-  MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot)
-
 /**
- * The pages of the recipes planned from `today` for a week, to save for
- * offline: the soonest first, each once, 14 at most. Meals cooked are done
- * with.
+ * The pages to save for offline of the meals on the plan `scope` from
+ * `today` for a week, as their dishes link to them: a meal's page for a
+ * meal of more than one dish, and its recipe's page for a meal of one; the
+ * soonest first, each once, 14 at most. Meals cooked are done with.
  */
-export function plannedRecipePages(meals: PlannedMeal[], today: string) {
+export function plannedPages(
+  meals: PlannedMeal[],
+  today: string,
+  scope?: PlanScopeName,
+) {
   const lastDay = addDays(today, DAYS_AHEAD - 1)
-  const ahead = meals
-    .filter(
-      meal => !meal.cookedOn && meal.date >= today && meal.date <= lastDay,
+  const ahead = meals.filter(meal => meal.date >= today && meal.date <= lastDay)
+  const pages = groupByDay(ahead)
+    .flatMap(day => day.slots)
+    .filter(meal => meal.meals.some(dish => !dish.cookedOn))
+    .map(meal =>
+      meal.meals.length > 1
+        ? mealPageHref(meal, { scope })
+        : `/recipes/${meal.meals[0].recipeId}`,
     )
-    .toSorted(bySoonest)
-  const recipes = [...new Set(ahead.map(meal => meal.recipeId))]
-  return recipes.slice(0, MOST_RECIPES).map(id => `/recipes/${id}`)
+  return [...new Set(pages)].slice(0, MOST_PAGES)
 }
 
 /**
@@ -102,8 +106,9 @@ function loadImage({ srcset, sizes, src }: PreloadedImage) {
 
 /**
  * Has the service worker save `pages` for offline, one at a time, with the
- * photos each shows first, leaving those saved lately. Stops once
- * `cancelled` says so, or when the network fails.
+ * photos each has the browser load first: a recipe's, or every dish's of a
+ * meal's page. It leaves those saved lately. Stops once `cancelled` says
+ * so, or when the network fails.
  */
 export async function savePages(pages: string[], cancelled: () => boolean) {
   try {

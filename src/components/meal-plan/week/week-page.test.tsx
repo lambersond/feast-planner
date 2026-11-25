@@ -127,11 +127,12 @@ function mockApi({
   const answer = (url: string, init?: RequestInit) => {
     const moving = /^\/api\/meal-plan\/(\d+)$/.exec(url)
     if (init?.method === 'PATCH' && moving) {
-      const { date, slot } = JSON.parse(String(init.body))
+      const { date, slot, main } = JSON.parse(String(init.body))
       const dish = [...planned, ...past].find(
         meal => meal.id === Number(moving[1]),
       )
-      return json({ meal: { ...dish, date, slot } })
+      // Moved, it goes as a side unless asked to be the main dish
+      return json({ meal: { ...dish, date, slot, main } })
     }
     if (init?.method === 'POST') {
       const { meals } = JSON.parse(String(init.body))
@@ -222,6 +223,16 @@ function cell(meal: string | RegExp, day: number) {
   const row = screen.getByRole('rowheader', { name: meal }).closest('tr')
   return within(within(row as HTMLElement).getAllByRole('cell')[day])
 }
+
+// A meal's dishes as it lists them, with the star on any
+const dishesOf = (meal: ReturnType<typeof cell>) =>
+  meal.getAllByRole('listitem').map(dish => {
+    const star = dish.querySelector('svg.lucide-star') ? '★ ' : ''
+    return `${star}${within(dish).getByRole('link').textContent}`
+  })
+
+const hrefOf = (meal: ReturnType<typeof cell>, name: RegExp) =>
+  meal.getByRole('link', { name }).getAttribute('href')
 
 const region = (name: string) => within(screen.getByRole('region', { name }))
 const onThePlan = () => screen.getByRole('status', { name: 'On the plan' })
@@ -398,7 +409,7 @@ describe('components/meal-plan/week', () => {
         cell('Dinner', 1).getByRole('link', { name: /Chili/ }),
       ).toHaveAttribute('href', '/recipes/1')
       expect(
-        cell('Dinner', 3).getByRole('link', { name: 'Tacos' }),
+        cell('Dinner', 3).getByRole('link', { name: /^Tacos/ }),
       ).toBeVisible()
       expect(
         cell('Dinner', 3).getByRole('link', { name: 'Cornbread' }),
@@ -661,7 +672,7 @@ describe('components/meal-plan/week', () => {
         await waitFor(() =>
           expect(dinner.queryByRole('link', { name: 'Cornbread' })).toBeNull(),
         )
-        expect(dinner.getByRole('link', { name: 'Tacos' })).toBeInTheDocument()
+        expect(dinner.getByRole('link', { name: /^Tacos/ })).toBeInTheDocument()
         // Tacos is still to mark, so focus stays on the meal
         const more = dinner.getByRole('button', {
           name: 'More for Monday’s dinner',
@@ -716,7 +727,7 @@ describe('components/meal-plan/week', () => {
           'Chili',
           'Cornbread',
           'Pancakes',
-          'Tacos',
+          'Tacos, main dish',
         ])
         expect(
           screen.getByRole('link', { name: 'Cooked: Chili' }),
@@ -730,7 +741,7 @@ describe('components/meal-plan/week', () => {
 
       expect(withMenus()).toEqual(['Pancakes', 'Chili'])
       await userEvent.click(dayButton(/^Monday/))
-      expect(withMenus()).toEqual(['Tacos', 'Cornbread'])
+      expect(withMenus()).toEqual(['Tacos, main dish', 'Cornbread'])
     })
 
     it('names the dish and its meal, missed or to come', async () => {
@@ -798,7 +809,7 @@ describe('components/meal-plan/week', () => {
         cell('Dinner', 1).queryByRole('link', { name: 'Cornbread' }),
       ).toBeNull()
       expect(
-        cell('Dinner', 1).getByRole('link', { name: 'Tacos' }),
+        cell('Dinner', 1).getByRole('link', { name: /^Tacos/ }),
       ).toBeInTheDocument()
       const undo = screen.getByRole('button', { name: 'Undo' })
       await waitFor(() => expect(undo).toHaveFocus())
@@ -862,7 +873,7 @@ describe('components/meal-plan/week', () => {
       renderWeek(OVER)
       await screen.findByText('5 meals, 2 cooked')
       await fromDishMenu(
-        cell('Dinner', 1).getByRole('link', { name: 'Tacos' }),
+        cell('Dinner', 1).getByRole('link', { name: /^Tacos/ }),
         'Remove from plan',
       )
       holdBack((_, init) => init?.method === 'POST')
@@ -877,7 +888,7 @@ describe('components/meal-plan/week', () => {
       await letThrough()
 
       expect(
-        await cell('Dinner', 1).findByRole('link', { name: 'Tacos' }),
+        await cell('Dinner', 1).findByRole('link', { name: /^Tacos/ }),
       ).toBeInTheDocument()
       expect(
         screen.getByText('Removed Chili from dinner tonight.'),
@@ -920,7 +931,9 @@ describe('components/meal-plan/week', () => {
       await screen.findByText('5 meals, 2 cooked')
 
       expect(
-        screen.getByText('Right-click a dish to move or remove it.'),
+        screen.getByText(
+          'Right-click a dish to move it, remove it or make it the main dish.',
+        ),
       ).toBeInTheDocument()
 
       fireEvent.contextMenu(
@@ -928,11 +941,13 @@ describe('components/meal-plan/week', () => {
       )
       // Not while the menu's open, which would move the week under a finger
       expect(
-        screen.getByText('Right-click a dish to move or remove it.'),
+        screen.getByText(
+          'Right-click a dish to move it, remove it or make it the main dish.',
+        ),
       ).toBeInTheDocument()
       fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
 
-      expect(screen.queryByText(/a dish to move or remove it/)).toBeNull()
+      expect(screen.queryByText(/a dish to move it/)).toBeNull()
     })
 
     it('says to long-press by touch, and nothing in a week with no dish to move', async () => {
@@ -950,13 +965,247 @@ describe('components/meal-plan/week', () => {
       await screen.findByText('5 meals, 2 cooked')
 
       expect(
-        screen.getByText('Long-press a dish to move or remove it.'),
+        screen.getByText(
+          'Long-press a dish to move it, remove it or make it the main dish.',
+        ),
       ).toBeInTheDocument()
       unmount()
 
       renderWeek({ past: [meal(1, '2026-10-12', 'dinner', '2026-10-12')] })
       await screen.findByText('1 meal, 1 cooked')
-      expect(screen.queryByText(/a dish to move or remove it/)).toBeNull()
+      expect(screen.queryByText(/a dish to move it/)).toBeNull()
+    })
+  })
+
+  describe('the main dish', () => {
+    beforeEach(() => screenIs('laptop'))
+
+    it('leads its meal, starred where the meal has others, each of whose dishes links to its page', async () => {
+      const tacos = meal(4, '2026-10-14', 'dinner')
+      const cornbread = { ...meal(2, '2026-10-14', 'dinner'), main: true }
+      const chili = meal(1, '2026-10-12', 'dinner', '2026-10-12')
+      const bread = meal(2, '2026-10-12', 'dinner', '2026-10-12')
+      renderWeek({
+        past: [chili, bread],
+        planned: [tacos, cornbread, meal(3, '2026-10-17', 'breakfast')],
+      })
+      await screen.findByText('3 meals, 1 cooked')
+
+      expect(dishesOf(cell('Dinner', 3))).toEqual([
+        '★ Cornbread, main dish',
+        'Tacos',
+      ])
+      expect(dishesOf(cell('Dinner', 1))).toEqual([
+        '★ Cooked: Chili, main dish',
+        'Cooked: Cornbread',
+      ])
+      expect(dishesOf(cell('Breakfast', 6))).toEqual(['Pancakes'])
+      expect([
+        hrefOf(cell('Dinner', 3), /^Cornbread/),
+        hrefOf(cell('Dinner', 3), /^Tacos/),
+        hrefOf(cell('Dinner', 1), /^Cooked: Cornbread/),
+        hrefOf(cell('Breakfast', 6), /^Pancakes/),
+      ]).toEqual([
+        `/meals/2026-10-14/dinner?dish=${cornbread.id}&from=week`,
+        `/meals/2026-10-14/dinner?dish=${tacos.id}&from=week`,
+        `/meals/2026-10-12/dinner?dish=${bread.id}&from=week`,
+        '/recipes/3',
+      ])
+    })
+
+    it('links to the meal’s page on the person’s own plan when that’s shown', async () => {
+      const IN_A_HOUSEHOLD = householdState({
+        household: {
+          id: 7,
+          name: '',
+          displayName: 'Alex and Sam',
+          members: [],
+          invites: [],
+          youOwn: false,
+          full: false,
+        },
+      })
+      const missed = meal(2, '2026-10-12', 'dinner')
+      const tonight = meal(2, '2026-10-14', 'dinner')
+      renderWeek({
+        household: IN_A_HOUSEHOLD,
+        mine: {
+          past: [meal(4, '2026-10-12', 'dinner'), missed],
+          planned: [meal(4, '2026-10-14', 'dinner'), tonight],
+        },
+      })
+      await userEvent.click(
+        await screen.findByRole('radio', { name: 'Just me' }),
+      )
+      await screen.findByText('2 meals')
+
+      expect([
+        hrefOf(cell('Dinner', 1), /^Cornbread/),
+        hrefOf(cell('Dinner', 3), /^Cornbread/),
+      ]).toEqual([
+        `/meals/2026-10-12/dinner?plan=me&dish=${missed.id}&from=week`,
+        `/meals/2026-10-14/dinner?plan=me&dish=${tonight.id}&from=week`,
+      ])
+    })
+
+    it('can be another dish of a meal of more than one, from that dish’s menu', async () => {
+      renderWeek({
+        planned: [
+          meal(4, '2026-10-14', 'dinner'),
+          meal(2, '2026-10-14', 'dinner'),
+          meal(3, '2026-10-17', 'breakfast'),
+        ],
+      })
+      await screen.findByText('2 meals')
+      const itemsOf = (dish: HTMLElement) => {
+        fireEvent.contextMenu(dish)
+        const items = screen
+          .getAllByRole('menuitem')
+          .map(item => item.textContent)
+        fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+        return items
+      }
+
+      expect(
+        itemsOf(cell('Dinner', 3).getByRole('link', { name: /^Cornbread/ })),
+      ).toEqual(['Make main dish', 'Move…', 'Remove from plan'])
+      expect(
+        itemsOf(cell('Dinner', 3).getByRole('link', { name: /^Tacos/ })),
+      ).toEqual(['Move…', 'Remove from plan'])
+      expect(
+        itemsOf(cell('Breakfast', 6).getByRole('link', { name: 'Pancakes' })),
+      ).toEqual(['Move…', 'Remove from plan'])
+    })
+
+    it('can be a missed dish, which leads its meal at once', async () => {
+      const tacos = meal(4, '2026-10-12', 'dinner')
+      const cornbread = meal(2, '2026-10-12', 'dinner')
+      renderWeek({ past: [tacos, cornbread] })
+      await screen.findByText('1 meal')
+
+      await fromDishMenu(
+        cell('Dinner', 1).getByRole('link', { name: 'Cornbread' }),
+        'Make main dish',
+      )
+
+      expect(dishesOf(cell('Dinner', 1))).toEqual([
+        '★ Cornbread, main dish',
+        'Tacos',
+      ])
+      await waitFor(() =>
+        expect(
+          cell('Dinner', 1).getByRole('link', { name: /^Cornbread/ }),
+        ).toHaveFocus(),
+      )
+      expect(
+        await screen.findByText('Cornbread is now the main dish.'),
+      ).toHaveAttribute('role', 'status')
+      expect(moveRequests()).toEqual([
+        [`/api/meal-plan/${cornbread.id}`, { main: true, scope: 'household' }],
+      ])
+    })
+
+    it('keeps its meal’s dish menus shut while it’s saved', async () => {
+      renderWeek({
+        planned: [
+          meal(4, '2026-10-14', 'dinner'),
+          meal(2, '2026-10-14', 'dinner'),
+        ],
+      })
+      await screen.findByText('1 meal')
+      holdBack((_, init) => init?.method === 'PATCH')
+      const tacos = () =>
+        cell('Dinner', 3).getByRole('link', { name: /^Tacos/ })
+
+      await fromDishMenu(
+        cell('Dinner', 3).getByRole('link', { name: /^Cornbread/ }),
+        'Make main dish',
+      )
+      fireEvent.contextMenu(tacos())
+      expect(screen.queryByRole('menu')).toBeNull()
+
+      await letThrough()
+      fireEvent.contextMenu(tacos())
+      expect(screen.getByRole('menu')).toBeVisible()
+    })
+
+    it('goes back with the dish when it’s taken off, and Undo puts it back as the main dish', async () => {
+      // Planned first, so the main dish though none is marked
+      const tacos = meal(4, '2026-10-14', 'dinner')
+      renderWeek({ planned: [tacos, meal(2, '2026-10-14', 'dinner')] })
+      await screen.findByText('1 meal')
+
+      await fromDishMenu(
+        cell('Dinner', 3).getByRole('link', { name: /^Tacos/ }),
+        'Remove from plan',
+      )
+      await waitFor(() =>
+        expect(dishesOf(cell('Dinner', 3))).toEqual(['Cornbread']),
+      )
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+
+      // Back as a new dish, planned after the cornbread, yet the main one
+      await waitFor(() =>
+        expect(dishesOf(cell('Dinner', 3))).toEqual([
+          '★ Tacos, main dish',
+          'Cornbread',
+        ]),
+      )
+      expect(restoreRequests()).toEqual([
+        {
+          meals: [
+            { recipeId: 4, date: '2026-10-14', slot: 'dinner', main: true },
+          ],
+          quiet: true,
+          scope: 'household',
+        },
+      ])
+    })
+
+    it('goes as a side with the dish moved, and Undo moves it back as the main dish', async () => {
+      const pancakes = meal(3, '2026-10-15', 'lunch')
+      const tacos = meal(4, '2026-10-14', 'dinner')
+      const chili = meal(1, '2026-10-14', 'dinner')
+      const cornbread = { ...meal(2, '2026-10-14', 'dinner'), main: true }
+      renderWeek({ planned: [pancakes, tacos, chili, cornbread] })
+      await screen.findByText('2 meals')
+
+      await moveDish(
+        cell('Dinner', 3).getByRole('link', { name: /^Cornbread/ }),
+        { date: '2026-10-15', slot: 'lunch' },
+      )
+      expect(dishesOf(cell('Lunch', 4))).toEqual([
+        '★ Pancakes, main dish',
+        'Cornbread',
+      ])
+      expect(dishesOf(cell('Dinner', 3))).toEqual([
+        '★ Tacos, main dish',
+        'Chili',
+      ])
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+
+      await waitFor(() =>
+        expect(dishesOf(cell('Dinner', 3))).toEqual([
+          '★ Cornbread, main dish',
+          'Tacos',
+          'Chili',
+        ]),
+      )
+      expect(moveRequests()).toEqual([
+        [
+          `/api/meal-plan/${cornbread.id}`,
+          { date: '2026-10-15', slot: 'lunch', scope: 'household' },
+        ],
+        [
+          `/api/meal-plan/${cornbread.id}`,
+          {
+            date: '2026-10-14',
+            slot: 'dinner',
+            main: true,
+            scope: 'household',
+          },
+        ],
+      ])
     })
   })
 
@@ -989,7 +1238,7 @@ describe('components/meal-plan/week', () => {
       ).toHaveTextContent('LunchAdd a dish')
       const dinner = within(today.getByRole('region', { name: 'Dinner' }))
       expect(dinner.getByText('Up next')).toBeInTheDocument()
-      expect(dinner.getByRole('link', { name: 'Tacos' })).toBeVisible()
+      expect(dinner.getByRole('link', { name: /^Tacos/ })).toBeVisible()
       await userEvent.click(
         dinner.getByRole('button', { name: 'Add a dish to Dinner tonight' }),
       )

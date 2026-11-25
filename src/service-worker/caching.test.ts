@@ -39,6 +39,10 @@ const offline = () =>
 const get = (path: string, init?: RequestInit) =>
   worker.request(new Request(`${SITE}${path}`, init))
 
+// Opens a page on the site, as a link does
+const opened = (path: string) =>
+  worker.request(new NavigationRequest(`${SITE}${path}`))
+
 beforeEach(async () => {
   worker = await startWorker({ manifest: MANIFEST })
   await worker.takeOver()
@@ -224,6 +228,26 @@ describe('what the service worker saves', () => {
       })
 
       expect(saved?.headers.get('x-feast-saved-copy')).toBe('1')
+    })
+
+    it('keeps a meal’s page once for its meal and plan, which a link to any of its dishes finds offline', async () => {
+      answers('<p>Dinner tonight</p>')
+      // As the app saves it, with the plan
+      await get('/meals/2026-11-25/dinner?plan=me', {
+        headers: { accept: 'text/html' },
+      })
+
+      offline()
+
+      expect(
+        await textOf(
+          opened('/meals/2026-11-25/dinner?dish=12&from=week&plan=me'),
+        ),
+      ).toBe('<p>Dinner tonight</p>')
+      // Not the household's plan's meal, which gets the page shown offline
+      expect(
+        await textOf(opened('/meals/2026-11-25/dinner?dish=12&from=week')),
+      ).not.toBe('<p>Dinner tonight</p>')
     })
 
     it('leaves Next’s requests for a page’s data to fail offline, so it loads the page instead', async () => {

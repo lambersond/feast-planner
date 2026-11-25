@@ -16,7 +16,10 @@ export type ShoppingItem = {
   name: string
   /** How much the meals need altogether, such as "3 cups" or "1 cup + 2 tbsp". */
   amount: string
-  /** The recipes that need it, in the order they're planned. */
+  /**
+   * The recipes that need it, in the order they're planned, each meal's main
+   * dish first.
+   */
   recipes: string[]
   /** The planned meals that need it. */
   meals: number[]

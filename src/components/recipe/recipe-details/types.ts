@@ -16,7 +16,22 @@ export type WakeLockEnd =
   // No one touched the page for too long
   | 'idle'
 
-export type StepListProps = {
+/**
+ * The heading level of a recipe's parts, its Ingredients and Steps: one under
+ * its title's, so 2 on its own page and 3 as a dish on a meal's page.
+ */
+export type PartLevel = 2 | 3
+
+/** What shows in one of a recipe's parts, for the headings in it. */
+export type InPart = {
+  /**
+   * The heading level of the part, 2 unless it's under a dish's title on a
+   * meal's page; the headings of its sections are one under it.
+   */
+  level?: PartLevel
+}
+
+export type StepListProps = InPart & {
   steps: Step[]
   /** The number of the first, when steps come before these. */
   first?: number
@@ -58,7 +73,10 @@ export type RecipeMethodChoice = {
  * A recipe's steps, with its ways to cook it when it gives more than one,
  * for the person to choose between.
  */
-export type StepsProps = { steps: Step[]; methods?: MethodStepsProps }
+export type StepsProps = InPart & {
+  steps: Step[]
+  methods?: MethodStepsProps
+}
 
 /** What a recipe's page lists of it: its ingredients. */
 export type IngredientsRecipe = Pick<RecipeDetail, 'ingredients'>
@@ -179,10 +197,18 @@ export type RecipePhotoProps = {
   canEdit: boolean
 }
 
+/**
+ * The heading level of a recipe's title: 1 as its own page's heading, or 2
+ * under a page's own, as a dish on a meal's page.
+ */
+export type TitleLevel = 1 | 2
+
 export type RecipeHeaderProps = {
   recipe: HeaderRecipe
   /** The photo, or what to show in its place, such as a way to add one. */
   photo: ReactNode
+  /** Its title's heading level; 1 unless it's under a page's own heading. */
+  titleLevel?: TitleLevel
   /** What can be done with it, under its details. */
   children: ReactNode
 }
@@ -198,6 +224,33 @@ export type RecipeDetailsProps = {
   isAuthor: boolean
   /** Whether someone's signed in, so has recipes of their own to go back to. */
   signedIn: boolean
+}
+
+export type RecipeArticleProps = {
+  recipe: RecipeDetail
+  isAuthor: boolean
+  /** Its title's heading level; 1 unless it's under a page's own heading. */
+  titleLevel?: TitleLevel
+  /** Above it, such as a link back to where it was opened from. */
+  above?: ReactNode
+  /**
+   * What else can be done with it where it's shown, first of its actions,
+   * such as making it a meal's main dish.
+   */
+  action?: ReactNode
+  /** After its steps, such as a way on to the next of a meal's dishes. */
+  after?: ReactNode
+}
+
+export type PreloadedPhotosProps = {
+  /** The photos' addresses, each a recipe's that has one. */
+  srcs: readonly string[]
+}
+
+export type PrintableRecipeProps = {
+  recipe: RecipeDetail
+  /** The page it's on, which its printout prints in place of. */
+  children: ReactNode
 }
 
 export type RecipePrintProps = {

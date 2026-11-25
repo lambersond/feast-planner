@@ -139,6 +139,12 @@ model PlannedMeal {
   // The day it was cooked, once it has been. Cooked meals are off the plan
   // but count as had that day
   cookedOn    DateTime?  @db.Date
+  // Whether it's its meal's main dish, which the meal goes by. A meal with
+  // none marked goes by the dish planned first. A plan's meal has one marked
+  // at most, which two indexes of the dishes marked check, one for each kind
+  // of plan. Prisma can't describe an index of only some rows, so only the
+  // add_main_dish migration has them
+  main        Boolean    @default(false)
   createdAt   DateTime   @default(now())
 
   // Each plan has a recipe once a meal. The column a plan doesn't use is
@@ -303,7 +309,8 @@ model ShoppingListItem {
   key      String
   name     String
   amount   String
-  // The recipes that need it, in the order they're planned
+  // The recipes that need it, in the order they're planned, each meal's main
+  // dish first
   recipes  String[]
   // The planned meals that need it. A check carries over to a new list only
   // when no other meal needs it

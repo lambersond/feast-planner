@@ -3,15 +3,18 @@ import Link from 'next/link'
 import { MealActionsMenu } from '../meal-actions-menu'
 import { mealKey } from '../utils/meals'
 import { Sides } from './sides'
+import { dishHref } from '@/utils/meal-page'
 import { isMealOver, mealWhen, SLOT_LABELS } from '@/utils/meal-schedule'
 import type { AgendaMealProps } from './types'
 
 /**
- * One meal of a day on the agenda, with its More menu, dimmed once it's over
- * or while it's being marked cooked or a recipe taken off.
+ * One meal of a day on the agenda, its dishes linked to its page, or with
+ * one dish, to its recipe, with its More menu, dimmed once it's over or
+ * while it's being marked cooked or a recipe taken off.
  */
 export function AgendaMeal({
   group,
+  scope,
   now,
   isNext,
   removing,
@@ -23,6 +26,7 @@ export function AgendaMeal({
   const over = isMealOver(group, now)
   const key = mealKey(group)
   const [main, ...sides] = group.meals
+  const link = { scope, from: 'plan' } as const
   const busy =
     cooking.has(key) || group.meals.some(meal => removing.has(meal.id))
 
@@ -44,13 +48,14 @@ export function AgendaMeal({
         </p>
         <div className='min-w-0'>
           <Link
-            href={`/recipes/${main.recipe.id}`}
+            href={dishHref(main, group.meals.length, link)}
             className='line-clamp-2 font-display text-lg leading-snug text-text-primary hover:underline sm:text-xl'
           >
             {main.recipe.title}
           </Link>
           <Sides
             sides={sides}
+            link={link}
             className='text-sm text-text-secondary sm:text-base'
           />
         </div>

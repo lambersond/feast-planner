@@ -12,8 +12,8 @@ export function DishMenuHint() {
     <p className='-mt-4 flex items-center gap-2 text-sm text-text-secondary'>
       <Pointer aria-hidden className='size-4 shrink-0' />
       {touch
-        ? 'Long-press a dish to move or remove it.'
-        : 'Right-click a dish to move or remove it.'}
+        ? 'Long-press a dish to move it, remove it or make it the main dish.'
+        : 'Right-click a dish to move it, remove it or make it the main dish.'}
     </p>
   )
 }

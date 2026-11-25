@@ -196,6 +196,17 @@ const listed = (
   ...overrides,
 })
 
+// A recipe as read with others, with who of those asked saved it
+const withSavers = (
+  id: number,
+  savers: number[],
+  overrides: Record<string, unknown> = {},
+) =>
+  ({
+    ...(storedRecipe({ id, ...overrides }) as object),
+    savedBy: savers.map(saver => ({ id: saver })),
+  }) as never
+
 beforeEach(() => {
   mockReset(prisma)
   // In no household until a test says otherwise
@@ -345,6 +356,58 @@ describe('server/recipe/recipe-service', () => {
           where: expect.objectContaining({ id: { in: [MEMBER] } }),
         }),
       )
+    })
+  })
+
+  describe('getRecipes', () => {
+    it('reads them in one query, with which of the household saved each, as getRecipe sees each', async () => {
+      sharedHousehold()
+      prisma.recipe.findMany.mockResolvedValue([
+        // The member's own, another member's, and one a member saved
+        withSavers(1, [MEMBER], { authorId: MEMBER }),
+        withSavers(2, [AUTHOR]),
+        withSavers(3, [AUTHOR], { authorId: OTHER }),
+      ])
+
+      const recipes = await recipeService.getRecipes([1, 2, 3], MEMBER)
+
+      expect(prisma.recipe.findMany).toHaveBeenCalledTimes(1)
+      expect(prisma.recipe.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: { in: [1, 2, 3] } },
+          include: expect.objectContaining({
+            savedBy: {
+              where: { id: { in: [AUTHOR, MEMBER] } },
+              select: { id: true },
+            },
+          }),
+        }),
+      )
+      expect(
+        recipes.map(({ id, addedBy, editAs }) => ({ id, addedBy, editAs })),
+      ).toEqual([
+        { id: 1, addedBy: undefined, editAs: 'maker' },
+        { id: 2, addedBy: 'Alex', editAs: 'member' },
+        { id: 3, addedBy: 'Alex', editAs: undefined },
+      ])
+      // Whose each is was read with them, not a query a recipe
+      expect(prisma.user.findMany).not.toHaveBeenCalled()
+    })
+
+    it('leaves out a private recipe nobody in the household made or saved, keeping a public one', async () => {
+      prisma.recipe.findMany.mockResolvedValue([
+        withSavers(1, [], { authorId: OTHER }),
+        withSavers(2, [], { authorId: OTHER, public: true }),
+      ])
+
+      const recipes = await recipeService.getRecipes([1, 2], MEMBER)
+
+      expect(recipes.map(recipe => recipe.id)).toEqual([2])
+    })
+
+    it('reads nothing for no recipes', async () => {
+      await expect(recipeService.getRecipes([], MEMBER)).resolves.toEqual([])
+      expect(prisma.recipe.findMany).not.toHaveBeenCalled()
     })
   })
 

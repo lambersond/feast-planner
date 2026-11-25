@@ -72,7 +72,8 @@ function Plan() {
   const status = usePlannedMealsStatus()
   const meals = useUpcomingMeals()
   const taken = useMealTimesTaken()
-  const { planMeals, moveMeal, removeMeal, setCooked } = useMealPlanApis()
+  const { planMeals, moveMeal, removeMeal, setCooked, showMainDish } =
+    useMealPlanApis()
   const scope = usePlannedMealsScope()
   const [error, setError] = useState('')
 
@@ -140,6 +141,17 @@ function Plan() {
       >
         Put soup back
       </button>
+      {(['household', 'me'] as const).map(on => (
+        <button
+          key={on}
+          type='button'
+          onClick={() =>
+            showMainDish({ date: '2026-10-11', slot: 'dinner' }, 6, on)
+          }
+        >
+          {`Show chili main on ${on}`}
+        </button>
+      ))}
       <p>{`taken: ${taken.map(time => time.date).join(', ')}`}</p>
       <output aria-label='Error'>{error}</output>
     </>
@@ -605,6 +617,26 @@ describe('hooks/use-planned-meals', () => {
       expect(requests().at(-2)).toMatch(
         /^GET \/api\/meal-plan\/history\?.*&scope=me$/,
       )
+    })
+
+    it('shows a dish made main only while the plan it’s on shows', async () => {
+      answeredFrom = 'household'
+      planned = [dinner(5, 1, '2026-10-11'), dinner(6, 2, '2026-10-11')]
+      renderPlan()
+      const before = 'ready: 2026-10-11 Tomato Soup, 2026-10-11 Chili'
+      await screen.findByText(before)
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Show chili main on me' }),
+      )
+      expect(screen.getByText(before)).toBeInTheDocument()
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Show chili main on household' }),
+      )
+      expect(
+        screen.getByText('ready: 2026-10-11 Chili, 2026-10-11 Tomato Soup'),
+      ).toBeInTheDocument()
     })
 
     it('leaves meals added to a plan off another chosen meanwhile', async () => {

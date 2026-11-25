@@ -6,7 +6,7 @@ import * as repository from './recipe-repository'
 import { MAX_PUBLIC_RECIPES } from '@/constants'
 import { recipeImageService } from '@/server/recipe-image'
 import { isSiteLink, privateReason } from '@/utils/stays-private'
-import type { RecipeFailure, RecipeToSave, Seen } from './types'
+import type { Person, RecipeFailure, RecipeToSave, Seen } from './types'
 import type { RecipeData } from '@/schemas/recipe-schema'
 import type { RecipeDetail, RecipeSummary } from '@/schemas/types'
 import type { PrivateReason } from '@/utils/types'
@@ -118,6 +118,24 @@ function toSummary(
 }
 
 /**
+ * How someone sees a recipe made by `authorId` through their household
+ * (`people`, from householdOf), which of them saved it being `saverIds`:
+ * whose it is, and how they can change it.
+ */
+function seenAmong(
+  userId: number,
+  people: Person[],
+  authorId: number,
+  saverIds: number[],
+): Seen {
+  if (authorId === userId) return OWN
+  return {
+    addedBy: whoseRecipe(userId, people, authorId, saverIds),
+    editAs: editingAs(userId, people, authorId),
+  }
+}
+
+/**
  * How someone signed in sees a recipe through their household: whose it
  * is, and how they can change it. Their own needs no looking up.
  */
@@ -132,11 +150,13 @@ async function seenBy(
     recipe.id,
     people.map(person => person.userId),
   )
-  return {
-    addedBy: whoseRecipe(userId, people, recipe.authorId, savers),
-    editAs: editingAs(userId, people, recipe.authorId),
-  }
+  return seenAmong(userId, people, recipe.authorId, savers)
 }
+
+// Whether someone can open a recipe, as they see it: a public one, or one
+// they or someone in their household made or saved
+const canOpen = (seen: Seen, recipe: { public: boolean | null }) =>
+  seen.addedBy !== undefined || Boolean(recipe.public)
 
 /**
  * Why someone can't change a recipe as they asked: it's not found when they
@@ -197,8 +217,29 @@ export async function getRecipe(id: number, viewerId?: number) {
   }
 
   const seen = await seenBy(viewerId, recipe)
-  if (seen.addedBy === undefined && !recipe.public) return
+  if (!canOpen(seen, recipe)) return
   return toDetail(recipe, seen)
+}
+
+/**
+ * The recipes, of those with these ids, that someone signed in can open, as
+ * getRecipe gives each: read in one query, with their household read once.
+ */
+export async function getRecipes(
+  ids: number[],
+  viewerId: number,
+): Promise<RecipeDetail[]> {
+  if (ids.length === 0) return []
+  const people = await householdOf(viewerId)
+  const recipes = await repository.findRecipes(
+    ids,
+    people.map(person => person.userId),
+  )
+  return recipes.flatMap(recipe => {
+    const savers = recipe.savedBy.map(saver => saver.id)
+    const seen = seenAmong(viewerId, people, recipe.authorId, savers)
+    return canOpen(seen, recipe) ? [toDetail(recipe, seen)] : []
+  })
 }
 
 /**

@@ -19,7 +19,7 @@ import {
   PlanScopeLoading,
   PlanScopeSwitch,
 } from '@/components/plan-scope'
-import { usePlanScope } from '@/hooks/plan-scope'
+import { usePlanFromAddress, usePlanScope } from '@/hooks/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
@@ -34,6 +34,7 @@ function CookedMeals() {
   const recipes = useRecipes()
   const recipesStatus = useRecipesStatus()
   const { openModal } = useModals()
+  usePlanFromAddress()
   const plan = usePlanScope()
   const { loaded, switching, loadingEarlier, error, showEarlier } =
     useCookedMeals(plan, today)

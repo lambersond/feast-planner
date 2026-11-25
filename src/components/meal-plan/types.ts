@@ -50,3 +50,20 @@ export type UndoAlertProps = {
 export type PastDays = { from: string; to: string }
 
 export type PastMealsStatus = 'none' | 'loading' | 'ready' | 'error'
+
+/** A dish to make its meal's main dish, with its recipe's title. */
+export type MainDishChoice = MealTime & { id: number; title: string }
+
+export type MakeMainOptions = {
+  /**
+   * Shows the dish `id` as its meal's main dish, or none of the meal's
+   * dishes marked without one, wherever they show.
+   */
+  show: (choice: MainDishChoice, id: number | undefined) => void
+  /** Makes it the meal's main dish on the plan, failing as that does. */
+  save: (choice: MainDishChoice) => Promise<void>
+  /** What to focus once it shows as the main dish, by its id. */
+  find: (id: number) => HTMLElement | null | undefined
+  /** Says why it couldn't be made main, or nothing as it's tried. */
+  setError: (message: string | undefined) => void
+}

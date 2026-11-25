@@ -1,5 +1,6 @@
 import {
   cookedOnDay,
+  withMainDish,
   withMealPlaced,
   withMealsAdded,
   withRecipes,
@@ -33,12 +34,23 @@ const ids = (meals: PlannedMeal[]) =>
 
 const planned = meal(1, '2026-10-10')
 const cooked = { ...planned, cookedOn: '2026-10-12' }
+const main = { ...planned, main: true }
+
+// Each dish by its id, starred when it's marked its meal's main dish
+const marks = (meals: PlannedMeal[]) =>
+  meals.map(({ id, main }) => (main ? `${id}*` : `${id}`))
 
 describe('utils/planned-meals', () => {
   describe('cookedOnDay', () => {
     it.each([
       ['marks a meal cooked on the day', planned, '2026-10-12', cooked],
       ['puts a cooked meal back on the plan', cooked, undefined, planned],
+      [
+        'keeps a main dish its meal’s main dish',
+        main,
+        '2026-10-12',
+        { ...main, cookedOn: '2026-10-12' },
+      ],
     ])('%s', (_, given, cookedOn, expected) => {
       expect(cookedOnDay(given, cookedOn)).toEqual(expected)
     })
@@ -57,6 +69,45 @@ describe('utils/planned-meals', () => {
       expect(withMealsAdded(shown, added).map(({ id }) => id)).toEqual([
         1, 2, 3, 7, 5,
       ])
+    })
+
+    it('puts one added as its meal’s main dish first, the one marked before no longer', () => {
+      const shown = [
+        { ...meal(2, '2026-10-11'), main: true },
+        meal(3, '2026-10-11'),
+      ]
+
+      expect(
+        marks(
+          withMealsAdded(shown, [{ ...meal(9, '2026-10-11'), main: true }]),
+        ),
+      ).toEqual(['9*', '2', '3'])
+    })
+  })
+
+  describe('withMainDish', () => {
+    // Monday's dinner: 2, then 3, marked its main dish, and 4; Tuesday's 1
+    const shown = [
+      { ...meal(3, '2026-10-12'), main: true },
+      meal(2, '2026-10-12'),
+      meal(4, '2026-10-12'),
+      { ...meal(1, '2026-10-13'), main: true },
+    ]
+    const monday = { date: '2026-10-12', slot: 'dinner' } as const
+
+    it.each([
+      [
+        'makes another dish of the meal its main dish',
+        4,
+        ['4*', '2', '3', '1*'],
+      ],
+      [
+        'marks none of the meal’s dishes without one',
+        undefined,
+        ['2', '3', '4', '1*'],
+      ],
+    ])('%s, first, leaving other meals be', (_, id, expected) => {
+      expect(marks(withMainDish(shown, monday, id))).toEqual(expected)
     })
   })
 
@@ -100,6 +151,18 @@ describe('utils/planned-meals', () => {
       ],
     ])('%s', (_, moved, days, expected) => {
       expect(ids(withMealPlaced(shown, moved, days))).toEqual(expected)
+    })
+
+    it('leaves the meal it joins as a side its main dish, marked, though planned after it', () => {
+      const tuesday = [meal(6, '2026-10-13'), meal(7, '2026-10-13')]
+
+      expect(
+        marks(
+          withMealPlaced(tuesday, meal(2, '2026-10-13'), {
+            from: '2026-10-12',
+          }),
+        ),
+      ).toEqual(['6*', '2', '7'])
     })
   })
 

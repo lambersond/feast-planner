@@ -26,22 +26,26 @@ const CHILI: UpcomingMeal = {
 
 const onMove = jest.fn()
 const onRemove = jest.fn()
+const onMakeMain = jest.fn()
 
 // Whether the week would still say how to open the menu
 function Hint() {
   return <p>{useDishMenuOpened() ? 'Hint gone' : 'Hint shown'}</p>
 }
 
-function renderMenu(busy = false) {
+function renderMenu(busy = false, makeMain?: typeof onMakeMain) {
   return render(
     <>
       <DishMenu
         dish={CHILI}
+        href='/recipes/1'
+        main={false}
         heading='Chili · Tuesday’s dinner, missed'
         busy={busy}
         className='text-lg'
         onMove={onMove}
         onRemove={onRemove}
+        onMakeMain={makeMain}
       />
       <Hint />
     </>,
@@ -153,6 +157,24 @@ describe('components/meal-plan/week/dish-menu', () => {
 
     expect(screen.queryByRole('menu')).toBeNull()
     expect(onRemove).toHaveBeenCalledWith(CHILI)
+  })
+
+  it('offers first to make the dish its meal’s main dish, where it can be', async () => {
+    renderMenu(false, onMakeMain)
+    expect(dish()).toHaveAccessibleDescription(
+      'Long-press, right-click or press Shift+F10 for Make main dish, Move and Remove',
+    )
+    fireEvent.contextMenu(dish())
+
+    expect(
+      screen.getAllByRole('menuitem').map(item => item.textContent),
+    ).toEqual(['Make main dish', 'Move…', 'Remove from plan'])
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Make main dish' }),
+    )
+
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onMakeMain).toHaveBeenCalledWith(CHILI)
   })
 
   it('waits while the dish is busy', () => {

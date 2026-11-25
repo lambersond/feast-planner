@@ -112,6 +112,23 @@ export function dataCacheKey(address: string, today: string) {
   return url.href
 }
 
+// What a meal's page's address says that doesn't change the page saved:
+// the dish it opens on, which the page reads from the address, and where it
+// goes back to
+const MEAL_PAGE_CHOICES = ['dish', 'from']
+
+/**
+ * The address a page is kept under: its own, but for a meal's page, which
+ * is kept once for each meal and plan, whichever dish it's opened on and
+ * from wherever, so a link to any of its dishes finds it offline.
+ */
+export function pageCacheKey(address: string) {
+  const url = new URL(address)
+  if (!url.pathname.startsWith('/meals/')) return address
+  for (const name of MEAL_PAGE_CHOICES) url.searchParams.delete(name)
+  return url.href
+}
+
 /**
  * The app's code, of what was kept before, that a new version doesn't keep
  * itself: the last version's, which pages saved under it still use.

@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type MouseEvent, useEffect, useId } from 'react'
 import clsx from 'clsx'
-import { CalendarClock, CalendarX } from 'lucide-react'
+import { CalendarClock, CalendarX, Star } from 'lucide-react'
 import { menuItemAfter } from './utils'
 import { usePopover } from '@/components/common'
 import type { DishMenuItemsProps } from './types'
@@ -29,14 +29,15 @@ const keepBrowserMenuShut = (event: MouseEvent) => {
 }
 
 /**
- * A dish's menu: its name and meal, which name the menu, then Move… and
- * Remove from plan. The menu closes as an item is chosen, and the arrow keys
- * move between them.
+ * A dish's menu: its name and meal, which name the menu, then Make main
+ * dish when it can be, Move… and Remove from plan. The menu closes as an
+ * item is chosen, and the arrow keys move between them.
  */
 export function DishMenuItems({
   heading,
   onMove,
   onRemove,
+  onMakeMain,
 }: Readonly<DishMenuItemsProps>) {
   const { setOpen, setLabelId } = usePopover()
   const headingId = useId()
@@ -65,6 +66,17 @@ export function DishMenuItems({
       >
         {heading}
       </p>
+      {onMakeMain && (
+        <button
+          type='button'
+          role='menuitem'
+          onClick={then(onMakeMain)}
+          className={clsx(ITEM, 'text-text-primary/80 hover:text-text-primary')}
+        >
+          Make main dish
+          <Star aria-hidden className='size-4' />
+        </button>
+      )}
       <button
         type='button'
         role='menuitem'

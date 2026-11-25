@@ -312,7 +312,7 @@ describe('components/meal-plan/upcoming-meals', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows the other recipes planned for the next meal', async () => {
+  it('shows the other recipes planned for the next meal, each linked to the meal’s page on it', async () => {
     renderHome({
       planned: [
         meal(2, '2026-10-10', 'dinner'),
@@ -326,10 +326,20 @@ describe('components/meal-plan/upcoming-meals', () => {
       next.getByRole('heading', { name: 'Chicken Tikka' }),
     ).toBeInTheDocument()
     expect(next.getByText(/^with/)).toHaveTextContent('with Rice')
+    expect(next.getByRole('link', { name: 'Chicken Tikka' })).toHaveAttribute(
+      'href',
+      '/meals/2026-10-10/dinner?dish=1&from=plan',
+    )
     expect(next.getByRole('link', { name: 'Rice' })).toHaveAttribute(
       'href',
-      '/recipes/3',
+      '/meals/2026-10-10/dinner?dish=2&from=plan',
     )
+    // The meal, on its main dish
+    expect(next.getByRole('link', { name: 'View meal' })).toHaveAttribute(
+      'href',
+      '/meals/2026-10-10/dinner?from=plan',
+    )
+    expect(next.queryByRole('link', { name: 'View recipe' })).toBeNull()
   })
 
   it('leaves out days that have passed', async () => {
@@ -652,7 +662,7 @@ describe('components/meal-plan/upcoming-meals', () => {
       )
       expect(
         within(dinner).getByRole('link', { name: 'Chicken Tikka' }),
-      ).toHaveAttribute('href', '/recipes/2')
+      ).toHaveAttribute('href', '/meals/2026-10-09/dinner?dish=8&from=plan')
       expect(
         within(dinner).getByRole('button', {
           name: 'Didn’t cook yesterday’s dinner',
@@ -1103,6 +1113,44 @@ describe('components/meal-plan/upcoming-meals', () => {
       expect(planRequests().at(-1)).toBe(
         '/api/meal-plan?from=2026-10-10&scope=me',
       )
+    })
+
+    it('links the dishes of a meal of more than one to its page on the plan shown', async () => {
+      renderHome({
+        household: IN_A_HOUSEHOLD,
+        mine: [
+          meal(4, '2026-10-10', 'dinner'),
+          meal(3, '2026-10-10', 'dinner'),
+          meal(2, '2026-10-11', 'dinner'),
+          meal(1, '2026-10-11', 'dinner'),
+        ],
+        pastMine: [
+          meal(2, '2026-10-09', 'dinner'),
+          meal(3, '2026-10-09', 'dinner'),
+        ],
+      })
+      await userEvent.click(
+        await screen.findByRole('radio', { name: 'Just me' }),
+      )
+      await within(upNext()).findByRole('heading', { name: 'Chili' })
+
+      const tomorrow = within(day(/^Tomorrow/))
+      const asked = within(
+        await screen.findByRole('region', { name: 'Did you cook these?' }),
+      )
+      expect(
+        [
+          within(upNext()).getByRole('link', { name: 'Rice' }),
+          tomorrow.getByRole('link', { name: 'Chicken Tikka' }),
+          tomorrow.getByRole('link', { name: 'Pancakes' }),
+          asked.getByRole('link', { name: 'Rice' }),
+        ].map(link => link.getAttribute('href')),
+      ).toEqual([
+        '/meals/2026-10-10/dinner?plan=me&dish=2&from=plan',
+        '/meals/2026-10-11/dinner?plan=me&dish=3&from=plan',
+        '/meals/2026-10-11/dinner?plan=me&dish=4&from=plan',
+        '/meals/2026-10-09/dinner?plan=me&dish=6&from=plan',
+      ])
     })
 
     it('takes meals off and marks them cooked on the plan shown', async () => {

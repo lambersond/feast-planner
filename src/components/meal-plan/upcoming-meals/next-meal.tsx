@@ -6,21 +6,33 @@ import { Sides } from './sides'
 import { Button, buttonStyles } from '@/components/common'
 import { RecipePicture } from '@/components/recipe/recipe-picture'
 import { formatMinutes, totalMinutes } from '@/utils/format-minutes'
+import { dishHref, mealPageHref } from '@/utils/meal-page'
 import { mealWhen } from '@/utils/meal-schedule'
 import type { NextMealProps } from './types'
 
-/** The next meal, front and centre, with any other recipes for it. */
+/**
+ * The next meal, front and centre, with any other recipes for it. Each dish
+ * links to the meal's page on it, or with one dish, to its recipe, and so
+ * does View meal, or View recipe.
+ */
 export function NextMeal({
   group,
+  scope,
   now,
   cooking,
   onCook,
   onAddDish,
 }: Readonly<NextMealProps>) {
   const headingId = useId()
-  const [{ recipe }, ...sides] = group.meals
+  const [main, ...sides] = group.meals
+  const { recipe } = main
   const time = formatMinutes(totalMinutes(recipe))
-  const href = `/recipes/${recipe.id}`
+  const link = { scope, from: 'plan' } as const
+  const href = dishHref(main, group.meals.length, link)
+  const view =
+    sides.length > 0
+      ? { href: mealPageHref(group, link), label: 'View meal' }
+      : { href, label: 'View recipe' }
   const when = mealWhen(group, now)
 
   return (
@@ -51,7 +63,11 @@ export function NextMeal({
             {recipe.title}
           </Link>
         </h3>
-        <Sides sides={sides} className='text-text-secondary sm:text-lg' />
+        <Sides
+          sides={sides}
+          link={link}
+          className='text-text-secondary sm:text-lg'
+        />
         {(time || recipe.tags.length > 0) && (
           <div className='flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-text-secondary'>
             {time && (
@@ -76,9 +92,9 @@ export function NextMeal({
         )}
         {/* Side by side on phones, with Add a dish below */}
         <div className='mt-auto grid grid-cols-2 gap-2 pt-3 sm:flex sm:flex-wrap sm:gap-2.5 sm:pt-5'>
-          <Link href={href} className={buttonStyles({ size: 'lg' })}>
+          <Link href={view.href} className={buttonStyles({ size: 'lg' })}>
             <BookOpen aria-hidden className='size-5' />
-            View recipe
+            {view.label}
           </Link>
           <Button
             variant='secondary'

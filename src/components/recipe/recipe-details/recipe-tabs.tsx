@@ -8,9 +8,9 @@ import {
   useState,
 } from 'react'
 import clsx from 'clsx'
-import { tabForKey } from './tab-keys'
 import { useTabSwipe } from './use-tab-swipe'
 import { useMediaQuery } from '@/hooks/use-media-query'
+import { tabForKey } from '@/utils/tab-keys'
 import type { RecipeTabsProps, SwipeSide, Tab } from './types'
 
 // Side by side from here; below, one at a time in tabs
@@ -76,7 +76,9 @@ export function RecipeTabs({
 
   return (
     <div className='flex flex-col gap-4 md:flex-row md:flex-wrap md:items-start md:gap-x-16 md:gap-y-12'>
-      <div className='sticky top-14 z-10 -mx-4 bg-page px-4 py-2.5 sm:top-16 sm:-mx-6 sm:px-6 md:hidden'>
+      {/* Pinned under the app bar, and under what the page pins there,
+          as tall as its --pinned-height says, such as a meal's dish tabs */}
+      <div className='sticky top-[calc(3.5rem+var(--pinned-height,0rem))] z-10 -mx-4 bg-page px-4 py-2.5 sm:top-[calc(4rem+var(--pinned-height,0rem))] sm:-mx-6 sm:px-6 md:hidden'>
         <div
           role='tablist'
           aria-label='Recipe'

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { requestedPlan, scopeIn } from '@/app/api/requested-plan'
 import { done, fromElsewhere } from '@/app/api/responses'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
-import { moveMealSchema } from '@/schemas/meal-plan-schema'
+import { changeMealSchema } from '@/schemas/meal-plan-schema'
 import { mealPlanService } from '@/server/meal-plan'
 import { parseId } from '@/utils/parse-id'
 import type { IdContext } from '@/app/api/types'
@@ -11,10 +11,11 @@ import type { IdContext } from '@/app/api/types'
 const NOT_FOUND = 'That meal isn’t on your plan.'
 
 /**
- * Moves a meal that hasn't been cooked to another meal of a day, on the
- * plan the body names, the household's unless it says. Nobody is told.
- * Answers with the meal as moved, or 409 when the plan has its recipe for
- * that meal already.
+ * Changes a meal that hasn't been cooked, on the plan the body names, the
+ * household's unless it says: moves it to another meal of a day, as a side
+ * there unless the body says `main`, or with just `main`, makes it its
+ * meal's main dish. Nobody is told. Answers with the meal as changed, or
+ * 409 when the plan has its recipe for the meal it's moved to already.
  */
 export const PATCH = withUser<IdContext>(
   async (req: NextRequest, { params }, user) => {
@@ -25,19 +26,23 @@ export const PATCH = withUser<IdContext>(
     const id = parseId(rawId)
     if (!id) return errorResponse('NOT_FOUND', NOT_FOUND, 404)
     const body = await readJson(req)
-    const parsed = moveMealSchema.safeParse(body)
+    const parsed = changeMealSchema.safeParse(body)
     if (!parsed.success) {
       return errorResponse('INVALID_MEAL', z.prettifyError(parsed.error), 400)
     }
     const scope = await requestedPlan(user.id, scopeIn(body))
     if (scope instanceof Response) return scope
 
-    const moved = await mealPlanService.moveMeal(scope, id, parsed.data)
-    if ('error' in moved) {
-      const status = moved.error === 'ALREADY_PLANNED' ? 409 : 404
-      return NextResponse.json(moved, { status })
+    const change = parsed.data
+    const changed =
+      change.date === undefined
+        ? await mealPlanService.makeMainDish(scope, id)
+        : await mealPlanService.moveMeal(scope, id, change)
+    if ('error' in changed) {
+      const status = changed.error === 'ALREADY_PLANNED' ? 409 : 404
+      return NextResponse.json(changed, { status })
     }
-    return NextResponse.json({ meal: moved, scope: scope.name })
+    return NextResponse.json({ meal: changed, scope: scope.name })
   },
 )
 

@@ -1,15 +1,27 @@
 import 'server-only'
 import { fromStoredDate, toStoredDate } from '../calendar-day'
 import { isUniqueViolation } from '../db-errors'
-import { changePlan } from '../household/plan-scope'
+import { findMembership } from '../household/household-repository'
+import { changePlan, planScopeFor } from '../household/plan-scope'
+import { recipeService } from '../recipe'
 import { libraryRecipeIds, visibleRecipeIds } from '../recipe/recipe-access'
 import * as repository from './meal-plan-repository'
 import type { MealPlanFailure } from './types'
 import type { PlanScope } from '../household/types'
 import type { Db } from '../types'
 import type { MealSlot } from '@/constants'
-import type { MealAssignment, MealMove } from '@/schemas/meal-plan-schema'
-import type { CookedMeals, PlannedMeal, RecentMeal } from '@/schemas/types'
+import type { PlanScopeName } from '@/schemas/household-schema'
+import type {
+  MealAssignment,
+  MealMove,
+  MealToPlan,
+} from '@/schemas/meal-plan-schema'
+import type {
+  CookedMeals,
+  MealView,
+  PlannedMeal,
+  RecentMeal,
+} from '@/schemas/types'
 import type { MealSlot as StoredMealSlot } from '@prisma/client'
 
 const RECIPE_NOT_FOUND: MealPlanFailure = {
@@ -43,7 +55,39 @@ function toPlannedMeal(row: repository.PlannedMealRow): PlannedMeal {
     date: fromStoredDate(row.date),
     slot: fromStoredSlot(row.slot),
     ...(row.cookedOn && { cookedOn: fromStoredDate(row.cookedOn) }),
+    ...(row.main && { main: true }),
   }
+}
+
+// Whether the person changing the plan can see a recipe, as planning it takes
+async function canSee(scope: PlanScope, recipeId: number, db: Db) {
+  const visible = await visibleRecipeIds(scope.userId, [recipeId], db)
+  return visible.has(recipeId)
+}
+
+// A dish's recipe and meal, as the plan has it once
+const dishKey = ({ recipeId, date, slot }: MealAssignment) =>
+  `${recipeId} ${date} ${slot}`
+
+// The dishes added, with those asked to be their meals' main dish made so,
+// as a main dish taken off and put back is
+async function withMainsMade(
+  scope: PlanScope,
+  added: repository.PlannedMealRow[],
+  meals: MealToPlan[],
+  db: Db,
+) {
+  const mains = new Set(
+    meals.filter(meal => meal.main).map(meal => dishKey(meal)),
+  )
+  const rows: repository.PlannedMealRow[] = []
+  for (const row of added) {
+    const made = mains.has(dishKey(toPlannedMeal(row)))
+      ? await repository.setMainDish(scope, row, db)
+      : undefined
+    rows.push(made ?? row)
+  }
+  return rows
 }
 
 /**
@@ -61,6 +105,50 @@ export async function listPlannedMeals(
     to === undefined ? undefined : toStoredDate(to),
   )
   return rows.map(row => toPlannedMeal(row))
+}
+
+/**
+ * A meal of a plan as its page shows it to someone signed in: on the plan
+ * they ask for, as the API has it (the household's unless they ask for
+ * their own, or they're in none), its dishes, cooked ones too, its main dish
+ * first, each with its recipe's title and, when they can open it, as
+ * getRecipe has it, the recipe, all of them read in one query. Undefined
+ * when nothing's planned for it.
+ */
+export async function getMeal(
+  userId: number,
+  requested: PlanScopeName | undefined,
+  { date, slot }: Pick<MealAssignment, 'date' | 'slot'>,
+): Promise<MealView | undefined> {
+  const scope = await planScopeFor(userId, requested)
+  const rows = await repository.findMealDishes(scope, {
+    date: toStoredDate(date),
+    slot: toStoredSlot(slot),
+  })
+  if (rows.length === 0) return
+
+  const [recipes, membership] = await Promise.all([
+    recipeService.getRecipes(
+      rows.map(row => row.recipeId),
+      userId,
+    ),
+    // Their own plan, asked for, says it's theirs alone when they're in a
+    // household. Otherwise it's theirs as they're in none
+    requested === 'me' ? findMembership(userId) : undefined,
+  ])
+  const byId = new Map(recipes.map(recipe => [recipe.id, recipe]))
+  return {
+    scope: scope.name,
+    justYou: membership !== undefined,
+    dishes: rows.map(row => {
+      const recipe = byId.get(row.recipeId)
+      return {
+        ...toPlannedMeal(row),
+        title: row.recipe.title,
+        ...(recipe && { recipe }),
+      }
+    }),
+  }
 }
 
 /**
@@ -86,20 +174,22 @@ export async function cookedMeals(
 /**
  * Adds meals to the plan, as long as the person adding them can see every
  * recipe: one public, or that they or someone in their household made or
- * saved. A recipe already planned for that meal stays as it is. Checked and
- * added in turn with changes to their household, so a recipe someone takes
- * with them as they leave can't go on a plan once it's been cleared of it.
+ * saved. A recipe already planned for that meal stays as it is. Each joins
+ * its meal as a side, unless it's put back as the `main` dish it was, as
+ * Undo does. Checked and added in turn with changes to their household, so
+ * a recipe someone takes with them as they leave can't go on a plan once
+ * it's been cleared of it.
  */
 export async function planMeals(
   scope: PlanScope,
-  meals: MealAssignment[],
+  meals: MealToPlan[],
 ): Promise<PlannedMeal[] | MealPlanFailure> {
   const ids = [...new Set(meals.map(meal => meal.recipeId))]
   const added = await changePlan(scope, async db => {
     const visible = await visibleRecipeIds(scope.userId, ids, db)
     if (ids.some(id => !visible.has(id))) return RECIPE_NOT_FOUND
 
-    return repository.createPlannedMeals(
+    const rows = await repository.createPlannedMeals(
       scope,
       meals.map(({ recipeId, date, slot }) => ({
         recipeId,
@@ -108,6 +198,7 @@ export async function planMeals(
       })),
       db,
     )
+    return withMainsMade(scope, rows, meals, db)
   })
   if (!added) return HOUSEHOLD_CHANGED
   if ('error' in added) return added
@@ -115,17 +206,19 @@ export async function planMeals(
 }
 
 // Moves the meal, when it's on the plan, not cooked, and made with a recipe
-// the person moving it can see, as planning it takes
+// the person moving it can see, as planning it takes; as the main dish of
+// the meal it moves to when `main`, and as a side otherwise, that meal's
+// main dish marked so it stays its main though planned after it
 async function moveIfSeen(
   scope: PlanScope,
   id: number,
-  { date, slot }: MealMove,
+  { date, slot, main }: MealMove,
   db: Db,
 ) {
   const [meal] = await repository.findMealRecipes(scope, [id], db)
-  if (!meal) return MEAL_NOT_FOUND
-  const visible = await visibleRecipeIds(scope.userId, [meal.recipeId], db)
-  if (!visible.has(meal.recipeId)) return MEAL_NOT_FOUND
+  if (!meal || !(await canSee(scope, meal.recipeId, db))) {
+    return MEAL_NOT_FOUND
+  }
 
   const moved = await repository.moveNotCookedMeal(
     scope,
@@ -133,14 +226,22 @@ async function moveIfSeen(
     { date: toStoredDate(date), slot: toStoredSlot(slot) },
     db,
   )
-  return moved ?? MEAL_NOT_FOUND
+  if (!moved) return MEAL_NOT_FOUND
+  if (main) {
+    return (await repository.setMainDish(scope, moved, db)) ?? MEAL_NOT_FOUND
+  }
+  await repository.keepMainDish(scope, moved, db)
+  return moved
 }
 
 /**
  * Moves a meal of the plan that hasn't been cooked to another meal of any
  * day, before today too, as when a move is undone: it stays the same meal,
- * with its recipe, on its plan. Checked and moved in turn with changes to
- * the household, as planning is, so a recipe someone took with them as they
+ * with its recipe, on its plan. It joins that meal as a side, so the meal
+ * keeps its main dish, unless it's moved back as the `main` dish it was, as
+ * Undo does; the meal it leaves goes by its first planned dish when it was
+ * that meal's main. Checked and moved in turn with changes to the
+ * household, as planning is, so a recipe someone took with them as they
  * left can't come back onto the plan from a day gone. Nobody is told of it.
  * Refused when the plan has its recipe for that meal already.
  */
@@ -161,6 +262,44 @@ export async function moveMeal(
   if (!moved) return HOUSEHOLD_CHANGED
   if ('error' in moved) return moved
   return toPlannedMeal(moved)
+}
+
+// Thrown out of making a dish the main one when it's taken off the plan
+// just then, so its transaction undoes the dish marked before losing its mark
+class DishGone extends Error {}
+
+// Makes the meal its meal's main dish when it's on the plan, not cooked, and
+// made with a recipe the person can see, as moving it takes
+async function makeMainIfSeen(scope: PlanScope, id: number, db: Db) {
+  const meal = await repository.findNotCookedMeal(scope, id, db)
+  if (!meal || !(await canSee(scope, meal.recipeId, db))) {
+    return MEAL_NOT_FOUND
+  }
+  const made = await repository.setMainDish(scope, meal, db)
+  if (!made) throw new DishGone()
+  return made
+}
+
+/**
+ * Makes a dish of the plan that hasn't been cooked its meal's main dish,
+ * the one the meal goes by, and the dish that was no longer, at once.
+ * Checked and changed in turn with changes to the household, as moving is.
+ * Nobody is told of it.
+ */
+export async function makeMainDish(
+  scope: PlanScope,
+  id: number,
+): Promise<PlannedMeal | MealPlanFailure> {
+  let made
+  try {
+    made = await changePlan(scope, db => makeMainIfSeen(scope, id, db))
+  } catch (error) {
+    if (error instanceof DishGone) return MEAL_NOT_FOUND
+    throw error
+  }
+  if (!made) return HOUSEHOLD_CHANGED
+  if ('error' in made) return made
+  return toPlannedMeal(made)
 }
 
 /** Takes a meal off the plan. False when it isn't on it. */

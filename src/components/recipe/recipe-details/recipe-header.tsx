@@ -17,15 +17,18 @@ const BYLINE =
 export function RecipeHeader({
   recipe,
   photo,
+  titleLevel = 1,
   children,
 }: Readonly<RecipeHeaderProps>) {
+  const Title = titleLevel === 1 ? 'h1' : 'h2'
+
   return (
     <header className='flex flex-col gap-5 md:flex-row md:flex-wrap md:gap-10'>
       {photo}
       <div className='flex min-w-0 flex-col gap-3 md:flex-[999_1_26rem] md:gap-4.5'>
-        <h1 className='font-display text-[2rem] leading-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.04]'>
+        <Title className='font-display text-[2rem] leading-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.04]'>
           {recipe.title}
-        </h1>
+        </Title>
         {recipe.addedBy && (
           // Another household member's
           <p className={BYLINE}>

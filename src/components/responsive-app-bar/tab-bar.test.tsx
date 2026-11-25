@@ -89,6 +89,30 @@ describe('components/responsive-app-bar/tab-bar', () => {
     )
   })
 
+  it.each([
+    ['?from=plan&dish=12', 'Plan'],
+    ['?from=week', 'Week'],
+    ['', 'Week'],
+  ])(
+    'marks the tab a meal’s page was opened from, with %s, as it’s under it',
+    (search, name) => {
+      at('/meals/2026-11-25/dinner')
+      globalThis.history.replaceState(
+        {},
+        '',
+        `/meals/2026-11-25/dinner${search}`,
+      )
+      render(<TabBar />)
+
+      expect(screen.getByRole('link', { name })).toHaveAttribute(
+        'aria-current',
+        'true',
+      )
+      const others = tabs().filter(tab => tab.textContent !== name)
+      for (const tab of others) expect(tab).not.toHaveAttribute('aria-current')
+    },
+  )
+
   it('marks no tab on pages outside them', () => {
     at('/cooked')
     render(<TabBar />)
@@ -130,6 +154,24 @@ describe('components/responsive-app-bar/navigation', () => {
       'page',
     )
     expect(screen.getByRole('link', { name: 'Meal plan' })).not.toHaveAttribute(
+      'aria-current',
+    )
+  })
+
+  it('marks the page a meal’s page was opened from', () => {
+    at('/meals/2026-11-25/dinner')
+    globalThis.history.replaceState(
+      {},
+      '',
+      '/meals/2026-11-25/dinner?from=plan',
+    )
+    render(<Navigation />)
+
+    expect(screen.getByRole('link', { name: 'Meal plan' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    expect(screen.getByRole('link', { name: 'Week' })).not.toHaveAttribute(
       'aria-current',
     )
   })

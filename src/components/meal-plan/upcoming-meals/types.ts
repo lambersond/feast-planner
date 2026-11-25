@@ -1,6 +1,12 @@
 import type { AddDish, CookMeal, RemoveMeal } from '../types'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { DayGroup, MealGroup, MealTime, UpcomingMeal } from '@/utils/types'
+import type {
+  DayGroup,
+  MealGroup,
+  MealPageLink,
+  MealTime,
+  UpcomingMeal,
+} from '@/utils/types'
 import type { Ref } from 'react'
 
 // A meal asked about, marked cooked or taken off the plan
@@ -34,6 +40,8 @@ export type MarkFocus = { index: number } | { key: string; how: Marked }
 
 export type MealDayProps = {
   day: DayGroup<UpcomingMeal>
+  /** The plan the meals are on, as their dishes' links say. */
+  scope?: PlanScopeName
   now: Date
   /** The meal that's up next, when it's on this day. */
   next?: MealTime
@@ -64,6 +72,8 @@ export type ComingUpProps = Omit<MealDayProps, 'day' | 'next'> & {
 export type MealsToMarkProps = {
   /** The meals to ask about, the latest first. */
   groups: MealToMark[]
+  /** The plan they're on, as their dishes' links say. */
+  scope?: PlanScopeName
   now: Date
   marking: MarkingMeals
   /** Marks every dish of the meal cooked. */
@@ -78,6 +88,8 @@ export type AskedMealProps = Omit<MealsToMarkProps, 'groups'> & {
 
 export type NextMealProps = {
   group: MealGroup<UpcomingMeal>
+  /** The plan it's on, as its dishes' links say. */
+  scope?: PlanScopeName
   now: Date
   /** Whether it's being marked cooked right now. */
   cooking: boolean
@@ -93,5 +105,7 @@ export type NothingPlannedProps = {
 export type SidesProps = {
   /** The meal's other dishes, after its main one. */
   sides: UpcomingMeal[]
+  /** What their links to the meal's page say besides the dish. */
+  link: Omit<MealPageLink, 'dish'>
   className?: string
 }

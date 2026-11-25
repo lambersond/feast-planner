@@ -1,5 +1,5 @@
 import { type PlanScopeName, planScopeSchema } from '@/schemas/household-schema'
-import type { MealAssignment, MealMove } from '@/schemas/meal-plan-schema'
+import type { MealMove, MealToPlan } from '@/schemas/meal-plan-schema'
 import type { CookedMeals, PlannedMeal, RecentMeal } from '@/schemas/types'
 
 /** A failed request, with the HTTP status when there was a response. */
@@ -117,11 +117,12 @@ export async function fetchCookedMeals(
 
 /**
  * Adds meals to the plan. Returns the ones it added. `quiet` ones, as a
- * dish just taken off and put back, aren't told of to the household.
+ * dish just taken off and put back, aren't told of to the household, and
+ * can go back as their meal's main dish.
  */
 export async function postPlannedMeals(
   scope: PlanScopeName,
-  meals: MealAssignment[],
+  meals: MealToPlan[],
   { quiet = false }: { quiet?: boolean } = {},
 ): Promise<PlannedMeal[]> {
   const response = await fetch('/api/meal-plan', {
@@ -139,29 +140,55 @@ export async function postPlannedMeals(
   return data?.meals ?? []
 }
 
-/**
- * Moves a planned meal that hasn't been cooked to another meal of a day.
- * Returns it as moved.
- */
-export async function patchPlannedMeal(
+// Changes a planned meal that hasn't been cooked, as `change` says,
+// returning it as it is then
+async function patchMeal(
   scope: PlanScopeName,
   id: number,
-  { date, slot }: MealMove,
+  change: object,
+  fallback: string,
 ): Promise<PlannedMeal> {
   const response = await fetch(`/api/meal-plan/${id}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },
-    body: planBody(scope, { date, slot }),
+    body: planBody(scope, change),
   }).catch(() => {})
 
-  if (!response?.ok) {
-    throw await failure(response, 'That dish couldn’t be moved. Try again.')
-  }
+  if (!response?.ok) throw await failure(response, fallback)
 
   const data = await response.json()
   return data.meal
 }
+
+/**
+ * Moves a planned meal that hasn't been cooked to another meal of a day,
+ * where it's a side unless `main`, as a main dish moved back is. Returns it
+ * as moved.
+ */
+export const patchPlannedMeal = (
+  scope: PlanScopeName,
+  id: number,
+  { date, slot, main }: MealMove,
+) =>
+  patchMeal(
+    scope,
+    id,
+    main ? { date, slot, main } : { date, slot },
+    'That dish couldn’t be moved. Try again.',
+  )
+
+/**
+ * Makes a planned meal that hasn't been cooked its meal's main dish.
+ * Returns it as it is then.
+ */
+export const patchMainDish = (scope: PlanScopeName, id: number) =>
+  patchMeal(
+    scope,
+    id,
+    { main: true },
+    'That dish couldn’t be made the main dish. Try again.',
+  )
 
 /** Takes a meal off the plan. */
 export async function deletePlannedMeal(scope: PlanScopeName, id: number) {

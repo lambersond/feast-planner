@@ -6,7 +6,12 @@ import type { StepListProps } from './types'
  * Steps numbered in order, under the headings of their sections. Its
  * groups are the parent's own children, so they're spaced as its others.
  */
-export function StepList({ steps, first = 1, named }: Readonly<StepListProps>) {
+export function StepList({
+  steps,
+  first = 1,
+  named,
+  level,
+}: Readonly<StepListProps>) {
   const groups = groupBySection(
     steps.map((step, index) => ({ ...step, number: first + index })),
   )
@@ -14,7 +19,7 @@ export function StepList({ steps, first = 1, named }: Readonly<StepListProps>) {
   return groups.map(({ section, items }, index) => (
     <div key={`${section}-${index}`} className='flex flex-col gap-1'>
       {section && !(index === 0 && section === named) && (
-        <GroupHeading>{section}</GroupHeading>
+        <GroupHeading level={level}>{section}</GroupHeading>
       )}
       <ol className='flex flex-col'>
         {items.map(step => (

@@ -6,6 +6,7 @@ import {
   deletePlannedMeal,
   fetchPlannedMeals,
   patchCookedMeals,
+  patchMainDish,
   patchPlannedMeal,
   postPlannedMeals,
 } from '@/utils/meal-plan-api'
@@ -13,15 +14,16 @@ import { addDays, groupByDay, toDateKey } from '@/utils/meal-schedule'
 import {
   cookedOnDay,
   isHeld,
+  withMainDish,
   withMealPlaced,
   withMealsAdded,
   withRecipes,
 } from '@/utils/planned-meals'
 import type { PastDays, PastMealsStatus } from '../types'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { MealAssignment, MealMove } from '@/schemas/meal-plan-schema'
+import type { MealMove, MealToPlan } from '@/schemas/meal-plan-schema'
 import type { PlannedMeal } from '@/schemas/types'
-import type { UpcomingMeal } from '@/utils/types'
+import type { MealTime, UpcomingMeal } from '@/utils/types'
 
 type Loaded = {
   /** The days and plan asked for, and the household changes counted then. */
@@ -171,10 +173,27 @@ export function usePastMeals(days?: PastDays) {
   }
 
   /**
-   * Puts a meal just taken off these days back, without telling the
-   * household of it again. Returns it as it's back, unless it was already.
+   * Shows the dish `id` as its meal's main dish at `time`, or none of its
+   * dishes marked without one, while these days show: as a dish is made
+   * main, or goes back once it couldn't be.
    */
-  const restoreMeal = async (meal: MealAssignment) => {
+  const showMainDish = (time: MealTime, id: number | undefined) => {
+    change(meals => withMainDish(meals, time, id))
+  }
+
+  /** Makes a meal of these days not cooked its meal's main dish. */
+  const makeMain = async (id: number) => {
+    await patchMainDish(planOf, id)
+    // A load that started before it was saved may not have it
+    changes.count++
+  }
+
+  /**
+   * Puts a meal just taken off these days back, without telling the
+   * household of it again, as its meal's main dish when it was. Returns it
+   * as it's back, unless it was already.
+   */
+  const restoreMeal = async (meal: MealToPlan) => {
     const added = await postPlannedMeals(planOf, [meal], { quiet: true })
     const restored = added.at(0)
     if (restored) change(meals => withMealsAdded(meals, [restored]))
@@ -191,6 +210,8 @@ export function usePastMeals(days?: PastDays) {
     removeMeals,
     moveMeal,
     placeMeal,
+    showMainDish,
+    makeMain,
     restoreMeal,
   }
 }
