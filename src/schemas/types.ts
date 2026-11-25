@@ -1,3 +1,4 @@
+import type { PlanScopeName } from './household-schema'
 import type { MealAssignment } from './meal-plan-schema'
 import type { RecipeInput } from './recipe-schema'
 import type { ItemUses } from './shopping-list-schema'
@@ -107,6 +108,12 @@ export type PlannedMeal = MealAssignment & {
   id: number
   /** The day it was cooked, once it has been, which takes it off the plan. */
   cookedOn?: string
+  /**
+   * Whether it's marked its meal's main dish, which the meal goes by. The API
+   * leaves it out when it isn't: a meal with none marked goes by the dish
+   * planned first.
+   */
+  main?: boolean
 }
 
 /**
@@ -121,6 +128,27 @@ export type CookedMeals = { meals: CookedMeal[]; earlier: boolean }
 
 /** A recipe someone had lately: the day they last had it, and how often. */
 export type RecentMeal = { recipeId: number; lastHad: string; times: number }
+
+/**
+ * A dish of a meal as the meal's page shows it: with its recipe's title,
+ * which shows whether or not the person can open the recipe, and the
+ * recipe, as its own page has it, when they can.
+ */
+export type MealPageDish = PlannedMeal & {
+  title: string
+  recipe?: RecipeDetail
+}
+
+/**
+ * What a meal's page shows: the meal's dishes on a plan, cooked ones too,
+ * its main dish first, and whose plan it is: the household's, or the
+ * person's own, which is `justYou` when they're in a household as well.
+ */
+export type MealView = {
+  scope: PlanScopeName
+  justYou: boolean
+  dishes: MealPageDish[]
+}
 
 /** A saved recipe, as the API returns it. */
 export type RecipeDetail = RecipeInput & {

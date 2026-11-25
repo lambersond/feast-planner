@@ -288,7 +288,9 @@ describe('moving and removing a dish from the week', () => {
     )
     const chili = await today.findByRole('link', { name: 'Chili' })
     expect(
-      screen.getByText('Long-press a dish to move or remove it.'),
+      screen.getByText(
+        'Long-press a dish to move it, remove it or make it the main dish.',
+      ),
     ).toBeInTheDocument()
 
     const finger = {
@@ -308,13 +310,15 @@ describe('moving and removing a dish from the week', () => {
     // The hint stays while the menu's open, so nothing moves under the
     // finger, and goes once it's been used
     expect(
-      screen.getByText('Long-press a dish to move or remove it.'),
+      screen.getByText(
+        'Long-press a dish to move it, remove it or make it the main dish.',
+      ),
     ).toBeInTheDocument()
 
     await userEvent.click(
       screen.getByRole('menuitem', { name: 'Remove from plan' }),
     )
-    expect(screen.queryByText(/a dish to move or remove it/)).toBeNull()
+    expect(screen.queryByText(/a dish to move it/)).toBeNull()
 
     expect(
       await screen.findByText('Removed Chili from dinner tonight.'),

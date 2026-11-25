@@ -13,18 +13,20 @@ import {
   fetchMealHistory,
   fetchPlannedMeals,
   patchCookedMeals,
+  patchMainDish,
   patchPlannedMeal,
   postPlannedMeals,
 } from '@/utils/meal-plan-api'
 import { toDateKey } from '@/utils/meal-schedule'
 import {
   cookedOnDay,
+  withMainDish,
   withMealPlaced,
   withMealsAdded,
   withRecipes,
 } from '@/utils/planned-meals'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { MealAssignment, MealMove } from '@/schemas/meal-plan-schema'
+import type { MealMove, MealToPlan } from '@/schemas/meal-plan-schema'
 import type { PlannedMeal } from '@/schemas/types'
 import type { MealTime, UpcomingMeal } from '@/utils/types'
 
@@ -127,10 +129,11 @@ export function useMealPlanApis() {
 
   /**
    * Adds meals to the plan. `quiet` ones, as a dish just taken off and put
-   * back, aren't told of to the household.
+   * back, aren't told of to the household, and can go back as their meal's
+   * main dish.
    */
   const planMeals = async (
-    meals: MealAssignment[],
+    meals: MealToPlan[],
     options?: { quiet?: boolean },
   ) => {
     const added = await postPlannedMeals(scope, meals, options)
@@ -158,6 +161,31 @@ export function useMealPlanApis() {
     const moved = await patchPlannedMeal(scope, id, to)
     placeMeal(moved, scope)
     return moved
+  }
+
+  /**
+   * Shows the dish `id` as its meal's main dish at `time` on the plan `on`,
+   * or none of its dishes marked without one, while that plan shows: as a
+   * dish is made main, or goes back once it couldn't be.
+   */
+  const showMainDish = (
+    time: MealTime,
+    id: number | undefined,
+    on: PlanScopeName | undefined,
+  ) => {
+    changes.count++
+    if (on !== shown.scope) return
+    setMeals(current => withMainDish(current, time, id))
+  }
+
+  /**
+   * Makes a meal not cooked its meal's main dish on the plan `on`, the one
+   * changes go to unless a page says which, as a meal's page does.
+   */
+  const makeMain = async (id: number, on: PlanScopeName = scope) => {
+    await patchMainDish(on, id)
+    // A load that started before it was saved may not have it
+    changes.count++
   }
 
   const removeMeal = async (id: number) => {
@@ -199,6 +227,8 @@ export function useMealPlanApis() {
     planMeals,
     moveMeal,
     placeMeal,
+    showMainDish,
+    makeMain,
     removeMeal,
     setCooked,
     refreshHistory,

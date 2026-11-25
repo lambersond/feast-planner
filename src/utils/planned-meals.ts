@@ -1,27 +1,50 @@
-import { compareMealTimes } from './meal-schedule'
-import type { HeldDays, UpcomingMeal } from './types'
+import { mainDishOf } from './main-dish'
+import { compareDishes, compareMealTimes } from './meal-schedule'
+import type { HeldDays, MealDish, MealTime, UpcomingMeal } from './types'
 import type { PlannedMeal, RecipeSummary } from '@/schemas/types'
-
-const byTime = (a: PlannedMeal, b: PlannedMeal) =>
-  compareMealTimes(a, b) || a.id - b.id
 
 /** The meal, cooked on the day `cookedOn`, or not cooked without one. */
 export function cookedOnDay(meal: PlannedMeal, cookedOn?: string): PlannedMeal {
-  const { id, recipeId, date, slot } = meal
-  return cookedOn
-    ? { id, recipeId, date, slot, cookedOn }
-    : { id, recipeId, date, slot }
+  const { id, recipeId, date, slot, main } = meal
+  const changed: PlannedMeal = { id, recipeId, date, slot }
+  if (main) changed.main = true
+  if (cookedOn) changed.cookedOn = cookedOn
+  return changed
+}
+
+/**
+ * A plan's dishes with the one `id` marked its meal's main dish at `time`,
+ * and the rest of that meal's dishes not, or none of them without an id, in
+ * the order they're eaten, each meal's main dish first.
+ */
+export function withMainDish<T extends MealTime & MealDish>(
+  dishes: T[],
+  time: MealTime,
+  id?: number,
+): T[] {
+  return dishes
+    .map(dish => {
+      if (compareMealTimes(dish, time) !== 0) return dish
+      const main = dish.id === id
+      return Boolean(dish.main) === main ? dish : { ...dish, main }
+    })
+    .toSorted(compareDishes)
 }
 
 /**
  * The meals with those added that aren't among them already, in the order
- * they're eaten.
+ * they're eaten, each meal's main dish first. One added as its meal's main
+ * dish, as a main dish put back, takes the mark from the dish marked before.
  */
 export function withMealsAdded(meals: PlannedMeal[], added: PlannedMeal[]) {
   const known = new Set(meals.map(meal => meal.id))
-  return [...meals, ...added.filter(meal => !known.has(meal.id))].toSorted(
-    byTime,
-  )
+  const fresh = added.filter(meal => !known.has(meal.id))
+  // Its meal's other dishes go unmarked, as the server leaves them
+  let rest = meals
+  for (const main of fresh.filter(meal => meal.main)) {
+    rest = withMainDish(rest, main)
+  }
+  return [...rest, ...fresh].toSorted(compareDishes)
 }
 
 /** Whether a day is among those a list of meals holds. */
@@ -31,7 +54,8 @@ export const isHeld = (date: string, { from, to }: HeldDays) =>
 /**
  * The meals with `meal` where it is now, as once it's moved: among them in
  * the order they're eaten while its day is among those they hold, or gone
- * from them.
+ * from them. Joining its meal as a side, it leaves that meal its main dish,
+ * marked so, as the server marks it, though planned after it.
  */
 export function withMealPlaced(
   meals: PlannedMeal[],
@@ -39,7 +63,12 @@ export function withMealPlaced(
   days: HeldDays,
 ) {
   const rest = meals.filter(held => held.id !== meal.id)
-  return isHeld(meal.date, days) ? withMealsAdded(rest, [meal]) : rest
+  if (!isHeld(meal.date, days)) return rest
+  const main = meal.main
+    ? undefined
+    : mainDishOf(rest.filter(held => compareMealTimes(held, meal) === 0))
+  const kept = main ? withMainDish(rest, meal, main.id) : rest
+  return withMealsAdded(kept, [meal])
 }
 
 /**

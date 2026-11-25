@@ -23,6 +23,9 @@ export function WeekCell({
   variant,
   onMoveDish,
   onRemoveDish,
+  onMakeMain,
+  planOf,
+  making,
   ...meal
 }: Readonly<WeekCellProps>) {
   const { time, dishes, now, cooking, removing, onAddDish } = meal
@@ -42,8 +45,11 @@ export function WeekCell({
       variant={variant}
       now={now}
       removing={removing}
+      making={making}
+      planOf={planOf}
       onMoveDish={onMoveDish}
       onRemoveDish={onRemoveDish}
+      onMakeMain={onMakeMain}
     />
   )
 

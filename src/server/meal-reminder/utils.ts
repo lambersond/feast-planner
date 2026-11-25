@@ -139,8 +139,8 @@ export function dishesFor(
   )
 }
 
-// One plan's dishes for a meal, such as "Chili with Rice and Salad": the
-// first planned, which the plan shows as the meal, then the rest, its sides
+// One plan's dishes for a meal, such as "Chili with Rice and Salad": its
+// main dish, which comes first, then the rest, its sides
 function mealText(titles: string[]) {
   const [main, ...sides] = new Set(titles)
   return sides.length > 0 ? `${main} with ${listOf(sides)}` : main

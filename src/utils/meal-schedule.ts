@@ -1,5 +1,6 @@
+import { byMainFirst } from './main-dish'
 import { MEAL_SLOTS, type MealSlot } from '@/constants'
-import type { DayGroup, MealTime } from './types'
+import type { DayGroup, MealDish, MealTime } from './types'
 
 export const SLOT_LABELS: Record<MealSlot, string> = {
   breakfast: 'Breakfast',
@@ -79,10 +80,22 @@ export function compareMealTimes(a: MealTime, b: MealTime) {
   )
 }
 
-/** Meals grouped by day and then by meal of the day, earliest first. */
-export function groupByDay<T extends MealTime>(meals: T[]): DayGroup<T>[] {
+/**
+ * For sorting a plan's dishes: by meal, as `compareMealTimes` has them, then
+ * each meal's main dish first and the rest in the order they were planned.
+ */
+export const compareDishes = (a: MealTime & MealDish, b: MealTime & MealDish) =>
+  compareMealTimes(a, b) || byMainFirst(a, b)
+
+/**
+ * Meals grouped by day and then by meal of the day, earliest first, each
+ * meal's main dish first.
+ */
+export function groupByDay<T extends MealTime & MealDish>(
+  meals: T[],
+): DayGroup<T>[] {
   const days: DayGroup<T>[] = []
-  for (const meal of meals.toSorted(compareMealTimes)) {
+  for (const meal of meals.toSorted(compareDishes)) {
     let day = days.at(-1)
     if (day?.date !== meal.date) {
       day = { date: meal.date, slots: [] }
@@ -170,6 +183,15 @@ export function shortDate(date: string) {
  */
 export function dateLabel(date: string) {
   return `${shortWeekday.format(fromDateKey(date))}, ${shortDate(date)}`
+}
+
+/**
+ * A meal by its day, however near it is, as a page's title names it, such
+ * as "Dinner, Tue Nov 25".
+ */
+export function mealTitle({ date, slot }: MealTime) {
+  const day = shortWeekday.format(fromDateKey(date))
+  return `${SLOT_LABELS[slot]}, ${day} ${shortDate(date)}`
 }
 
 /** "Today", "Tomorrow", or the day of the week, such as "Monday". */

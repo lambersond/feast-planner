@@ -1,10 +1,13 @@
 import type { CookMeal, RemoveMeal } from '../types'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { MealAssignment } from '@/schemas/meal-plan-schema'
+import type { MealToPlan } from '@/schemas/meal-plan-schema'
 import type { MealTime, UpcomingMeal } from '@/utils/types'
 
-/** Something done to one dish of the week, from its menu. */
-export type DishAction = (dish: UpcomingMeal) => void
+/**
+ * Something done to one dish of the week, from its menu, given its meal's
+ * dishes, `meal`.
+ */
+export type DishAction = (dish: UpcomingMeal, meal: UpcomingMeal[]) => void
 
 export type WeekPageProps = {
   /** A day in the week to show; this week without. */
@@ -25,6 +28,8 @@ export type WeekViewProps = {
   cooking: ReadonlySet<string>
   /** Dishes being taken off their meal right now: moved, or off the plan. */
   removing: ReadonlySet<number>
+  /** Meals a dish is being made the main dish of right now, by `mealKey`. */
+  making: ReadonlySet<string>
   onAddDish: (time: MealTime) => void
   /** Marks the dishes of a meal that's over cooked. */
   onCook: CookMeal
@@ -34,6 +39,10 @@ export type WeekViewProps = {
   onMoveDish: DishAction
   /** Takes a dish not cooked off the plan, from its own menu, with Undo. */
   onRemoveDish: DishAction
+  /** Makes a dish not cooked its meal's main dish, from its own menu. */
+  onMakeMain: DishAction
+  /** The plan a meal is on, as its dishes' links say. */
+  planOf: (time: MealTime) => PlanScopeName | undefined
 }
 
 /** What each meal of the week shares, from the week's props. */
@@ -43,11 +52,14 @@ export type MealActions = Pick<
   | 'next'
   | 'cooking'
   | 'removing'
+  | 'making'
   | 'onAddDish'
   | 'onCook'
   | 'onRemove'
   | 'onMoveDish'
   | 'onRemoveDish'
+  | 'onMakeMain'
+  | 'planOf'
 >
 
 export type WeekCellProps = Omit<MealActions, 'next'> & {
@@ -69,8 +81,11 @@ export type DishesProps = Pick<
   | 'variant'
   | 'now'
   | 'removing'
+  | 'making'
   | 'onMoveDish'
   | 'onRemoveDish'
+  | 'onMakeMain'
+  | 'planOf'
 > & {
   /** Whether the meal can still take a dish. */
   open: boolean
@@ -78,7 +93,13 @@ export type DishesProps = Pick<
 
 export type OverMealMenuProps = Omit<
   WeekCellProps,
-  'isNext' | 'variant' | 'onMoveDish' | 'onRemoveDish'
+  | 'isNext'
+  | 'variant'
+  | 'making'
+  | 'onMoveDish'
+  | 'onRemoveDish'
+  | 'onMakeMain'
+  | 'planOf'
 > & {
   className: string
 }
@@ -119,8 +140,15 @@ export type Done = {
   scope?: PlanScopeName
 } & (
   | { kind: 'cook'; ids: number[]; key: string }
-  | { kind: 'move'; id: number; from: MealTime; to: MealTime }
-  | { kind: 'remove'; meal: MealAssignment }
+  | {
+      kind: 'move'
+      id: number
+      from: MealTime
+      to: MealTime
+      /** Whether it was its meal's main dish, which it's again moved back. */
+      main: boolean
+    }
+  | { kind: 'remove'; meal: MealToPlan }
 )
 
 /**

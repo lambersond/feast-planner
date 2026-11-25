@@ -8,21 +8,28 @@ import { Popover } from '@/components/common'
 import type { DishMenuProps } from './types'
 
 /**
- * A dish not marked cooked, linked to its recipe, with a menu to move it or
- * take it off the plan: opened with a right-click, a long press, Shift+F10
- * or the menu key. It's anchored to the dish, and Escape closes it, focus
- * going back to the dish. A tap, a click or Enter still opens the recipe.
+ * A dish not marked cooked, linked to its meal's page or its recipe, with a
+ * menu to make it its meal's main dish where it can be, move it or take it
+ * off the plan: opened with a right-click, a long press, Shift+F10 or the
+ * menu key. It's anchored to the dish, and Escape closes it, focus going
+ * back to the dish. A tap, a click or Enter still follows the link.
  */
 export function DishMenu({
   dish,
+  href,
+  main,
   heading,
   busy,
   className,
   onMove,
   onRemove,
+  onMakeMain,
 }: Readonly<DishMenuProps>) {
   const { open, setOpen, handlers } = useDishMenuGesture({ busy })
   const helpId = useId()
+  const items = onMakeMain
+    ? 'Make main dish, Move and Remove'
+    : 'Move and Remove'
 
   // Noted as the menu closes, not as it opens: the hint going moves the
   // week, which under a finger still held would put the click that ends the
@@ -52,13 +59,14 @@ export function DishMenu({
             heading={heading}
             onMove={move}
             onRemove={() => onRemove(dish)}
+            onMakeMain={onMakeMain && (() => onMakeMain(dish))}
           />
         }
       >
         {/* Held, it shows neither the browser's link preview nor a
             selection, so the menu is all that opens */}
         <Link
-          href={`/recipes/${dish.recipe.id}`}
+          href={href}
           aria-describedby={helpId}
           data-dish={dish.id}
           className={clsx(
@@ -68,10 +76,11 @@ export function DishMenu({
           {...handlers}
         >
           {dish.recipe.title}
+          {main && <span className='sr-only'>, main dish</span>}
         </Link>
       </Popover>
       <span id={helpId} hidden>
-        Long-press, right-click or press Shift+F10 for Move and Remove
+        {`Long-press, right-click or press Shift+F10 for ${items}`}
       </span>
     </>
   )

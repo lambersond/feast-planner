@@ -40,6 +40,20 @@ export async function findRecipe(id: number) {
   return recipe ?? undefined
 }
 
+/**
+ * Recipes by their ids, in one query, each with which of some people saved
+ * it.
+ */
+export function findRecipes(ids: number[], saverIds: number[]) {
+  return prisma.recipe.findMany({
+    where: { id: { in: ids } },
+    include: {
+      ...withDetails,
+      savedBy: { where: { id: { in: saverIds } }, select: { id: true } },
+    },
+  })
+}
+
 // What recipe lists and cards show of each recipe
 const summaryFields = {
   id: true,

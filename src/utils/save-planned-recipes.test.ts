@@ -1,10 +1,12 @@
+import { addDays } from './meal-schedule'
 import {
   canSaveInBackground,
-  plannedRecipePages,
+  plannedPages,
   preloadedImages,
   savedLately,
   savePages,
 } from './save-planned-recipes'
+import { MEAL_SLOTS } from '@/constants'
 import type { PlannedMeal } from '@/schemas/types'
 
 const TODAY = '2026-11-19'
@@ -52,8 +54,8 @@ function browser(
 }
 
 describe('utils/save-planned-recipes', () => {
-  describe('plannedRecipePages', () => {
-    it('gives the recipes planned from today for a week, the soonest first, each once', () => {
+  describe('plannedPages', () => {
+    it('gives the recipes of meals of one dish planned from today for a week, the soonest first, each once', () => {
       const meals = [
         meal(3, '2026-11-21'),
         meal(1, '2026-11-19', 'dinner'),
@@ -64,7 +66,7 @@ describe('utils/save-planned-recipes', () => {
         meal(5, '2026-11-26'),
       ]
 
-      expect(plannedRecipePages(meals, TODAY)).toEqual([
+      expect(plannedPages(meals, TODAY, 'household')).toEqual([
         '/recipes/2',
         '/recipes/1',
         '/recipes/3',
@@ -72,22 +74,42 @@ describe('utils/save-planned-recipes', () => {
       ])
     })
 
-    it('leaves out meals cooked, and days gone by', () => {
+    it.each([
+      ['the household’s', 'household', '/meals/2026-11-19/dinner'],
+      ['the person’s own', 'me', '/meals/2026-11-19/dinner?plan=me'],
+    ] as const)(
+      'gives the page of a meal of more than one dish, of %s plan, once, in its place',
+      (_, scope, page) => {
+        const meals = [
+          meal(1, '2026-11-19', 'dinner'),
+          meal(2, '2026-11-19', 'lunch'),
+          meal(3, '2026-11-19', 'dinner'),
+          meal(4, '2026-11-19', 'dinner'),
+        ]
+
+        expect(plannedPages(meals, TODAY, scope)).toEqual(['/recipes/2', page])
+      },
+    )
+
+    it('leaves out meals cooked, and days gone by, keeping a meal with a dish cooked whole', () => {
       const meals = [
         meal(1, '2026-11-19', 'lunch', '2026-11-19'),
         meal(2, '2026-11-18'),
         meal(3, '2026-11-19'),
+        meal(4, '2026-11-19', 'dinner', '2026-11-19'),
       ]
 
-      expect(plannedRecipePages(meals, TODAY)).toEqual(['/recipes/3'])
+      expect(plannedPages(meals, TODAY, 'household')).toEqual([
+        '/meals/2026-11-19/dinner',
+      ])
     })
 
     it('gives 14 at most, as three meals a day would be many more', () => {
       const meals = Array.from({ length: 21 }, (_, index) =>
-        meal(index + 1, '2026-11-20'),
+        meal(index + 1, addDays(TODAY, index % 7), MEAL_SLOTS[index % 3]),
       )
 
-      expect(plannedRecipePages(meals, TODAY)).toHaveLength(14)
+      expect(plannedPages(meals, TODAY, 'household')).toHaveLength(14)
     })
   })
 

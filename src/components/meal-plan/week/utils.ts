@@ -3,6 +3,7 @@ import { MEAL_SLOTS } from '@/constants'
 import { dateKeySchema } from '@/schemas/meal-plan-schema'
 import {
   addDays,
+  compareDishes,
   compareMealTimes,
   dayName,
   daysFrom,
@@ -48,9 +49,10 @@ export function weekOf(asked: string | undefined, today: string) {
 }
 
 /**
- * What's planned for the week, each dish with its recipe: the days before
- * today as they were loaded, leaving out dishes whose recipe is gone, then
- * the rest of the week from the plan loaded from today on.
+ * What's planned for the week, each dish with its recipe, in the order
+ * they're eaten, each meal's main dish first: the days before today as they
+ * were loaded, leaving out dishes whose recipe is gone, then the rest of the
+ * week from the plan loaded from today on.
  */
 export function weekMeals(
   past: PlannedMeal[],
@@ -64,7 +66,7 @@ export function weekMeals(
     ...fromToday.filter(
       meal => meal.date >= today && meal.date >= start && meal.date <= end,
     ),
-  ]
+  ].toSorted(compareDishes)
 }
 
 // The next meal on the plan, which is this week's only if it's in it

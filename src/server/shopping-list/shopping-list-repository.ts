@@ -1,6 +1,6 @@
 import 'server-only'
 import { ownedBy, ownerOf } from '../household/plan-scope'
-import { NOT_COOKED } from '../meal-plan/meal-plan-repository'
+import { MAIN_FIRST, NOT_COOKED } from '../meal-plan/meal-plan-repository'
 import prisma from '@/lib/prisma'
 import type { PlanScope } from '../household/types'
 import type { Db } from '../types'
@@ -116,7 +116,8 @@ const toShopFor = (
 
 /**
  * The plan's meals to shop for from a day on, with what their recipes need:
- * the meals not cooked yet whose recipes are among those `seen`.
+ * the meals not cooked yet whose recipes are among those `seen`, in the
+ * order they're eaten, each meal's main dish first.
  */
 export function findMealsWithIngredients(
   scope: PlanScope,
@@ -125,7 +126,7 @@ export function findMealsWithIngredients(
 ) {
   return prisma.plannedMeal.findMany({
     where: toShopFor(scope, from, seen),
-    orderBy: [{ date: 'asc' }, { slot: 'asc' }, { id: 'asc' }],
+    orderBy: [{ date: 'asc' }, { slot: 'asc' }, ...MAIN_FIRST],
     take: MAX_MEALS,
     select: {
       id: true,

@@ -12,6 +12,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { PAGE_MAP } from './sections/constants'
+import { useOpenedFrom } from './use-opened-from'
 import { currentFor } from './utils'
 import type { Page } from './sections/types'
 
@@ -31,6 +32,7 @@ const ICONS: Record<Page, LucideIcon> = {
 export function TabBar() {
   const { status } = useSession()
   const path = usePathname()
+  const from = useOpenedFrom(path)
 
   if (status !== 'authenticated') return
   // The planner has its own bar along the bottom
@@ -51,7 +53,7 @@ export function TabBar() {
         <ul className='mx-auto flex max-w-md'>
           {pages.map(page => {
             const Icon = ICONS[page.key]
-            const current = currentFor(page, path)
+            const current = currentFor(page, path, from)
 
             return (
               <li key={page.key} className='flex-1'>

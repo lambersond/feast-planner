@@ -1,4 +1,16 @@
 import type { RecipeDetail } from '@/schemas/types'
+import type { ReactNode } from 'react'
+
+export type RecipeActionsProps = {
+  recipe: RecipeDetail
+  /** Whether the person made it, so can delete it and see if it's public. */
+  isAuthor: boolean
+  /**
+   * What else can be done with it where it's shown, first, on a line of its
+   * own on phones, such as making it a meal's main dish.
+   */
+  children?: ReactNode
+}
 
 export type MoreMenuProps = {
   recipe: RecipeDetail

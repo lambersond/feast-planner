@@ -26,20 +26,22 @@ import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import { useRecipes } from '@/hooks/use-recipes'
 import { mealPhrase } from '@/utils/meal-schedule'
-import type { RecipeDetail } from '@/schemas/types'
+import type { RecipeActionsProps } from './types'
 import type { MealTime } from '@/utils/types'
 
 /**
  * Planning it, visibility, and what can be done with it: copying its link
  * when it's public, sharing a copy of it for its author, or anyone who
  * saved it public, printing it for anyone who can see it, editing it for
- * its author and their household, and deleting it for its author. On
- * phones, all but Add to plan go in a More menu.
+ * its author and their household, and deleting it for its author, after
+ * whatever else the page it's on offers. On phones, all but Add to plan and
+ * that go in a More menu.
  */
 export function RecipeActions({
   recipe,
   isAuthor,
-}: Readonly<{ recipe: RecipeDetail; isAuthor: boolean }>) {
+  children,
+}: Readonly<RecipeActionsProps>) {
   const router = useRouter()
   const { openModal } = useModals()
   const confirmDelete = useDeleteRecipe()
@@ -81,6 +83,7 @@ export function RecipeActions({
   return (
     <>
       <div className='flex flex-wrap items-center gap-2.5 pt-1'>
+        {children && <div className='flex max-md:basis-full'>{children}</div>}
         {saved && (
           <Button
             size='lg'

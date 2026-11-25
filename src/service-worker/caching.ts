@@ -7,7 +7,14 @@ import {
   type RuntimeCaching,
   type SerwistPlugin,
 } from 'serwist'
-import { dataCacheKey, isAppCode, isData, isPage, isPhoto } from './utils'
+import {
+  dataCacheKey,
+  isAppCode,
+  isData,
+  isPage,
+  isPhoto,
+  pageCacheKey,
+} from './utils'
 import {
   PERSONAL_CACHES,
   PREVIOUS_CODE_CACHE,
@@ -38,6 +45,12 @@ const onlyLoaded = new CacheableResponsePlugin({ statuses: [200] })
 const withoutMovingDays: SerwistPlugin = {
   cacheKeyWillBeUsed: async ({ request }) =>
     dataCacheKey(request.url, toDateKey(new Date())),
+}
+
+// A meal's page is kept once for each meal and plan, whichever dish it's
+// opened on
+const onePerMeal: SerwistPlugin = {
+  cacheKeyWillBeUsed: async ({ request }) => pageCacheKey(request.url),
 }
 
 // What the network gives isn't kept
@@ -108,7 +121,7 @@ export const runtimeCaching: RuntimeCaching[] = [
       sameOrigin && isPage(request, url),
     handler: networkFirst(
       PERSONAL_CACHES.pages,
-      [markedSaved],
+      [onePerMeal, markedSaved],
       NETWORK_TIMEOUT_SECONDS,
     ),
   },

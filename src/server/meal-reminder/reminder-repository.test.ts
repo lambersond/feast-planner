@@ -182,8 +182,8 @@ describe('server/meal-reminder/reminder-repository', () => {
             },
           ],
         },
-        // The order their meals' dishes were planned, the first the main
-        orderBy: [{ slot: 'asc' }, { id: 'asc' }],
+        // Each meal's main dish first, then the rest as they were planned
+        orderBy: [{ slot: 'asc' }, { main: 'desc' }, { id: 'asc' }],
         select: {
           userId: true,
           householdId: true,

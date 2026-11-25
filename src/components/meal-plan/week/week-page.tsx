@@ -17,7 +17,7 @@ import {
   PlanScopeLoading,
   PlanScopeSwitch,
 } from '@/components/plan-scope'
-import { usePlanScope } from '@/hooks/plan-scope'
+import { usePlanFromAddress, usePlanScope } from '@/hooks/plan-scope'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import {
@@ -41,6 +41,7 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
   const planStatus = usePlannedMealsStatus()
   const planShown = usePlannedMealsScope()
   const fromToday = useMealsFromToday()
+  usePlanFromAddress()
   const plan = usePlanScope()
   const { openModal } = useModals()
   const week = weekOf(asked, today)
@@ -69,11 +70,11 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
     openModal('AddDishModal', { date, slot })
   }
 
-  const moveDish: DishAction = dish => {
+  const moveDish: DishAction = (dish, meal) => {
     openModal('MoveDishModal', {
       dish,
       onMove: to => actions.moveDish(dish, to),
-      onMoved: to => actions.movedDish(dish, to),
+      onMoved: to => actions.movedDish(dish, meal, to),
     })
   }
 
@@ -88,11 +89,14 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
     next: nextMeal(fromToday, now),
     cooking: actions.cooking,
     removing: actions.removing,
+    making: actions.making,
     onAddDish: addDish,
     onCook: actions.cook,
     onRemove: actions.remove,
     onMoveDish: moveDish,
     onRemoveDish: actions.removeDish,
+    onMakeMain: actions.makeMainDish,
+    planOf: actions.planOf,
   }
 
   return (
@@ -173,6 +177,10 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
           <WeekView {...view} />
         </div>
       )}
+      {/* Always there, so what's said in it is announced */}
+      <p role='status' className='sr-only'>
+        {actions.mainStatus}
+      </p>
     </div>
   )
 }

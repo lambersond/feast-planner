@@ -1,12 +1,14 @@
 import { act, renderHook } from '@testing-library/react'
 import {
   PlannedMealsContext,
+  PlannedMealsScopeContext,
   PlannedMealsStatusContext,
 } from './planned-meals-context'
 import { useSavePlannedRecipes } from './use-save-planned-recipes'
 import { toDateKey } from '@/utils/meal-schedule'
 import { canSaveInBackground, savePages } from '@/utils/save-planned-recipes'
 import type { PlannedMealsStatus } from './types'
+import type { PlanScopeName } from '@/schemas/household-schema'
 import type { PlannedMeal } from '@/schemas/types'
 import type { ReactNode } from 'react'
 
@@ -25,11 +27,17 @@ const MEALS: PlannedMeal[] = [
 // What the browser runs once it's idle
 let idle: VoidFunction[]
 
-function render(status: PlannedMealsStatus, meals = MEALS) {
+function render(
+  status: PlannedMealsStatus,
+  meals = MEALS,
+  scope: PlanScopeName = 'household',
+) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <PlannedMealsContext value={meals}>
       <PlannedMealsStatusContext value={status}>
-        {children}
+        <PlannedMealsScopeContext value={scope}>
+          {children}
+        </PlannedMealsScopeContext>
       </PlannedMealsStatusContext>
     </PlannedMealsContext>
   )
@@ -68,6 +76,17 @@ describe('hooks/use-save-planned-recipes', () => {
 
     expect(savePages).toHaveBeenCalledWith(
       ['/recipes/9', '/recipes/4'],
+      expect.any(Function),
+    )
+  })
+
+  it('saves the page of a meal of more than one dish, on the plan loaded', () => {
+    render('ready', [...MEALS, { ...MEALS[0], id: 3, recipeId: 5 }], 'me')
+
+    becomeIdle()
+
+    expect(savePages).toHaveBeenCalledWith(
+      ['/recipes/9', `/meals/${today}/dinner?plan=me`],
       expect.any(Function),
     )
   })

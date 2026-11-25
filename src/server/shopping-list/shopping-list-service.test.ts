@@ -465,7 +465,8 @@ describe('server/shopping-list/shopping-list-service', () => {
           }),
         ],
       })
-      // Leaving out meals cooked already
+      // Leaving out meals cooked already, with each meal's main dish first,
+      // so the recipes that need a thing come in that order
       expect(prisma.plannedMeal.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
@@ -474,6 +475,12 @@ describe('server/shopping-list/shopping-list-service', () => {
             cookedOn: NOT_COOKED,
             recipe: SEEN_BY_USER,
           },
+          orderBy: [
+            { date: 'asc' },
+            { slot: 'asc' },
+            { main: 'desc' },
+            { id: 'asc' },
+          ],
         }),
       )
       const [{ where, create, update }] =

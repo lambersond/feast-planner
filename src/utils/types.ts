@@ -1,4 +1,5 @@
 import type { MealSlot } from '@/constants'
+import type { PlanScopeName } from '@/schemas/household-schema'
 import type { RecipePhoto } from '@/schemas/recipe-schema'
 import type {
   AddLabelsCounts,
@@ -24,6 +25,25 @@ export type DayGroup<T extends MealTime> = {
 
 /** A planned meal with its recipe. */
 export type UpcomingMeal = PlannedMeal & { recipe: RecipeSummary }
+
+/**
+ * A dish of a meal, as far as its place in the meal goes: when it was
+ * planned, by its id, and whether it's marked the meal's main dish.
+ */
+export type MealDish = Pick<PlannedMeal, 'id' | 'main'>
+
+/** The page a meal's page links back to: the Week page or the meal plan. */
+export type MealPageFrom = 'week' | 'plan'
+
+/** What a link to a meal's page says besides the meal. */
+export type MealPageLink = {
+  /** The plan it's of; the household's without one. */
+  scope?: PlanScopeName
+  /** The dish it opens on, by its id; the meal's main dish without one. */
+  dish?: number
+  /** Where it was opened from, which it links back to. */
+  from?: MealPageFrom
+}
 
 /** What a notice says: who planned, and the dishes they added. */
 export type PlanNoticeWords = Pick<PlanNoticeView, 'from' | 'meals'>

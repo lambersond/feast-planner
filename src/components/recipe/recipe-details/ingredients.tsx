@@ -3,11 +3,12 @@ import { PART_HEADING } from './constants'
 import { groupBySection } from './group-by-section'
 import { GroupHeading } from './group-heading'
 import { formatAmount } from '@/utils/format-amount'
-import type { IngredientsRecipe } from './types'
+import type { InPart, IngredientsRecipe } from './types'
 
 export function Ingredients({
   recipe,
-}: Readonly<{ recipe: IngredientsRecipe }>) {
+  level = 2,
+}: Readonly<InPart & { recipe: IngredientsRecipe }>) {
   // Amounts as they're shown, such as "½ cup" for "0.5 cup"
   const groups = groupBySection(
     recipe.ingredients.map(ingredient => ({
@@ -17,15 +18,16 @@ export function Ingredients({
   )
   // The page and its printout each have them, so each names its own
   const heading = useId()
+  const Heading = level === 2 ? 'h2' : 'h3'
 
   return (
     <section
       aria-labelledby={heading}
       className='flex flex-col gap-3 md:rounded-3xl md:bg-card md:p-7'
     >
-      <h2 id={heading} className={PART_HEADING}>
+      <Heading id={heading} className={PART_HEADING}>
         Ingredients
-      </h2>
+      </Heading>
       {recipe.ingredients.length === 0 && (
         <p className='text-text-secondary italic'>No ingredients yet.</p>
       )}
@@ -39,7 +41,7 @@ export function Ingredients({
           >
             {section && (
               <div className='col-span-2'>
-                <GroupHeading>{section}</GroupHeading>
+                <GroupHeading level={level}>{section}</GroupHeading>
               </div>
             )}
             <ul className='col-span-2 grid grid-cols-subgrid divide-y divide-border-light'>

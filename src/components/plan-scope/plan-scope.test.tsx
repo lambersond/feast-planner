@@ -12,6 +12,7 @@ import {
   choosePlanScope,
   forgetPlanScope,
   notePlanScope,
+  usePlanFromAddress,
   usePlanScope,
   usePlanToLoad,
 } from '@/hooks/plan-scope'
@@ -82,6 +83,7 @@ afterEach(() => {
 
 // What a page using the switch would show
 function Page() {
+  usePlanFromAddress()
   const plan = usePlanScope()
   return (
     <>
@@ -467,6 +469,16 @@ describe('components/plan-scope', () => {
       act(() => choosePlanFor('/week?plan=everyone'))
       act(() => choosePlanFor('/recipes/4'))
       expect(screen.getByText('loads me, changes 0')).toBeInTheDocument()
+      expect(replace).not.toHaveBeenCalled()
+    })
+
+    it('isn’t read by what opens on a page, as a meal’s page names its plan with it', () => {
+      opensAt('/meals/2026-11-27/breakfast?plan=me&from=plan')
+
+      // As Add to plan, opened on that meal's dish
+      renderHook(() => usePlanScope())
+
+      expect(localStorage.getItem('feast-planner:plan-scope')).toBeNull()
       expect(replace).not.toHaveBeenCalled()
     })
 

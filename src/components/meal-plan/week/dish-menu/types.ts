@@ -23,6 +23,10 @@ export type DishMenuGestureOptions = {
 export type DishMenuProps = {
   /** A dish not marked cooked. */
   dish: UpcomingMeal
+  /** Where its link goes: its meal's page, or its recipe. */
+  href: string
+  /** Whether it shows as its meal's main dish, which its link says. */
+  main: boolean
   /** What the menu's heading calls it, such as "Chili · Dinner tonight". */
   heading: string
   /** Whether it's being moved or taken off the plan right now. */
@@ -31,9 +35,12 @@ export type DishMenuProps = {
   className: string
   onMove: (dish: UpcomingMeal) => void
   onRemove: (dish: UpcomingMeal) => void
+  /** Makes it its meal's main dish; without it, the menu doesn't offer to. */
+  onMakeMain?: (dish: UpcomingMeal) => void
 }
 
 export type DishMenuItemsProps = Pick<DishMenuProps, 'heading'> & {
   onMove: VoidFunction
   onRemove: VoidFunction
+  onMakeMain?: VoidFunction
 }

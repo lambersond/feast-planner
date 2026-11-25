@@ -14,7 +14,8 @@ jest.mock('next-auth/react', () => ({
   useSession: () => ({ status: 'authenticated', data: { user: { id: 7 } } }),
 }))
 
-const SAVED_AT = new Date(2026, 10, 19, 15, 42)
+// Today at 3:42 PM, as a list saved before today shows its day too
+const SAVED_AT = new Date(new Date().setHours(15, 42, 0, 0))
 
 let online: boolean
 let stopWatching: VoidFunction

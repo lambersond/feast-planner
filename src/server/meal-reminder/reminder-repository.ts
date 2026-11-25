@@ -2,7 +2,7 @@ import 'server-only'
 import { Prisma } from '@prisma/client'
 import { toStoredDate } from '../calendar-day'
 import { ownedBy } from '../household/plan-scope'
-import { NOT_COOKED } from '../meal-plan/meal-plan-repository'
+import { MAIN_FIRST, NOT_COOKED } from '../meal-plan/meal-plan-repository'
 import { savedByAny } from '../recipe/recipe-access'
 import prisma from '@/lib/prisma'
 import type { DueHours, DueReminder, RemindedPerson } from './types'
@@ -116,7 +116,8 @@ function plansOf({ userId, householdId }: RemindedPerson): PlanScope[] {
 /**
  * The dishes planned for each person's day, on their own plan and their
  * household's, that aren't cooked yet, made with recipes in their library,
- * as the plan shows them, in the order their meals' dishes were planned.
+ * as the plan shows them, each meal's main dish first, then the rest in the
+ * order they were planned.
  */
 export function findDishes(people: RemindedPerson[]) {
   return prisma.plannedMeal.findMany({
@@ -128,7 +129,7 @@ export function findDishes(people: RemindedPerson[]) {
         recipe: savedByAny(person.memberIds),
       })),
     },
-    orderBy: [{ slot: 'asc' }, { id: 'asc' }],
+    orderBy: [{ slot: 'asc' }, ...MAIN_FIRST],
     select: {
       userId: true,
       householdId: true,
