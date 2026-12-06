@@ -4,6 +4,7 @@ import {
   CacheFirst,
   ExpirationPlugin,
   NetworkFirst,
+  NetworkOnly,
   type RuntimeCaching,
   type SerwistPlugin,
 } from 'serwist'
@@ -140,6 +141,15 @@ export const runtimeCaching: RuntimeCaching[] = [
       cacheName: PREVIOUS_CODE_CACHE,
       plugins: [keepNothing],
     }),
+  },
+  // Any other page load, such as the API's address Google's sign-in comes
+  // back to: with what the browser started loading as the worker started.
+  // Left unanswered, the browser loads it again, and the second load of the
+  // sign-in uses Google's one-time code again, which fails.
+  {
+    matcher: ({ request, sameOrigin }) =>
+      sameOrigin && request.mode === 'navigate',
+    handler: new NetworkOnly(),
   },
 ]
 

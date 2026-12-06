@@ -17,6 +17,7 @@ const signedIn = (status: string) =>
 describe('app/page', () => {
   describe('signed out', () => {
     beforeEach(() => signedIn('unauthenticated'))
+    afterEach(() => jest.restoreAllMocks())
 
     it('says what Feast Planner does: save, plan, shop', () => {
       render(<Home />)
@@ -58,6 +59,22 @@ describe('app/page', () => {
 
       await userEvent.click(buttons[1])
       expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/' })
+    })
+
+    it('can’t sign in offline, saying why', () => {
+      // Signing in needs the internet, and starting it offline ends on
+      // next-auth's error page
+      jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      render(<Home />)
+
+      for (const button of screen.getAllByRole('button', {
+        name: 'Sign in with Google',
+      })) {
+        expect(button).toBeDisabled()
+        expect(button).toHaveAccessibleDescription(
+          'You’re offline. Try again once you’re connected.',
+        )
+      }
     })
 
     it('leads to the privacy policy and the about page', () => {

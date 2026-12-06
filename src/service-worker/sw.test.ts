@@ -404,6 +404,21 @@ describe('the service worker', () => {
       expect(worker.network).not.toHaveBeenCalled()
     })
 
+    it('uses the page the browser started loading for one it doesn’t save, as signing in with Google comes back to', async () => {
+      // Left to the browser, it loads the page again, and Google's one-time
+      // code, used by the first load, fails the second
+      worker.network.mockClear()
+      const preloaded = new Response('Signed in')
+
+      const answer = await worker.request(
+        pageLoad('/api/auth/callback/google?code=c&state=s'),
+        Promise.resolve(preloaded),
+      )
+
+      expect(await answer?.text()).toBe('Signed in')
+      expect(worker.network).not.toHaveBeenCalled()
+    })
+
     it('shows the offline page for a page that can’t load and wasn’t saved', async () => {
       worker.network.mockRejectedValue(new TypeError('Failed to fetch'))
 

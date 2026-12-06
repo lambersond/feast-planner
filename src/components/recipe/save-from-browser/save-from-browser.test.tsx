@@ -56,6 +56,8 @@ beforeEach(() => {
   signedIn('authenticated')
 })
 
+afterEach(() => jest.restoreAllMocks())
+
 describe('components/recipe/save-from-browser', () => {
   it('shows how to add the bookmarklet when no page was sent', async () => {
     render(<SaveFromBrowser />)
@@ -102,6 +104,21 @@ describe('components/recipe/save-from-browser', () => {
     // Out of the address bar, where it could be copied with the link
     expect(globalThis.location.hash).toBe('')
     expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('can’t sign in offline, saying why', async () => {
+    jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    signedIn('unauthenticated')
+    sendPage()
+    render(<SaveFromBrowser />)
+
+    const signInButton = await screen.findByRole('button', {
+      name: 'Sign in with Google',
+    })
+    expect(signInButton).toBeDisabled()
+    expect(signInButton).toHaveAccessibleDescription(
+      'You’re offline. Try again once you’re connected.',
+    )
   })
 
   it('reads the recipe once and opens it to review', async () => {

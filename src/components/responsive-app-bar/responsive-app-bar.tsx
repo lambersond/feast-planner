@@ -8,10 +8,14 @@ import Navigation from './sections/navigation'
 import Notifications from './sections/notifications'
 import UserSettings from './sections/user-settings'
 import { Button } from '@/components/common/button'
+import { OFFLINE_MESSAGE } from '@/constants/offline'
+import { useOffline } from '@/hooks/use-connectivity'
 
 export function ResponsiveAppBar() {
   const { data, status } = useSession()
   const isAuthenticated = status === 'authenticated'
+  // Signing in needs the internet, so offline it says so
+  const offline = useOffline()
 
   return (
     // Nothing to press on paper
@@ -40,6 +44,8 @@ export function ResponsiveAppBar() {
             <Button
               variant='secondary'
               size='sm'
+              disabled={offline}
+              title={offline ? OFFLINE_MESSAGE : undefined}
               onClick={() => signIn('google', { callbackUrl: '/' })}
             >
               Sign in
