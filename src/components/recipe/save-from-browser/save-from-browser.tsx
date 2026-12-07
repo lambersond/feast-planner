@@ -12,6 +12,8 @@ import {
   GoogleIcon,
   LogoLoader,
 } from '@/components/common'
+import { OFFLINE_MESSAGE } from '@/constants/offline'
+import { useOffline } from '@/hooks/use-connectivity'
 import type { ReactNode } from 'react'
 
 function Page({
@@ -33,6 +35,8 @@ function Page({
  */
 export function SaveFromBrowser() {
   const { session, capture, outcome, start, review } = useSavePage()
+  // Signing in needs the internet, so offline it says so
+  const offline = useOffline()
 
   if (capture.status === 'reading' || session === 'loading') {
     return <LogoLoader />
@@ -69,6 +73,8 @@ export function SaveFromBrowser() {
             variant='secondary'
             size='lg'
             icon={GoogleIcon}
+            disabled={offline}
+            title={offline ? OFFLINE_MESSAGE : undefined}
             onClick={() => signIn('google', { callbackUrl: '/save' })}
           >
             Sign in with Google

@@ -58,6 +58,8 @@ beforeEach(() => {
   jest.mocked(useDataApis).mockReturnValue({ refreshRecipes } as never)
 })
 
+afterEach(() => jest.restoreAllMocks())
+
 describe('components/recipe/share-page', () => {
   it('shows the recipe read only, saying who shared it', () => {
     renderShare({ is: 'new' })
@@ -126,6 +128,19 @@ describe('components/recipe/share-page', () => {
     expect(
       screen.queryByRole('button', { name: 'Add to my recipes' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('can’t sign in offline, saying why', () => {
+    jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderShare({ is: 'signed-out' })
+
+    const signInButton = screen.getByRole('button', {
+      name: 'Sign in with Google',
+    })
+    expect(signInButton).toBeDisabled()
+    expect(signInButton).toHaveAccessibleDescription(
+      'You’re offline. Try again once you’re connected.',
+    )
   })
 
   it('points someone who added it already to their copy, adding no other', () => {
