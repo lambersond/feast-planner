@@ -1,4 +1,5 @@
 import { formatIngredient, parseIngredient } from './parse-ingredient'
+import { UNIT_WORDS } from '@/constants/units'
 
 describe('utils/parse-ingredient', () => {
   it.each([
@@ -39,6 +40,14 @@ describe('utils/parse-ingredient', () => {
     'Fresh basil, for serving',
   ])('keeps %p whole when it has no leading amount', line => {
     expect(parseIngredient(line)).toEqual({ quantity: '', name: line })
+  })
+
+  // The units the recipe prompt asks for are the ones amounts are read with
+  it.each(Object.keys(UNIT_WORDS))('reads every unit, as %p', unit => {
+    expect(parseIngredient(`2 ${unit} rice`)).toEqual({
+      quantity: `2 ${unit}`,
+      name: 'rice',
+    })
   })
 
   it('strips bullets and extra whitespace', () => {

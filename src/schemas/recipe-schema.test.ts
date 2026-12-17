@@ -1,4 +1,5 @@
 import {
+  measuredRecipeFormSchema,
   recipeFormSchema,
   recipePhotoRequestSchema,
   recipeSchema,
@@ -220,6 +221,49 @@ describe('schemas/recipe-schema', () => {
           ingredients: [...ingredients, { quantity: '', name: 'salt' }],
         }).success,
       ).toBe(false)
+    })
+  })
+
+  describe('in the recipe form, when each ingredient needs an amount', () => {
+    const rows = [
+      { quantity: '', name: '' },
+      { quantity: '', name: 'Fresh cilantro' },
+      { quantity: '', name: 'Salt, to taste' },
+      { quantity: '2 cups', name: 'broth' },
+      { quantity: '', name: '  ', section: 'To serve' },
+    ]
+
+    it('refuses an ingredient without an amount, on its amount, and takes one in the name', () => {
+      const result = measuredRecipeFormSchema.safeParse({
+        ...valid,
+        ingredients: rows,
+      })
+
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({
+          path: ['ingredients', 1, 'quantity'],
+          message: 'Add an amount, like “1 tsp”, “a pinch” or “to taste”.',
+        }),
+      ])
+    })
+
+    it('drops empty rows once each has an amount', () => {
+      const result = measuredRecipeFormSchema.parse({
+        ...valid,
+        ingredients: rows.with(1, { quantity: 'a handful', name: 'cilantro' }),
+      })
+
+      expect(result.ingredients).toEqual([
+        { quantity: 'a handful', name: 'cilantro' },
+        { quantity: '', name: 'Salt, to taste' },
+        { quantity: '2 cups', name: 'broth' },
+      ])
+    })
+
+    it('leaves the form’s usual rules unchanged otherwise', () => {
+      expect(
+        recipeFormSchema.safeParse({ ...valid, ingredients: rows }).success,
+      ).toBe(true)
     })
   })
 

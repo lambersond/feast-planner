@@ -1,4 +1,6 @@
 import { PHOTO_DATA_LIMITS } from '@/schemas/recipe-schema'
+import { findLink } from '@/utils/find-link'
+import { hasSeveralLines } from '@/utils/recipe-lines'
 import type { BrowserWay, Failure } from './types'
 import type { ShrunkPhoto } from '@/utils/types'
 
@@ -56,3 +58,31 @@ export const photosReady = (count: number) =>
 export const tooBigToRead = (photos: ShrunkPhoto[]) =>
   photos.reduce((total, photo) => total + photo.data.length, 0) >
   PHOTO_DATA_LIMITS.total
+
+// How much a paste has to be for the paste box to read it at once
+const MIN_PASTED_CHARACTERS = 40
+
+/**
+ * Whether the paste box went from blank to several lines in one change, as a
+ * paste, a keyboard's clipboard suggestion or a drop does, but typing never
+ * does, so what came in can be read at once.
+ */
+export function cameAtOnce(before: string, after: string) {
+  return (
+    !before.trim() &&
+    after.trim().length >= MIN_PASTED_CHARACTERS &&
+    hasSeveralLines(after)
+  )
+}
+
+// Words in the link field past which it's text rather than a link
+const MIN_TEXT_WORDS = 12
+
+/**
+ * Whether what's in the link field is text without a link, such as a
+ * recipe put there without a paste, its line breaks taken out by the field.
+ */
+export function isTextNotLink(value: string) {
+  const words = value.trim().split(/\s+/)
+  return words.length >= MIN_TEXT_WORDS && !findLink(value)
+}

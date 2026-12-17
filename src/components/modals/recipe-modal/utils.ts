@@ -1,4 +1,5 @@
 import { findLink } from '@/utils/find-link'
+import type { Draft } from './types'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 import type { RecipeDetail, RecipeSummary } from '@/schemas/types'
 
@@ -27,4 +28,16 @@ export function emptyRecipe(url: string): RecipeInput {
     steps: [{ text: '' }],
     public: false,
   }
+}
+
+/** What the review of a new recipe says, by where the recipe came from. */
+export function draftSubtitle({
+  manual,
+  fromAssistant,
+}: Pick<Draft, 'manual' | 'fromAssistant'>) {
+  if (manual) return 'Fill in what you need. You can change it any time.'
+  if (fromAssistant) {
+    return 'Check what your assistant wrote and fix anything that’s off.'
+  }
+  return 'Check what was imported and fix anything that’s off.'
 }

@@ -7,14 +7,18 @@ function count(text: string, character: string) {
   return text.split(character).length - 1
 }
 
-// Keeps a closing parenthesis that belongs to the link, as in .../Pho_(soup)
+// Keeps a closing parenthesis that belongs to the link, as in .../Pho_(soup).
+// The parentheses are counted once, so a long run of them takes no longer
+// than the link.
 function trimTrailing(link: string) {
+  const opened = count(link, '(')
+  let closed = count(link, ')')
   let end = link.length
   while (end > 0) {
     const last = link[end - 1]
-    const strayParen =
-      last === ')' && count(link.slice(0, end), ')') > count(link, '(')
+    const strayParen = last === ')' && closed > opened
     if (!TRAILING_PUNCTUATION.has(last) && !strayParen) break
+    if (last === ')') closed -= 1
     end -= 1
   }
   return link.slice(0, end)

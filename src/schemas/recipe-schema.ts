@@ -7,6 +7,7 @@ import {
   PAGE_LIMITS,
   PHOTO_LIMITS,
 } from '@/constants'
+import { hasAmount } from '@/utils/ingredient-amount'
 
 function isHttpUrl(value: string) {
   try {
@@ -139,6 +140,53 @@ function namedSections<R extends FormRow>(isEmpty: (row: R) => boolean) {
   }
 }
 
+// What a row needs when each ingredient needs an amount, as when the
+// person's AI assistant wrote the recipe: what's said under the row
+const NO_AMOUNT = 'Add an amount, like “1 tsp”, “a pinch” or “to taste”.'
+
+/**
+ * The form's ingredient rows. Each row is checked where it is, so its error
+ * stays on it, and rows left completely empty are then dropped. With
+ * `requireAmounts`, a row with an ingredient but no amount is refused on
+ * its amount, though "Salt, to taste" and the like say how much in their
+ * name.
+ */
+function ingredientRows(requireAmounts: boolean) {
+  const row = ingredientSchema
+    .extend({
+      name: z.string().trim().max(LIMITS.ingredientName),
+      sectionKey,
+    })
+    .refine(row => row.name || !row.quantity, {
+      path: ['name'],
+      message: NO_INGREDIENT,
+    })
+    .refine(
+      row =>
+        !requireAmounts ||
+        isEmptyIngredient(row) ||
+        !row.name ||
+        hasAmount(row),
+      { path: ['quantity'], message: NO_AMOUNT },
+    )
+  return z
+    .array(row)
+    .superRefine(namedSections(isEmptyIngredient))
+    .transform(rows => rows.filter(row => !isEmptyIngredient(row)))
+    .pipe(recipeSchema.shape.ingredients)
+}
+
+const stepRows = z
+  .array(
+    stepSchema.extend({
+      text: z.string().trim().max(LIMITS.step),
+      sectionKey,
+    }),
+  )
+  .superRefine(namedSections(isEmptyStep))
+  .transform(steps => steps.filter(step => !isEmptyStep(step)))
+  .pipe(recipeSchema.shape.steps)
+
 /**
  * What the recipe form saves: what the API accepts, except that rows left
  * completely empty, like the ones a new recipe starts with, are dropped
@@ -147,31 +195,18 @@ function namedSections<R extends FormRow>(isEmpty: (row: R) => boolean) {
  * name has its error on it.
  */
 export const recipeFormSchema = recipeSchema.extend({
-  ingredients: z
-    .array(
-      ingredientSchema
-        .extend({
-          name: z.string().trim().max(LIMITS.ingredientName),
-          sectionKey,
-        })
-        .refine(row => row.name || !row.quantity, {
-          path: ['name'],
-          message: NO_INGREDIENT,
-        }),
-    )
-    .superRefine(namedSections(isEmptyIngredient))
-    .transform(rows => rows.filter(row => !isEmptyIngredient(row)))
-    .pipe(recipeSchema.shape.ingredients),
-  steps: z
-    .array(
-      stepSchema.extend({
-        text: z.string().trim().max(LIMITS.step),
-        sectionKey,
-      }),
-    )
-    .superRefine(namedSections(isEmptyStep))
-    .transform(steps => steps.filter(step => !isEmptyStep(step)))
-    .pipe(recipeSchema.shape.steps),
+  ingredients: ingredientRows(false),
+  steps: stepRows,
+})
+
+/**
+ * What the recipe form saves when each ingredient needs an amount, as a
+ * recipe written with the person's AI assistant does before it's first
+ * saved. The API itself still takes rows without one.
+ */
+export const measuredRecipeFormSchema = recipeSchema.extend({
+  ingredients: ingredientRows(true),
+  steps: stepRows,
 })
 
 /** What the recipe form edits: a recipe, its rows keyed by section. */

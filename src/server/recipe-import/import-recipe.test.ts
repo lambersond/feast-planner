@@ -357,6 +357,76 @@ describe('server/recipe-import/import-recipe', () => {
     },
   )
 
+  const CHAT_LINK = {
+    ok: false,
+    error: 'CHAT_LINK',
+    message:
+      'That’s a link to a chat with an AI assistant. Open it, copy the recipe answer, and choose Paste a recipe.',
+    browserMayReach: false,
+  }
+
+  it('turns away a link to a chat with an AI assistant before getting or reading anything', async () => {
+    const cache = fakeCache([keptSoup()])
+    const readWithAi = jest.fn()
+    const fetchPage = jest.fn()
+
+    const result = await importRecipe('https://chatgpt.com/share/abc', {
+      fetchPage,
+      cache,
+      readWithAi,
+    })
+
+    expect(result).toEqual(CHAT_LINK)
+    expect(fetchPage).not.toHaveBeenCalled()
+    expect(cache.lookup).not.toHaveBeenCalled()
+    expect(readWithAi).not.toHaveBeenCalled()
+  })
+
+  it('turns away a page that turns out to be a chat with an AI assistant, without reading it with AI', async () => {
+    const readWithAi = jest.fn()
+    const fetchPage = jest.fn(async () => ({
+      html: BLOG_PAGE,
+      url: new URL('https://claude.ai/share/abc'),
+    }))
+
+    const result = await importRecipe('https://short.example.com/x', {
+      fetchPage,
+      readWithAi,
+    })
+
+    expect(result).toEqual(CHAT_LINK)
+    expect(readWithAi).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['links to one', 'https://chatgpt.com/share/abc', {}],
+    [
+      'links to a page that turns out to be one',
+      'https://short.example.com/x',
+      { 'https://short.example.com/x': 'https://chatgpt.com/share/abc' },
+    ],
+  ])(
+    'turns away a pin that %s, without reading it with AI',
+    async (_, link, redirects: Record<string, string>) => {
+      const readWithAi = jest.fn()
+      const fetchPage = jest.fn(async (url: string) => ({
+        html:
+          url === 'https://www.pinterest.com/pin/1/'
+            ? PIN_PAGE.replace('https://soup.example.com/tomato', link)
+            : BLOG_PAGE,
+        url: new URL(redirects[url] ?? url),
+      }))
+
+      const result = await importRecipe('https://www.pinterest.com/pin/1/', {
+        fetchPage,
+        readWithAi,
+      })
+
+      expect(result).toEqual(CHAT_LINK)
+      expect(readWithAi).not.toHaveBeenCalled()
+    },
+  )
+
   it('follows a Pinterest pin to the recipe it links to', async () => {
     const result = await importFrom('https://www.pinterest.com/pin/1/', {
       'https://www.pinterest.com/pin/1/': PIN_PAGE,

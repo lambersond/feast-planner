@@ -1,13 +1,18 @@
 import {
+  type ChangeEvent,
   type ClipboardEvent,
   type FormEvent,
   useEffect,
   useRef,
   useState,
 } from 'react'
-import { importFailure } from './utils'
+import { looksLikeRecipe } from './paste-reader/find-recipe'
+import { noticeWords } from './paste-reader/messages'
+import { importFailure, isTextNotLink } from './utils'
+import { isAssistantChatLink } from '@/utils/chat-link'
 import { failureMessage } from '@/utils/error-message'
 import { findLink } from '@/utils/find-link'
+import type { PasteOpening } from './paste-reader/types'
 import type { Failure, ImportedRecipe } from './types'
 
 // How long a page is read before saying the browser can read a slow one
@@ -22,12 +27,25 @@ async function bodyOf(response: Response) {
   }
 }
 
+// A chat with an AI assistant has no recipe to read, so isn't fetched
+function chatLinkFailure(): Failure {
+  const { title, body } = noticeWords('chat-link')
+  return { message: `${title} ${body}` }
+}
+
 /**
  * Reads a recipe from a link: the link typed so far, whether it's being read
  * and for a while, and why it couldn't be. Submitting the link or pasting
  * one starts it, and a failure puts the focus back in the link field.
+ *
+ * A link to a chat with an AI assistant is never fetched. With `openPaste`,
+ * it opens the paste box instead, which says to copy the answer, and so
+ * does a recipe pasted or put into the link field, which the box reads.
  */
-export function useLinkImport(onImported: (result: ImportedRecipe) => void) {
+export function useLinkImport(
+  onImported: (result: ImportedRecipe) => void,
+  openPaste?: (opening: PasteOpening) => void,
+) {
   const [url, setUrl] = useState('')
   const [failure, setFailure] = useState<Failure>()
   const [importing, setImporting] = useState(false)
@@ -55,6 +73,17 @@ export function useLinkImport(onImported: (result: ImportedRecipe) => void) {
         message:
           'That doesn’t look like a link. Copy the address of the recipe page.',
       })
+      return
+    }
+
+    if (isAssistantChatLink(link)) {
+      if (openPaste) {
+        setUrl('')
+        setFailure(undefined)
+        openPaste({ notice: 'chat-link' })
+      } else {
+        fail(chatLinkFailure())
+      }
       return
     }
 
@@ -89,13 +118,40 @@ export function useLinkImport(onImported: (result: ImportedRecipe) => void) {
     void runImport(url)
   }
 
-  // Pasting a link, or a share message with one in it, starts the import
+  // Pasting a link, or a share message with one in it, starts the import.
+  // A recipe pasted here is read in the paste box instead.
   const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
     const pasted = event.clipboardData.getData('text')
+    if (openPaste && looksLikeRecipe(pasted)) {
+      event.preventDefault()
+      openPaste({ text: pasted })
+      return
+    }
     if (!findLink(pasted)) return
     event.preventDefault()
     void runImport(pasted)
   }
 
-  return { url, setUrl, failure, importing, slow, inputRef, onSubmit, onPaste }
+  // A recipe put here without a paste, such as dropped in, has lost its
+  // line breaks to the field, so it's pasted into the paste box again
+  const onChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const { value } = event.target
+    if (openPaste && isTextNotLink(value)) {
+      setUrl('')
+      openPaste({ notice: 'pasted-in-link' })
+      return
+    }
+    setUrl(value)
+  }
+
+  return {
+    url,
+    failure,
+    importing,
+    slow,
+    inputRef,
+    onSubmit,
+    onPaste,
+    onChange,
+  }
 }

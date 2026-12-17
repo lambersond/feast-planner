@@ -61,15 +61,17 @@ const STEP_NUMBER = /(?<![\d(])\(?(\d{1,2})[).]\s*(?=[A-Z])/g
 /**
  * Splits "1. Do this. 2) Do that." on its own numbering when the numbers
  * count up. The leading "1." may already have been removed, so the sequence
- * can also start at 2.
+ * can also start at 2, or at `first`, when that's where it starts.
  */
-function splitNumbered(text: string): string[] {
+export function splitNumbered(text: string, first?: number): string[] {
   const markers = [...text.matchAll(STEP_NUMBER)]
   const start = Number(markers[0]?.[1])
   const counts = markers.map(match => Number(match[1]))
+  const startsRight =
+    first === undefined ? start === 1 || start === 2 : start === first
   if (
     markers.length < 2 ||
-    (start !== 1 && start !== 2) ||
+    !startsRight ||
     counts.some((count, i) => count !== start + i)
   ) {
     return []
@@ -236,6 +238,9 @@ const ENDS_PHASE = new RegExp(
 const firstWord = (sentence: string) =>
   (/^[“"'(]*([A-Za-zÀ-ÿ-]+)/.exec(sentence)?.[1] ?? '').toLowerCase()
 
+/** Whether text starts with a verb a step often starts with: "Baste", "Serve". */
+export const startsWithVerb = (text: string) => VERBS.has(firstWord(text))
+
 // A sentence shorter than this goes with the step before it, as "Drain."
 // does, and so does a last step this short, as "Serve." is
 const SHORT_SENTENCE = 40
@@ -264,7 +269,7 @@ function startsStep(step: string[], next: string) {
     score += 2
   }
   if (STARTS_PHASE.test(next)) score += 2
-  else if (VERBS.has(firstWord(next))) score += 1
+  else if (startsWithVerb(next)) score += 1
   if (CLOSES_PHASE.test(next)) score -= 2
   if (next.length < SHORT_SENTENCE) score -= 3
   if (length < SHORT_STEP) score -= 2
@@ -396,6 +401,50 @@ export const ingredientLineOf = (line: string) =>
 
 /** A step without its own number ("1.", "Step 2:"), bullet or Markdown. */
 export const stepLineOf = (line: string) => unbulleted(line.trim(), STEP_MARK)
+
+// What comes after a recipe's steps, not a group of them: "Notes",
+// "Make ahead", "Storage instructions", "Nutrition facts", "Tools", "You
+// might also like"
+const AFTER_STEPS = new RegExp(
+  String.raw`^(?:(?:recipe|cook'?s|chef'?s)\s+)?(?:${[
+    'notes?',
+    'tips?',
+    String.raw`storage\b.*`,
+    String.raw`(?:reheating|freezing)\b.*`,
+    String.raw`make[- ]ahead\b.*`,
+    'variations?',
+    String.raw`substitutions?\b.*`,
+    'serving suggestions?',
+    String.raw`equipment\b.*`,
+    'tools?',
+    'faqs?',
+    'frequently asked questions',
+    String.raw`nutrition(?:al)?\b.*`,
+    String.raw`you (?:might|may) also like\b.*`,
+    String.raw`related\b.*`,
+    String.raw`more recipes\b.*`,
+  ].join('|')})$`,
+  'i',
+)
+
+/**
+ * Whether a heading starts what comes after a recipe's steps rather than a
+ * group of them, such as "Notes", "Storage:", "Make-ahead tips", "Equipment"
+ * or "Nutrition facts".
+ */
+export const isAfterStepsHeading = (heading: string) =>
+  AFTER_STEPS.test(heading.trim().replace(/\s*:$/, ''))
+
+/**
+ * A heading as a section's name, without its colon, and in sentence case
+ * when it's all in capitals: "FOR THE COOKIES" reads as "For the cookies".
+ */
+export function sectionName(heading: string) {
+  const name = heading.trim().replace(/\s*:$/, '')
+  return /\p{Ll}/u.test(name)
+    ? name
+    : name.charAt(0) + name.slice(1).toLowerCase()
+}
 
 /** Whether a line is a list's own title, like "Ingredients" or "Method:". */
 export const isListTitle = (line: string) => LIST_TITLE.test(line)

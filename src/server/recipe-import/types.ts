@@ -78,6 +78,8 @@ export type PageFetchErrorCode =
   | 'FETCH_FAILED'
   /** A Feast Planner share link, whose page adds its recipe instead. */
   | 'SHARE_LINK'
+  /** A link to a chat with an AI assistant, whose answer is pasted instead. */
+  | 'CHAT_LINK'
 
 export type FetchedPage = { html: string; url: URL }
 
