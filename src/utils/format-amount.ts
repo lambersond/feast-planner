@@ -1,12 +1,5 @@
-import {
-  AMOUNT,
-  NUMBER,
-  SIZE,
-  UNIT,
-  numberOf,
-  unitOf,
-} from './parse-ingredient'
-import { PLURALS } from '@/constants/units'
+import { AMOUNT, NUMBER, SIZE, numberOf, unitOf } from './parse-ingredient'
+import { PLURALS, UNIT } from '@/constants/units'
 
 // The fractions cooks measure in, by what they're worth, and how near a
 // decimal must be to be one: sixths only when it's one to two places, as

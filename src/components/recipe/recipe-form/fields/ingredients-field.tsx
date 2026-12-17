@@ -125,7 +125,10 @@ export function IngredientsField() {
       )}
       {fields.map((field, index) => {
         const name = `ingredients.${index}.name` as const
-        const error = errors.ingredients?.[index]?.name?.message
+        const amount = firstField(index)
+        const rowErrors = errors.ingredients?.[index]
+        const error = rowErrors?.name?.message
+        const amountError = rowErrors?.quantity?.message
         const heading = sections.heading(index)
 
         return (
@@ -133,10 +136,12 @@ export function IngredientsField() {
             {heading && <SectionField {...heading} />}
             <div data-row className='flex items-center gap-2'>
               <Input
-                name={firstField(index)}
+                name={amount}
                 register={register}
                 aria-label={`Amount ${index + 1}`}
                 placeholder='Amount'
+                // Shown under the row instead, with the id the input points to
+                error={amountError}
                 hideError
                 width='none'
                 // Emptying the amount can settle the row's missing ingredient
@@ -153,6 +158,9 @@ export function IngredientsField() {
                 // Shown under the row instead, with the id the input points to
                 error={error}
                 hideError
+                // An amount in the name, like "salt, to taste", can settle
+                // the row's missing amount
+                registerOptions={{ deps: amount }}
                 containerClassName='min-w-0 flex-1'
                 onKeyDown={onEnter(() => next(index))}
                 onPaste={onPaste(index, 'quantity')}
@@ -170,6 +178,11 @@ export function IngredientsField() {
                 />
               </div>
             </div>
+            {amountError && (
+              <p id={`${amount}-error`} className='text-xs text-danger italic'>
+                {amountError}
+              </p>
+            )}
             {error && (
               <p id={`${name}-error`} className='text-xs text-danger italic'>
                 {error}

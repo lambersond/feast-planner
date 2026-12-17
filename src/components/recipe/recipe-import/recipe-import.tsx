@@ -1,16 +1,16 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { AssistantImport } from './assistant-import'
+import { TOUCH } from './constants'
 import { LinkFailure } from './link-failure'
 import { PhotoImport } from './photo-import'
 import { useBrowserWay } from './use-browser-way'
 import { useLinkImport } from './use-link-import'
+import { usePasteRecipe } from './use-paste-recipe'
 import { stillReadingHint } from './utils'
 import { WriteYourself } from './write-yourself'
 import { Button, Form, Input } from '@/components/common'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import type { RecipeImportProps } from './types'
-
-// Phones and tablets, which have a camera to take the recipe's photo with
-const TOUCH = '(pointer: coarse)'
 
 function Or() {
   return (
@@ -27,17 +27,36 @@ function Or() {
 
 /**
  * Step one of adding a recipe: paste a link and read the recipe from it,
- * read it from photos, or write it in. On a phone or tablet the photos come
- * first, and the link field waits to be tapped rather than opening the
- * keyboard over them. Writing it in comes last either way.
+ * read it from photos, paste one written with the person's AI assistant, or
+ * write it in. On a phone or tablet the photos come first, and the link
+ * field waits to be tapped rather than opening the keyboard over them.
+ * Writing it in comes last either way. A recipe or a link to a chat pasted
+ * into the link field goes to the assistant's paste box.
  */
 export function RecipeImport({
   onImported,
   onManual,
   onLeave,
 }: Readonly<RecipeImportProps>) {
-  const { url, setUrl, failure, importing, slow, inputRef, onSubmit, onPaste } =
-    useLinkImport(onImported)
+  // Only the first recipe read goes on to the review, so a link or photos
+  // read after it can't replace it
+  const done = useRef(false)
+  const onRead: RecipeImportProps['onImported'] = (...read) => {
+    if (done.current) return
+    done.current = true
+    onImported(...read)
+  }
+  const paste = usePasteRecipe(onRead)
+  const {
+    url,
+    failure,
+    importing,
+    slow,
+    inputRef,
+    onSubmit,
+    onPaste,
+    onChange,
+  } = useLinkImport(onRead, paste.openPaste)
   // Photos being read, so the link waits
   const [readingPhotos, setReadingPhotos] = useState(false)
   const touch = useMediaQuery(TOUCH)
@@ -71,7 +90,7 @@ export function RecipeImport({
           autoComplete='url'
           value={url}
           readOnly={importing}
-          onChange={event => setUrl(event.target.value)}
+          onChange={onChange}
           onPaste={onPaste}
           hideError
           hint={importHint}
@@ -100,10 +119,18 @@ export function RecipeImport({
   const fromPhotos = (
     <PhotoImport
       key='photos'
-      onImported={onImported}
+      onImported={onRead}
       onManual={() => onManual('')}
       disabled={importing}
       onReading={setReadingPhotos}
+    />
+  )
+
+  const fromAssistant = (
+    <AssistantImport
+      key='assistant'
+      paste={paste}
+      disabled={importing || readingPhotos}
     />
   )
 
@@ -124,6 +151,8 @@ export function RecipeImport({
       {touch ? fromPhotos : fromLink}
       <Or />
       {touch ? fromLink : fromPhotos}
+      <Or />
+      {fromAssistant}
       <Or />
       {fromScratch}
     </div>

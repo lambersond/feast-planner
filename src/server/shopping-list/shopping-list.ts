@@ -11,12 +11,11 @@ import {
   SOME_WORDS,
   SPELLINGS,
 } from './shopping-list-words'
-import { PLURALS } from '@/constants/units'
+import { PLURALS, UNIT } from '@/constants/units'
 import {
   AMOUNT,
   NUMBER,
   PAREN,
-  UNIT,
   numberOf,
   unitOf,
 } from '@/utils/parse-ingredient'

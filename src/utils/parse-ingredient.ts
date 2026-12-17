@@ -1,4 +1,4 @@
-import { UNIT_WORDS } from '@/constants/units'
+import { UNIT, UNIT_WORDS } from '@/constants/units'
 import type { ParsedIngredient } from './types'
 
 // The fractions written as one character, by what they're worth
@@ -34,82 +34,6 @@ export const NUMBER = [
 
 export const AMOUNT = String.raw`(?:${NUMBER})(?:\s*(?:-|–|—|to|or)\s*(?:${NUMBER}))?`
 
-const UNITS = [
-  String.raw`fl\.?\s*oz`,
-  String.raw`fluid\s+ounces?`,
-  'cups?',
-  'c',
-  'tablespoons?',
-  'tbsps?',
-  'tbls?',
-  'tbs',
-  'tb',
-  'teaspoons?',
-  'tsps?',
-  'ounces?',
-  'oz',
-  'pounds?',
-  'lbs?',
-  '#',
-  'kilograms?',
-  'kilos?',
-  'kg',
-  'grams?',
-  'gr',
-  'g',
-  'milligrams?',
-  'mg',
-  'millilit(?:er|re)s?',
-  'ml',
-  'centilit(?:er|re)s?',
-  'cl',
-  'decilit(?:er|re)s?',
-  'dl',
-  'lit(?:er|re)s?',
-  'l',
-  'quarts?',
-  'qts?',
-  'pints?',
-  'pts?',
-  'gallons?',
-  'gal',
-  'cloves?',
-  'cans?',
-  'tins?',
-  'jars?',
-  'bottles?',
-  'packages?',
-  'packets?',
-  'pkgs?',
-  'boxes',
-  'box',
-  'bags?',
-  'sticks?',
-  'slices?',
-  'pieces?',
-  'pcs?',
-  'pinch(?:es)?',
-  'dash(?:es)?',
-  'drops?',
-  'handfuls?',
-  'bunch(?:es)?',
-  'sprigs?',
-  'stalks?',
-  'heads?',
-  'fillets?',
-  'sheets?',
-  'scoops?',
-  'cubes?',
-  'inch(?:es)?',
-  'in',
-  'centimet(?:er|re)s?',
-  'cm',
-  't',
-].join('|')
-
-// Unit abbreviations may end with a period, and must not run into the next
-// word ("1 lemon" is not "1 l" of "emon").
-export const UNIT = String.raw`(?:${UNITS})\.?(?=[\s,)(/]|$)`
 export const PAREN = String.raw`\([^)]*\)`
 // A package size between the count and its unit: "1 (15 oz) can", "2 15-ounce cans"
 export const SIZE = String.raw`(?:${PAREN}|${AMOUNT}\s*-?\s*${UNIT})`

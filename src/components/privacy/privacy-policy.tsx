@@ -185,6 +185,30 @@ export function PrivacyPolicy() {
         </List>
       </Section>
 
+      <Section
+        id='assistant'
+        title='Writing recipes with your own AI assistant'
+      >
+        <List>
+          <li>
+            Feast Planner can give you a prompt to use with an AI assistant you
+            choose, such as ChatGPT, Claude or Gemini. Feast Planner doesn’t
+            send anything to that assistant or to any AI: you copy the prompt
+            and paste the answer yourself, and what you tell the assistant is
+            covered by that service’s own terms and privacy policy.
+          </li>
+          <li>
+            The answer you paste is read in your browser and kept only if you
+            save the recipe, like any recipe you add. It’s labelled “ai
+            drafted”, which you can remove.
+          </li>
+          <li>
+            Links to chats with an assistant aren’t read: copy the answer
+            instead.
+          </li>
+        </List>
+      </Section>
+
       <Section id='your-photos' title='Photos you add to a recipe'>
         <List>
           <li>
@@ -685,7 +709,13 @@ export function PrivacyPolicy() {
           last day it was sent, and when it was turned on and last changed.
         </p>
         <p>
-          {`On ${POLICY_DATE}, Feast Planner’s service worker began to keep copies of what you see on your device, so you can use Feast Planner offline, until you sign out, and to send the changes to your shopping list made offline once you’re connected again.`}
+          On November 19, 2026, Feast Planner’s service worker began to keep
+          copies of what you see on your device, so you can use Feast Planner
+          offline, until you sign out, and to send the changes to your shopping
+          list made offline once you’re connected again.
+        </p>
+        <p>
+          {`On ${POLICY_DATE}, this page began to cover writing recipes with your own AI assistant.`}
         </p>
       </Section>
 

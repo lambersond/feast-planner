@@ -19,6 +19,7 @@ describe('components/privacy', () => {
       'what-it-keeps',
       'other-sites',
       'photos',
+      'assistant',
       'your-photos',
       'extension',
       'public-recipes',
@@ -589,7 +590,6 @@ describe('components/privacy', () => {
   it('says, on the day it changed, what the device keeps for offline, that it stays there, and who it’s deleted for', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('November 19, 2026')
     expect(screen.getByText(`Updated ${POLICY_DATE}`)).toBeInTheDocument()
     expect(
       section('Cookies and your browser').getByText(
@@ -601,7 +601,32 @@ describe('components/privacy', () => {
     expect(
       section('Changes').getByText(/began to keep copies of what you see/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, Feast Planner’s service worker began to keep copies of what you see on your device, so you can use Feast Planner offline, until you sign out, and to send the changes to your shopping list made offline once you’re connected again.`,
+      'On November 19, 2026, Feast Planner’s service worker began to keep copies of what you see on your device, so you can use Feast Planner offline, until you sign out, and to send the changes to your shopping list made offline once you’re connected again.',
+    )
+  })
+
+  it('says, on the day it changed, that nothing goes to any AI when writing a recipe with your own assistant', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('December 16, 2026')
+    const assistant = section('Writing recipes with your own AI assistant')
+    expect(
+      assistant.getByText(
+        /doesn’t send anything to that assistant or to any AI/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      assistant.getByText(/^The answer you paste is read in your browser/),
+    ).toHaveTextContent(
+      'The answer you paste is read in your browser and kept only if you save the recipe, like any recipe you add. It’s labelled “ai drafted”, which you can remove.',
+    )
+    expect(
+      assistant.getByText(/^Links to chats with an assistant aren’t read/),
+    ).toBeInTheDocument()
+    expect(
+      section('Changes').getByText(/writing recipes with your own AI/),
+    ).toHaveTextContent(
+      `On ${POLICY_DATE}, this page began to cover writing recipes with your own AI assistant.`,
     )
   })
 

@@ -32,6 +32,11 @@ export type RecipeFormProps = {
   cancelLabel?: string
   /** Starts at the title, for a recipe written from scratch. */
   focusTitle?: boolean
+  /**
+   * Each ingredient needs an amount to be saved, as for a recipe written
+   * with the person's AI assistant. "Salt, to taste" and the like count.
+   */
+  requireAmounts?: boolean
 }
 
 export type RecipeFormMethods = UseFormReturn<

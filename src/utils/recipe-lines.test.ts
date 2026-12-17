@@ -2,7 +2,9 @@ import {
   groupIngredients,
   hasSeveralLines,
   ingredientsFromText,
+  isAfterStepsHeading,
   isStepHeadingLine,
+  sectionName,
   sentencesOf,
   splitMethod,
   splitNumberedMethod,
@@ -771,6 +773,48 @@ describe('utils/recipe-lines', () => {
       expect(splitNumberedMethod([{ text: APPLE_CIDER_CHICKEN }])).toEqual([
         { text: APPLE_CIDER_CHICKEN },
       ])
+    })
+  })
+
+  describe('isAfterStepsHeading', () => {
+    it.each([
+      'Notes',
+      'Recipe Notes:',
+      'Tips',
+      'Storage',
+      'Make-ahead tips',
+      'Variations',
+      'Substitutions and swaps',
+      'Serving suggestions',
+      'Equipment',
+      'Tools',
+      'Tool:',
+      'FAQ',
+      'Nutrition facts',
+      'Nutritional Information (per serving)',
+      'Storage Instructions',
+      'Reheating instructions',
+      'You might also like',
+    ])('knows %p comes after the steps', heading => {
+      expect(isAfterStepsHeading(heading)).toBe(true)
+    })
+
+    it.each(['For the glaze', 'To serve', 'Sauce', 'Notes on the sauce'])(
+      'knows %p is a group of steps',
+      heading => {
+        expect(isAfterStepsHeading(heading)).toBe(false)
+      },
+    )
+  })
+
+  describe('sectionName', () => {
+    it.each([
+      ['FOR THE COOKIES', 'For the cookies'],
+      ['For the sauce:', 'For the sauce'],
+      ['Dry ingredients ', 'Dry ingredients'],
+      ['TO SERVE :', 'To serve'],
+    ])('names %p as %p', (heading, name) => {
+      expect(sectionName(heading)).toBe(name)
     })
   })
 })

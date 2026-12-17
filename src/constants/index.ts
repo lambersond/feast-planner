@@ -19,6 +19,13 @@ export const RECIPE_LIMITS = {
   section: 120,
 } as const
 
+/**
+ * What a recipe's review says when its method came as one paragraph and was
+ * split into steps where each part seemed to end.
+ */
+export const SPLIT_WARNING =
+  'The method was one paragraph, so it was split into steps. Check them.'
+
 /** How many labels someone can change at once across their recipes. */
 export const MAX_LABELS_CHANGED = 50
 

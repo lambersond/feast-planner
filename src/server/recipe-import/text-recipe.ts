@@ -3,8 +3,10 @@ import { isMethodHeading, isOnlyMethodHeading } from '@/utils/cooking-methods'
 import { AMOUNT, parseIngredient } from '@/utils/parse-ingredient'
 import {
   ingredientLineOf,
+  isAfterStepsHeading,
   isIngredientHeading,
   isListTitle,
+  sectionName,
   stepLineOf,
 } from '@/utils/recipe-lines'
 import type { ExtractedIngredient, ExtractedStep, TextRecipe } from './types'
@@ -38,27 +40,6 @@ const STEP_END = /(?:[.!?…]["'”’]*|[)\]])$/
 const STEP_NUMBER = /^(?:step\s*)?\d{1,3}[.:)]?$/i
 // The site's, not the recipe's: "Copyright © 2024 by …"
 const SITE_TEXT = /©|\bcopyright\b|\ball rights reserved\b/i
-// What comes after a recipe's steps, not a group of them: "Notes",
-// "Make ahead", "Nutrition facts", "You might also like"
-const AFTER_STEPS = new RegExp(
-  String.raw`^(?:(?:recipe|cook'?s|chef'?s)\s+)?(?:${[
-    'notes?',
-    'tips?',
-    'storage',
-    String.raw`make[- ]ahead\b.*`,
-    'variations?',
-    String.raw`substitutions?\b.*`,
-    'serving suggestions?',
-    String.raw`equipment\b.*`,
-    'faqs?',
-    'frequently asked questions',
-    String.raw`nutrition\b.*`,
-    String.raw`you (?:might|may) also like\b.*`,
-    String.raw`related\b.*`,
-    String.raw`more recipes\b.*`,
-  ].join('|')})$`,
-  'i',
-)
 // Written to the reader rather than the cook, as the sign-offs, sign-up
 // forms and comments after a recipe are: "Tag @foodblog on Instagram",
 // "Thanks for reading! Subscribe…", "See you next Sunday"
@@ -181,14 +162,6 @@ function goesOnAsText(line?: Line): line is Line {
     kindOf(line.text) !== 'amount' &&
     kindOf(line.text) !== 'blank'
   )
-}
-
-// "FOR THE COOKIES" reads as "For the cookies", as sections are written
-function sectionName(heading: string) {
-  const name = heading.replace(/\s*:$/, '')
-  return /\p{Ll}/u.test(name)
-    ? name
-    : name.charAt(0) + name.slice(1).toLowerCase()
 }
 
 type Run = { from: number; to: number }
@@ -428,7 +401,7 @@ function stepSectionOf(text: string, started: boolean) {
   const method = isMethodTitle(text, started)
   if (
     !(method || isIngredientHeading(text)) ||
-    AFTER_STEPS.test(name) ||
+    isAfterStepsHeading(name) ||
     COMMENT_BYLINE.test(name) ||
     TO_THE_READER.test(name)
   ) {

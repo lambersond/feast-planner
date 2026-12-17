@@ -252,6 +252,25 @@ describe('components/recipe/recipe-form', () => {
     )
   })
 
+  it('opens at its top, with its warnings, however far down the modal was scrolled', () => {
+    render(
+      <RecipeForm
+        defaultValues={draft}
+        warnings={['Check the steps.']}
+        onSaved={jest.fn()}
+      />,
+    )
+
+    const details = screen.getByRole('group', { name: 'Recipe details' })
+    expect(details).toHaveFocus()
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
+      block: 'start',
+    })
+    expect(
+      jest.mocked(Element.prototype.scrollIntoView).mock.contexts,
+    ).toContain(details)
+  })
+
   it('saves a new recipe with the edits made', async () => {
     const fetchMock = mockFetch(201, saved)
     const onSaved = jest.fn()
@@ -336,6 +355,57 @@ describe('components/recipe/recipe-form', () => {
 
     expect(await screen.findByText('Title is required')).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  describe('when each ingredient needs an amount', () => {
+    const NO_AMOUNT = 'Add an amount, like “1 tsp”, “a pinch” or “to taste”.'
+    const unmeasured: RecipeInput = {
+      ...handWritten,
+      ingredients: [
+        { quantity: '2 lbs', name: 'tomatoes' },
+        { quantity: '', name: 'salt' },
+      ],
+    }
+
+    it('refuses an ingredient without one, under its row, until it has one in its name', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(
+        <RecipeForm
+          defaultValues={unmeasured}
+          requireAmounts
+          onSaved={jest.fn()}
+        />,
+      )
+
+      await userEvent.click(button('Save recipe'))
+
+      const amount = field('Amount 2')
+      expect(amount).toHaveFocus()
+      expect(amount).toHaveAttribute('aria-invalid', 'true')
+      expect(amount).toHaveAccessibleDescription(NO_AMOUNT)
+      expect(fetchMock).not.toHaveBeenCalled()
+
+      await userEvent.type(field('Ingredient 2'), ', to taste')
+      expect(amount).not.toHaveAttribute('aria-invalid')
+      expect(screen.queryByText(NO_AMOUNT)).not.toBeInTheDocument()
+
+      await userEvent.click(button('Save recipe'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(sentBody(fetchMock).ingredients).toEqual([
+        { quantity: '2 lbs', name: 'tomatoes' },
+        { quantity: '', name: 'salt, to taste' },
+      ])
+    })
+
+    it('saves one without an amount otherwise', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(<RecipeForm defaultValues={unmeasured} onSaved={jest.fn()} />)
+
+      await userEvent.click(button('Save recipe'))
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+      expect(screen.queryByText(NO_AMOUNT)).not.toBeInTheDocument()
+    })
   })
 
   it('refuses a heading left without a name, focusing it, until it’s named', async () => {

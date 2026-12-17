@@ -127,6 +127,8 @@ export default [
               from: './src/@(components|app)/**/*',
             },
             { target: './src/components/**/*', from: './src/@(app)/**/*' },
+            // Server code, such as AI reading, never reaches the browser
+            { target: './src/components/**/*', from: './src/server/**/*' },
           ],
         },
       ],
@@ -145,6 +147,44 @@ export default [
           singleQuote: true,
           tabWidth: 2,
           trailingComma: 'all',
+        },
+      ],
+    },
+  },
+  // Components run in the browser: they never import server code, such as
+  // the AI that reads pages, nor an AI SDK. The zone above says the same,
+  // but import/no-restricted-paths only sees imports a resolver finds, and
+  // none is set up for TypeScript, so this checks the import paths as written
+  {
+    files: ['src/components/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: 'ai', message: 'Components never call AI.' }],
+          patterns: [
+            {
+              regex: String.raw`^(?:@/|(?:\.\./)+)server(?:/|$)`,
+              message: 'Server code never reaches the browser.',
+            },
+            {
+              group: ['ai/*', '@ai-sdk/*'],
+              message: 'Components never call AI.',
+            },
+          ],
+        },
+      ],
+      // The same for import(), which no-restricted-imports doesn't check.
+      // \x2F is "/", which a selector's regex can't hold as it is.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: String.raw`ImportExpression[source.value=/^(?:@\x2F|(?:\.\.\x2F)+)server(?:\x2F|$)/]`,
+          message: 'Server code never reaches the browser.',
+        },
+        {
+          selector: String.raw`ImportExpression[source.value=/^(?:ai|@ai-sdk\x2F.*|ai\x2F.*)$/]`,
+          message: 'Components never call AI.',
         },
       ],
     },

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { OUR_FORMAT_WITH_CHAT } from './paste-reader/samples'
 import { RecipeImport } from './recipe-import'
 
 const imported = {
@@ -93,6 +94,12 @@ async function importLink(
   await user.click(screen.getByRole('button', { name: 'Import recipe' }))
 }
 
+const answer = () =>
+  screen.queryByRole('textbox', { name: 'Your assistant’s answer' })
+
+// The info alert above the paste box with this text in it
+const notice = (text: string) => screen.getByText(text).closest('[role]')
+
 // Whether the first element comes before the second in the page
 const isBefore = (first: Element, second: Element) =>
   Boolean(
@@ -151,6 +158,104 @@ describe('components/recipe/recipe-import', () => {
     const write = screen.getByRole('button', { name: 'Write a recipe' })
     expect(isBefore(photos, link)).toBe(true)
     expect(isBefore(link, write)).toBe(true)
+  })
+
+  it.each([
+    ['a computer', false],
+    ['a phone', true],
+  ])(
+    'offers the AI assistant after the link and photos, and before writing it, on %s',
+    (_, touch) => {
+      screenIsTouch(touch)
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      const link = screen.getByLabelText('Recipe link')
+      const photos = screen.getByRole('heading', { name: 'From a photo' })
+      const assistant = screen.getByRole('region', {
+        name: 'With your AI assistant',
+      })
+      const write = screen.getByRole('region', { name: 'Write it yourself' })
+      expect(isBefore(link, assistant)).toBe(true)
+      expect(isBefore(photos, assistant)).toBe(true)
+      expect(isBefore(assistant, write)).toBe(true)
+    },
+  )
+
+  describe('what isn’t a recipe link', () => {
+    const CHAT_NOTICE =
+      "That's a link to the chat, not the recipe.Open the chat, copy your assistant's answer with the recipe in it, and paste that here."
+
+    it('reads a recipe pasted into the link field in the browser, fetching nothing', () => {
+      const fetchMock = mockFetch(200, imported)
+      const onImported = jest.fn()
+      render(<RecipeImport onImported={onImported} onManual={jest.fn()} />)
+
+      fireEvent.paste(screen.getByLabelText('Recipe link'), {
+        clipboardData: { getData: () => OUR_FORMAT_WITH_CHAT },
+      })
+
+      expect(onImported).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fromAssistant: true,
+          recipe: expect.objectContaining({ title: "Grandma's Lasagna" }),
+        }),
+      )
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('sends a pasted link to a chat with an assistant to the paste box, fetching nothing', () => {
+      const fetchMock = mockFetch(200, imported)
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      fireEvent.paste(screen.getByLabelText('Recipe link'), {
+        clipboardData: { getData: () => 'https://chatgpt.com/share/abc' },
+      })
+
+      expect(
+        notice("That's a link to the chat, not the recipe."),
+      ).toHaveTextContent(CHAT_NOTICE)
+      expect(answer()).toHaveValue('')
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('sends a link to a chat with an assistant to the paste box when it’s submitted', async () => {
+      const fetchMock = mockFetch(200, imported)
+      const user = userEvent.setup()
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      await importLink(user, 'claude.ai/share/abc')
+
+      expect(
+        notice("That's a link to the chat, not the recipe."),
+      ).toHaveTextContent(CHAT_NOTICE)
+      expect(screen.getByLabelText('Recipe link')).toHaveValue('')
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('sends a recipe put into the link field without a paste to the paste box', () => {
+      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+
+      fireEvent.change(screen.getByLabelText('Recipe link'), {
+        target: {
+          value:
+            'Ingredients: 2 cups flour, 1 cup water. Steps: Mix them and knead the dough well.',
+        },
+      })
+
+      expect(
+        notice(
+          'That looks like a recipe, not a link. Paste it in this box instead.',
+        ),
+      ).toHaveAttribute('role', 'status')
+      expect(screen.getByLabelText('Recipe link')).toHaveValue('')
+      expect(answer()).toHaveFocus()
+      // Said with the box it's in, which a screen reader reads on focus
+      expect(answer()).toHaveAccessibleDescription(
+        expect.stringContaining(
+          'That looks like a recipe, not a link. Paste it in this box instead.',
+        ),
+      )
+    })
   })
 
   it('writes a recipe without a link', async () => {
@@ -244,6 +349,38 @@ describe('components/recipe/recipe-import', () => {
     await waitFor(() => expect(onImported).toHaveBeenCalled())
     expect(screen.getByLabelText('Recipe link')).toHaveValue(
       'https://soup.example.com/tomato',
+    )
+  })
+
+  it('keeps the first recipe read when a link is read after it', async () => {
+    let finish: ((response: unknown) => void) | undefined
+    globalThis.fetch = jest.fn(
+      () => new Promise(resolve => (finish = resolve)),
+    ) as never
+    const onImported = jest.fn()
+    const user = userEvent.setup()
+    render(<RecipeImport onImported={onImported} onManual={jest.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Paste a recipe' }))
+    fireEvent.paste(screen.getByLabelText('Recipe link'), {
+      clipboardData: { getData: () => 'https://soup.example.com/tomato' },
+    })
+
+    // The paste box waits while the link is read
+    expect(answer()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+
+    // A recipe pasted into the link field is still read at once
+    fireEvent.paste(screen.getByLabelText('Recipe link'), {
+      clipboardData: { getData: () => OUR_FORMAT_WITH_CHAT },
+    })
+    await act(async () =>
+      finish?.({ ok: true, status: 200, json: () => imported }),
+    )
+
+    expect(onImported).toHaveBeenCalledTimes(1)
+    expect(onImported).toHaveBeenCalledWith(
+      expect.objectContaining({ fromAssistant: true }),
     )
   })
 

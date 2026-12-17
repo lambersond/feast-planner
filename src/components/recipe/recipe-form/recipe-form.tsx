@@ -22,6 +22,7 @@ import {
   TextArea,
 } from '@/components/common'
 import {
+  measuredRecipeFormSchema,
   type RecipeData,
   type RecipeFormInput,
   recipeFormSchema,
@@ -44,6 +45,7 @@ export function RecipeForm({
   onCancel,
   cancelLabel = 'Cancel',
   focusTitle = false,
+  requireAmounts = false,
 }: Readonly<RecipeFormProps>) {
   const {
     save,
@@ -67,7 +69,9 @@ export function RecipeForm({
   }))
 
   const form = useForm<RecipeFormInput, unknown, RecipeData>({
-    resolver: zodResolver(recipeFormSchema),
+    resolver: zodResolver(
+      requireAmounts ? measuredRecipeFormSchema : recipeFormSchema,
+    ),
     defaultValues: keyedValues,
   })
   const {
@@ -83,11 +87,17 @@ export function RecipeForm({
   })
 
   // Start keyboard and screen reader users at the top of the form, without
-  // opening the on-screen keyboard on phones. A recipe being written from
-  // scratch starts at its title instead, ready to type.
+  // opening the on-screen keyboard on phones, and show it from there, with
+  // its warnings, however far down what it replaced in the modal, such as a
+  // recipe pasted under "Add a recipe", was scrolled. A recipe being written
+  // from scratch starts at its title instead, ready to type.
   useEffect(() => {
-    if (focusTitle) setFocus('title')
-    else contentRef.current?.focus({ preventScroll: true })
+    if (focusTitle) {
+      setFocus('title')
+      return
+    }
+    contentRef.current?.focus({ preventScroll: true })
+    contentRef.current?.scrollIntoView({ block: 'start' })
   }, [focusTitle, setFocus])
 
   // Lines left in Add several are added first, so they're saved too
@@ -105,7 +115,8 @@ export function RecipeForm({
             tabIndex={-1}
             role='group'
             aria-label='Recipe details'
-            className='flex flex-col gap-6 outline-none'
+            // Where it would be unscrolled, below the modal's padding
+            className='flex scroll-mt-3 flex-col gap-6 outline-none'
           >
             {warnings.length > 0 && (
               <Alert tone='info'>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useRecipeDetail } from './use-recipe-detail'
-import { emptyRecipe } from './utils'
+import { draftSubtitle, emptyRecipe } from './utils'
 import { Alert, CircularLoader, Modal } from '@/components/common'
 import { RecipeForm } from '@/components/recipe/recipe-form'
 import { RecipeImport } from '@/components/recipe/recipe-import'
@@ -11,6 +11,10 @@ import type { RecipeDetail } from '@/schemas/types'
 
 // Wide enough for ingredient rows
 const WIDTH = 'md:w-2xl!'
+
+// A field the form focuses, such as an ingredient without an amount when
+// it's saved, comes into view above the Save bar rather than under it
+const ABOVE_FOOTER = 'scroll-pb-24'
 
 function Subtitle({ children }: Readonly<{ children: string }>) {
   return <p className='text-sm text-text-secondary'>{children}</p>
@@ -47,6 +51,7 @@ export function RecipeModal({
         isOpen={open}
         onClose={onClose}
         width={WIDTH}
+        containerClassName={ABOVE_FOOTER}
         closeOnBackdropClick={false}
       >
         {editing.error && <Alert tone='error'>{editing.error}</Alert>}
@@ -74,16 +79,11 @@ export function RecipeModal({
     return (
       <Modal
         title={draft.manual ? 'New recipe' : 'Review recipe'}
-        subtitle={
-          <Subtitle>
-            {draft.manual
-              ? 'Fill in what you need. You can change it any time.'
-              : 'Check what was imported and fix anything that’s off.'}
-          </Subtitle>
-        }
+        subtitle={<Subtitle>{draftSubtitle(draft)}</Subtitle>}
         isOpen={open}
         onClose={onClose}
         width={WIDTH}
+        containerClassName={ABOVE_FOOTER}
         closeOnBackdropClick={false}
       >
         <RecipeForm
@@ -95,13 +95,21 @@ export function RecipeModal({
           onCancel={imported ? onClose : () => setDraft(undefined)}
           cancelLabel={imported ? 'Cancel' : 'Start over'}
           focusTitle={draft.manual}
+          requireAmounts={draft.fromAssistant}
         />
       </Modal>
     )
   }
 
   return (
-    <Modal title='Add a recipe' isOpen={open} onClose={onClose} width={WIDTH}>
+    <Modal
+      title='Add a recipe'
+      isOpen={open}
+      onClose={onClose}
+      width={WIDTH}
+      // A stray click mustn't lose a recipe pasted or being read
+      closeOnBackdropClick={false}
+    >
       <RecipeImport
         onImported={(result, photosRead) =>
           setDraft({ ...result, manual: false, photosRead })

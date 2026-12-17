@@ -134,6 +134,61 @@ describe('components/modals/recipe-modal', () => {
     expect(screen.getByLabelText('Recipe link')).toBeInTheDocument()
   })
 
+  it('stays open on a stray click outside it, so nothing pasted is lost', async () => {
+    renderModal()
+
+    await userEvent.click(screen.getByTestId('modal__backdrop'))
+
+    expect(closeModal).not.toHaveBeenCalled()
+  })
+
+  it('brings a field it focuses into view above the Save bar, not under it', () => {
+    render(
+      <RecipesProvider>
+        <RecipeModal imported={{ recipe, warnings: [], found: true }} />
+      </RecipesProvider>,
+    )
+
+    // What scrolls leaves room at its bottom for the bar that stays there
+    expect(
+      screen
+        .getByRole('button', { name: 'Save recipe' })
+        .closest('.overflow-y-auto'),
+    ).toHaveClass('scroll-pb-24')
+  })
+
+  it('reviews a recipe from the person’s assistant as theirs, ready to be made public', () => {
+    render(
+      <RecipesProvider>
+        <RecipeModal
+          imported={{
+            recipe: {
+              ...recipe,
+              sourceUrl: '',
+              sourceName: '',
+              tags: ['ai drafted'],
+            },
+            warnings: [],
+            found: true,
+            fromAssistant: true,
+          }}
+        />
+      </RecipesProvider>,
+    )
+
+    expect(
+      screen.getByRole('dialog', {
+        name: 'Review recipe',
+        description:
+          'Check what your assistant wrote and fix anything that’s off.',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Remove ai drafted' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Public' })).not.toBeChecked()
+  })
+
   describe('writing a recipe yourself', () => {
     it('opens a new recipe ready to type into', async () => {
       renderModal()

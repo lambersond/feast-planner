@@ -9,7 +9,8 @@ import { headingsFromText } from './step-headings'
 import { truncate } from './text'
 import { readRecipeFromText } from './text-recipe'
 import { urlKey } from './url-key'
-import { RECIPE_LIMITS as LIMITS, SITE_URL } from '@/constants'
+import { RECIPE_LIMITS as LIMITS, SITE_URL, SPLIT_WARNING } from '@/constants'
+import { isAssistantChatLink } from '@/utils/chat-link'
 import { parseIngredient } from '@/utils/parse-ingredient'
 import type {
   AiRecipe,
@@ -27,9 +28,6 @@ const AI_WARNING =
 
 const TEXT_WARNING =
   'Read from the page’s text, so check the ingredients and steps.'
-
-const SPLIT_WARNING =
-  'The method was one paragraph, so it was split into steps. Check them.'
 
 function siteOf(url: string | URL) {
   return new URL(url).hostname.replace(/^www\./, '')
@@ -53,6 +51,30 @@ function refuseShareLink(link: string | URL) {
     )
   }
 }
+
+/**
+ * Turns away a link to a chat with an AI assistant, such as a ChatGPT share
+ * link. Its page has no recipe markup, so it would only be read by AI, at
+ * Feast Planner's cost, when the recipe is in the assistant's answer to copy
+ * and paste. Checked before anything is looked up, got or read.
+ */
+function refuseChatLink(link: string | URL) {
+  if (!isAssistantChatLink(String(link))) return
+  throw new PageFetchError(
+    'CHAT_LINK',
+    'That’s a link to a chat with an AI assistant. Open it, copy the recipe answer, and choose Paste a recipe.',
+  )
+}
+
+// Links that aren't recipe pages to read
+function refuseLink(link: string | URL) {
+  refuseShareLink(link)
+  refuseChatLink(link)
+}
+
+// Turned away by refuseLink, which stops the whole import
+const isRefused = (error: PageFetchError) =>
+  error.code === 'SHARE_LINK' || error.code === 'CHAT_LINK'
 
 const isPinLink = (url: string) =>
   URL.canParse(url) && isPinterestUrl(new URL(url))
@@ -289,14 +311,14 @@ export async function importRecipe(
   }
 
   try {
-    refuseShareLink(url)
+    refuseLink(url)
     // Before the page is got, only what can be reused as it is
     const reused = await reuse(keysOf(url))
     if (reused) return reused
 
     let page = await fetchPage(url)
     // As a link to elsewhere can lead to one
-    refuseShareLink(page.url)
+    refuseLink(page.url)
     const keys = keysOf(url, page.url)
     let { recipe, source } = extractRecipe(page.html, page.url)
     const warnings: string[] = []
@@ -305,7 +327,7 @@ export async function importRecipe(
       const pinTarget = findPinSourceUrl(page.html)
 
       if (pinTarget) {
-        refuseShareLink(pinTarget)
+        refuseLink(pinTarget)
         const fromPin = (link: string | URL) =>
           `Imported from the original recipe on ${siteOf(link)}, which this pin links to.`
         const reusedPin = await reuse(
@@ -316,11 +338,15 @@ export async function importRecipe(
 
         try {
           page = await fetchPage(pinTarget)
+          // As the pin's link can lead to one
+          refuseLink(page.url)
           keys.push(...keysOf(pinTarget, page.url))
           ;({ recipe, source } = extractRecipe(page.html, page.url))
           warnings.push(fromPin(page.url))
         } catch (error) {
-          if (!(error instanceof PageFetchError)) throw error
+          if (!(error instanceof PageFetchError) || isRefused(error)) {
+            throw error
+          }
           const site = siteOf(pinTarget)
           warnings.push(
             `This pin links to ${site}, but that page couldn't be read. ${error.message}`,

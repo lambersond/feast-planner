@@ -1,6 +1,6 @@
 import { MAX_MINUTES, parseDuration } from './parse-duration'
 
-describe('server/recipe-import/parse-duration', () => {
+describe('utils/parse-duration', () => {
   it.each([
     ['PT30M', 30],
     ['PT1H30M', 90],
@@ -27,6 +27,11 @@ describe('server/recipe-import/parse-duration', () => {
     ['45 minutes', 45],
     ['2 hrs', 120],
     ['20', 20],
+    // Hours in fractions, as amounts are written
+    ['1 1/2 hours', 90],
+    ['1½ hours', 90],
+    ['½ hour', 30],
+    ['1.5 hours', 90],
   ])('reads the loose duration %s', (value, minutes) => {
     expect(parseDuration(value)).toBe(minutes)
   })

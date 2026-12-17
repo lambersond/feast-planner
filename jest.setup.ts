@@ -21,4 +21,7 @@ if (globalThis.window !== undefined) {
       dispatchEvent: jest.fn(),
     })),
   })
+
+  // jsdom doesn't scroll; the recipe form shows its top when it opens
+  Element.prototype.scrollIntoView = jest.fn()
 }
