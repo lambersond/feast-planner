@@ -141,6 +141,25 @@ export const PHOTO_LIMITS = {
  */
 export const SITE_URL = 'https://www.feastplanner.app'
 
+/**
+ * The link that opens a recipe someone's AI assistant sent: SITE_URL, the
+ * path, then `#r=` and the recipe, zipped. The part after `#` never reaches
+ * the server.
+ */
+export const ASSISTANT_LINK = {
+  path: '/from-assistant',
+  /** The name of the recipe in the link's hash: `#r=…`. */
+  key: 'r',
+  /** The version of what the link holds. */
+  version: 1,
+  /** The longest link Claude's card takes; past it, the recipe is pasted. */
+  cardMax: 8000,
+  /** The longest link an assistant is asked to copy into its reply. */
+  textMax: 3500,
+  /** The most a link's recipe may unzip to, in bytes. */
+  maxUnzippedBytes: 65_536,
+} as const
+
 /** Who to write to about privacy, and to have an account deleted. */
 export const PRIVACY_CONTACT = 'lamberson.david.ray@gmail.com'
 

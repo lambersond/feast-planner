@@ -189,6 +189,84 @@ export default [
       ],
     },
   },
+  // The recipe checker people add to their own AI assistant (MCP) never
+  // calls AI and keeps nothing: it imports no AI SDK, no Prisma, nothing from
+  // @/lib or @/app (which reach the database and sign-in), no components and
+  // no other server code. As above, the paths are checked as written, so
+  // `../`, which would leave the folder unseen, isn't allowed
+  {
+    files: ['src/server/recipe-connector/**/*.ts', 'src/app/api/mcp/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'ai', message: 'The recipe checker never calls AI.' },
+          ],
+          patterns: [
+            {
+              group: ['ai/*', '@ai-sdk/*'],
+              message: 'The recipe checker never calls AI.',
+            },
+            {
+              regex: String.raw`^(?:@|\.)?prisma(?:/|$)`,
+              message: 'The recipe checker keeps nothing.',
+            },
+            {
+              regex: '^@/(?:lib|app)(?:/|$)',
+              message:
+                'The recipe checker keeps nothing: @/lib and @/app reach the database.',
+            },
+            {
+              regex: '^@/components(?:/|$)',
+              message: 'The recipe checker imports no components.',
+            },
+            {
+              regex: '^@/server/(?!recipe-connector(?:/|$))',
+              message:
+                'The recipe checker imports no other server code, such as the database.',
+            },
+            {
+              regex: String.raw`^\.\./`,
+              message:
+                'Import from outside the recipe checker with @/, so these rules see it.',
+            },
+          ],
+        },
+      ],
+      // The same for import(). \x2F is "/", as above
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: String.raw`ImportExpression[source.value=/^(?:ai|ai\x2F.*|@ai-sdk\x2F.*)$/]`,
+          message: 'The recipe checker never calls AI.',
+        },
+        {
+          selector: String.raw`ImportExpression[source.value=/^(?:@|\.)?prisma(?:\x2F|$)/]`,
+          message: 'The recipe checker keeps nothing.',
+        },
+        {
+          selector: String.raw`ImportExpression[source.value=/^@\x2F(?:lib|app)(?:\x2F|$)/]`,
+          message:
+            'The recipe checker keeps nothing: @/lib and @/app reach the database.',
+        },
+        {
+          selector: String.raw`ImportExpression[source.value=/^@\x2Fcomponents(?:\x2F|$)/]`,
+          message: 'The recipe checker imports no components.',
+        },
+        {
+          selector: String.raw`ImportExpression[source.value=/^@\x2Fserver\x2F(?!recipe-connector(?:\x2F|$))/]`,
+          message:
+            'The recipe checker imports no other server code, such as the database.',
+        },
+        {
+          selector: String.raw`ImportExpression[source.value=/^\.\.\x2F/]`,
+          message:
+            'Import from outside the recipe checker with @/, so these rules see it.',
+        },
+      ],
+    },
+  },
   // The Chrome extension runs in the browser, with the extension APIs
   {
     files: ['extension/**/*.js'],

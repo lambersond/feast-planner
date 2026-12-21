@@ -1,34 +1,9 @@
+import { unzipText } from './zipped-text'
 import type { CapturedPage } from './types'
 
 // Well past what the bookmarklet sends, so a crafted link can't unzip into
 // more than the browser can hold
 const MAX_BYTES = 4_000_000
-
-function bytesOf(data: string) {
-  const binary = atob(data.replaceAll('-', '+').replaceAll('_', '/'))
-  return Uint8Array.from(binary, char => char.codePointAt(0) ?? 0)
-}
-
-async function unzip(bytes: Uint8Array<ArrayBuffer>) {
-  const reader = new Blob([bytes])
-    .stream()
-    .pipeThrough(new DecompressionStream('gzip'))
-    .getReader()
-  const decoder = new TextDecoder()
-  let text = ''
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) return text + decoder.decode()
-
-    size += value.byteLength
-    if (size > MAX_BYTES) {
-      await reader.cancel()
-      throw new Error('The page is too big to read')
-    }
-    text += decoder.decode(value, { stream: true })
-  }
-}
 
 function isWebPage(url: unknown) {
   if (typeof url !== 'string') return false
@@ -56,7 +31,7 @@ export async function readCapturedPage(
   data: string,
 ): Promise<CapturedPage | undefined> {
   try {
-    return pageOf(JSON.parse(await unzip(bytesOf(data))))
+    return pageOf(JSON.parse(await unzipText(data, MAX_BYTES)))
   } catch {
     return undefined
   }

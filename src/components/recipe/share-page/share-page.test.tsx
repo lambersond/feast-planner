@@ -1,7 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRouter } from 'next/navigation'
-import { signIn } from 'next-auth/react'
 import { SharePage } from './share-page'
 import { useDataApis } from '@/hooks/use-recipes'
 import type { SharedRecipe, ShareViewer } from '@/schemas/types'
@@ -112,35 +111,16 @@ describe('components/recipe/share-page', () => {
     ).toBeEnabled()
   })
 
-  it('asks someone signed out to sign in, coming back to the link', async () => {
+  // How signing in works is told in SignInToAdd's own tests
+  it('asks someone signed out to sign in, with nothing to add yet', () => {
     renderShare({ is: 'signed-out' })
 
     expect(
-      screen.getByText('Sign in to add it to your recipes.'),
-    ).toBeInTheDocument()
-    await userEvent.click(
       screen.getByRole('button', { name: 'Sign in with Google' }),
-    )
-
-    expect(signIn).toHaveBeenCalledWith('google', {
-      callbackUrl: `/share/${TOKEN}`,
-    })
+    ).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Add to my recipes' }),
     ).not.toBeInTheDocument()
-  })
-
-  it('can’t sign in offline, saying why', () => {
-    jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-    renderShare({ is: 'signed-out' })
-
-    const signInButton = screen.getByRole('button', {
-      name: 'Sign in with Google',
-    })
-    expect(signInButton).toBeDisabled()
-    expect(signInButton).toHaveAccessibleDescription(
-      'You’re offline. Try again once you’re connected.',
-    )
   })
 
   it('points someone who added it already to their copy, adding no other', () => {
