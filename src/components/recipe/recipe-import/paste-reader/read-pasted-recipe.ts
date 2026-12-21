@@ -39,6 +39,18 @@ const UNIT_AFTER = new RegExp(
   'i',
 )
 
+// What's known of a recipe that came as data, such as JSON, rather than
+// text: none of a paste's signs, which only text can give
+const FROM_DATA: PasteFacts = {
+  usedFormat: false,
+  chatLink: false,
+  asking: false,
+  promptRemoved: false,
+  onlyChat: false,
+  longLine: false,
+  warnings: [],
+}
+
 const NO_PARTS: RecipeParts = {
   title: '',
   description: '',
@@ -317,17 +329,7 @@ export function readPastedRecipe(text: string): PasteReading {
   const normalized = normalizeText(text)
   const chatLink = hasChatLink(normalized)
   const json = recipeFromJson(normalized)
-  if (json) {
-    return readingOf(json, {
-      usedFormat: false,
-      chatLink,
-      asking: false,
-      promptRemoved: false,
-      onlyChat: false,
-      longLine: false,
-      warnings: [],
-    })
-  }
+  if (json) return readingOf(json, { ...FROM_DATA, chatLink })
 
   const { text: unflattened, flat } = unflatten(normalized)
   const { lines, removed } = removePrompt(rejoinLines(cleanLines(unflattened)))
@@ -351,4 +353,16 @@ export function readPastedRecipe(text: string): PasteReading {
   const parts = found.recipes.map(recipe => partsOf(recipe))
   if (parts.length > 1) return severalOf(parts, facts)
   return readingOf(parts[0] ?? NO_PARTS, facts)
+}
+
+/**
+ * Reads a recipe that came as data, such as from someone's AI assistant
+ * through Feast Planner's recipe checker, into a recipe for the review,
+ * as a paste's recipe is read: the same labels, links, numbers and
+ * warnings. Or the problem that keeps it from the review.
+ */
+export function readRecipeParts(
+  parts: RecipeParts,
+): RecipeReading | ProblemReading {
+  return readingOf(parts, FROM_DATA)
 }

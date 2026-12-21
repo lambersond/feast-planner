@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import Link from 'next/link'
+import { SignInToAdd } from '../sign-in-to-add'
 import { AddCopyButton } from './add-copy-button'
-import { SignInToAdd } from './sign-in-to-add'
 import { StopLinkButton } from './stop-link-button'
 import { buttonStyles } from '@/components/common/button'
 import type { SharePanelProps } from './types'
