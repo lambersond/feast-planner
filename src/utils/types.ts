@@ -166,3 +166,20 @@ export type ConnectionState = {
    */
   savedAt: Readonly<Record<string, number>>
 }
+
+/** Where a finger was, sideways, and when, in milliseconds. */
+export type SwipeSample = { x: number; t: number }
+
+/** How a swipe across the panels ended. */
+export type SwipeEnd = {
+  /** How far it went from where it began, sideways and down. */
+  dx: number
+  dy: number
+  /** How fast it was going sideways at the end, in pixels a millisecond. */
+  velocity: number
+  /** How wide the panel it's on is. */
+  width: number
+}
+
+/** Which side of the tab shown another tab shows, while a swipe's followed. */
+export type SwipeSide = 'before' | 'after'

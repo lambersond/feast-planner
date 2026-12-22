@@ -44,10 +44,17 @@ function tabToward<T>(tabs: readonly T[], current: T, dx: number) {
 
 /**
  * How far the panel follows a finger `dx` sideways: all the way toward
- * another tab, and only a little past the ends, which pull it back.
+ * another tab, and only a little past the ends, which pull it back, or not
+ * at all there when it's to stay still at the ends.
  */
-export function followOffset<T>(tabs: readonly T[], current: T, dx: number) {
-  return tabToward(tabs, current, dx) === undefined ? dx * RESISTANCE : dx
+export function followOffset<T>(
+  tabs: readonly T[],
+  current: T,
+  dx: number,
+  stillAtEnds = false,
+) {
+  if (tabToward(tabs, current, dx) !== undefined) return dx
+  return stillAtEnds ? 0 : dx * RESISTANCE
 }
 
 /**

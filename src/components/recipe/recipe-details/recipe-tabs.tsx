@@ -8,10 +8,11 @@ import {
   useState,
 } from 'react'
 import clsx from 'clsx'
-import { useTabSwipe } from './use-tab-swipe'
 import { useMediaQuery } from '@/hooks/use-media-query'
+import { useTabSwipe } from '@/hooks/use-tab-swipe'
 import { tabForKey } from '@/utils/tab-keys'
-import type { RecipeTabsProps, SwipeSide, Tab } from './types'
+import type { RecipeTabsProps, Tab } from './types'
+import type { SwipeSide } from '@/utils/types'
 
 // Side by side from here; below, one at a time in tabs
 const WIDE = '(min-width: 48rem)'

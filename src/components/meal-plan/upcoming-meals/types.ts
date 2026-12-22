@@ -88,6 +88,8 @@ export type AskedMealProps = Omit<MealsToMarkProps, 'groups'> & {
 
 export type NextMealProps = {
   group: MealGroup<UpcomingMeal>
+  /** Whether it's the meal that's up next, rather than one swiped to. */
+  isNext: boolean
   /** The plan it's on, as its dishes' links say. */
   scope?: PlanScopeName
   now: Date
@@ -95,6 +97,18 @@ export type NextMealProps = {
   cooking: boolean
   onCook: CookMeal
   onAddDish: AddDish
+}
+
+export type NextMealCardsProps = Omit<
+  NextMealProps,
+  'group' | 'cooking' | 'isNext'
+> & {
+  /** The meals still to come, the next first, for a finger to swipe to. */
+  comingUp: MealGroup<UpcomingMeal>[]
+  /** The meal that's up next. */
+  next: MealTime
+  /** Meals being marked cooked right now, by `mealKey`. */
+  cooking: ReadonlySet<string>
 }
 
 export type NothingPlannedProps = {

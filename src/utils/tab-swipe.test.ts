@@ -18,7 +18,7 @@ const ended = (dx: number, rest: { dy?: number; velocity?: number } = {}) => ({
   ...rest,
 })
 
-describe('components/recipe/recipe-details/tab-swipe', () => {
+describe('utils/tab-swipe', () => {
   it.each([
     [0, 0, undefined],
     // Not far enough to tell
@@ -45,14 +45,21 @@ describe('components/recipe/recipe-details/tab-swipe', () => {
   })
 
   it.each([
-    ['ingredients', -100, -100],
-    ['steps', 100, 100],
+    ['ingredients', -100, false, -100],
+    ['steps', 100, false, 100],
     // Past the ends it holds back
-    ['ingredients', 100, 30],
-    ['steps', -100, -30],
-  ])('moves %s a finger %d across by %d', (current, dx, offset) => {
-    expect(followOffset(TABS, current, dx)).toBeCloseTo(offset)
-  })
+    ['ingredients', 100, false, 30],
+    ['steps', -100, false, -30],
+    // Or stays still there, when it's to
+    ['ingredients', -100, true, -100],
+    ['ingredients', 100, true, 0],
+    ['steps', -100, true, 0],
+  ])(
+    'moves %s a finger %d across, still at the ends: %s, by %d',
+    (current, dx, stillAtEnds, offset) => {
+      expect(followOffset(TABS, current, dx, stillAtEnds)).toBeCloseTo(offset)
+    },
+  )
 
   it.each([
     ['steps', 'ingredients', 'before'],

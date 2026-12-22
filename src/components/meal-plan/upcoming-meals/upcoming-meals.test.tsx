@@ -16,6 +16,11 @@ import { useModals } from '@/hooks/use-modals'
 import { useLoadPlannedMeals, useMealHistory } from '@/hooks/use-planned-meals'
 import { useLoadRecipes } from '@/hooks/use-recipes'
 import { householdState } from '@/utils/household-fixtures'
+import {
+  screenIsWide,
+  stubPointerEvents,
+  swipe,
+} from '@/utils/swipe-test-utils'
 import type {
   HouseholdState,
   PlannedMeal,
@@ -328,6 +333,39 @@ describe('components/meal-plan/upcoming-meals', () => {
     expect(
       within(day(/^Today/)).getByRole('link', { name: 'Chicken Tikka' }),
     ).toBeInTheDocument()
+  })
+
+  describe('on phones', () => {
+    // The card changes as the finger lifts, rather than once it's slid
+    beforeEach(() => {
+      screenIsWide(false, true)
+      stubPointerEvents()
+    })
+
+    afterEach(() => screenIsWide(false))
+
+    it('swipes the Up next card through the meals still to come', async () => {
+      renderHome({
+        planned: [
+          meal(1, '2026-10-10', 'breakfast'),
+          meal(2, '2026-10-10', 'dinner'),
+          meal(4, '2026-10-11', 'lunch'),
+        ],
+      })
+      await screen.findByRole('heading', { name: 'Meal plan' })
+      const dish = (name: string) => screen.getByRole('heading', { name })
+
+      // Breakfast is over by noon, so there's nothing before dinner
+      swipe(dish('Chicken Tikka'), 100)
+      expect(within(upNext()).getByText('Dinner tonight')).toBeInTheDocument()
+
+      swipe(dish('Chicken Tikka'), -100)
+      expect(
+        within(screen.getByRole('region', { name: 'Later' })).getByText(
+          'Lunch tomorrow',
+        ),
+      ).toBeInTheDocument()
+    })
   })
 
   it('shows the other recipes planned for the next meal, each linked to the meal’s page on it', async () => {

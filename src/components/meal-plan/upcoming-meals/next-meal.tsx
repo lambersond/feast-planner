@@ -11,12 +11,13 @@ import { mealWhen } from '@/utils/meal-schedule'
 import type { NextMealProps } from './types'
 
 /**
- * The next meal, front and centre, with any other recipes for it. Each dish
- * links to the meal's page on it, or with one dish, to its recipe, and so
- * does View meal, or View recipe.
+ * The next meal, front and centre, or one after it swiped to, with any other
+ * recipes for it. Each dish links to the meal's page on it, or with one
+ * dish, to its recipe, and so does View meal, or View recipe.
  */
 export function NextMeal({
   group,
+  isNext,
   scope,
   now,
   cooking,
@@ -54,7 +55,7 @@ export function NextMeal({
             id={headingId}
             className='rounded-full bg-primary px-3 py-0.5 text-sm font-bold text-on-primary'
           >
-            Up next
+            {isNext ? 'Up next' : 'Later'}
           </h2>
           <p className='font-semibold text-text-secondary'>{when}</p>
         </div>
