@@ -9,4 +9,9 @@ export type AlertProps = {
   action?: ReactNode
   children?: ReactNode
   className?: string
+  /**
+   * Whether it's announced as it shows, as a status, or an alert when it's
+   * urgent. Off when what's around it says it instead.
+   */
+  live?: boolean
 }

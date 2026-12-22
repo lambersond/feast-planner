@@ -1,3 +1,4 @@
+import { mealKey } from '../utils/meals'
 import {
   groupByDay,
   isMealOver,
@@ -5,7 +6,7 @@ import {
   throughDay,
   toDateKey,
 } from '@/utils/meal-schedule'
-import type { UpcomingMeal } from '@/utils/types'
+import type { MealTime, UpcomingMeal } from '@/utils/types'
 
 // Such as "5 meals planned through Friday". A main and a side for the same
 // dinner count as one meal.
@@ -14,8 +15,8 @@ function planSummary(count: number, lastDay: string, now: Date) {
 }
 
 /**
- * What the meal plan shows from today on: the meals, by day, the next one
- * still to come, and how many are coming up, as `planSummary` says it.
+ * What the meal plan shows from today on: the meals, by day, those still to
+ * come, the next first, and how many, as `planSummary` says it.
  */
 export function upcomingAgenda(upcoming: UpcomingMeal[], now: Date) {
   // Left open overnight, yesterday's meals wait for the next refresh to go
@@ -31,6 +32,7 @@ export function upcomingAgenda(upcoming: UpcomingMeal[], now: Date) {
   return {
     meals,
     days,
+    comingUp,
     next,
     // Only meals over earlier today can be left once nothing is coming up
     onlyEarlier: meals.length > 0 && !next,
@@ -38,6 +40,25 @@ export function upcomingAgenda(upcoming: UpcomingMeal[], now: Date) {
       comingUp.length > 0
         ? planSummary(comingUp.length, lastDay, now)
         : undefined,
+  }
+}
+
+/**
+ * The meal the Up next card shows, by its `mealKey`, or the first when
+ * there's no key or its meal's gone, with it the meals either side, in
+ * order, for a finger to swipe to.
+ */
+export function cardMeals<T extends MealTime>(
+  comingUp: readonly T[],
+  key?: string,
+) {
+  const index = Math.max(
+    0,
+    comingUp.findIndex(meal => mealKey(meal) === key),
+  )
+  return {
+    shown: comingUp[index],
+    around: comingUp.slice(Math.max(0, index - 1), index + 2),
   }
 }
 

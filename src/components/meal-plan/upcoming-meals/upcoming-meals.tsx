@@ -2,11 +2,10 @@ import { CalendarPlus, ShoppingCart } from 'lucide-react'
 import Link from 'next/link'
 import { useMealsToMark } from '../hooks/use-past-meals'
 import { UndoAlert } from '../undo-alert'
-import { mealKey } from '../utils/meals'
 import { isLoading } from '../utils/status'
 import { ComingUp } from './coming-up'
 import { MealsToMark } from './meals-to-mark'
-import { NextMeal } from './next-meal'
+import { NextMealCards } from './next-meal-cards'
 import { NothingPlanned } from './nothing-planned'
 import { useUpcomingActions } from './use-upcoming-actions'
 import { upcomingAgenda } from './utils'
@@ -56,6 +55,7 @@ export function UpcomingMeals() {
     markCooked,
     markSkipped,
     undoCook,
+    pauseOnPointer,
   } = useUpcomingActions(now, toMark)
 
   // Another plan, just chosen, loads under the switch
@@ -64,7 +64,7 @@ export function UpcomingMeals() {
     return <LogoLoader />
   }
 
-  const { meals, days, next, onlyEarlier, summary } = upcomingAgenda(
+  const { meals, days, comingUp, next, onlyEarlier, summary } = upcomingAgenda(
     upcoming,
     now,
   )
@@ -128,14 +128,13 @@ export function UpcomingMeals() {
             </Alert>
           )}
           {actionError && <Alert tone='error'>{actionError}</Alert>}
-          {done && (
-            <UndoAlert
-              message={done.message}
-              undoing={undoing}
-              undoRef={refs.undoButton}
-              onUndo={done.cooked ? undoCook : undefined}
-            />
-          )}
+          <UndoAlert
+            {...pauseOnPointer}
+            message={done?.message}
+            undoing={undoing}
+            undoRef={refs.undoButton}
+            onUndo={done?.cooked ? undoCook : undefined}
+          />
           {/* Only once loaded, so an empty card never flashes up */}
           {toMark.status === 'ready' && toMark.groups.length > 0 && (
             <MealsToMark
@@ -154,12 +153,14 @@ export function UpcomingMeals() {
               <NothingPlanned hasRecipes={recipes.length > 0} />
             )}
 
+          {/* Back on the plan's next meal when another plan's chosen */}
           {next && (
-            <NextMeal
-              group={next}
+            <NextMealCards
+              key={planShown}
+              comingUp={comingUp}
               scope={planShown}
               now={now}
-              cooking={cooking.has(mealKey(next))}
+              cooking={cooking}
               onCook={cook}
               onAddDish={addDish}
             />

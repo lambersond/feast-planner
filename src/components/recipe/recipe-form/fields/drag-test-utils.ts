@@ -1,27 +1,15 @@
 import { fireEvent } from '@testing-library/react'
+import { stubPointerEvents as firePointerEvents } from '@/utils/swipe-test-utils'
 
 // For tests of lists whose rows are dragged by their handles. jsdom has no
 // pointer events, which the handles go by, and lays nothing out.
 
-class TestPointerEvent extends MouseEvent {
-  pointerId: number
-  pointerType: string
-  isPrimary: boolean
-
-  constructor(type: string, init: PointerEventInit = {}) {
-    super(type, init)
-    this.pointerId = init.pointerId ?? 1
-    this.pointerType = init.pointerType ?? 'mouse'
-    this.isPrimary = init.isPrimary ?? true
-  }
-}
-
 /** How tall `layOutRows` makes each row, in pixels. */
 export const ROW = 100
 
-/** Has the page fire pointer events, as browsers do. */
+/** Has the page fire pointer events, and capture them, as browsers do. */
 export function stubPointerEvents() {
-  globalThis.PointerEvent = TestPointerEvent as unknown as typeof PointerEvent
+  firePointerEvents()
   Element.prototype.setPointerCapture = jest.fn()
 }
 

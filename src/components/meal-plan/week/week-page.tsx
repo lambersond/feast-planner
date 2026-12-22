@@ -161,14 +161,13 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
         </Alert>
       )}
       {actionError && <Alert tone='error'>{actionError}</Alert>}
-      {done && (
-        <UndoAlert
-          message={done.message}
-          undoing={undoing}
-          undoRef={refs.undoButton}
-          onUndo={actions.undo}
-        />
-      )}
+      <UndoAlert
+        {...actions.pauseOnPointer}
+        message={done?.message}
+        undoing={undoing}
+        undoRef={refs.undoButton}
+        onUndo={done && actions.undo}
+      />
 
       {switching && <PlanScopeLoading scope={plan.scope} />}
       {!switching && (

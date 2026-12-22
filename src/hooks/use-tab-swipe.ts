@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import { flushSync } from 'react-dom'
+import { useMediaQuery } from './use-media-query'
 import {
   atScreenEdge,
   directionOf,
@@ -14,9 +15,8 @@ import {
   sideOf,
   tabAfterSwipe,
   velocityOf,
-} from './tab-swipe'
-import { useMediaQuery } from '@/hooks/use-media-query'
-import type { Tab, TabSwipe, TabSwipeOptions } from './types'
+} from '@/utils/tab-swipe'
+import type { TabSwipe, TabSwipeOptions } from './types'
 
 // How long the panels take to slide to a tab, or back, in milliseconds
 const SLIDE = 200
@@ -47,15 +47,23 @@ function movesSideways(target: EventTarget, area: Element) {
 const selecting = () => document.getSelection()?.isCollapsed === false
 
 /**
- * Swipes between tabs with a finger: left to the next, right to the one
- * before. The browser keeps scrolling up and down and zooming, and the
- * system its swipes from the screen's sides. The panels follow the finger,
- * with the tabs either side beside the one shown, then slide to the tab
- * swiped to, or back; with reduced motion, the tab just changes. The
- * panels are the children of the element `trackRef` is on, in the tabs'
- * order, and `area` goes on what's swiped.
+ * Swipes between tabs, or anything shown one at a time, with a finger: left
+ * to the next, right to the one before. The browser keeps scrolling up and
+ * down and zooming, and the system its swipes from the screen's sides. The
+ * panels follow the finger, with the tabs either side beside the one shown,
+ * then slide to the tab swiped to, or back; with reduced motion, the tab
+ * just changes. Past the first and last they give a little, or with
+ * `stillAtEnds`, don't move at all. The panels are the children of the
+ * element `trackRef` is on, in the tabs' order, and `area` goes on what's
+ * swiped.
  */
-export function useTabSwipe({ tabs, tab, enabled, onSwipe }: TabSwipeOptions) {
+export function useTabSwipe<T>({
+  tabs,
+  tab,
+  enabled,
+  stillAtEnds,
+  onSwipe,
+}: TabSwipeOptions<T>) {
   const reducedMotion = useMediaQuery(REDUCED_MOTION)
   const trackRef = useRef<HTMLDivElement>(null)
   const swipe = useRef<TabSwipe>(undefined)
@@ -68,13 +76,16 @@ export function useTabSwipe({ tabs, tab, enabled, onSwipe }: TabSwipeOptions) {
 
   useEffect(() => () => clearTimeout(settling.current), [])
 
-  // The panels are back in place for each tab shown, before it's seen
+  // The panels are back in place, before it's seen, for each tab shown,
+  // even one shown as they slide, and once a swipe's no longer followed, as
+  // when the tab swiped to has gone. As one starts being followed, they're
+  // already in place, and the finger moves them from there
   useLayoutEffect(() => {
     const track = trackRef.current
     if (!track) return
     track.style.transition = ''
     track.style.transform = ''
-  }, [tab])
+  }, [tab, following])
 
   // The panels slide to `transform`, and once they're there, `then` runs
   const slide = (transform: string, then: VoidFunction) => {
@@ -95,11 +106,11 @@ export function useTabSwipe({ tabs, tab, enabled, onSwipe }: TabSwipeOptions) {
       if (trackRef.current) trackRef.current.style.transition = ''
     })
 
-  // Lets go of a swipe without changing tabs
+  // Lets go of a swipe without changing tabs, and puts back the panels if
+  // they moved
   const release = () => {
-    const current = swipe.current
     swipe.current = undefined
-    if (current?.sideways && !reducedMotion) springBack()
+    if (following) springBack()
   }
 
   const startsSwipe = (event: PointerEvent<HTMLElement>) =>
@@ -142,12 +153,19 @@ export function useTabSwipe({ tabs, tab, enabled, onSwipe }: TabSwipeOptions) {
         return
       }
       current.sideways = true
+    }
+    if (reducedMotion) return
+    const offset = followOffset(tabs, tab, dx, stillAtEnds)
+    if (!following) {
+      // Still at the ends, nothing shows beside it or moves until the finger
+      // goes toward a tab
+      if (offset === 0) return
       // Beside it at once, not a frame later: where the panels slide to is
       // read from there, and a flick can lift in the same moment
-      if (!reducedMotion) flushSync(() => setFollowing(true))
+      flushSync(() => setFollowing(true))
     }
-    if (!reducedMotion && trackRef.current) {
-      trackRef.current.style.transform = `translateX(${followOffset(tabs, tab, dx)}px)`
+    if (trackRef.current) {
+      trackRef.current.style.transform = `translateX(${offset}px)`
     }
   }
 
@@ -166,7 +184,8 @@ export function useTabSwipe({ tabs, tab, enabled, onSwipe }: TabSwipeOptions) {
       width: track?.getBoundingClientRect().width ?? 0,
     })
     if (!next) {
-      if (!reducedMotion) springBack()
+      // Panels that never moved stay put, with nothing to wait for
+      if (following) springBack()
       return
     }
     swiped.current = true
@@ -201,8 +220,7 @@ export function useTabSwipe({ tabs, tab, enabled, onSwipe }: TabSwipeOptions) {
   return {
     trackRef,
     /** Which side of the tab shown `name` shows, while a swipe's followed. */
-    shownBeside: (name: Tab) =>
-      following ? sideOf(tabs, tab, name) : undefined,
+    shownBeside: (name: T) => (following ? sideOf(tabs, tab, name) : undefined),
     /** What the element swiped on does. */
     area: {
       onPointerDown,

@@ -326,6 +326,34 @@ const THIS_WEEK = {
   ],
 }
 
+// What stays real, as only the clock is fake
+const DO_NOT_FAKE: FakeableAPI[] = [
+  'hrtime',
+  'nextTick',
+  'performance',
+  'queueMicrotask',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'requestIdleCallback',
+  'cancelIdleCallback',
+  'setImmediate',
+  'clearImmediate',
+  'setInterval',
+  'clearInterval',
+  'setTimeout',
+  'clearTimeout',
+]
+
+// Fakes timeouts too, for a message that clears after a while. It comes
+// after any userEvent steps, as userEvent waits on real timeouts.
+const fakeTimeouts = () =>
+  jest.useFakeTimers({
+    now: Date.now(),
+    doNotFake: DO_NOT_FAKE.filter(
+      name => name !== 'setTimeout' && name !== 'clearTimeout',
+    ),
+  })
+
 beforeEach(() => {
   nextId = 1
   holding = undefined
@@ -345,22 +373,7 @@ beforeEach(() => {
   // Wednesday, October 14, 2026 at noon. Only the clock is fake.
   jest.useFakeTimers({
     now: new Date(2026, 9, 14, 12),
-    doNotFake: [
-      'hrtime',
-      'nextTick',
-      'performance',
-      'queueMicrotask',
-      'requestAnimationFrame',
-      'cancelAnimationFrame',
-      'requestIdleCallback',
-      'cancelIdleCallback',
-      'setImmediate',
-      'clearImmediate',
-      'setInterval',
-      'clearInterval',
-      'setTimeout',
-      'clearTimeout',
-    ],
+    doNotFake: DO_NOT_FAKE,
   })
 })
 
@@ -546,6 +559,40 @@ describe('components/meal-plan/week', () => {
         today: '2026-10-14',
         scope: 'household',
       })
+    })
+
+    it('clears a meal marked cooked after 8 seconds, moving focus from Undo to the heading', async () => {
+      renderWeek(OVER)
+      await screen.findByText('5 meals, 2 cooked')
+      await openMenu(
+        cell('Dinner', 1).getByRole('button', {
+          name: 'More for Monday’s dinner',
+        }),
+      )
+      fakeTimeouts()
+
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', {
+          name: 'Mark cooked',
+        }),
+      )
+
+      expect(
+        await screen.findByText('Marked Monday’s dinner cooked.'),
+      ).toBeInTheDocument()
+      const undo = screen.getByRole('button', { name: 'Undo' })
+      await waitFor(() => expect(undo).toHaveFocus())
+
+      act(() => jest.advanceTimersByTime(8000))
+
+      expect(screen.queryByText(/^Marked/)).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+      expect(
+        screen.getByRole('heading', { name: 'This week', level: 1 }),
+      ).toHaveFocus()
+      // Still cooked
+      expect(cell('Dinner', 1).getAllByText('Cooked:')).toHaveLength(2)
+      expect(cookRequests()).toHaveLength(1)
     })
 
     it('marks today’s meal cooked on the meal plan too', async () => {

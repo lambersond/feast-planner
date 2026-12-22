@@ -14,7 +14,8 @@ const config: Config = {
     'types.ts',
     'index.ts',
     'app/api/auth',
-    'utils/test-utils.ts',
+    // Test helpers, such as utils/test-utils.ts and drag-test-utils.ts
+    String.raw`test-utils\.ts$`,
   ],
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'clover', 'json-summary', 'html'],

@@ -38,6 +38,13 @@ export const MAX_ID = 2_147_483_647
 /** The most meals the planner picks and plans at once: three a day for a week. */
 export const MAX_MEALS = 21
 
+/**
+ * The media query for screens from Tailwind's md breakpoint up, where `md:`
+ * styles apply: tablets and larger, which have room to lay out side by side
+ * what phones show one at a time.
+ */
+export const WIDE_SCREEN = '(min-width: 48rem)'
+
 /** The meals of the day, in the order they're eaten. */
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner'] as const
 

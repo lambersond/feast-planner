@@ -1,4 +1,11 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UpcomingMeals } from './upcoming-meals'
 import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
@@ -9,6 +16,11 @@ import { useModals } from '@/hooks/use-modals'
 import { useLoadPlannedMeals, useMealHistory } from '@/hooks/use-planned-meals'
 import { useLoadRecipes } from '@/hooks/use-recipes'
 import { householdState } from '@/utils/household-fixtures'
+import {
+  screenIsWide,
+  stubPointerEvents,
+  swipe,
+} from '@/utils/swipe-test-utils'
 import type {
   HouseholdState,
   PlannedMeal,
@@ -170,29 +182,40 @@ const openModal = jest.fn()
 const setTime = (hours: number, minutes = 0) =>
   jest.setSystemTime(new Date(2026, 9, 10, hours, minutes))
 
+// What stays real, as only the clock is fake
+const DO_NOT_FAKE: FakeableAPI[] = [
+  'hrtime',
+  'nextTick',
+  'performance',
+  'queueMicrotask',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'requestIdleCallback',
+  'cancelIdleCallback',
+  'setImmediate',
+  'clearImmediate',
+  'setInterval',
+  'clearInterval',
+  'setTimeout',
+  'clearTimeout',
+]
+
+// Fakes timeouts too, for a message that clears after a while. It comes
+// after any userEvent steps, as userEvent waits on real timeouts.
+const fakeTimeouts = () =>
+  jest.useFakeTimers({
+    now: Date.now(),
+    doNotFake: DO_NOT_FAKE.filter(
+      name => name !== 'setTimeout' && name !== 'clearTimeout',
+    ),
+  })
+
 beforeEach(() => {
   nextId = 1
   localStorage.clear()
   resetHouseholdState()
   forgetPlanScope()
-  jest.useFakeTimers({
-    doNotFake: [
-      'hrtime',
-      'nextTick',
-      'performance',
-      'queueMicrotask',
-      'requestAnimationFrame',
-      'cancelAnimationFrame',
-      'requestIdleCallback',
-      'cancelIdleCallback',
-      'setImmediate',
-      'clearImmediate',
-      'setInterval',
-      'clearInterval',
-      'setTimeout',
-      'clearTimeout',
-    ],
-  })
+  jest.useFakeTimers({ doNotFake: DO_NOT_FAKE })
   setTime(12)
   jest.mocked(useModals).mockReturnValue({ openModal, closeModal: jest.fn() })
 })
@@ -310,6 +333,39 @@ describe('components/meal-plan/upcoming-meals', () => {
     expect(
       within(day(/^Today/)).getByRole('link', { name: 'Chicken Tikka' }),
     ).toBeInTheDocument()
+  })
+
+  describe('on phones', () => {
+    // The card changes as the finger lifts, rather than once it's slid
+    beforeEach(() => {
+      screenIsWide(false, true)
+      stubPointerEvents()
+    })
+
+    afterEach(() => screenIsWide(false))
+
+    it('swipes the Up next card through the meals still to come', async () => {
+      renderHome({
+        planned: [
+          meal(1, '2026-10-10', 'breakfast'),
+          meal(2, '2026-10-10', 'dinner'),
+          meal(4, '2026-10-11', 'lunch'),
+        ],
+      })
+      await screen.findByRole('heading', { name: 'Meal plan' })
+      const dish = (name: string) => screen.getByRole('heading', { name })
+
+      // Breakfast is over by noon, so there's nothing before dinner
+      swipe(dish('Chicken Tikka'), 100)
+      expect(within(upNext()).getByText('Dinner tonight')).toBeInTheDocument()
+
+      swipe(dish('Chicken Tikka'), -100)
+      expect(
+        within(screen.getByRole('region', { name: 'Later' })).getByText(
+          'Lunch tomorrow',
+        ),
+      ).toBeInTheDocument()
+    })
   })
 
   it('shows the other recipes planned for the next meal, each linked to the meal’s page on it', async () => {
@@ -794,6 +850,47 @@ describe('components/meal-plan/upcoming-meals', () => {
       )
     })
 
+    it('clears a meal marked cooked after 8 seconds, leaving focus where it is, but not one taken off', async () => {
+      renderHome({
+        past: [
+          meal(2, '2026-10-09', 'dinner'),
+          meal(4, '2026-10-08', 'dinner'),
+        ],
+      })
+      const yesterday = await button('Cooked: yesterday’s dinner')
+      fakeTimeouts()
+
+      fireEvent.click(yesterday)
+
+      expect(
+        await screen.findByText('Marked yesterday’s dinner cooked.'),
+      ).toBeInTheDocument()
+      const thursday = screen.getByRole('button', {
+        name: 'Cooked: Thursday’s dinner',
+      })
+      await waitFor(() => expect(thursday).toHaveFocus())
+
+      act(() => jest.advanceTimersByTime(8000))
+
+      expect(screen.queryByText(/^Marked/)).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Undo' }),
+      ).not.toBeInTheDocument()
+      expect(thursday).toHaveFocus()
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Didn’t cook Thursday’s dinner' }),
+      )
+
+      expect(
+        await screen.findByText('Took Thursday’s dinner off the plan.'),
+      ).toBeInTheDocument()
+      act(() => jest.advanceTimersByTime(8000))
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Took Thursday’s dinner off the plan.',
+      )
+    })
+
     it.each([
       ['Cooked: yesterday’s dinner', 'That meal couldn’t be marked cooked.'],
       ['Didn’t cook yesterday’s dinner', 'That meal couldn’t be removed.'],
@@ -950,6 +1047,35 @@ describe('components/meal-plan/upcoming-meals', () => {
       await act(async () => release?.())
 
       expect(await button('Cooked: yesterday’s dinner')).toBeInTheDocument()
+    })
+
+    it('doesn’t bring back a meal marked cooked once its 8 seconds ran out on another plan', async () => {
+      const dinner = meal(2, '2026-10-09', 'dinner')
+      const plans = {
+        household: IN_A_HOUSEHOLD,
+        planned: [meal(4, '2026-10-10', 'dinner')],
+        mine: [],
+        pastMine: [],
+      }
+      renderHome({ ...plans, past: [dinner] })
+      const yesterday = await button('Cooked: yesterday’s dinner')
+      fakeTimeouts()
+      fireEvent.click(yesterday)
+      await screen.findByText('Marked yesterday’s dinner cooked.')
+
+      mockApi({ ...plans, past: [{ ...dinner, cookedOn: '2026-10-09' }] })
+      fireEvent.click(screen.getByRole('radio', { name: 'Just me' }))
+      await screen.findByRole('heading', { name: 'Nothing planned yet' })
+      act(() => jest.advanceTimersByTime(8000))
+      fireEvent.click(screen.getByRole('radio', { name: 'Household' }))
+
+      expect(
+        await screen.findByRole('region', { name: 'Up next' }),
+      ).toHaveTextContent('Chili')
+      expect(screen.queryByText(/^Marked/)).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Undo' }),
+      ).not.toBeInTheDocument()
     })
   })
 

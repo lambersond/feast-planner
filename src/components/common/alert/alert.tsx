@@ -41,13 +41,15 @@ export function Alert({
   action,
   children,
   className,
+  live = true,
 }: Readonly<AlertProps>) {
   const { Icon, box, icon } = TONES[tone]
   const urgent = tone === 'error' || tone === 'warning'
+  const role = urgent ? 'alert' : 'status'
 
   return (
     <div
-      role={urgent ? 'alert' : 'status'}
+      role={live ? role : undefined}
       className={clsx(
         'flex gap-3 rounded-lg border px-4 py-3 text-sm text-text-primary',
         box,
