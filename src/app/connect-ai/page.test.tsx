@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { notFound } from 'next/navigation'
-import ConnectAiPage from './page'
+import ConnectAiPage, { generateMetadata } from './page'
 
 jest.mock('server-only', () => ({}))
 jest.mock('next/navigation', () => ({
@@ -27,6 +27,8 @@ describe('app/connect-ai', () => {
 
     expect(() => ConnectAiPage()).toThrow('NEXT_HTTP_ERROR_FALLBACK;404')
     expect(notFound).toHaveBeenCalled()
+    // The 404 falls back to the site's title, rather than naming this page
+    expect(generateMetadata()).toEqual({})
   })
 
   it('shows how to add Feast Planner to Claude, with its install link', () => {

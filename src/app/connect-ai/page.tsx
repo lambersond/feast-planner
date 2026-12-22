@@ -4,9 +4,15 @@ import { FirstRecipeTips } from './first-recipe-tips'
 import { connectorIsOn } from '@/server/recipe-connector/switch'
 import type { Metadata } from 'next'
 
-export const metadata: Metadata = {
-  title: 'Connect your AI | Feast Planner',
-  robots: { index: false, follow: false },
+// Named only while the switch is on, so the 404 doesn't carry the page's
+// title. Read when the site is built, like the page
+export function generateMetadata(): Metadata {
+  if (!connectorIsOn()) return {}
+
+  return {
+    title: 'Connect your AI | Feast Planner',
+    robots: { index: false, follow: false },
+  }
 }
 
 // Built ahead of time, so the switch is read when the site is built and
