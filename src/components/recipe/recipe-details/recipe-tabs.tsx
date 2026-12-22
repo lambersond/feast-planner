@@ -8,14 +8,12 @@ import {
   useState,
 } from 'react'
 import clsx from 'clsx'
+import { WIDE_SCREEN } from '@/constants'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTabSwipe } from '@/hooks/use-tab-swipe'
 import { tabForKey } from '@/utils/tab-keys'
 import type { RecipeTabsProps, Tab } from './types'
 import type { SwipeSide } from '@/utils/types'
-
-// Side by side from here; below, one at a time in tabs
-const WIDE = '(min-width: 48rem)'
 
 const TABS: Tab[] = ['ingredients', 'steps']
 
@@ -41,9 +39,10 @@ export function RecipeTabs({
   stepCount,
 }: Readonly<RecipeTabsProps>) {
   const id = useId()
+  // Side by side when the screen's wide; narrower, one at a time in tabs.
   // The page renders as on a phone, then drops the tab roles when it's wide.
   // What shows is up to the styles, so a wide screen never sees the tabs.
-  const wide = useMediaQuery(WIDE)
+  const wide = useMediaQuery(WIDE_SCREEN)
   const [tab, setTab] = useState<Tab>('ingredients')
   const tabs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
   const labels: Record<Tab, ReactNode> = {

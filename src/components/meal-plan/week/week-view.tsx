@@ -1,13 +1,13 @@
 import { WeekDayMeals } from './week-day-meals'
 import { WeekDayStrip } from './week-day-strip'
 import { WeekGrid } from './week-grid'
+import { WIDE_SCREEN } from '@/constants'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import type { WeekViewProps } from './types'
 
-// The grid needs the width of a laptop; tablets get the days as a list, and
-// phones a row of day buttons
+// The grid needs the width of a laptop; tablets, from WIDE_SCREEN, get the
+// days as a list, and phones a row of day buttons
 const GRID = '(min-width: 64rem)'
-const LIST = '(min-width: 48rem)'
 
 /** The week's meals, laid out for the screen they're on. */
 export function WeekView({
@@ -17,7 +17,7 @@ export function WeekView({
   ...actions
 }: Readonly<WeekViewProps>) {
   const grid = useMediaQuery(GRID)
-  const list = useMediaQuery(LIST)
+  const list = useMediaQuery(WIDE_SCREEN)
   const week = { days, mealsOn, today }
 
   if (grid) return <WeekGrid {...actions} {...week} />

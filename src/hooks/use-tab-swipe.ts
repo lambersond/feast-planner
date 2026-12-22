@@ -76,13 +76,14 @@ export function useTabSwipe<T>({
 
   useEffect(() => () => clearTimeout(settling.current), [])
 
-  // The panels are back in place for each tab shown, before it's seen
+  // The panels are back in place for each tab shown, and once a swipe's no
+  // longer followed, as when the tab swiped to has gone, before it's seen
   useLayoutEffect(() => {
     const track = trackRef.current
-    if (!track) return
+    if (!track || following) return
     track.style.transition = ''
     track.style.transform = ''
-  }, [tab])
+  }, [tab, following])
 
   // The panels slide to `transform`, and once they're there, `then` runs
   const slide = (transform: string, then: VoidFunction) => {
@@ -103,11 +104,11 @@ export function useTabSwipe<T>({
       if (trackRef.current) trackRef.current.style.transition = ''
     })
 
-  // Lets go of a swipe without changing tabs
+  // Lets go of a swipe without changing tabs, and puts back the panels if
+  // they moved
   const release = () => {
-    const current = swipe.current
     swipe.current = undefined
-    if (current?.sideways && !reducedMotion) springBack()
+    if (following) springBack()
   }
 
   const startsSwipe = (event: PointerEvent<HTMLElement>) =>
@@ -150,12 +151,18 @@ export function useTabSwipe<T>({
         return
       }
       current.sideways = true
+    }
+    if (reducedMotion) return
+    const offset = followOffset(tabs, tab, dx, stillAtEnds)
+    if (!following) {
+      // Still at the ends, nothing shows beside it or moves until the finger
+      // goes toward a tab
+      if (offset === 0) return
       // Beside it at once, not a frame later: where the panels slide to is
       // read from there, and a flick can lift in the same moment
-      if (!reducedMotion) flushSync(() => setFollowing(true))
+      flushSync(() => setFollowing(true))
     }
-    if (!reducedMotion && trackRef.current) {
-      const offset = followOffset(tabs, tab, dx, stillAtEnds)
+    if (trackRef.current) {
       trackRef.current.style.transform = `translateX(${offset}px)`
     }
   }
@@ -175,7 +182,8 @@ export function useTabSwipe<T>({
       width: track?.getBoundingClientRect().width ?? 0,
     })
     if (!next) {
-      if (!reducedMotion) springBack()
+      // Panels that never moved stay put, with nothing to wait for
+      if (following) springBack()
       return
     }
     swiped.current = true

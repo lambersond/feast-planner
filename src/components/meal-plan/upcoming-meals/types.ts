@@ -105,8 +105,6 @@ export type NextMealCardsProps = Omit<
 > & {
   /** The meals still to come, the next first, for a finger to swipe to. */
   comingUp: MealGroup<UpcomingMeal>[]
-  /** The meal that's up next. */
-  next: MealTime
   /** Meals being marked cooked right now, by `mealKey`. */
   cooking: ReadonlySet<string>
 }

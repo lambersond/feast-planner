@@ -40,18 +40,17 @@ const COMING_UP = [
   planned({ date: '2026-10-12', slot: 'dinner' }, 'Pancakes'),
 ]
 
-function renderCards() {
-  render(
-    <NextMealCards
-      comingUp={COMING_UP}
-      next={COMING_UP[0]}
-      now={NOW}
-      cooking={new Set()}
-      onCook={jest.fn()}
-      onAddDish={jest.fn()}
-    />,
-  )
-}
+const cards = (comingUp: MealGroup<UpcomingMeal>[]) => (
+  <NextMealCards
+    comingUp={comingUp}
+    now={NOW}
+    cooking={new Set()}
+    onCook={jest.fn()}
+    onAddDish={jest.fn()}
+  />
+)
+
+const renderCards = () => render(cards(COMING_UP))
 
 const card = (name: string) => screen.getByRole('region', { name })
 const title = (name: string) => screen.getByRole('heading', { name })
@@ -81,19 +80,45 @@ describe('components/meal-plan/upcoming-meals/next-meal-cards', () => {
     ).toBeInTheDocument()
   })
 
-  it('stays still past the next meal', () => {
+  it('does nothing on a swipe toward no meal, and swipes on straight after', () => {
     renderCards()
-    const track = card('Up next').parentElement?.parentElement
 
     fireEvent.pointerDown(title('Chicken Tikka'), touch(100))
-    fireEvent.pointerMove(title('Chicken Tikka'), touch(200))
-    expect(track).toHaveStyle({ transform: 'translateX(0px)' })
+    for (const x of [150, 200]) {
+      fireEvent.pointerMove(title('Chicken Tikka'), touch(x))
+      expect(screen.getAllByRole('region')).toHaveLength(1)
+    }
     fireEvent.pointerUp(title('Chicken Tikka'), touch(200))
+    expect(screen.getAllByRole('region')).toHaveLength(1)
+
+    swipe(title('Chicken Tikka'), -100)
+    settle()
+    expect(
+      within(card('Later')).getByRole('heading', { name: 'Chili' }),
+    ).toBeInTheDocument()
+  })
+
+  it('puts the card back in place when the meal swiped to goes', () => {
+    const { rerender } = renderCards()
+    // What the cards slide in
+    const track = card('Up next').parentElement?.parentElement
+
+    swipe(title('Chicken Tikka'), -100)
+    // Marked cooked from the list as the card slides to it
+    rerender(cards([COMING_UP[0], COMING_UP[2]]))
     settle()
 
-    expect(
-      within(card('Up next')).getByRole('heading', { name: 'Chicken Tikka' }),
-    ).toBeInTheDocument()
+    expect(track?.style.transform).toBe('')
+  })
+
+  it('moves focus in the card swiped from to the title of the one swiped to', () => {
+    renderCards()
+    screen.getByRole('button', { name: /add a dish/i }).focus()
+
+    swipe(title('Chicken Tikka'), -100)
+    settle()
+
+    expect(screen.getByRole('link', { name: 'Chili' })).toHaveFocus()
   })
 
   it('leaves the next meal in place on larger screens', () => {

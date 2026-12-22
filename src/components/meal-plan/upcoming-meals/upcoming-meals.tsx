@@ -158,7 +158,6 @@ export function UpcomingMeals() {
             <NextMealCards
               key={planShown}
               comingUp={comingUp}
-              next={next}
               scope={planShown}
               now={now}
               cooking={cooking}

@@ -1,9 +1,9 @@
 import { act, fireEvent } from '@testing-library/react'
 
 // For tests of what a finger swipes between, as useTabSwipe does, with fake
-// timers. jsdom has no pointer events, which swiping goes by, and its
-// events' times don't go by the test's clock, which a swipe's speed is read
-// from.
+// timers. jsdom has no pointer events, which swiping goes by, as dragging
+// does, and its events' times don't go by the test's clock, which a swipe's
+// speed is read from.
 
 class TestPointerEvent extends MouseEvent {
   pointerId: number
