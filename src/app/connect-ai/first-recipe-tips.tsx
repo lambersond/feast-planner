@@ -26,7 +26,8 @@ export function FirstRecipeTips() {
             Then tell it the recipe.
           </li>
           <li>
-            If your AI asks to use Feast Planner, choose <b>Always allow</b>.
+            If your AI asks to use Feast Planner, choose <b>Always allow</b> if
+            it’s offered.
           </li>
           <li>Answer its questions, like how many it serves.</li>
           <li>
@@ -59,12 +60,13 @@ export function FirstRecipeTips() {
       <TipsSection id='talking' title='Talking instead of typing'>
         <ul className={TIPS}>
           <li>
-            Do one typed recipe first and choose <b>Always allow</b>. You can’t
-            say yes out loud.
+            Do one typed recipe first and choose <b>Always allow</b>. You may
+            not be able to say yes out loud. If it asks anyway, allow it on the
+            screen.
           </li>
           <li>
-            Your AI won’t read the link aloud. Find it in the chat when you’re
-            done.
+            Your AI is told not to read the link aloud. Find it in the chat when
+            you’re done.
           </li>
         </ul>
       </TipsSection>

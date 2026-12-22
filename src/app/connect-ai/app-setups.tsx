@@ -70,7 +70,8 @@ export function AppSetups() {
             Tap <b>Add to Claude</b>. Sign in to Claude if it asks.
           </li>
           <li>
-            Claude shows Feast Planner and its address. Tap <b>Add</b>.
+            Claude shows Feast Planner and its address. Tap <b>Continue</b> if
+            you see it, then <b>Add</b>.
           </li>
           <li>
             If you see <b>Connect</b>, tap it.
@@ -85,7 +86,10 @@ export function AppSetups() {
             The free plan allows one custom connector. Remove any other one
             first.
           </li>
-          <li>On a work or school Claude account, your admin has to add it.</li>
+          <li>
+            On a work or school Claude account, an account owner has to add it
+            first.
+          </li>
         </ul>
         <p>
           Button didn’t work? In Claude’s connector settings, add a custom
@@ -97,7 +101,7 @@ export function AppSetups() {
       <Setup title='ChatGPT' note='Some paid plans, on the website'>
         <p>
           Only on chatgpt.com on a computer, and only on plans that let you add
-          your own apps. If you don’t see these options, use copy and paste
+          your own plugins. If you don’t see these options, use copy and paste
           instead (at the bottom of this page).
         </p>
         <ol className={STEPS}>
@@ -108,19 +112,26 @@ export function AppSetups() {
             Choose <b>Add custom MCP server</b>.
           </li>
           <li>
-            Name it <b>Feast Planner</b> and paste the address below as the URL.
+            Name it <b>Feast Planner</b>. Under <b>Connection</b>, paste the
+            address below as the <b>Server URL</b>.
           </li>
           <li>
-            Choose <b>No authentication</b>, then tick{' '}
+            Set <b>Authentication</b> to <b>No authentication</b>, then tick{' '}
             <b>I understand and want to continue</b>.
           </li>
           <li>
-            Select <b>Create</b>, then <b>Install</b>.
+            Select <b>Create as a plugin</b>.
+          </li>
+          <li>
+            Open your plugins, open <b>Feast Planner</b>, and select <b>+</b> to
+            install it.
           </li>
         </ol>
         <ConnectorAddress />
         <p>
-          Then type <b>@Feast Planner</b> in each message about a recipe.
+          To be sure ChatGPT uses it, type <b>@</b> and choose{' '}
+          <b>Feast Planner</b> in your message. If you see <b>Chat</b> and{' '}
+          <b>Work</b>, choose <b>Work</b>.
         </p>
       </Setup>
     </section>

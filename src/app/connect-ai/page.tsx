@@ -54,7 +54,10 @@ export default function ConnectAiPage() {
           Rather copy and paste? In Feast Planner, choose <b>Add a recipe</b>,
           then <b>With your AI assistant</b>.
         </p>
-        <p>To stop, remove Feast Planner from your AI app’s connectors.</p>
+        <p>
+          To stop, remove Feast Planner from your AI app: from Claude’s
+          connectors, or ChatGPT’s plugins.
+        </p>
       </div>
     </article>
   )
