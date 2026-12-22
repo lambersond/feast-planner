@@ -76,11 +76,13 @@ export function useTabSwipe<T>({
 
   useEffect(() => () => clearTimeout(settling.current), [])
 
-  // The panels are back in place for each tab shown, and once a swipe's no
-  // longer followed, as when the tab swiped to has gone, before it's seen
+  // The panels are back in place, before it's seen, for each tab shown,
+  // even one shown as they slide, and once a swipe's no longer followed, as
+  // when the tab swiped to has gone. As one starts being followed, they're
+  // already in place, and the finger moves them from there
   useLayoutEffect(() => {
     const track = trackRef.current
-    if (!track || following) return
+    if (!track) return
     track.style.transition = ''
     track.style.transform = ''
   }, [tab, following])

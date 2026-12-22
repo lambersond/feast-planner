@@ -94,6 +94,21 @@ describe('components/meal-plan/hooks/use-auto-clear', () => {
     expect(clear).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps waiting for something new done under a pointer still on it', () => {
+    const clear = jest.fn()
+    const { result, redraw } = renderAutoClear({ clear })
+
+    act(() => result.current.pauseOnPointer.onPointerOver())
+    // Its message takes the place of the one under the pointer, with no over
+    redraw({ done: cooked() })
+    wait(60_000)
+    expect(clear).not.toHaveBeenCalled()
+
+    act(() => result.current.pauseOnPointer.onPointerLeave())
+    wait(8000)
+    expect(clear).toHaveBeenCalledTimes(1)
+  })
+
   it('runs while it’s hidden, letting go of a pointer that was on it', () => {
     const clear = jest.fn()
     const { result, redraw } = renderAutoClear({ clear })

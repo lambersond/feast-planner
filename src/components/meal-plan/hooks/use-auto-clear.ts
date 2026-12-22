@@ -11,23 +11,26 @@ const SHOWN_FOR_MS = 8000
  * again once it leaves, and stops for good once `hold` is called, as when
  * its Undo is pressed. `done` is told apart by identity, so something new
  * done gets the whole time again, even in the same words. `shown` says
- * whether its message is on the page, and `pauseOnPointer` goes on it.
+ * whether a message is on the page, any message, so a pointer on it stays
+ * on as one message gives way to another; `pauseOnPointer` goes on it.
  */
 export function useAutoClear<T extends object>(
   done: T | undefined,
   shown: boolean,
   clear: (done: T) => void,
 ) {
-  // What a pointer is on, and what Undo was pressed for, which then stays
-  const [pointedAt, setPointedAt] = useState<T>()
+  // Whether a pointer is on the message, whatever it says, and what Undo
+  // was pressed for, which then stays
+  const [pointerOn, setPointerOn] = useState(false)
   const [held, setHeld] = useState<T>()
-  // A message hidden under a pointer gets no leave, so it lets go of it
-  if (!shown && pointedAt !== undefined) setPointedAt(undefined)
+  // A message hidden or gone from under a pointer gets no leave, so it lets
+  // go of it
+  if (!shown && pointerOn) setPointerOn(false)
   // Read once the time's up, so the page drawing again, as it does each
   // minute and as buttons get busy, doesn't start the time again
   const timeUp = useEffectEvent(clear)
   // Nothing to clear, a pointer on it, or Undo pressed for it
-  const waiting = done === undefined || [pointedAt, held].includes(done)
+  const waiting = done === undefined || pointerOn || held === done
 
   useEffect(() => {
     if (waiting) return
@@ -39,9 +42,10 @@ export function useAutoClear<T extends object>(
     hold: () => setHeld(done),
     pauseOnPointer: {
       // Over, not enter: a message drawn under a pointer that's still gets
-      // no enter, even once the pointer moves on it
-      onPointerOver: () => setPointedAt(done),
-      onPointerLeave: () => setPointedAt(undefined),
+      // no enter, even once the pointer moves on it. Something new done
+      // under a pointer that stays waits too, as it gets no over
+      onPointerOver: () => setPointerOn(true),
+      onPointerLeave: () => setPointerOn(false),
     },
   }
 }

@@ -111,6 +111,20 @@ describe('components/meal-plan/upcoming-meals/next-meal-cards', () => {
     expect(track?.style.transform).toBe('')
   })
 
+  it('puts the card back in place at once when the meal shown changes as it slides', () => {
+    const { rerender } = renderCards()
+    const track = card('Up next').parentElement?.parentElement
+
+    swipe(title('Chicken Tikka'), -100)
+    // The next meal's marked cooked from the list as the card slides on
+    rerender(cards(COMING_UP.slice(1)))
+
+    expect(track?.style.transform).toBe('')
+    expect(
+      within(card('Up next')).getByRole('heading', { name: 'Chili' }),
+    ).toBeInTheDocument()
+  })
+
   it('moves focus in the card swiped from to the title of the one swiped to', () => {
     renderCards()
     screen.getByRole('button', { name: /add a dish/i }).focus()
