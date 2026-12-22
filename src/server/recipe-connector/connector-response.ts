@@ -9,6 +9,7 @@ import {
 import { buildServer } from './build-server'
 import { ALLOWED_ORIGINS, MAX_REQUEST_BYTES } from './constants'
 import { logRequest, reportError, sdkLogger } from './log'
+import { connectorIsOn } from './switch'
 
 // Serves both protocol eras: 2026-07-28 in JSON, and the 2025 handshake
 // statelessly, as a stream. The SDK reads the body itself, under the limit,
@@ -19,9 +20,6 @@ const handler = createMcpHandler(buildServer, {
   onerror: reportError,
   logger: sdkLogger,
 })
-
-// Off unless the switch is exactly "on", read on every request
-const isOn = () => process.env.RECIPE_CONNECTOR?.trim() === 'on'
 
 // One message per request. A JSON-RPC batch, an array of up to 100
 // messages, would run that many tool calls past the per-IP rate limit:
@@ -57,7 +55,7 @@ async function batchRefusal(request: Request) {
  * assistant (MCP). It calls no AI and keeps nothing.
  */
 export async function connectorResponse(request: Request): Promise<Response> {
-  if (!isOn()) return new Response(undefined, { status: 404 })
+  if (!connectorIsOn()) return new Response(undefined, { status: 404 })
 
   const startedAt = performance.now()
   // AI apps call from their servers and send no Origin; any web page does
