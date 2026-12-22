@@ -55,7 +55,7 @@ export function UpcomingMeals() {
     markCooked,
     markSkipped,
     undoCook,
-    clearDone,
+    pauseOnPointer,
   } = useUpcomingActions(now, toMark)
 
   // Another plan, just chosen, loads under the switch
@@ -128,15 +128,13 @@ export function UpcomingMeals() {
             </Alert>
           )}
           {actionError && <Alert tone='error'>{actionError}</Alert>}
-          {done && (
-            <UndoAlert
-              done={done}
-              undoing={undoing}
-              undoRef={refs.undoButton}
-              onUndo={done.cooked ? undoCook : undefined}
-              onClear={clearDone}
-            />
-          )}
+          <UndoAlert
+            {...pauseOnPointer}
+            message={done?.message}
+            undoing={undoing}
+            undoRef={refs.undoButton}
+            onUndo={done?.cooked ? undoCook : undefined}
+          />
           {/* Only once loaded, so an empty card never flashes up */}
           {toMark.status === 'ready' && toMark.groups.length > 0 && (
             <MealsToMark

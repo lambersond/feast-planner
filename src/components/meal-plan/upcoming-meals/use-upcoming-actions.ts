@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useAutoClear } from '../hooks/use-auto-clear'
 import { useBusy } from '../hooks/use-busy'
 import { useFocusAfterRender } from '../hooks/use-focus-after-render'
 import {
@@ -207,18 +208,32 @@ export function useUpcomingActions(
     setUndoing(false)
   }
 
-  const undoCook = () => {
-    if (done?.cooked) void putBack(done.cooked)
-  }
-
-  // A meal marked cooked's message clears once it's shown long enough (see
-  // UndoAlert). Focus on its Undo moves to the page heading first, without
-  // scrolling, so it isn't lost with it.
-  const clearDone = () => {
+  // A meal marked cooked's message clears on its own, unless something's
+  // been done since. Focus on its Undo moves to the page heading first,
+  // without scrolling, so it isn't lost with it.
+  const clearDone = (cleared: Done) => {
+    if (cleared !== done) return
     if (document.activeElement === undoButton.current) {
       heading.current?.focus({ preventScroll: true })
     }
-    setDone(undefined)
+    setDone(current => (current === cleared ? undefined : current))
+  }
+
+  // Only while its plan shows, as that's the plan it goes back on
+  const shown = done?.scope === planShown ? done : undefined
+  // Only a meal marked cooked clears on its own; other messages stay
+  const autoClear = useAutoClear(
+    done?.cooked ? done : undefined,
+    shown !== undefined,
+    clearDone,
+  )
+
+  // Once Undo's pressed, the message stays, even when it fails, so it can
+  // be tried again
+  const undoCook = () => {
+    if (!done?.cooked) return
+    autoClear.hold()
+    void putBack(done.cooked)
   }
 
   const markCooked = (group: MealToMark) => {
@@ -234,8 +249,7 @@ export function useUpcomingActions(
     removing,
     cooking,
     marking,
-    // Only while its plan shows, as that's the plan it goes back on
-    done: done?.scope === planShown ? done : undefined,
+    done: shown,
     undoing,
     actionError,
     remove,
@@ -243,7 +257,7 @@ export function useUpcomingActions(
     markCooked,
     markSkipped,
     undoCook,
-    // Only a meal marked cooked clears on its own; other messages stay
-    clearDone: done?.cooked ? clearDone : undefined,
+    /** Goes on the message, so its time waits while a pointer's on it. */
+    pauseOnPointer: autoClear.pauseOnPointer,
   }
 }

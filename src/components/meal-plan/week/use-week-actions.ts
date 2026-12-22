@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useAutoClear } from '../hooks/use-auto-clear'
 import { useBusy } from '../hooks/use-busy'
 import { useFocusAfterRender } from '../hooks/use-focus-after-render'
 import { useMakeMain } from '../hooks/use-make-main'
@@ -280,10 +281,11 @@ export function useWeekActions(
     setUndoing(false)
   }
 
-  // A meal marked cooked's message clears once it's shown long enough (see
-  // UndoAlert). Focus on its Undo moves to the page heading first, without
-  // scrolling, so it isn't lost with it.
-  const clearDone = () => {
+  // A meal marked cooked's message clears on its own, unless something's
+  // been done since. Focus on its Undo moves to the page heading first,
+  // without scrolling, so it isn't lost with it.
+  const clearDone = (cleared: Done) => {
+    if (lastDone.current !== cleared) return
     if (document.activeElement === undoButton.current) {
       heading.current?.focus({ preventScroll: true })
     }
@@ -300,6 +302,12 @@ export function useWeekActions(
   // Only in its week, while its plans show
   const undoable =
     done?.week === start && plansOf(done).every(plan => plan === done.scope)
+  // Only a meal marked cooked clears on its own; other messages stay
+  const autoClear = useAutoClear(
+    done?.kind === 'cook' ? done : undefined,
+    undoable,
+    clearDone,
+  )
 
   return {
     refs: { page, heading, undoButton },
@@ -320,10 +328,14 @@ export function useWeekActions(
     /** What's said once a dish is made main, for a polite status. */
     mainStatus: mainDish.status,
     planOf,
+    // Once Undo's pressed, the message stays, even when it fails, so it
+    // can be tried again
     undo: () => {
-      if (done) void undo(done)
+      if (!done) return
+      autoClear.hold()
+      void undo(done)
     },
-    /** Only a meal marked cooked clears on its own; other messages stay. */
-    clearDone: done?.kind === 'cook' ? clearDone : undefined,
+    /** Goes on the message, so its time waits while a pointer's on it. */
+    pauseOnPointer: autoClear.pauseOnPointer,
   }
 }

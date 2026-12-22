@@ -1048,6 +1048,35 @@ describe('components/meal-plan/upcoming-meals', () => {
 
       expect(await button('Cooked: yesterday’s dinner')).toBeInTheDocument()
     })
+
+    it('doesn’t bring back a meal marked cooked once its 8 seconds ran out on another plan', async () => {
+      const dinner = meal(2, '2026-10-09', 'dinner')
+      const plans = {
+        household: IN_A_HOUSEHOLD,
+        planned: [meal(4, '2026-10-10', 'dinner')],
+        mine: [],
+        pastMine: [],
+      }
+      renderHome({ ...plans, past: [dinner] })
+      const yesterday = await button('Cooked: yesterday’s dinner')
+      fakeTimeouts()
+      fireEvent.click(yesterday)
+      await screen.findByText('Marked yesterday’s dinner cooked.')
+
+      mockApi({ ...plans, past: [{ ...dinner, cookedOn: '2026-10-09' }] })
+      fireEvent.click(screen.getByRole('radio', { name: 'Just me' }))
+      await screen.findByRole('heading', { name: 'Nothing planned yet' })
+      act(() => jest.advanceTimersByTime(8000))
+      fireEvent.click(screen.getByRole('radio', { name: 'Household' }))
+
+      expect(
+        await screen.findByRole('region', { name: 'Up next' }),
+      ).toHaveTextContent('Chili')
+      expect(screen.queryByText(/^Marked/)).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Undo' }),
+      ).not.toBeInTheDocument()
+    })
   })
 
   describe('adding a dish', () => {
