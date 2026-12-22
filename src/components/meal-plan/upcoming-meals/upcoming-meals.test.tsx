@@ -1,4 +1,11 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UpcomingMeals } from './upcoming-meals'
 import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
@@ -170,29 +177,40 @@ const openModal = jest.fn()
 const setTime = (hours: number, minutes = 0) =>
   jest.setSystemTime(new Date(2026, 9, 10, hours, minutes))
 
+// What stays real, as only the clock is fake
+const DO_NOT_FAKE: FakeableAPI[] = [
+  'hrtime',
+  'nextTick',
+  'performance',
+  'queueMicrotask',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'requestIdleCallback',
+  'cancelIdleCallback',
+  'setImmediate',
+  'clearImmediate',
+  'setInterval',
+  'clearInterval',
+  'setTimeout',
+  'clearTimeout',
+]
+
+// Fakes timeouts too, for a message that clears after a while. It comes
+// after any userEvent steps, as userEvent waits on real timeouts.
+const fakeTimeouts = () =>
+  jest.useFakeTimers({
+    now: Date.now(),
+    doNotFake: DO_NOT_FAKE.filter(
+      name => name !== 'setTimeout' && name !== 'clearTimeout',
+    ),
+  })
+
 beforeEach(() => {
   nextId = 1
   localStorage.clear()
   resetHouseholdState()
   forgetPlanScope()
-  jest.useFakeTimers({
-    doNotFake: [
-      'hrtime',
-      'nextTick',
-      'performance',
-      'queueMicrotask',
-      'requestAnimationFrame',
-      'cancelAnimationFrame',
-      'requestIdleCallback',
-      'cancelIdleCallback',
-      'setImmediate',
-      'clearImmediate',
-      'setInterval',
-      'clearInterval',
-      'setTimeout',
-      'clearTimeout',
-    ],
-  })
+  jest.useFakeTimers({ doNotFake: DO_NOT_FAKE })
   setTime(12)
   jest.mocked(useModals).mockReturnValue({ openModal, closeModal: jest.fn() })
 })
@@ -791,6 +809,47 @@ describe('components/meal-plan/upcoming-meals', () => {
       ).toBeInTheDocument()
       await waitFor(() =>
         expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus(),
+      )
+    })
+
+    it('clears a meal marked cooked after 8 seconds, leaving focus where it is, but not one taken off', async () => {
+      renderHome({
+        past: [
+          meal(2, '2026-10-09', 'dinner'),
+          meal(4, '2026-10-08', 'dinner'),
+        ],
+      })
+      const yesterday = await button('Cooked: yesterday’s dinner')
+      fakeTimeouts()
+
+      fireEvent.click(yesterday)
+
+      expect(
+        await screen.findByText('Marked yesterday’s dinner cooked.'),
+      ).toBeInTheDocument()
+      const thursday = screen.getByRole('button', {
+        name: 'Cooked: Thursday’s dinner',
+      })
+      await waitFor(() => expect(thursday).toHaveFocus())
+
+      act(() => jest.advanceTimersByTime(8000))
+
+      expect(screen.queryByText(/^Marked/)).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Undo' }),
+      ).not.toBeInTheDocument()
+      expect(thursday).toHaveFocus()
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Didn’t cook Thursday’s dinner' }),
+      )
+
+      expect(
+        await screen.findByText('Took Thursday’s dinner off the plan.'),
+      ).toBeInTheDocument()
+      act(() => jest.advanceTimersByTime(8000))
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Took Thursday’s dinner off the plan.',
       )
     })
 

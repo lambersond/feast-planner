@@ -56,6 +56,7 @@ export function UpcomingMeals() {
     markCooked,
     markSkipped,
     undoCook,
+    clearDone,
   } = useUpcomingActions(now, toMark)
 
   // Another plan, just chosen, loads under the switch
@@ -130,10 +131,11 @@ export function UpcomingMeals() {
           {actionError && <Alert tone='error'>{actionError}</Alert>}
           {done && (
             <UndoAlert
-              message={done.message}
+              done={done}
               undoing={undoing}
               undoRef={refs.undoButton}
               onUndo={done.cooked ? undoCook : undefined}
+              onClear={clearDone}
             />
           )}
           {/* Only once loaded, so an empty card never flashes up */}

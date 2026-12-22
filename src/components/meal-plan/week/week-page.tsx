@@ -163,10 +163,11 @@ function Week({ start: asked }: Readonly<WeekPageProps>) {
       {actionError && <Alert tone='error'>{actionError}</Alert>}
       {done && (
         <UndoAlert
-          message={done.message}
+          done={done}
           undoing={undoing}
           undoRef={refs.undoButton}
           onUndo={actions.undo}
+          onClear={actions.clearDone}
         />
       )}
 

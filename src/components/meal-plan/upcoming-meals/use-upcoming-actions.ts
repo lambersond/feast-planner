@@ -211,6 +211,16 @@ export function useUpcomingActions(
     if (done?.cooked) void putBack(done.cooked)
   }
 
+  // A meal marked cooked's message clears once it's shown long enough (see
+  // UndoAlert). Focus on its Undo moves to the page heading first, without
+  // scrolling, so it isn't lost with it.
+  const clearDone = () => {
+    if (document.activeElement === undoButton.current) {
+      heading.current?.focus({ preventScroll: true })
+    }
+    setDone(undefined)
+  }
+
   const markCooked = (group: MealToMark) => {
     void mark(group, 'cooked')
   }
@@ -233,5 +243,7 @@ export function useUpcomingActions(
     markCooked,
     markSkipped,
     undoCook,
+    // Only a meal marked cooked clears on its own; other messages stay
+    clearDone: done?.cooked ? clearDone : undefined,
   }
 }

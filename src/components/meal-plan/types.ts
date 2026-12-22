@@ -37,13 +37,19 @@ export type MealActionsMenuProps = {
 }
 
 export type UndoAlertProps = {
-  /** What was just done. */
-  message: string
+  /**
+   * What was just done, with what to say in `message`. Something new done
+   * is another object, so it shows for the whole time again, even in the
+   * same words.
+   */
+  done: { message: string }
   /** Whether it's being put back right now. */
   undoing: boolean
   undoRef: Ref<HTMLButtonElement>
   /** Puts it back; without it, there's no Undo. */
   onUndo?: () => void
+  /** Clears it once it's shown long enough; without it, it stays. */
+  onClear?: () => void
 }
 
 /** Days before today, from `from` to `to`. */

@@ -280,6 +280,16 @@ export function useWeekActions(
     setUndoing(false)
   }
 
+  // A meal marked cooked's message clears once it's shown long enough (see
+  // UndoAlert). Focus on its Undo moves to the page heading first, without
+  // scrolling, so it isn't lost with it.
+  const clearDone = () => {
+    if (document.activeElement === undoButton.current) {
+      heading.current?.focus({ preventScroll: true })
+    }
+    setDone(undefined)
+  }
+
   // The plans it goes back on: a move's, where the dish was and where it is
   // now, as it can cross from the days before today onto the plan
   const plansOf = (last: Done) =>
@@ -313,5 +323,7 @@ export function useWeekActions(
     undo: () => {
       if (done) void undo(done)
     },
+    /** Only a meal marked cooked clears on its own; other messages stay. */
+    clearDone: done?.kind === 'cook' ? clearDone : undefined,
   }
 }
