@@ -2,13 +2,8 @@ import 'server-only'
 import { PORTAL_MARK } from './constants'
 import { isMissing, stripeClient } from './stripe-client'
 import * as repository from './support-repository'
-import {
-  accountPage,
-  checkoutFor,
-  fromStored,
-  priceKeyFor,
-  tierOf,
-} from './utils'
+import { syncTier } from './tier-sync'
+import { accountPage, checkoutFor, fromStored, priceKeyFor } from './utils'
 import type { SupporterRow, SupportFailure } from './types'
 import type { SupportChoice } from '@/schemas/support-schema'
 import type { StripePage, SupportState } from '@/schemas/types'
@@ -67,7 +62,11 @@ export async function startCheckout(
   if (!price) return UNAVAILABLE
 
   const customer = await customerFor(stripe, userId, supporter)
-  if (choice.kind === 'tier' && (await supports(stripe, customer))) {
+  // Asked of Stripe, and recorded, as the account may not have heard of a
+  // tier yet: then Manage your support shows once the page looks again. A
+  // customer made just now has none to ask about
+  const kept = customer === supporter.stripeCustomerId
+  if (choice.kind === 'tier' && kept && (await syncTier(stripe, customer))) {
     return ALREADY_SUPPORTING
   }
   const session = await stripe.checkout.sessions.create(
@@ -104,35 +103,34 @@ export async function openPortal(
     })
     return { url: session.url }
   } catch (error) {
-    if (!isMissing(error)) throw error
+    const deleted =
+      isMissing(error) &&
+      (await deletedAtStripe(stripe, customer).catch(() => false))
+    if (!deleted) throw error
     await repository.forgetCustomer(customer)
     return NOT_SUPPORTING
   }
 }
 
-// The person's Stripe customer: the one kept with their account while
-// Stripe still has it, or else a new one
+// The person's Stripe customer: the one kept with their account, unless
+// it's been deleted at Stripe, or else a new one
 async function customerFor(
   stripe: Stripe,
   userId: number,
   supporter: SupporterRow,
 ) {
   const kept = supporter.stripeCustomerId
-  if (kept && (await stillAtStripe(stripe, kept))) return kept
+  if (kept && !(await deletedAtStripe(stripe, kept))) return kept
   if (kept) await repository.forgetCustomer(kept)
   return newCustomer(stripe, userId, supporter)
 }
 
-// Whether Stripe still has the customer, which could have been deleted in
-// its Dashboard without Feast Planner hearing
-async function stillAtStripe(stripe: Stripe, customer: string) {
-  try {
-    const found = await stripe.customers.retrieve(customer)
-    return !found.deleted
-  } catch (error) {
-    if (isMissing(error)) return false
-    throw error
-  }
+// Whether Stripe says the customer was deleted, as in its Dashboard, without
+// Feast Planner hearing. Only that: Stripe also can't find a customer asked
+// for with the other mode's key, which mustn't lose it
+async function deletedAtStripe(stripe: Stripe, customer: string) {
+  const found = await stripe.customers.retrieve(customer)
+  return found.deleted === true
 }
 
 // A new Stripe customer for the person, kept with their account
@@ -153,14 +151,6 @@ async function newCustomer(
   const kept = supporter?.stripeCustomerId
   if (!kept) throw new Error('No Stripe customer was kept for the account')
   return kept
-}
-
-// Whether the customer supports Feast Planner at a tier now, as Stripe says.
-// It's asked, not the account, as the account hears of a new tier a moment
-// after Checkout
-async function supports(stripe: Stripe, customer: string) {
-  const { data } = await stripe.subscriptions.list({ customer, limit: 100 })
-  return tierOf(data) !== undefined
 }
 
 // Ends the customer's other unpaid Checkout pages for a tier, so only the

@@ -165,6 +165,7 @@ describe('support, from the events Stripe sends the webhook', () => {
     await expect(response.json()).resolves.toEqual({ received: true })
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({ customer: CUSTOMER }),
+      expect.anything(),
     )
     // The customer's lock is taken, then their tier written
     expect(written()).toEqual([

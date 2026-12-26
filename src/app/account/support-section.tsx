@@ -4,6 +4,7 @@ import { useId } from 'react'
 import { CARD } from './styles'
 import { SupportChoices } from './support-choices'
 import { useSupport } from './use-support'
+import { tierNote } from './utils'
 import { Alert, Button, CircularLoader } from '@/components/common'
 import { SUPPORT_PRICES } from '@/constants/support'
 
@@ -17,18 +18,24 @@ const HINT = 'text-sm text-text-secondary'
  */
 export function SupportSection() {
   const headingId = useId()
-  const { support, loadError, returned, opening, error, open, headingRef } =
-    useSupport()
+  const {
+    support,
+    loadError,
+    returned,
+    checkingTier,
+    opening,
+    error,
+    open,
+    headingRef,
+  } = useSupport()
   const paid = returned === 'subscribed' || returned === 'paid'
-  const tierToCome = returned === 'subscribed' && !support?.tier
+  const note =
+    returned === 'subscribed' ? tierNote(support, checkingTier) : undefined
 
   const body = () => {
     if (loadError) return <Alert tone='error'>{loadError}</Alert>
     if (!support) {
       return <CircularLoader size='sm' label='Loading your support' />
-    }
-    if (!support.available) {
-      return <p className={HINT}>Support isn’t available right now.</p>
     }
     return (
       <>
@@ -65,6 +72,10 @@ export function SupportSection() {
     )
   }
 
+  // The page shows it only once Stripe's keys are set, which the server
+  // says again, as when they're taken away
+  if (support?.available === false) return
+
   return (
     <section aria-labelledby={headingId} className={CARD}>
       <h2
@@ -81,7 +92,7 @@ export function SupportSection() {
       </p>
       {paid && (
         <Alert tone='success' title='Thank you for supporting Feast Planner!'>
-          {tierToCome && 'Your tier will show here in a moment.'}
+          {note}
         </Alert>
       )}
       {body()}

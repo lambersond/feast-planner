@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SupportSection } from './support-section'
 import { loadPage } from '@/utils/page-load'
@@ -12,8 +12,14 @@ const PORTAL = 'https://billing.stripe.com/p/session/test_fake'
 const OPEN_FAILED = 'Stripe couldn’t be opened. Try again.'
 const ALREADY =
   'You already support Feast Planner. To change your tier, choose Manage your support.'
+const LOAD_FAILED =
+  'Your support couldn’t be loaded. Refresh the page to try again.'
 const THANKS = 'Thank you for supporting Feast Planner!'
+// The thanks with nothing more to say
+const THANKS_ALONE = new RegExp(`^${THANKS}$`)
 const TIER_TO_COME = 'Your tier will show here in a moment.'
+const TIER_LATER =
+  'Your tier can take a few minutes to show here. Refresh the page to see it.'
 
 const reply = (status: number, body?: unknown) =>
   ({ ok: status < 400, status, json: async () => body }) as Response
@@ -236,21 +242,15 @@ describe('app/account/support-section', () => {
 
     render(<SupportSection />)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Your support couldn’t be loaded. Refresh the page to try again.',
-    )
+    expect(await screen.findByRole('alert')).toHaveTextContent(LOAD_FAILED)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('says when support isn’t available, with nothing to choose', async () => {
+  it('shows nothing once the server says support isn’t set up', async () => {
     stored = { available: false }
-    render(<SupportSection />)
+    const { container } = render(<SupportSection />)
 
-    expect(
-      await screen.findByText('Support isn’t available right now.'),
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
   })
 
   it('thanks them back from subscribing, at the section, looking again every 2 seconds until their tier shows', async () => {
@@ -288,27 +288,55 @@ describe('app/account/support-section', () => {
       'You support Feast Planner at Tasty. Thank you!',
     )
     expect(button('Manage your support')).toBeEnabled()
-    expect(screen.getByRole('status')).toHaveTextContent(THANKS)
-    expect(screen.getByRole('status')).not.toHaveTextContent(TIER_TO_COME)
+    expect(screen.getByRole('status')).toHaveTextContent(THANKS_ALONE)
 
     await wait(10_000)
     expect(looks()).toBe(3)
   })
 
-  it('stops looking for a new tier after 15 more looks', async () => {
+  it('stops looking for a new tier after 15 more looks, counting one that failed, then says to refresh the page', async () => {
+    await renderBack('subscribed')
+    jest.mocked(fetch).mockResolvedValueOnce(reply(500))
+
+    await wait(2000)
+    expect(looks()).toBe(2)
+    // It failed quietly, and the next look is still on its way
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(TIER_TO_COME)
+    await wait(2000)
+    expect(looks()).toBe(3)
+
+    for (let look = 4; look <= 15; look += 1) await wait(2000)
+    expect(looks()).toBe(15)
+    expect(screen.getByRole('status')).toHaveTextContent(TIER_TO_COME)
+
+    await wait(2000)
+    expect(looks()).toBe(16)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      `${THANKS}${TIER_LATER}`,
+    )
+
+    await wait(10_000)
+    expect(looks()).toBe(16)
+  })
+
+  it('brings them back to the section from subscribing when their support can’t be loaded, looking no more', async () => {
+    jest.mocked(fetch).mockResolvedValue(reply(500))
+
     await renderBack('subscribed')
 
-    for (let check = 0; check < 20; check += 1) await wait(2000)
+    expect(screen.getByRole('alert')).toHaveTextContent(LOAD_FAILED)
+    expect(screen.getByRole('status')).toHaveTextContent(THANKS_ALONE)
+    expect(heading()).toHaveFocus()
 
-    expect(looks()).toBe(16)
-    expect(screen.getByRole('status')).toHaveTextContent(TIER_TO_COME)
+    await wait(2000)
+    expect(looks()).toBe(1)
   })
 
   it('thanks them back from paying once, with no tier to wait for', async () => {
     await renderBack('paid')
 
-    expect(screen.getByRole('status')).toHaveTextContent(THANKS)
-    expect(screen.getByRole('status')).not.toHaveTextContent(TIER_TO_COME)
+    expect(screen.getByRole('status')).toHaveTextContent(THANKS_ALONE)
     expect(heading()).toHaveFocus()
 
     await wait(2000)

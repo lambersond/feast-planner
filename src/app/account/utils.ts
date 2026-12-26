@@ -13,7 +13,7 @@ import type {
   TimeZoneGroup,
 } from './types'
 import type { MealReminderSetting } from '@/schemas/meal-reminder-schema'
-import type { HouseholdMember } from '@/schemas/types'
+import type { HouseholdMember, SupportState } from '@/schemas/types'
 
 /** The first word of a member's name, or "A member" when they have none. */
 export const firstName = (member: HouseholdMember) =>
@@ -106,6 +106,18 @@ export function actionKey(action: StripeAction) {
   if (action === 'portal') return action
   if (action.kind === 'once') return action.kind
   return `${action.tier}-${action.interval}`
+}
+
+/**
+ * What the thanks for subscribing says of the new tier while the page
+ * hasn't heard of it: that it's coming, while the page still looks for it,
+ * or else how to see it. Nothing once it shows, or when the page can't.
+ */
+export function tierNote(support: SupportState | undefined, checking: boolean) {
+  if (!support?.available || support.tier) return
+  return checking
+    ? 'Your tier will show here in a moment.'
+    : 'Your tier can take a few minutes to show here. Refresh the page to see it.'
 }
 
 const isReturn = (mark: string | null): mark is SupportReturn =>

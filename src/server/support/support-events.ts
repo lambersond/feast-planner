@@ -1,7 +1,7 @@
 import 'server-only'
-import { isMissing, stripeClient, webhookSecret } from './stripe-client'
+import { stripeClient, webhookSecret } from './stripe-client'
 import * as repository from './support-repository'
-import { tierOf, toStored } from './utils'
+import { syncTier } from './tier-sync'
 import type { SupportFailure } from './types'
 import type Stripe from 'stripe'
 
@@ -61,23 +61,4 @@ async function record(stripe: Stripe, event: Stripe.Event) {
     }
     default:
   }
-}
-
-// Stripe can send events late, twice, out of order or at once, so the tier
-// comes from the customer's subscriptions as they are now, not from the
-// event, read and written in turn with any other event's. A customer that's
-// since been deleted has none
-async function syncTier(stripe: Stripe, customer: string) {
-  await repository.changeTier(customer, async db => {
-    const subscriptions = await stripe.subscriptions
-      .list({ customer, limit: 100 })
-      .then(
-        ({ data }) => data,
-        (error: unknown) => {
-          if (isMissing(error)) return []
-          throw error
-        },
-      )
-    await repository.setTier(customer, toStored(tierOf(subscriptions)), db)
-  })
 }

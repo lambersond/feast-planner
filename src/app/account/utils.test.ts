@@ -5,6 +5,7 @@ import {
   REMINDER_HOURS,
   reminderNote,
   returnFrom,
+  tierNote,
   timeZoneGroups,
   toSetting,
 } from './utils'
@@ -117,6 +118,43 @@ describe('app/account/utils', () => {
     ] as const)('names what’s opening at Stripe $key', ({ action, key }) => {
       expect(actionKey(action)).toBe(key)
     })
+  })
+
+  describe('tierNote', () => {
+    const moment = 'Your tier will show here in a moment.'
+    const refresh =
+      'Your tier can take a few minutes to show here. Refresh the page to see it.'
+
+    it.each([
+      ['nothing', 'hasn’t loaded', undefined, false, undefined],
+      ['nothing', 'isn’t available', { available: false }, true, undefined],
+      [
+        'nothing',
+        'is at a tier',
+        { available: true, tier: 'tasty' },
+        true,
+        undefined,
+      ],
+      [
+        'it’s coming',
+        'has none while it’s looked for',
+        { available: true },
+        true,
+        moment,
+      ],
+      [
+        'to refresh',
+        'has none once it’s no longer looked for',
+        { available: true },
+        false,
+        refresh,
+      ],
+    ] as const)(
+      'says %s of a new tier when their support %s',
+      (_says, _when, support, checking, note) => {
+        expect(tierNote(support, checking)).toBe(note)
+      },
+    )
   })
 
   describe('returnFrom', () => {

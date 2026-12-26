@@ -19,7 +19,7 @@ const TIER_CHECKS = 15
  * back as it was, so a reload doesn't say it again; the section's heading
  * (`headingRef`) is then brought into view and focused. Back from
  * subscribing, it looks again for the new tier until it's there, for a
- * while.
+ * while (`checkingTier`).
  */
 export function useSupport() {
   const [support, setSupport] = useState<SupportState>()
@@ -27,8 +27,8 @@ export function useSupport() {
   const [returned, setReturned] = useState<SupportReturn>()
   const [opening, setOpening] = useState<string>()
   const [error, setError] = useState<string>()
+  const [tierChecks, setTierChecks] = useState(0)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const tierChecks = useRef(0)
 
   useEffect(() => {
     let current = true
@@ -53,22 +53,29 @@ export function useSupport() {
     globalThis.history.replaceState(null, '', back.href)
   }, [])
 
-  const loaded = support !== undefined
+  const settled = support !== undefined || loadError !== undefined
   useEffect(() => {
-    if (!returned || !loaded) return
+    if (!returned || !settled) return
     headingRef.current?.scrollIntoView({ block: 'start' })
     headingRef.current?.focus({ preventScroll: true })
-  }, [returned, loaded])
+  }, [returned, settled])
 
+  // Each look, whether it finds the page's support or fails, counts, and
+  // has the next one set, until there's a tier or none are left
+  const checkingTier =
+    returned === 'subscribed' &&
+    support?.available === true &&
+    !support.tier &&
+    tierChecks < TIER_CHECKS
   useEffect(() => {
-    if (returned !== 'subscribed' || !support || support.tier) return
-    if (tierChecks.current >= TIER_CHECKS) return
+    if (!checkingTier) return
     const timer = setTimeout(() => {
-      tierChecks.current += 1
-      fetchSupport().then(setSupport, () => {})
+      fetchSupport()
+        .then(setSupport, () => {})
+        .finally(() => setTierChecks(checks => checks + 1))
     }, TIER_CHECK_MS)
     return () => clearTimeout(timer)
-  }, [returned, support])
+  }, [checkingTier, tierChecks])
 
   // Coming back from Stripe with the browser's back button shows the page
   // as it was left, still waiting for Stripe, so it stops waiting
@@ -96,5 +103,14 @@ export function useSupport() {
     }
   }
 
-  return { support, loadError, returned, opening, error, open, headingRef }
+  return {
+    support,
+    loadError,
+    returned,
+    checkingTier,
+    opening,
+    error,
+    open,
+    headingRef,
+  }
 }

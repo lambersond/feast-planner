@@ -4,6 +4,7 @@ import { useSession } from 'next-auth/react'
 import Account from './page'
 import { CARD } from './styles'
 import { useHouseholdState } from '@/hooks/household-state'
+import { supportConfigured } from '@/server/support'
 import { householdState } from '@/utils/household-fixtures'
 import type { LoadedHousehold } from '@/hooks/types'
 import type { Household, HouseholdMember, Invitation } from '@/schemas/types'
@@ -13,6 +14,8 @@ jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
 jest.mock('@/hooks/household-state', () => ({
   useHouseholdState: jest.fn(),
 }))
+// Whether Stripe's keys are set, which the page reads on the server
+jest.mock('@/server/support', () => ({ supportConfigured: jest.fn() }))
 // Its own tests cover it; here it only needs a place on the page
 jest.mock('@/components/recipe/bookmarklet', () => ({
   BookmarkletSetup: () => <p>Bookmark setup</p>,
@@ -83,6 +86,7 @@ async function renderAccount() {
 
 beforeEach(() => {
   jest.mocked(useSession).mockReturnValue({ status: 'authenticated' } as never)
+  jest.mocked(supportConfigured).mockReturnValue(true)
   const replies: Record<string, unknown> = {
     '/api/user/me': ME,
     '/api/account/reminder': { on: false },
@@ -194,6 +198,20 @@ describe('app/account', () => {
     expect(
       await within(support).findByRole('button', { name: 'Choose Tasty' }),
     ).toBeInTheDocument()
+  })
+
+  it('doesn’t ask for support until Stripe’s keys are set', async () => {
+    jest.mocked(supportConfigured).mockReturnValue(false)
+
+    await renderAccount()
+
+    expect(
+      screen.queryByRole('region', { name: 'Support Feast Planner' }),
+    ).not.toBeInTheDocument()
+    expect(fetch).not.toHaveBeenCalledWith(
+      '/api/account/support',
+      expect.anything(),
+    )
   })
 
   it('names the household, with each member by first name, the owner and who’s them', async () => {
