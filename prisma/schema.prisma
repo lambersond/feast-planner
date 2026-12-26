@@ -10,39 +10,53 @@ datasource db {
 // TODO: Redo migration before push
 
 model User {
-  id           Int                   @id @default(autoincrement())
+  id               Int                   @id @default(autoincrement())
   // Also indexed in lower case, for finding who an invitation is for. Prisma
   // can't describe that index, so only the add_query_indexes migration has it
-  email        String                @unique
-  name         String?               @default("")
-  googleId     String?               @unique
-  image        String?               @default("")
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
-  lastLogon    DateTime?             @updatedAt
-  recipes      Recipe[]              @relation("SavedRecipes")
-  myRecipes    Recipe[]
-  plannedMeals PlannedMeal[]
-  aiPageReads  AiPageRead[]
-  shoppingList ShoppingList?
+  email            String                @unique
+  name             String?               @default("")
+  googleId         String?               @unique
+  image            String?               @default("")
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  lastLogon        DateTime?             @updatedAt
+  recipes          Recipe[]              @relation("SavedRecipes")
+  myRecipes        Recipe[]
+  plannedMeals     PlannedMeal[]
+  aiPageReads      AiPageRead[]
+  shoppingList     ShoppingList?
   // Their own pantry, which they use while they're in no household
-  pantryItems  PantryItem[]
-  recipeDrafts RecipeDraft[]
-  recipeImages RecipeImage[]
-  household    HouseholdMember?
-  invitesSent  HouseholdInvite[]
-  inviteCounts HouseholdInviteSent[]
-  pushDevices  PushDevice[]
+  pantryItems      PantryItem[]
+  recipeDrafts     RecipeDraft[]
+  recipeImages     RecipeImage[]
+  household        HouseholdMember?
+  invitesSent      HouseholdInvite[]
+  inviteCounts     HouseholdInviteSent[]
+  pushDevices      PushDevice[]
   // Whether they're told when someone plans meals for their household
-  planNotices  Boolean               @default(true)
-  noticesFor   PlanNotice[]          @relation("NoticesFor")
-  noticesMade  PlanNotice[]          @relation("NoticesMade")
+  planNotices      Boolean               @default(true)
+  noticesFor       PlanNotice[]          @relation("NoticesFor")
+  noticesMade      PlanNotice[]          @relation("NoticesMade")
   // Pages they sent from their browser whose recipe is kept
-  sentImports  RecipeImport[]
+  sentImports      RecipeImport[]
   // Links they made to give others a copy of a recipe
-  recipeShares RecipeShare[]
+  recipeShares     RecipeShare[]
   // Their daily reminder of the day's meals, while it's on
-  mealReminder MealReminder?
+  mealReminder     MealReminder?
+  // Their customer at Stripe, made the first time they choose to support
+  // Feast Planner. Written in SQL, as Prisma moves the time they last signed
+  // in on any change to their account
+  stripeCustomerId String?               @unique
+  // The tier they support Feast Planner at, while they do, as Stripe last
+  // said. No feature depends on it. Written in SQL, as above
+  supportTier      SupportTier?
+}
+
+// The tiers someone can support Feast Planner at, cheapest first
+enum SupportTier {
+  TASTY
+  DELICIOUS
+  CHEFS_KISS
 }
 
 model Recipe {

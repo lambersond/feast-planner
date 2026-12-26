@@ -123,13 +123,18 @@ export function PrivacyPolicy() {
             sent, or found nothing planned, and when you turned it on and last
             changed it.
           </li>
+          <li>
+            <b>Your support,</b> if you choose to support Feast Planner: your
+            customer ID at Stripe, and the tier you support it at while you do.
+            Stripe keeps your card and payments, not Feast Planner.
+          </li>
         </List>
         <p>
           It’s used only to run Feast Planner for you: to show your recipes,
           plan your meals, make your shopping list, read recipes from the pages
           and photos you give it, read the receipts you add to your pantry, keep
-          your household and what it shares, and send the notifications you turn
-          on.
+          your household and what it shares, send the notifications you turn on,
+          and take the payments you choose to make to support it.
         </p>
       </Section>
 
@@ -629,6 +634,16 @@ export function PrivacyPolicy() {
             Mozilla’s or Microsoft’s, which delivers the notifications you turn
             on without being able to read them, as above.
           </li>
+          <li>
+            <b>Stripe</b>, which takes the payments you choose to make to
+            support Feast Planner. It gets your name and email address from
+            Feast Planner, and your payment details from you, and keeps them
+            under its own{' '}
+            <a href='https://stripe.com/privacy' className={LINK}>
+              privacy policy
+            </a>
+            .
+          </li>
         </List>
         <p>
           No one else. Feast Planner doesn’t sell your data or share it for
@@ -673,6 +688,12 @@ export function PrivacyPolicy() {
         <p>
           Your reminder of the day’s meals is kept while it’s on. Turning it off
           deletes it, as does deleting your account.
+        </p>
+        <p>
+          Your tier is kept while you support Feast Planner, and your customer
+          ID at Stripe until your account is deleted. Deleting your account
+          cancels your support and deletes your customer at Stripe, which keeps
+          records of your past payments as the law requires.
         </p>
         <p>
           To report a public recipe, email <Email />.
@@ -771,6 +792,11 @@ export function PrivacyPolicy() {
           On December 26, 2026, Feast Planner began to send the receipt photos
           you add to an AI model, through Vercel AI Gateway, to read the food on
           them. It doesn’t keep the photos.
+        </p>
+        <p>
+          On December 26, 2026, Feast Planner began to take the payments you
+          choose to make to support it, through Stripe, and to keep your
+          customer ID at Stripe and the tier you support it at.
         </p>
       </Section>
 

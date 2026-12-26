@@ -1,9 +1,12 @@
 import {
+  actionKey,
   knownTimeZones,
+  priceLabel,
   REMINDER_HOURS,
   reminderNote,
   timeZoneGroups,
   toSetting,
+  withoutThanks,
 } from './utils'
 
 describe('app/account/utils', () => {
@@ -92,5 +95,49 @@ describe('app/account/utils', () => {
         expect(reminderNote(push)).toBe(note)
       },
     )
+  })
+
+  describe('priceLabel', () => {
+    it.each([
+      ['tasty', 'month', '$3 a month'],
+      ['delicious', 'year', '$50 a year'],
+    ] as const)('says %s’s price each %s as %s', (tier, interval, label) => {
+      expect(priceLabel(tier, interval)).toBe(label)
+    })
+  })
+
+  describe('actionKey', () => {
+    it.each([
+      {
+        action: { kind: 'tier', tier: 'tasty', interval: 'month' },
+        key: 'tasty-month',
+      },
+      { action: { kind: 'once' }, key: 'once' },
+      { action: 'portal', key: 'portal' },
+    ] as const)('names what’s opening at Stripe $key', ({ action, key }) => {
+      expect(actionKey(action)).toBe(key)
+    })
+  })
+
+  describe('withoutThanks', () => {
+    it.each([
+      [
+        'https://feast.test/account?support=thanks',
+        'https://feast.test/account',
+      ],
+      [
+        'https://feast.test/account?from=mail&support=thanks&tab=2#top',
+        'https://feast.test/account?from=mail&tab=2#top',
+      ],
+    ])('takes the thanks alone out of %s', (href, cleaned) => {
+      expect(withoutThanks(href)).toBe(cleaned)
+    })
+
+    it('gives nothing for an address without the thanks', () => {
+      expect(withoutThanks('https://feast.test/account')).toBeUndefined()
+      expect(
+        withoutThanks('https://feast.test/account?support=other'),
+      ).toBeUndefined()
+    })
   })
 })

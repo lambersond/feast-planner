@@ -1,4 +1,15 @@
-import type { Choice, DevicePush, ShownReminder, TimeZoneGroup } from './types'
+import {
+  SUPPORT_PRICES,
+  type SupportInterval,
+  type SupportTier,
+} from '@/constants/support'
+import type {
+  Choice,
+  DevicePush,
+  ShownReminder,
+  StripeAction,
+  TimeZoneGroup,
+} from './types'
 import type { MealReminderSetting } from '@/schemas/meal-reminder-schema'
 import type { HouseholdMember } from '@/schemas/types'
 
@@ -79,4 +90,29 @@ export function reminderNote(push: DevicePush) {
     return 'Notifications aren’t available right now, so the reminder can’t be sent.'
   }
   return 'Notifications aren’t on for this device, so the reminder won’t come here.'
+}
+
+/** A tier's price, such as "$3 a month". */
+export const priceLabel = (tier: SupportTier, interval: SupportInterval) =>
+  `$${SUPPORT_PRICES[tier][interval]} a ${interval}`
+
+/**
+ * What's being opened at Stripe, as one word, such as "tasty-month",
+ * "once" or "portal", so the button that opened it can say it's waiting.
+ */
+export function actionKey(action: StripeAction) {
+  if (action === 'portal') return action
+  if (action.kind === 'once') return action.kind
+  return `${action.tier}-${action.interval}`
+}
+
+/**
+ * The page's address without the mark Checkout sends people back with once
+ * they've paid (`?support=thanks`), or nothing when it hasn't one.
+ */
+export function withoutThanks(href: string) {
+  const url = new URL(href)
+  if (url.searchParams.get('support') !== 'thanks') return
+  url.searchParams.delete('support')
+  return url.href
 }

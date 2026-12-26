@@ -86,6 +86,7 @@ beforeEach(() => {
   const replies: Record<string, unknown> = {
     '/api/user/me': ME,
     '/api/account/reminder': { on: false },
+    '/api/account/support': { available: true, canManage: false },
   }
   globalThis.fetch = jest.fn((url: string) =>
     url in replies
@@ -174,6 +175,24 @@ describe('app/account', () => {
       await within(notifications).findByRole('switch', {
         name: 'Remind me of today’s meals',
       }),
+    ).toBeInTheDocument()
+  })
+
+  it('asks for support after saving from other sites', async () => {
+    await renderAccount()
+
+    const support = screen.getByRole('region', {
+      name: 'Support Feast Planner',
+    })
+    const following = Node.DOCUMENT_POSITION_FOLLOWING
+    expect(
+      screen
+        .getByRole('region', { name: 'Save recipes from any site' })
+        .compareDocumentPosition(support) & following,
+    ).toBeTruthy()
+    expect(support).toHaveClass(CARD)
+    expect(
+      await within(support).findByRole('button', { name: 'Choose Tasty' }),
     ).toBeInTheDocument()
   })
 

@@ -75,7 +75,10 @@ describe('GET /api/user', () => {
       ],
     })
     expect(service.getLibrary).toHaveBeenCalledWith(1)
-    expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: 1 } })
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: 1 },
+      omit: { stripeCustomerId: true, supportTier: true },
+    })
   })
 
   it('gives no recipes for an account that’s gone', async () => {

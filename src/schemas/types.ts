@@ -3,6 +3,7 @@ import type { MealAssignment } from './meal-plan-schema'
 import type { RecipeInput } from './recipe-schema'
 import type { ItemUses } from './shopping-list-schema'
 import type { MealSlot } from '@/constants'
+import type { SupportTier } from '@/constants/support'
 
 /** Someone in the household, as its members see them. */
 export type HouseholdMember = {
@@ -365,3 +366,16 @@ export type ReceiptRead = {
   /** Whether the receipt had more than those, which are left out. */
   more: boolean
 }
+
+/** Whether, and at what tier, the person supports Feast Planner. */
+export type SupportState = {
+  /** Whether support payments are set up, so they can be made. */
+  available: boolean
+  /** The tier they support it at, while they have a subscription. */
+  tier?: SupportTier
+  /** Whether they have a customer at Stripe, whose portal they can open. */
+  canManage: boolean
+}
+
+/** Where to send the person's browser: a page at Stripe. */
+export type StripePage = { url: string }

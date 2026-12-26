@@ -5,6 +5,7 @@ import { InstallAppSection } from './install-app-section'
 import { NotificationsSection } from './notifications-section'
 import { SaveRecipesSection } from './save-recipes-section'
 import { SignedIn } from './signed-in'
+import { SupportSection } from './support-section'
 
 export default function Account() {
   return (
@@ -16,6 +17,7 @@ export default function Account() {
         <InstallAppSection />
         <NotificationsSection />
         <SaveRecipesSection />
+        <SupportSection />
         <p className='text-sm text-text-secondary'>
           To see what Feast Planner keeps about you, or to delete your account,
           see the{' '}
