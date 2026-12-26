@@ -102,6 +102,10 @@ function change(
 
 function answer(url: string, init?: RequestInit) {
   if (url === '/api/household') return json(IN_A_HOUSEHOLD)
+  // The pantry the lists load with, which has nothing
+  if (url.startsWith('/api/pantry')) {
+    return json({ items: [], scope: 'household' })
+  }
   if (init?.method) {
     const sent = body(init)
     return change(url, init.method, sent.scope, sent)

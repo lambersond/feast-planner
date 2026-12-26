@@ -29,17 +29,25 @@ export async function planScopeFor(
   return { name: 'me', userId }
 }
 
-/** The rows that belong to a plan, for planned meals and shopping lists. */
+/**
+ * The rows that belong to a plan, for planned meals and shopping lists, and
+ * to the pantry that goes with it.
+ */
 export function ownedBy(
   scope: PlanScope,
-): Prisma.PlannedMealWhereInput & Prisma.ShoppingListWhereInput {
+): Prisma.PlannedMealWhereInput &
+  Prisma.ShoppingListWhereInput &
+  Prisma.PantryItemWhereInput {
   return scope.name === 'household'
     ? { householdId: scope.householdId }
     : // eslint-disable-next-line unicorn/no-null -- how Prisma finds an empty column
       { userId: scope.userId, householdId: null }
 }
 
-/** The columns a new planned meal or list needs to belong to a plan. */
+/**
+ * The columns a new planned meal or list needs to belong to a plan, and a
+ * new pantry item to its pantry.
+ */
 export function ownerOf(scope: PlanScope) {
   return scope.name === 'household'
     ? { householdId: scope.householdId }

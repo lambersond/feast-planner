@@ -17,7 +17,7 @@ export function MakeHousehold() {
   return (
     <section aria-label='Make a household' className={CARD}>
       <p>
-        {`A household is the people you cook and shop with. Invite up to ${others} others by email.`}
+        {`A household is the people you cook and shop with. Invite up to ${others} others by email. Your pantry, if you have one, becomes the household’s.`}
       </p>
       <form
         onSubmit={make}

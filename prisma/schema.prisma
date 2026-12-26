@@ -25,6 +25,8 @@ model User {
   plannedMeals PlannedMeal[]
   aiPageReads  AiPageRead[]
   shoppingList ShoppingList?
+  // Their own pantry, which they use while they're in no household
+  pantryItems  PantryItem[]
   recipeDrafts RecipeDraft[]
   recipeImages RecipeImage[]
   household    HouseholdMember?
@@ -267,7 +269,9 @@ model RecipeImage {
   @@index([createdAt])
 }
 
-// Each time AI read a page for someone, to keep them to a daily number
+// Each time AI read a page, photos or a receipt for someone, to keep them,
+// and everyone together, to a daily number. The daily cleanup deletes them
+// once they're a day old
 model AiPageRead {
   id        Int      @id @default(autoincrement())
   userId    Int
@@ -275,6 +279,9 @@ model AiPageRead {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+  // Everyone's reads in the last day, for the limit across the whole site,
+  // and the old ones the cleanup deletes
+  @@index([createdAt])
 }
 
 // The shopping list someone made from their meal plan. Each person has one,
@@ -326,6 +333,29 @@ model ShoppingListItem {
   @@index([listId])
 }
 
+// Something a household, or a person out of one, has at home, by name, so
+// the shopping list leaves it off. Exactly one of userId and householdId is
+// set, as the migration checks.
+model PantryItem {
+  id          Int        @id @default(autoincrement())
+  userId      Int?
+  user        User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  householdId Int?
+  household   Household? @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  name        String
+  // The browser's day when someone last said it's here, or the day after
+  // when they said they still have it after a meal cooked that day used it,
+  // so that meal stops asking
+  seenOn      DateTime   @db.Date
+  // Always kept, as salt or oil is, so meals that use it don't ask whether
+  // it's still here
+  always      Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+
+  @@index([userId])
+  @@index([householdId])
+}
+
 // The people someone cooks and shops with. Only its members see anything
 // about it. It goes when its last member leaves, with its invitations.
 model Household {
@@ -338,6 +368,8 @@ model Household {
   // The household's own meal plan and shopping list, beside each member's
   plannedMeals PlannedMeal[]
   shoppingList ShoppingList?
+  // What it has at home, which its members share
+  pantryItems  PantryItem[]
   planNotices  PlanNotice[]
   createdAt    DateTime              @default(now())
   updatedAt    DateTime              @updatedAt

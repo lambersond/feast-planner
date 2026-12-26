@@ -307,3 +307,61 @@ export type ShoppingListState = {
   /** Whether meals were added to the plan or taken off since the list was made. */
   changed: boolean
 }
+
+/** Something in the pantry, as the API returns it. */
+export type PantryItem = {
+  id: number
+  name: string
+  /**
+   * The key the shopping list gives a line with this name, so a line with
+   * the same key is something the pantry has.
+   */
+  key: string
+  /**
+   * The day someone last said it's here, as their browser had it. A Still
+   * have keeps the day after instead when a meal cooked that day used it,
+   * so that meal stops flagging it. Meals had from it on flag it.
+   */
+  seenOn: string
+  /** Whether it's always here, as salt is, so meals that use it don't flag it. */
+  always?: boolean
+  /**
+   * The meals that used it since `seenOn`, the latest first, so someone can
+   * say whether it's still here. Only when there are some.
+   */
+  usedIn?: PantryUse[]
+}
+
+/** A meal that used something in the pantry: its recipe, and the day it was had. */
+export type PantryUse = { title: string; day: string }
+
+/** The pantry someone uses: their household's when they're in one. */
+export type PantryState = {
+  /** From A to Z. */
+  items: PantryItem[]
+  scope: PlanScopeName
+}
+
+/** The pantry after an add, with what the add named. */
+export type PantryAdded = PantryState & {
+  /** The names added, as tidied. */
+  added: string[]
+  /** The pantry's names for the things named that it had already. */
+  already: string[]
+}
+
+/** Food or drink AI read on a receipt, to tick to add to the pantry. */
+export type ReceiptItem = {
+  /** Its everyday name, as a recipe says it, such as "Whole milk". */
+  name: string
+  /** Whether AI wasn't sure what the line is: it could be something else. */
+  unsure: boolean
+}
+
+/** The food and drink AI read on a receipt. */
+export type ReceiptRead = {
+  /** Each once, up to as many as one add takes. */
+  items: ReceiptItem[]
+  /** Whether the receipt had more than those, which are left out. */
+  more: boolean
+}

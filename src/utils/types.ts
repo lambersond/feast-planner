@@ -1,8 +1,9 @@
 import type { MealSlot } from '@/constants'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { RecipePhoto } from '@/schemas/recipe-schema'
+import type { PhotoData } from '@/schemas/photo-schema'
 import type {
   AddLabelsCounts,
+  PantryItem,
   PlannedMeal,
   PlanNoticeView,
   RecipeSummary,
@@ -118,7 +119,7 @@ export type ParsedIngredient = {
 }
 
 /** A photo made smaller, in base64, with a preview to show. */
-export type ShrunkPhoto = RecipePhoto & { preview: string }
+export type ShrunkPhoto = PhotoData & { preview: string }
 
 /** A recipe page as the bookmarklet read it in someone's browser. */
 export type CapturedPage = { url: string; html: string; text?: string }
@@ -183,3 +184,9 @@ export type SwipeEnd = {
 
 /** Which side of the tab shown another tab shows, while a swipe's followed. */
 export type SwipeSide = 'before' | 'after'
+
+/**
+ * A change to the pantry's things as a page shows them, made to them as
+ * they are by then.
+ */
+export type PantryItemsChange = (items: PantryItem[]) => PantryItem[]

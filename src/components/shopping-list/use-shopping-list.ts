@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { atHomeRows } from './at-home'
 import {
   isInHousehold,
   listHeading,
   listNotLoaded,
   listParts,
+  partItems,
   plansChanged,
   plansToMake,
 } from './both-lists'
@@ -13,8 +15,10 @@ import {
   makeShoppingList,
   removeShoppingItem,
 } from './shopping-list-api'
+import { useBuyIt } from './use-buy-it'
 import { useListOutbox } from './use-list-outbox'
 import { useLoadedLists } from './use-loaded-lists'
+import { usePutAway } from './use-put-away'
 import { useRemovalFocus } from './use-removal-focus'
 import {
   checkedAs,
@@ -42,6 +46,9 @@ import type { ShoppingList } from '@/schemas/types'
  * which show straight away and go back when they can't be saved. Offline,
  * checks and removes are kept on the device to send once there's a
  * connection, showing as waiting. Out of a household, it's their own.
+ * What the pantry has is left off what's to buy, at home, with Buy it to
+ * put it back and Still have for what meals used, and what's ticked can be
+ * put in the pantry after a shop.
  */
 export function useShoppingList(grouping: Grouping) {
   const now = useNow()
@@ -51,7 +58,10 @@ export function useShoppingList(grouping: Grouping) {
   const { householdChanges } = usePlanToLoad()
   const loadKey = String(householdChanges)
   const household = useHouseholdState()
-  const [loaded, setLoaded, catchUp] = useLoadedLists(today, loadKey)
+  const [loaded, setLoaded, catchUp, countPantryChange] = useLoadedLists(
+    today,
+    loadKey,
+  )
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string>()
   const [copied, setCopied] = useState(false)
@@ -68,11 +78,29 @@ export function useShoppingList(grouping: Grouping) {
   // With the changes waiting on the device to sync
   const shown = lists && withWaiting(lists, outbox.waiting)
   const parts = shown ? listParts(shown, inHousehold) : []
-  const view = listView(parts, grouping, now)
+  const atHome = atHomeRows(shown?.pantry, partItems(parts))
+  const view = listView(parts, grouping, now, atHome)
   const notLoaded =
     current?.status === 'error'
       ? current.message
       : lists && listNotLoaded(lists, inHousehold)
+  const buyIt = useBuyIt({
+    pantry: lists?.pantry,
+    today,
+    setLoaded,
+    catchUp,
+    countChange: countPantryChange,
+    page: refs.page,
+  })
+  const putAway = usePutAway({
+    parts,
+    pantry: lists?.pantry,
+    settled: lists !== undefined && lists.failed === undefined,
+    today,
+    catchUp,
+    page: refs.page,
+    doneToggle: refs.doneToggle,
+  })
 
   const changeItems = (scope: PlanScopeName, change: ItemsChange) => {
     setLoaded(shown => withItems(shown, scope, change))
@@ -178,6 +206,8 @@ export function useShoppingList(grouping: Grouping) {
     loading: !current || current.status === 'loading',
     lists,
     notLoaded,
+    // Without the pantry, the lists show everything
+    pantryNotLoaded: lists?.pantryFailed && FAILED.pantry,
     inHousehold,
     heading: listHeading(parts, known, now),
     view,
@@ -186,6 +216,8 @@ export function useShoppingList(grouping: Grouping) {
     error,
     copied,
     refs,
+    buyIt,
+    putAway,
     toggle,
     remove,
     added,

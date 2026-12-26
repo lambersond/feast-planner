@@ -431,9 +431,10 @@ export async function cancelInvite(
 }
 
 /**
- * Joins the household an invitation to someone is from. Joins are decided
- * one at a time per household, so two accepting at once can't take it past
- * its limit. Its other members are notified after the response.
+ * Joins the household an invitation to someone is from, taking their pantry
+ * into it when it has none. Joins are decided one at a time per household,
+ * so two accepting at once can't take it past its limit. Its other members
+ * are notified after the response.
  */
 export async function acceptInvitation(
   userId: number,
@@ -462,6 +463,8 @@ export async function acceptInvitation(
     if (!(await repository.addMember(householdId, userId, db))) {
       return JOINING_WHILE_IN_ONE
     }
+    // A household with no pantry yet takes theirs, as making one does
+    await repository.movePantryIn(userId, householdId, db)
 
     await repository.deleteInvite(inviteId, db)
     return { others }

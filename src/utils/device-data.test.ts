@@ -67,6 +67,14 @@ describe('utils/device-data', () => {
     expect(outboxView().changes).toEqual([])
   })
 
+  it('deletes what Put in pantry offered, which names what was bought', async () => {
+    localStorage.setItem('feast-planner:put-away-offered', '["rice"]')
+
+    await clearDeviceData()
+
+    expect(localStorage.getItem('feast-planner:put-away-offered')).toBeNull()
+  })
+
   it('deletes nothing in a browser without caches, or a service worker', async () => {
     Reflect.deleteProperty(globalThis, 'caches')
     Reflect.deleteProperty(navigator, 'serviceWorker')

@@ -150,7 +150,7 @@ describe('server/recipe-draft/quick-add', () => {
   it.each([
     [
       'AI_LIMIT',
-      `Feast Planner can read up to ${AI_READS_PER_DAY} pages a day with AI for you, and today's are used up. Try again tomorrow, or add it by hand in Feast Planner.`,
+      `Feast Planner can read up to ${AI_READS_PER_DAY} pages, photos and receipts a day with AI for you, and today's are used up. Try again tomorrow, or add it by hand in Feast Planner.`,
     ],
     [
       'AI_UNAVAILABLE',

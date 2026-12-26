@@ -89,6 +89,10 @@ function change(url: string, method: string, sent: Record<string, unknown>) {
 function answer(url: string, init?: RequestInit) {
   if (!reachable) return Promise.reject(new TypeError('Failed to fetch'))
   if (url === '/api/household') return json(IN_A_HOUSEHOLD)
+  // The pantry the lists load with, which has nothing
+  if (url.startsWith('/api/pantry')) {
+    return json({ items: [], scope: 'household' })
+  }
   if (init?.method) {
     return change(url, init.method, JSON.parse(String(init.body)))
   }

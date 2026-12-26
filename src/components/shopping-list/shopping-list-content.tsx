@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { AddItems } from './add-items'
+import { AtHomeSection } from './at-home-section'
 import { CheckedOff } from './checked-off'
 import { useChosenGrouping } from './chosen-grouping'
 import { EmptyList } from './empty-list'
@@ -9,14 +10,16 @@ import { GroupSection } from './group-section'
 import { GroupingChoice } from './grouping-choice'
 import { ItemList } from './item-list'
 import { ListHeader } from './list-header'
+import { PutAway } from './put-away'
 import { UpdateListAlert } from './update-list-alert'
 import { useShoppingList } from './use-shopping-list'
-import { Alert, LogoLoader } from '@/components/common'
+import { Alert, Button, LogoLoader, PinnedStatus } from '@/components/common'
 import type { RowActions } from './types'
 
 /**
  * The household's list and the person's own, as one, with what's left to
- * buy, A to Z or grouped by meal or dish, and what's checked off. Out of a
+ * buy, A to Z or grouped by meal or dish, what the pantry has, at home,
+ * and what's checked off, then Put in pantry after a shop. Out of a
  * household, it's their own.
  */
 export function ShoppingListContent() {
@@ -26,6 +29,7 @@ export function ShoppingListContent() {
     loading,
     lists,
     notLoaded,
+    pantryNotLoaded,
     inHousehold,
     heading,
     view,
@@ -34,6 +38,8 @@ export function ShoppingListContent() {
     error,
     copied,
     refs,
+    buyIt,
+    putAway,
     toggle,
     remove,
     added,
@@ -52,6 +58,7 @@ export function ShoppingListContent() {
       <ListHeader heading={heading} view={view} copied={copied} onCopy={copy} />
 
       {notLoaded && <Alert tone='error'>{notLoaded}</Alert>}
+      {pantryNotLoaded && <Alert tone='warning'>{pantryNotLoaded}</Alert>}
 
       {lists && (
         <AddItems
@@ -90,8 +97,25 @@ export function ShoppingListContent() {
         </UpdateListAlert>
       )}
 
+      {/* With Put in pantry when the card at the end offers it */}
       {view.gotEverything && (
-        <Alert tone='success'>You’ve got everything on the list.</Alert>
+        <Alert
+          tone='success'
+          action={
+            putAway.offering && (
+              <Button variant='secondary' onClick={putAway.openPanel}>
+                Put in pantry
+              </Button>
+            )
+          }
+        >
+          You’ve got everything on the list.
+        </Alert>
+      )}
+      {view.allAtHome && (
+        <Alert tone='success'>
+          Everything this list needs is in your pantry.
+        </Alert>
       )}
 
       {view.groups?.map(group => (
@@ -100,6 +124,16 @@ export function ShoppingListContent() {
 
       {view.aToZ && view.toBuy.length > 0 && (
         <ItemList label='To buy' items={view.toBuy} {...rows} />
+      )}
+      {/* After what's to buy, in the groups or A to Z, and before what's
+          checked off */}
+      {view.atHome.length > 0 && (
+        <AtHomeSection
+          rows={view.atHome}
+          today={today}
+          onBuyIt={buyIt.buy}
+          onStillHave={buyIt.stillHave}
+        />
       )}
       {view.aToZ && view.done.length > 0 && (
         <CheckedOff
@@ -110,6 +144,17 @@ export function ShoppingListContent() {
           {...rows}
         />
       )}
+      {/* Last, so it doesn't push what's to buy down in the shop */}
+      <PutAway putAway={putAway} />
+      {/* What Buy it last did, with Undo, and why it, Undo or Still have
+          couldn't be done: in sight wherever the row was, and once the last
+          row's bought */}
+      <PinnedStatus
+        message={buyIt.message}
+        undoing={buyIt.undoing}
+        onUndo={buyIt.undo}
+        error={buyIt.error}
+      />
     </div>
   )
 }

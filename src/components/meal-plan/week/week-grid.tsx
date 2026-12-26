@@ -1,10 +1,10 @@
 import clsx from 'clsx'
 import { caloriesLabel } from '../utils/calories'
 import { isSameMeal } from '../utils/meals'
-import { dayOfMonth, shortWeekday } from './utils'
+import { dayOfMonth } from './utils'
 import { WeekCell } from './week-cell'
 import { MEAL_SLOTS } from '@/constants'
-import { dayLabel, SLOT_LABELS } from '@/utils/meal-schedule'
+import { dayLabel, shortWeekday, SLOT_LABELS } from '@/utils/meal-schedule'
 import type { WeekViewProps } from './types'
 
 // Today's column is tinted, top to bottom

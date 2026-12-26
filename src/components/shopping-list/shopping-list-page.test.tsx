@@ -154,6 +154,10 @@ beforeEach(() => {
         ? reply({ body: household })
         : Promise.reject(new TypeError('Failed to fetch'))
     }
+    // The pantry the lists load with, which has nothing
+    if (url.startsWith('/api/pantry')) {
+      return reply({ body: { items: [], scope: 'me' } })
+    }
     return reply(url.endsWith('&scope=me') ? (mine ?? shown) : householdsList())
   }) as never
 })

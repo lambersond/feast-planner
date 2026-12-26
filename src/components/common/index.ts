@@ -12,6 +12,15 @@ export { Tooltip } from './tooltip'
 export { Info } from './info'
 // Food Picker's own, which gr8-retros doesn't have
 export { Alert } from './alert'
+export { PinnedStatus } from './pinned-status'
+export { UndoAlert } from './undo-alert'
 export { Select } from './select'
 export { TagInput } from './tag-input'
+export { TickList, type TickRow, useTicks } from './tick-list'
+export {
+  PhotoPicker,
+  photosPhrase,
+  postPhotos,
+  usePhotoPicker,
+} from './photo-picker'
 export { GoogleIcon, MoreVertIcon } from './icons'

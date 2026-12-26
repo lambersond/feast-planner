@@ -1,11 +1,13 @@
 /** @jest-environment node */
 import { isAiAccessError } from './ai-errors'
 
+jest.mock('server-only', () => ({}))
+
 // Shaped like the AI SDK's and AI Gateway's errors
 const failure = (fields: Record<string, unknown>, message = 'Failed') =>
   Object.assign(new Error(message), fields)
 
-describe('server/recipe-import/ai-errors', () => {
+describe('server/ai/ai-errors', () => {
   it.each([
     // As generateText passes it on, without the gateway's 401
     ['a missing or wrong key', { name: 'GatewayAuthenticationError' }],
@@ -25,6 +27,10 @@ describe('server/recipe-import/ai-errors', () => {
     [
       'a model that does not exist',
       { name: 'GatewayModelNotFoundError', statusCode: 404 },
+    ],
+    [
+      'no AI company serving the model that takes the request as asked',
+      { name: 'GatewayFailedDependencyError', statusCode: 424 },
     ],
   ])('knows the account can’t use the model: %s', (_, fields) => {
     expect(isAiAccessError(failure(fields))).toBe(true)

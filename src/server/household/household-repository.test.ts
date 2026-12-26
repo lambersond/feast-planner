@@ -15,6 +15,7 @@ import {
   findInvitationTo,
   findInvitationsTo,
   findUserIdsByEmail,
+  movePantryIn,
   readHousehold,
   renewInvite,
 } from './household-repository'
@@ -108,6 +109,25 @@ describe('server/household/household-repository', () => {
       })
     })
 
+    it('moves its maker’s pantry into it, in the same transaction', async () => {
+      const tx = mockDeep<PrismaClient>()
+      prisma.$transaction.mockImplementation((async (
+        change: (db: typeof tx) => unknown,
+      ) => change(tx)) as never)
+      tx.household.create.mockResolvedValue({ id: 40 } as never)
+
+      await expect(createHousehold(7, 'Home')).resolves.toEqual({ id: 40 })
+
+      expect(tx.household.create).toHaveBeenCalled()
+      const { sql, values } = ranSql(tx.$executeRaw, 2)
+      expect(sql).toMatch(/^UPDATE "PantryItem"/)
+      expect(values).toEqual([40, 7, 40])
+      expect(tx.household.create.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.$executeRaw.mock.invocationCallOrder[0],
+      )
+      expect(prisma.household.create).not.toHaveBeenCalled()
+    })
+
     it('makes none for someone in a household already', async () => {
       prisma.household.create.mockRejectedValue(uniqueViolation())
 
@@ -118,6 +138,30 @@ describe('server/household/household-repository', () => {
       prisma.household.create.mockRejectedValue(new Error('database gone'))
 
       await expect(createHousehold(7, '')).rejects.toThrow('database gone')
+    })
+  })
+
+  describe('movePantryIn', () => {
+    it('moves the person’s own pantry into the household, only when the household has none', async () => {
+      await movePantryIn(7, 40, prisma)
+
+      // In turn with adds to their pantry and the household's, which take
+      // these locks
+      expect(ranSql(prisma.$executeRaw, 0)).toEqual({
+        sql: 'SELECT pg_advisory_xact_lock(?::int, ?::int)',
+        values: [7_520_661, 7],
+      })
+      expect(ranSql(prisma.$executeRaw, 1)).toEqual({
+        sql: 'SELECT pg_advisory_xact_lock(?::int, ?::int)',
+        values: [7_520_662, 40],
+      })
+      const { sql, values } = ranSql(prisma.$executeRaw, 2)
+      // A household with a pantry keeps it, and the person's stays theirs,
+      // for if they leave
+      expect(sql).toBe(
+        'UPDATE "PantryItem" SET "userId" = NULL, "householdId" = ? WHERE "userId" = ? AND NOT EXISTS ( SELECT 1 FROM "PantryItem" WHERE "householdId" = ?)',
+      )
+      expect(values).toEqual([40, 7, 40])
     })
   })
 

@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { addedTitle } from './groups'
 import { JustYouTag } from './just-you-tag'
+import { lineId } from './utils'
 import { WaitingTag } from './waiting-tag'
 import { formatAmount } from '@/utils/format-amount'
 import type { ItemRowProps } from './types'
@@ -33,8 +34,10 @@ export function ItemRow({
   return (
     <li className='flex items-center gap-2'>
       <label className='flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-3.5 py-1.5'>
+        {/* Its value says which line it is, for focus to find it */}
         <input
           type='checkbox'
+          value={lineId(item)}
           checked={item.checked}
           disabled={item.adding}
           onChange={() => onToggle(item)}

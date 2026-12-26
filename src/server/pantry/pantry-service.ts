@@ -1,0 +1,189 @@
+import 'server-only'
+import { fromStoredDate, toStoredDate } from '../calendar-day'
+import { firstDayChecked, sortNew, usedSince, usedToday } from './pantry'
+import * as repository from './pantry-repository'
+import { PANTRY_LIMITS as LIMITS } from '@/constants'
+import { listKey } from '@/server/shopping-list'
+import { byName, stillHaveDay } from '@/utils/pantry-items'
+import type { PantryFailure, PlanMeal } from './types'
+import type { PlanScope } from '../household/types'
+import type { PantryAdded, PantryItem, PantryState } from '@/schemas/types'
+
+/** The refusal for an add that would leave more than the pantry keeps. */
+function full(room: number): PantryFailure {
+  const message =
+    room > 0
+      ? `Your pantry has room for ${room} more. Add fewer, or take some out.`
+      : `Your pantry is full (${LIMITS.kept} things). Take some out to add more.`
+  return { error: 'PANTRY_FULL', message, room }
+}
+
+// The key is made from the name on every read, as the list makes its own,
+// so the two pair however the word lists change
+const toPantryItem = ({
+  id,
+  name,
+  seenOn,
+  always,
+}: repository.PantryRow): PantryItem => ({
+  id,
+  name,
+  key: listKey(name),
+  seenOn: fromStoredDate(seenOn),
+  always,
+})
+
+// From A to Z, as the pantry page lists it
+const toState = (
+  scope: PlanScope,
+  rows: repository.PantryRow[],
+): PantryState => ({
+  items: rows.map(row => toPantryItem(row)).toSorted(byName),
+  scope: scope.name,
+})
+
+// A meal as findMealsHad reads it, with its days as calendar days
+const toPlanMeal = ({
+  id,
+  date,
+  cookedOn,
+  recipe,
+}: repository.MealHadRow): PlanMeal => ({
+  id,
+  title: recipe.title,
+  date: fromStoredDate(date),
+  ...(cookedOn && { cookedOn: fromStoredDate(cookedOn) }),
+  ingredients: recipe.ingredients,
+})
+
+/**
+ * The pantry, from A to Z, each thing with the key the list would give it.
+ * A thing that meals had since it was last seen used comes with those
+ * meals, so someone can say whether it's still here. `today` is the
+ * browser's, as only it knows the person's time zone: meals are read on
+ * the pantry's plan, and in a household on the person's own too, from two
+ * weeks before it, but only when something could be flagged: not for an
+ * empty pantry, or one where everything is always here.
+ */
+export async function getPantry(
+  scope: PlanScope,
+  today: string,
+): Promise<PantryState> {
+  const rows = await repository.findItems(scope)
+  const state = toState(scope, rows)
+  if (rows.every(row => row.always)) return state
+
+  const meals = await repository.findMealsHad(
+    scope,
+    toStoredDate(firstDayChecked(today)),
+    toStoredDate(today),
+  )
+  const used = usedSince(
+    state.items,
+    meals.map(meal => toPlanMeal(meal)),
+    today,
+  )
+  return {
+    ...state,
+    items: state.items.map(item => {
+      const usedIn = used.get(item.id)
+      return usedIn ? { ...item, usedIn } : item
+    }),
+  }
+}
+
+/**
+ * Adds things to the pantry, as the person named them, seen on the day
+ * `seenOn`: today for the browser, as only it knows the time zone. Each is
+ * tidied, and added once, always here when `always` says so, as when Undo
+ * puts back something that was. One the pantry has already, by the list's
+ * key, is marked seen that day instead, and keeps its own `always`. Adds
+ * nothing when the new ones would leave more in the pantry than it keeps,
+ * and says how many more it has room for.
+ */
+export function addItems(
+  scope: PlanScope,
+  names: string[],
+  seenOn: string,
+  always = false,
+): Promise<PantryAdded | PantryFailure> {
+  return repository.changePantry(scope, async db => {
+    const items = await repository.findItems(scope, db)
+    const { add, already } = sortNew(names, items)
+    const room = Math.max(0, LIMITS.kept - items.length)
+    if (add.length > room) return full(room)
+
+    const day = toStoredDate(seenOn)
+    if (already.length > 0) {
+      const ids = already.map(item => item.id)
+      await repository.markSeen(scope, ids, day, db)
+    }
+    if (add.length > 0) {
+      await repository.addItems(scope, add, day, always, db)
+    }
+
+    const saved = await repository.findItems(scope, db)
+    return {
+      ...toState(scope, saved),
+      added: add,
+      already: already.map(item => item.name),
+    }
+  })
+}
+
+/**
+ * Takes something out of the pantry. False when it isn't in it. In turn with
+ * adding, so an add can't say it's there while it's being taken out.
+ */
+export function removeItem(scope: PlanScope, id: number) {
+  return repository.changePantry(scope, db =>
+    repository.deleteItem(scope, id, db),
+  )
+}
+
+/**
+ * Marks these things in the pantry as someone said on the day `today`, the
+ * browser's, that they still have them, so the meals that flagged them no
+ * longer do. One that a meal had today used is kept as seen from tomorrow,
+ * so that meal stops flagging it, and the rest as seen today, so a meal
+ * planned for today and not marked cooked still flags them tomorrow
+ * (stillHaveDay). None is kept as seen earlier than it was, so a Still
+ * have sent from a page left open can't undo a later one. Gives how many
+ * of them are in the pantry, whether their day moved or not. In turn with
+ * other changes to it.
+ */
+export function stillHave(scope: PlanScope, ids: number[], today: string) {
+  return repository.changePantry(scope, async db => {
+    const rows = await repository.findItemsById(scope, ids, db)
+    // None of them is here, so there's nothing to keep and no meal to read
+    if (rows.length === 0) return 0
+    // Only meals cooked today, as `since` is today too
+    const day = toStoredDate(today)
+    const meals = await repository.findMealsHad(scope, day, day, db)
+    const used = usedToday(
+      rows.map(row => toPantryItem(row)),
+      meals.map(meal => toPlanMeal(meal)),
+      today,
+    )
+
+    // What's kept as seen today, then from tomorrow: two writes at most
+    for (const usedNow of [false, true]) {
+      const kept = rows
+        .map(({ id }) => id)
+        .filter(id => used.has(id) === usedNow)
+      if (kept.length === 0) continue
+      const seenOn = toStoredDate(stillHaveDay(today, usedNow))
+      await repository.markSeen(scope, kept, seenOn, db)
+    }
+    return rows.length
+  })
+}
+
+/**
+ * Marks something in the pantry always here, as salt is, so meals never
+ * flag it, or not. False when it isn't in the pantry. One write, and no
+ * other change reads `always` to write it, so it needn't wait its turn.
+ */
+export function setAlways(scope: PlanScope, id: number, always: boolean) {
+  return repository.setAlways(scope, id, always)
+}

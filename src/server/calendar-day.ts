@@ -18,3 +18,16 @@ const DAY_MS = 86_400_000
  */
 export const firstDayToCome = (now: Date) =>
   fromStoredDate(new Date(now.getTime() - DAY_MS))
+
+// The earliest day taken from a browser
+const FIRST_BROWSER_DAY = '2000-01-01'
+
+/**
+ * Whether `day` could be a browser's day, or `daysAfter` days after it, at
+ * `now`: from 2000 on, and no later than that, after the server's day in
+ * UTC, plus one, as a browser's day is at most a day ahead of UTC. A
+ * device whose clock is wrong can send any other.
+ */
+export const isBrowserDay = (day: string, now: Date, daysAfter = 0) =>
+  day >= FIRST_BROWSER_DAY &&
+  day <= fromStoredDate(new Date(now.getTime() + (daysAfter + 1) * DAY_MS))

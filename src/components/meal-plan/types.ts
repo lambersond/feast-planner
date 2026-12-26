@@ -1,5 +1,4 @@
 import type { MealGroup, MealTime, UpcomingMeal } from '@/utils/types'
-import type { Ref } from 'react'
 
 /** Takes one recipe of a meal off the plan. */
 export type RemoveMeal = (meal: UpcomingMeal) => void
@@ -34,19 +33,6 @@ export type MealActionsMenuProps = {
   onRemove: RemoveMeal
   /** Layout classes for the button, such as margins. */
   className?: string
-}
-
-export type UndoAlertProps = {
-  /** What was just done; without it, there's nothing to see. */
-  message?: string
-  /** Whether it's being put back right now. */
-  undoing: boolean
-  undoRef: Ref<HTMLButtonElement>
-  /** Puts it back; without it, there's no Undo. */
-  onUndo?: () => void
-  /** Told when a pointer is on the message, and when it leaves. */
-  onPointerOver?: () => void
-  onPointerLeave?: () => void
 }
 
 /** Days before today, from `from` to `to`. */

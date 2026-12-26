@@ -79,11 +79,14 @@ describe('components/responsive-app-bar/tab-bar', () => {
     for (const tab of others) expect(tab).not.toHaveAttribute('aria-current')
   })
 
-  it('keeps Recipes marked on a recipe, which is under it', () => {
-    at('/recipes/7')
+  it.each([
+    ['Recipes', 'a recipe', '/recipes/7'],
+    ['List', 'the pantry', '/pantry'],
+  ])('keeps %s marked on %s, which is under it', (name, _, pathname) => {
+    at(pathname)
     render(<TabBar />)
 
-    expect(screen.getByRole('link', { name: 'Recipes' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name })).toHaveAttribute(
       'aria-current',
       'true',
     )

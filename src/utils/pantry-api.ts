@@ -1,0 +1,94 @@
+import type { PantryAdded, PantryState } from '@/schemas/types'
+
+/** What's said when a change to the pantry fails and the API doesn't say why. */
+export const PANTRY_NOT_SAVED = 'That couldn’t be saved. Try again.'
+
+/** What's said when the pantry can't be loaded and the API doesn't say why. */
+export const PANTRY_NOT_LOADED =
+  'Your pantry couldn’t be loaded. Refresh the page to try again.'
+
+// What went wrong, in the API's words when it says, as when the pantry is
+// full
+async function failure(response: Response | void, fallback: string) {
+  const body = await response?.json().catch(() => {})
+  return new Error(typeof body?.message === 'string' ? body.message : fallback)
+}
+
+/**
+ * The pantry the person uses, their household's when they're in one, from
+ * A to Z, each thing with the key the shopping list gives a line of that
+ * name. `today` is the browser's day, as only it knows the time zone.
+ */
+export async function fetchPantry(today: string): Promise<PantryState> {
+  const response = await fetch(`/api/pantry?today=${today}`, {
+    credentials: 'include',
+  }).catch(() => {})
+
+  if (!response?.ok) {
+    throw await failure(response, PANTRY_NOT_LOADED)
+  }
+  return response.json()
+}
+
+/**
+ * Adds things to the pantry, as the person named them, seen on the day
+ * `seenOn`: today, or on Undo the day the thing put back had, and whether
+ * it was always here, as salt is. Returns the pantry, with what was added
+ * and what it had already. Without a connection, it rejects, as changing
+ * the pantry needs one.
+ */
+export async function addToPantry(
+  names: string[],
+  seenOn: string,
+  always?: boolean,
+): Promise<PantryAdded> {
+  const response = await fetch('/api/pantry/items', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ names, seenOn, always }),
+  }).catch(() => {})
+
+  if (!response?.ok) throw await failure(response, PANTRY_NOT_SAVED)
+  return response.json()
+}
+
+/** Takes something out of the pantry. */
+export async function removeFromPantry(id: number): Promise<void> {
+  const response = await fetch(`/api/pantry/items/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  }).catch(() => {})
+
+  // Already gone, as when someone else in the household took it out, is as
+  // good as taken out
+  if (!response?.ok && response?.status !== 404) {
+    throw await failure(response, PANTRY_NOT_SAVED)
+  }
+}
+
+// Changes things in the pantry at `url` as `change` says
+async function patchPantry(url: string, change: object): Promise<void> {
+  const response = await fetch(url, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(change),
+  }).catch(() => {})
+
+  if (!response?.ok) throw await failure(response, PANTRY_NOT_SAVED)
+}
+
+/**
+ * Marks things in the pantry as the person said `today`, the browser's day,
+ * that they still have them, so the meals that flagged them no longer do.
+ */
+export const stillHave = (ids: number[], today: string) =>
+  patchPantry('/api/pantry/items', { ids, today })
+
+/**
+ * Marks something in the pantry always here, as salt is, so meals that use
+ * it don't flag it, or not.
+ */
+export const setAlways = (id: number, always: boolean) =>
+  patchPantry(`/api/pantry/items/${id}`, { always })

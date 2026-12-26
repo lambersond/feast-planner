@@ -1,10 +1,13 @@
 import { PHOTO_LIMITS, RECIPE_PHOTO_LIMITS } from '@/constants'
 import type { ShrunkPhoto } from './types'
-import type { RecipePhoto } from '@/schemas/recipe-schema'
+import type { PhotoData } from '@/schemas/photo-schema'
 
 /**
- * The longest side AI reads a photo at. Phones take photos far bigger, which
- * would only take longer to send.
+ * The longest side photos of recipes and receipts are sent to AI at. Older
+ * models read no more than this. Newer ones read up to 2576 px, but four
+ * photos that big might not fit in what one read can send, so it stays
+ * unless real photos misread. Phones take photos far bigger, which would
+ * only take longer to send.
  */
 export const PHOTO_SIDE = 1568
 
@@ -104,7 +107,7 @@ export async function shrinkPhoto(
  * A shrunk photo's bytes, to send as they are rather than in base64, or to
  * shrink again to a smaller size.
  */
-export function photoBytes({ type, data }: RecipePhoto) {
+export function photoBytes({ type, data }: PhotoData) {
   const bytes = Uint8Array.from(atob(data), char => char.codePointAt(0) ?? 0)
   return new Blob([bytes], { type })
 }

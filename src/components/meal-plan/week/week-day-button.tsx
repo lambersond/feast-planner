@@ -1,5 +1,6 @@
 import clsx from 'clsx'
-import { dayButtonLabel, dayOfMonth, plannedSlots, shortWeekday } from './utils'
+import { dayButtonLabel, dayOfMonth, plannedSlots } from './utils'
+import { shortWeekday } from '@/utils/meal-schedule'
 import type { WeekDayButtonProps } from './types'
 
 /**

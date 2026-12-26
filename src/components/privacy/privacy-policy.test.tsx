@@ -19,6 +19,7 @@ describe('components/privacy', () => {
       'what-it-keeps',
       'other-sites',
       'photos',
+      'receipts',
       'assistant',
       'your-photos',
       'extension',
@@ -187,7 +188,7 @@ describe('components/privacy', () => {
 
     const keeps = section('What Feast Planner keeps')
     expect(keeps.getByText(/^Your household,/).closest('li')).toHaveTextContent(
-      'its name, who’s in it and who owns it, and the invitations it has sent, with the email address, who sent it and when; and its meal plan, the meals it’s cooked and its shopping list.',
+      'its name, who’s in it and who owns it, and the invitations it has sent, with the email address, who sent it and when; and its meal plan, the meals it’s cooked, its shopping list and its pantry.',
     )
     expect(
       keeps.getByText(/^When you sent each invitation,/).closest('li'),
@@ -596,7 +597,7 @@ describe('components/privacy', () => {
         /^So you can use Feast Planner offline/,
       ),
     ).toHaveTextContent(
-      'So you can use Feast Planner offline, it also keeps copies of what you see on your device: your account’s details, such as your name and email address, your recipes, your meal plan, your shopping list, your household’s details and the photos you’ve seen, and the recipes planned for the week ahead, with their photos, even those you haven’t opened. Changes to your shopping list made offline are kept there too, until they’re sent. They stay on that device. Signing out deletes them, and someone else who signs in on the device never sees them, as they’re deleted first.',
+      'So you can use Feast Planner offline, it also keeps copies of what you see on your device: your account’s details, such as your name and email address, your recipes, your meal plan, your shopping list, your pantry, your household’s details and the photos you’ve seen, and the recipes planned for the week ahead, with their photos, even those you haven’t opened. Changes to your shopping list made offline are kept there too, until they’re sent. They stay on that device. Signing out deletes them, and someone else who signs in on the device never sees them, as they’re deleted first.',
     )
     expect(
       section('Changes').getByText(/began to keep copies of what you see/),
@@ -605,10 +606,9 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, that nothing goes to any AI when writing a recipe with your own assistant', () => {
+  it('says that nothing goes to any AI when writing a recipe with your own assistant, and when that began', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('December 16, 2026')
     const assistant = section('Writing recipes with your own AI assistant')
     expect(
       assistant.getByText(
@@ -626,7 +626,107 @@ describe('components/privacy', () => {
     expect(
       section('Changes').getByText(/writing recipes with your own AI/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, this page began to cover writing recipes with your own AI assistant.`,
+      'On December 16, 2026, this page began to cover writing recipes with your own AI assistant.',
+    )
+  })
+
+  it('says what the pantry keeps, whose it is in a household, when it’s deleted, and when that began', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('What Feast Planner keeps')
+        .getByText(/^What you add\./)
+        .closest('li'),
+    ).toHaveTextContent(
+      'and your pantry: the names of the things you add, and the day someone last said they had each',
+    )
+    expect(
+      section('Households').getByText(/its pantry is the one you use/),
+    ).toHaveTextContent(
+      'While you’re in a household, its pantry is the one you use. When you make a household, or join one whose pantry is empty, your pantry moves into it and stays with the household if you leave. Otherwise your own pantry is kept, and used again if you leave.',
+    )
+    const deleting = section('Keeping and deleting')
+    expect(deleting.getByText(/^What you add is kept/)).toHaveTextContent(
+      'Things in your pantry are kept until you or someone in your household takes them out.',
+    )
+    expect(deleting.getByText(/Leaving a household/)).toHaveTextContent(
+      'A household’s pantry is deleted with the household.',
+    )
+    expect(
+      section('Changes').getByText(/began to keep a pantry/),
+    ).toHaveTextContent(
+      'On December 26, 2026, Feast Planner began to keep a pantry for you, or for your household while you’re in one: the names of the things you have at home, and the day someone last said they had each.',
+    )
+  })
+
+  it('says the pantry keeps whether you always have each thing, and when that began', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('What Feast Planner keeps')
+        .getByText(/^What you add\./)
+        .closest('li'),
+    ).toHaveTextContent(
+      'and the day someone last said they had each, and whether you always have it.',
+    )
+    expect(
+      section('Changes').getByText(/whether you always have/),
+    ).toHaveTextContent(
+      'On December 26, 2026, Feast Planner began to keep whether you always have each thing in your pantry.',
+    )
+  })
+
+  it('says, on the day it changed, where receipt photos go, what they show, what’s kept, and when AI reads are deleted', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('December 26, 2026')
+    const receipts = section('Reading receipts')
+    expect(
+      receipts.getByText(/^When you add things to your pantry/),
+    ).toHaveTextContent(
+      'When you add things to your pantry from a receipt, your browser makes the photo smaller and sends it to Feast Planner’s server. The server sends it to an AI model, through Vercel AI Gateway, to read the food on it.',
+    )
+    // A receipt can carry personal details, so the photos section's
+    // "Nothing about you is sent with it." isn't said here
+    expect(receipts.getByText(/^A receipt can show/)).toHaveTextContent(
+      'A receipt can show the store, the date and time, the last digits of a card, a loyalty number or a name. The AI model gets the whole photo, but is asked for the food names only. You can leave the top and bottom of the receipt out of the photo.',
+    )
+    expect(receipts.queryByText(/Nothing about you/)).not.toBeInTheDocument()
+    expect(receipts.getByText(/^Feast Planner asks Vercel/)).toHaveTextContent(
+      'Feast Planner asks Vercel to send receipt photos only to AI companies that have agreed not to train on them. How long the AI company keeps the photo is up to its own terms and privacy policy.',
+    )
+    expect(
+      receipts.getByText(/^Feast Planner doesn’t keep the photo/),
+    ).toHaveTextContent(
+      'Feast Planner doesn’t keep the photo. It asks the AI for food names only, drops anything that looks like a price, a long number or a web address, and adds to your pantry only the names you tick.',
+    )
+
+    const keeps = section('What Feast Planner keeps')
+    expect(
+      keeps.getByText(/^When AI read a page, photo or receipt/).closest('li'),
+    ).toHaveTextContent(
+      'When AI read a page, photo or receipt for you, to keep to the daily limits. These times are deleted within two days.',
+    )
+    expect(keeps.getByText(/^It’s used only to run/)).toHaveTextContent(
+      'read recipes from the pages and photos you give it, read the receipts you add to your pantry,',
+    )
+    // Receipt photos aren't kept
+    const whoElse = section('Who else handles it')
+    expect(whoElse.getByText(/hosts Feast Planner/)).toHaveTextContent(
+      'which hosts Feast Planner and keeps the photos you add to recipes,',
+    )
+    expect(whoElse.getByText(/through Vercel AI Gateway/)).toHaveTextContent(
+      'which get a page’s address and text, or the photos of recipes and receipts you add, as above.',
+    )
+    expect(
+      section('Keeping and deleting').getByText(/^What you add is kept/),
+    ).toHaveTextContent(
+      'The times AI read something for you are deleted within two days.',
+    )
+    expect(
+      section('Changes').getByText(/began to send the receipt photos/),
+    ).toHaveTextContent(
+      'On December 26, 2026, Feast Planner began to send the receipt photos you add to an AI model, through Vercel AI Gateway, to read the food on them. It doesn’t keep the photos.',
     )
   })
 

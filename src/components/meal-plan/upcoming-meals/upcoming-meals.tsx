@@ -1,7 +1,6 @@
 import { CalendarPlus, ShoppingCart } from 'lucide-react'
 import Link from 'next/link'
 import { useMealsToMark } from '../hooks/use-past-meals'
-import { UndoAlert } from '../undo-alert'
 import { isLoading } from '../utils/status'
 import { ComingUp } from './coming-up'
 import { MealsToMark } from './meals-to-mark'
@@ -9,7 +8,7 @@ import { NextMealCards } from './next-meal-cards'
 import { NothingPlanned } from './nothing-planned'
 import { useUpcomingActions } from './use-upcoming-actions'
 import { upcomingAgenda } from './utils'
-import { Alert, buttonStyles, LogoLoader } from '@/components/common'
+import { Alert, buttonStyles, LogoLoader, UndoAlert } from '@/components/common'
 import {
   planOwner,
   PlanScopeLoading,

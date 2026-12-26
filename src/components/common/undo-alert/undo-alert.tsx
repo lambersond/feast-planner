@@ -1,5 +1,6 @@
 import { Undo2 } from 'lucide-react'
-import { Alert, Button } from '@/components/common'
+import { Alert } from '../alert'
+import { Button } from '../button'
 import type { UndoAlertProps } from './types'
 
 /**
@@ -33,7 +34,6 @@ export function UndoAlert({
               <Button
                 ref={undoRef}
                 variant='secondary'
-                size='sm'
                 icon={Undo2}
                 loading={undoing}
                 onClick={onUndo}

@@ -65,8 +65,10 @@ export function PrivacyPolicy() {
             from a site, who shared each one that’s a copy someone shared with
             you, and the photos you add to them; the recipes you save; drafts of
             recipes the extension added that are missing something; your meal
-            plan and the meals you’ve cooked; and your shopping list, with the
-            things you add to it and what you’ve checked off.
+            plan and the meals you’ve cooked; your shopping list, with the
+            things you add to it and what you’ve checked off; and your pantry:
+            the names of the things you add, and the day someone last said they
+            had each, and whether you always have it.
           </li>
           <li>
             <b>The recipe pages you send with the extension or the bookmark:</b>{' '}
@@ -85,8 +87,8 @@ export function PrivacyPolicy() {
             says.
           </li>
           <li>
-            <b>How many pages and photos AI read for you each day,</b> to keep
-            to a daily limit.
+            <b>When AI read a page, photo or receipt for you,</b> to keep to the
+            daily limits. These times are deleted within two days.
           </li>
           <li>
             <b>When you added each photo, and its size,</b> to keep to the
@@ -96,7 +98,7 @@ export function PrivacyPolicy() {
             <b>Your household,</b> if you make or join one: its name, who’s in
             it and who owns it, and the invitations it has sent, with the email
             address, who sent it and when; and its meal plan, the meals it’s
-            cooked and its shopping list.
+            cooked, its shopping list and its pantry.
           </li>
           <li>
             <b>Notices about your household’s meal plan,</b> when another member
@@ -125,8 +127,9 @@ export function PrivacyPolicy() {
         <p>
           It’s used only to run Feast Planner for you: to show your recipes,
           plan your meals, make your shopping list, read recipes from the pages
-          and photos you give it, keep your household and what it shares, and
-          send the notifications you turn on.
+          and photos you give it, read the receipts you add to your pantry, keep
+          your household and what it shares, and send the notifications you turn
+          on.
         </p>
       </Section>
 
@@ -181,6 +184,33 @@ export function PrivacyPolicy() {
             Feast Planner doesn’t keep the photo, unless you choose it as the
             recipe’s photo. Reading it only fills in the recipe for you to
             check, and Feast Planner keeps the recipe once you save it.
+          </li>
+        </List>
+      </Section>
+
+      <Section id='receipts' title='Reading receipts'>
+        <List>
+          <li>
+            When you add things to your pantry from a receipt, your browser
+            makes the photo smaller and sends it to Feast Planner’s server. The
+            server sends it to an AI model, through Vercel AI Gateway, to read
+            the food on it.
+          </li>
+          <li>
+            A receipt can show the store, the date and time, the last digits of
+            a card, a loyalty number or a name. The AI model gets the whole
+            photo, but is asked for the food names only. You can leave the top
+            and bottom of the receipt out of the photo.
+          </li>
+          <li>
+            Feast Planner asks Vercel to send receipt photos only to AI
+            companies that have agreed not to train on them. How long the AI
+            company keeps the photo is up to its own terms and privacy policy.
+          </li>
+          <li>
+            Feast Planner doesn’t keep the photo. It asks the AI for food names
+            only, drops anything that looks like a price, a long number or a web
+            address, and adds to your pantry only the names you tick.
           </li>
         </List>
       </Section>
@@ -403,6 +433,12 @@ export function PrivacyPolicy() {
             cooked meals and shopping list stay yours: nobody else sees them.
           </li>
           <li>
+            While you’re in a household, its pantry is the one you use. When you
+            make a household, or join one whose pantry is empty, your pantry
+            moves into it and stays with the household if you leave. Otherwise
+            your own pantry is kept, and used again if you leave.
+          </li>
+          <li>
             When you leave a household, or are taken out of it, your recipes go
             with you. The household stops seeing them, and upcoming meals made
             with them come off its plan, while the meals it’s cooked with them
@@ -544,12 +580,12 @@ export function PrivacyPolicy() {
           So you can use Feast Planner offline, it also keeps copies of what you
           see on your device: your account’s details, such as your name and
           email address, your recipes, your meal plan, your shopping list, your
-          household’s details and the photos you’ve seen, and the recipes
-          planned for the week ahead, with their photos, even those you haven’t
-          opened. Changes to your shopping list made offline are kept there too,
-          until they’re sent. They stay on that device. Signing out deletes
-          them, and someone else who signs in on the device never sees them, as
-          they’re deleted first.
+          pantry, your household’s details and the photos you’ve seen, and the
+          recipes planned for the week ahead, with their photos, even those you
+          haven’t opened. Changes to your shopping list made offline are kept
+          there too, until they’re sent. They stay on that device. Signing out
+          deletes them, and someone else who signs in on the device never sees
+          them, as they’re deleted first.
         </p>
         <p>
           Installing Feast Planner as an app is done by your browser, and sends
@@ -572,11 +608,12 @@ export function PrivacyPolicy() {
           </li>
           <li>
             <b>Vercel</b>, which hosts Feast Planner and keeps the photos you
-            add, and the service that stores its database.
+            add to recipes, and the service that stores its database.
           </li>
           <li>
             <b>AI models</b>, through Vercel AI Gateway, which get a page’s
-            address and text, or the photos you add, as above.
+            address and text, or the photos of recipes and receipts you add, as
+            above.
           </li>
           <li>
             <b>The sites you import from</b>, which see Feast Planner’s server
@@ -606,10 +643,12 @@ export function PrivacyPolicy() {
           ingredients and steps, and takes it off every plan it’s on, your
           household’s included. Things you add to your shopping list are kept
           until you remove them, or, once checked off, until your next shop.
-          Removing or replacing a recipe’s photo, or deleting the recipe,
-          deletes the photo within two days, and usually straight away. To
-          delete your account and everything in it, including your photos, email{' '}
-          <Email />.
+          Things in your pantry are kept until you or someone in your household
+          takes them out. The times AI read something for you are deleted within
+          two days. Removing or replacing a recipe’s photo, or deleting the
+          recipe, deletes the photo within two days, and usually straight away.
+          To delete your account and everything in it, including your photos,
+          email <Email />.
         </p>
         <p>
           Notices about your household’s meal plan are kept for you: your newest
@@ -622,7 +661,8 @@ export function PrivacyPolicy() {
         <p>
           Leaving a household takes you out of it, and its owner can take anyone
           else out. When the last person leaves, the household is deleted, with
-          its invitations, meal plan, cooked meals and shopping list.
+          its invitations, meal plan, cooked meals and shopping list. A
+          household’s pantry is deleted with the household.
         </p>
         <p>
           The links you make to share a copy of a recipe are deleted, with the
@@ -715,7 +755,22 @@ export function PrivacyPolicy() {
           list made offline once you’re connected again.
         </p>
         <p>
-          {`On ${POLICY_DATE}, this page began to cover writing recipes with your own AI assistant.`}
+          On December 16, 2026, this page began to cover writing recipes with
+          your own AI assistant.
+        </p>
+        <p>
+          On December 26, 2026, Feast Planner began to keep a pantry for you, or
+          for your household while you’re in one: the names of the things you
+          have at home, and the day someone last said they had each.
+        </p>
+        <p>
+          On December 26, 2026, Feast Planner began to keep whether you always
+          have each thing in your pantry.
+        </p>
+        <p>
+          On December 26, 2026, Feast Planner began to send the receipt photos
+          you add to an AI model, through Vercel AI Gateway, to read the food on
+          them. It doesn’t keep the photos.
         </p>
       </Section>
 

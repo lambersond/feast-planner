@@ -4,14 +4,13 @@ import { CalendarPlus, History } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { usePastMeals } from '../hooks/use-past-meals'
-import { UndoAlert } from '../undo-alert'
 import { isLoading } from '../utils/status'
 import { DishMenuHint, useDishMenuOpened } from './dish-menu'
 import { useWeekActions } from './use-week-actions'
 import { getsDishMenu, nextMeal, weekMeals, weekOf, weekSummary } from './utils'
 import { WeekNav } from './week-nav'
 import { WeekView } from './week-view'
-import { Alert, buttonStyles, LogoLoader } from '@/components/common'
+import { Alert, buttonStyles, LogoLoader, UndoAlert } from '@/components/common'
 import {
   planOwner,
   PlanScopeLoading,

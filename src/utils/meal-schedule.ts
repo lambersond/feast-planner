@@ -160,7 +160,7 @@ export function openMealTimes(
 }
 
 const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' })
-const shortWeekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' })
+const shortDay = new Intl.DateTimeFormat('en-US', { weekday: 'short' })
 const monthDay = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
@@ -172,6 +172,9 @@ function relativeDay(date: string, now: Date) {
   if (days === 1) return 'Tomorrow'
 }
 
+/** The day of the week a day falls on, such as "Mon". */
+export const shortWeekday = (date: string) => shortDay.format(fromDateKey(date))
+
 /** Such as "Oct 12". */
 export function shortDate(date: string) {
   return monthDay.format(fromDateKey(date))
@@ -182,7 +185,7 @@ export function shortDate(date: string) {
  * someone whose today isn't known.
  */
 export function dateLabel(date: string) {
-  return `${shortWeekday.format(fromDateKey(date))}, ${shortDate(date)}`
+  return `${shortWeekday(date)}, ${shortDate(date)}`
 }
 
 /**
@@ -190,8 +193,7 @@ export function dateLabel(date: string) {
  * as "Dinner, Tue Nov 25".
  */
 export function mealTitle({ date, slot }: MealTime) {
-  const day = shortWeekday.format(fromDateKey(date))
-  return `${SLOT_LABELS[slot]}, ${day} ${shortDate(date)}`
+  return `${SLOT_LABELS[slot]}, ${shortWeekday(date)} ${shortDate(date)}`
 }
 
 /** "Today", "Tomorrow", or the day of the week, such as "Monday". */

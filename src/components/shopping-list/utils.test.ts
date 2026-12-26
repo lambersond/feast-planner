@@ -1,15 +1,28 @@
 import {
+  leftOffText,
   listText,
   listView,
   putBack,
+  toPutAway,
   withAdded,
   withItems,
+  withLastPantry,
   withMade,
   without,
 } from './utils'
-import type { ListItem, ListPart, LoadedLists, ShownLists } from './types'
+import type {
+  AtHomeRow,
+  ListItem,
+  ListPart,
+  LoadedLists,
+  ShownLists,
+} from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { ShoppingList, ShoppingListItem } from '@/schemas/types'
+import type {
+  PantryState,
+  ShoppingList,
+  ShoppingListItem,
+} from '@/schemas/types'
 import type { MealTime } from '@/utils/types'
 
 const NOW = new Date('2026-10-12T09:00:00')
@@ -88,6 +101,16 @@ const ready = (key: string, lists: ShownLists): LoadedLists => ({
   status: 'ready',
   lists,
 })
+
+// What the pantry has of the lines given, a row each, as the rows of what's
+// at home are made, each line of its list out of a household
+const atHome = (...lines: ShoppingListItem[]): AtHomeRow[] =>
+  lines.map(line => ({
+    key: line.key,
+    name: line.name,
+    lines: [{ ...line, scope: 'me', own: false }],
+    pantryIds: [line.id],
+  }))
 
 describe('components/shopping-list/utils', () => {
   describe('what the list shows', () => {
@@ -336,6 +359,152 @@ describe('components/shopping-list/utils', () => {
       expect(listText(listView(parts, 'meal', NOW))).toBe(
         'Dinner tomorrow\nOnions\n\nDinner tomorrow · Just you\nOnions (just you)',
       )
+    })
+  })
+
+  describe('what the pantry has, at home', () => {
+    const breakfast: MealTime = { date: '2026-10-13', slot: 'breakfast' }
+    const eggs = grouped(1, false, 'Eggs', breakfast)
+    const rice = grouped(2, false, 'Rice')
+    const parts = [theirs(listOf(2, eggs, rice, added(3, 'Foil')))]
+
+    it('leaves it out of what’s to buy, what’s counted and what’s copied', () => {
+      const view = listView(parts, 'item', NOW, atHome(eggs))
+
+      expect(rows(view.toBuy)).toEqual(['Foil', 'Rice'])
+      expect(view.atHome.map(({ name }) => name)).toEqual(['Eggs'])
+      expect(view.total).toBe(2)
+      expect(listText(view)).toBe('Foil\nRice')
+    })
+
+    it('leaves it out of the groups, and a meal of only what’s at home with it', () => {
+      const view = listView(parts, 'meal', NOW, atHome(eggs))
+
+      expect(
+        view.groups?.map(({ title, rows }) => [
+          title,
+          ...rows.map(({ item }) => item.name),
+        ]),
+      ).toEqual([
+        ['Added by you', 'Foil'],
+        ['Dinner tomorrow', 'Rice'],
+      ])
+      expect(listText(view)).toBe('Added by you\nFoil\n\nDinner tomorrow\nRice')
+    })
+
+    it.each([
+      [
+        'all at home',
+        [rice],
+        {
+          empty: false,
+          noIngredients: false,
+          total: 0,
+          gotEverything: false,
+          allAtHome: true,
+        },
+      ],
+      [
+        'all at home or checked off',
+        [rice, grouped(3, true)],
+        { total: 1, gotEverything: true, allAtHome: false },
+      ],
+    ])('says what a list %s is', (_, items, view) => {
+      expect(
+        listView([theirs(listOf(1, ...items))], 'item', NOW, atHome(rice)),
+      ).toMatchObject(view)
+    })
+
+    it.each([
+      [1, '1 thing is left off because it’s in your pantry.'],
+      [4, '4 things are left off because they’re in your pantry.'],
+    ])('says %i left off', (count, said) => {
+      expect(leftOffText(count)).toBe(said)
+    })
+
+    it('keeps the pantry shown when catching up couldn’t load it, or it changed meanwhile', () => {
+      const me = { list: listOf(1, rice), planned: 1, changed: false }
+      const pantry: PantryState = {
+        items: [{ id: 9, name: 'Rice', key: 'rice', seenOn: '2026-10-01' }],
+        scope: 'me',
+      }
+      const failed: ShownLists = { me, pantryFailed: true }
+      const loaded: ShownLists = { me, pantry: { ...pantry, items: [] } }
+
+      expect(withLastPantry(failed, ready('0', { me, pantry }))).toEqual({
+        me,
+        pantry,
+      })
+      // There's none shown to keep
+      expect(withLastPantry(failed, ready('0', failed))).toBe(failed)
+      expect(withLastPantry(failed, { key: '0', status: 'loading' })).toBe(
+        failed,
+      )
+      // One that loaded shows as it is now, unless it was changed here
+      // while it loaded
+      expect(withLastPantry(loaded, ready('0', { me, pantry }))).toBe(loaded)
+      expect(withLastPantry(loaded, ready('0', { me, pantry }), true)).toEqual({
+        me,
+        pantry,
+      })
+    })
+  })
+
+  describe('what to put in the pantry after a shop', () => {
+    const ticked = (id: number, name: string) =>
+      item(id, { name, checked: true })
+    // Onions ticked on both lists, and Fresh, which has no key
+    const shopped = [
+      shared(
+        listOf(
+          1,
+          ticked(1, 'Rice'),
+          onions(2, '2', true),
+          item(3, { name: 'Eggs' }),
+          added(4, 'Foil', true),
+          item(5, { name: 'Fresh', key: '', checked: true }),
+        ),
+      ),
+      own(listOf(1, onions(21, '1', true), ticked(22, 'Basil'))),
+    ]
+    const unticked = [theirs(listOf(1, item(1, { name: 'Rice' })))]
+
+    it.each<[string, ListPart[], string[], string[], string[]]>([
+      [
+        'what’s ticked, once a key, as the household’s list names it, A to Z',
+        shopped,
+        [],
+        [],
+        ['Basil', 'Foil', 'Onions', 'Rice'],
+      ],
+      [
+        'what’s ticked but for what the pantry has',
+        shopped,
+        ['rice', 'onions'],
+        [],
+        ['Basil', 'Foil'],
+      ],
+      [
+        'what’s ticked but for what was offered',
+        shopped,
+        [],
+        ['basil', 'foil'],
+        ['Onions', 'Rice'],
+      ],
+      ['nothing, with nothing ticked', unticked, [], [], []],
+      [
+        'nothing named at more length than the pantry keeps',
+        [theirs(listOf(1, ticked(1, 'Chicken thighs'.padEnd(81, 'x'))))],
+        [],
+        [],
+        [],
+      ],
+    ])('lists %s', (_, parts, pantryKeys, offered, names) => {
+      expect(
+        toPutAway(parts, new Set(pantryKeys), new Set(offered)).map(
+          ({ name }) => name,
+        ),
+      ).toEqual(names)
     })
   })
 

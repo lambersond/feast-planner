@@ -1,10 +1,7 @@
-import { useId, useRef } from 'react'
-import { Camera, ImagePlus, PencilLine } from 'lucide-react'
-import { PhotoList } from './photo-list'
+import { useId } from 'react'
+import { PencilLine } from 'lucide-react'
 import { usePhotoImport } from './use-photo-import'
-import { photosPhrase, photosReady } from './utils'
-import { Alert, Button } from '@/components/common'
-import { PHOTO_LIMITS } from '@/constants'
+import { Alert, Button, PhotoPicker, photosPhrase } from '@/components/common'
 import type { PhotoImportProps } from './types'
 
 /**
@@ -22,12 +19,8 @@ export function PhotoImport({
   onReading,
 }: Readonly<PhotoImportProps>) {
   const headingId = useId()
-  const camera = useRef<HTMLInputElement>(null)
-  const library = useRef<HTMLInputElement>(null)
   const { photos, preparing, reading, error, add, remove, read } =
     usePhotoImport({ onImported, onReading })
-  const room = photos.length < PHOTO_LIMITS.count
-  const busy = disabled || preparing || reading
 
   return (
     <section aria-labelledby={headingId} className='flex flex-col gap-3'>
@@ -41,54 +34,13 @@ export function PhotoImport({
         </p>
       </div>
 
-      {photos.length > 0 && (
-        <PhotoList photos={photos} disabled={busy} onRemove={remove} />
-      )}
-
-      <div className='flex flex-wrap gap-2'>
-        {/* Only phones and tablets have a camera to open straight away. A
-            media query, so it wins over the button's own inline-flex. */}
-        {room && (
-          <Button
-            variant='secondary'
-            icon={Camera}
-            disabled={busy}
-            onClick={() => camera.current?.click()}
-            className='not-pointer-coarse:hidden'
-          >
-            {photos.length > 0 ? 'Take another' : 'Take a photo'}
-          </Button>
-        )}
-        {room && (
-          <Button
-            variant='secondary'
-            icon={ImagePlus}
-            disabled={busy}
-            loading={preparing}
-            onClick={() => library.current?.click()}
-          >
-            {photos.length > 0 ? 'Add a photo' : 'Choose photos'}
-          </Button>
-        )}
-      </div>
-      {/* Opened by the buttons above, so hidden from everyone */}
-      <input
-        ref={camera}
-        type='file'
-        accept='image/*'
-        capture='environment'
-        aria-label='Take a photo of the recipe'
-        onChange={add}
-        className='hidden'
-      />
-      <input
-        ref={library}
-        type='file'
-        accept='image/*'
-        multiple
-        aria-label='Choose photos of the recipe'
-        onChange={add}
-        className='hidden'
+      <PhotoPicker
+        photos={photos}
+        preparing={preparing}
+        disabled={disabled || reading}
+        onAdd={add}
+        onRemove={remove}
+        subject='the recipe'
       />
 
       {photos.length > 0 && (
@@ -104,9 +56,6 @@ export function PhotoImport({
             : `Read recipe from ${photosPhrase(photos.length)}`}
         </Button>
       )}
-      <p aria-live='polite' className='sr-only'>
-        {photos.length > 0 && photosReady(photos.length)}
-      </p>
       {reading && (
         <p className='text-sm text-text-secondary'>
           Reading the photo. This can take up to a minute.

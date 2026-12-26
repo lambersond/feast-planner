@@ -1,10 +1,14 @@
+import type { TickRow } from '@/components/common'
 import type { PlanScopeName } from '@/schemas/household-schema'
 import type {
+  PantryItem,
+  PantryState,
+  PantryUse,
   ShoppingList,
   ShoppingListItem,
   ShoppingListState,
 } from '@/schemas/types'
-import type { ReactNode, RefObject } from 'react'
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 
 /** How the list is laid out: each item once, A to Z, or by meal or dish. */
 export type Grouping = 'item' | 'meal' | 'dish'
@@ -59,6 +63,10 @@ export type SavedList = { list: ShoppingList; scope: PlanScopeName }
 export type ShownLists = Partial<Record<PlanScopeName, ShoppingListState>> & {
   /** The one that couldn't be loaded, while the other could. */
   failed?: PlanScopeName
+  /** The pantry the person uses, which the lists leave things off for. */
+  pantry?: PantryState
+  /** The pantry couldn't be loaded, so nothing's left off. */
+  pantryFailed?: true
 }
 
 /** The lists shown, as they load. */
@@ -90,13 +98,36 @@ export type ListHeading = {
 /** A change to the list's items, made to them as they are by then. */
 export type ItemsChange = (items: ShoppingListItem[]) => ShoppingListItem[]
 
+/**
+ * Something the pantry has that the lists need from recipes, so it's left
+ * off what's to buy: once, however many of the lists need it.
+ */
+export type AtHomeRow = {
+  /** The key the lists and the pantry both give it. */
+  key: string
+  /** As the household's list names it, or the person's own without it. */
+  name: string
+  /** The lines of the lists it is, the household's first. */
+  lines: ListItem[]
+  /** The pantry's things it matched, which Buy it takes out. */
+  pantryIds: number[]
+  /**
+   * The meals that used it since anyone last said the pantry had it, the
+   * latest first, so someone can say whether it still does. Only when
+   * there are some.
+   */
+  usedIn?: PantryUse[]
+}
+
 /** What the list shows, worked out from it and how it's grouped. */
 export type ListView = {
-  /** What's left to buy, A to Z. */
+  /** What's left to buy, A to Z, but for what's at home. */
   toBuy: ListItem[]
   /** What's been checked off, A to Z. */
   done: ListItem[]
-  /** How many things are on the lists, checked off or not. */
+  /** What's left off as the pantry has it, A to Z. */
+  atHome: AtHomeRow[]
+  /** How many things are on the lists, checked off or not, but at home. */
   total: number
   /** Whether any of it is from recipes, so there's something to group by. */
   fromRecipes: boolean
@@ -110,8 +141,13 @@ export type ListView = {
   groups?: ListGroup[]
   /** Shown A to Z, with what's checked off tucked away under it. */
   aToZ: boolean
-  /** Everything on the list is checked off. */
+  /**
+   * Everything on the list is checked off or at home, and something's
+   * checked off.
+   */
   gotEverything: boolean
+  /** Nothing's checked off, and everything on the list is at home. */
+  allAtHome: boolean
 }
 
 /**
@@ -171,10 +207,124 @@ export type GroupingChoiceProps = {
 
 export type ListHeaderProps = {
   heading: ListHeading
-  view: Pick<ListView, 'toBuy' | 'done' | 'total'>
+  view: Pick<ListView, 'toBuy' | 'done' | 'total' | 'atHome'>
   copied: boolean
   onCopy: VoidFunction
 }
+
+/** Moves what's at home to what's to buy, from the button that did. */
+export type OnBuyIt = (row: AtHomeRow, button: HTMLButtonElement) => void
+
+/** Says what's at home is still there, so meals no longer flag it. */
+export type OnStillHave = (row: AtHomeRow) => Promise<void>
+
+/** What Buy it and Still have are given of the page. */
+/** Sends a change, counting it as it starts and once it's settled. */
+export type CountChange = <T>(change: Promise<T>) => Promise<T>
+
+export type BuyItOptions = {
+  /** The pantry shown, whose things Buy it takes out. */
+  pantry?: PantryState
+  /** The browser's day, which Still have says the pantry had it on. */
+  today: string
+  setLoaded: Dispatch<SetStateAction<LoadedLists>>
+  /** Has the lists and the pantry load again once changes settle. */
+  catchUp: VoidFunction
+  /** Sends a change to the pantry, so lists loading meanwhile keep it. */
+  countChange: CountChange
+  /** The page, where focus finds the rows. */
+  page: RefObject<HTMLDivElement | null>
+}
+
+/** What Buy it last took out of the pantry, which Undo puts back. */
+export type Bought = {
+  /** The row's key, for focus to find it once it's back. */
+  key: string
+  /** What's said of it. */
+  message: string
+  /** The pantry's things as they were, so they go back with their own day. */
+  taken: PantryItem[]
+  /** Whether taking them out was saved, once it's known. */
+  saved: Promise<boolean>
+}
+
+export type AtHomeSectionProps = {
+  /** What meals used first, then A to Z. */
+  rows: AtHomeRow[]
+  today: string
+  onBuyIt: OnBuyIt
+  onStillHave: OnStillHave
+}
+
+export type AtHomeRowProps = {
+  row: AtHomeRow
+  today: string
+  onBuyIt: OnBuyIt
+  onStillHave: OnStillHave
+}
+
+/**
+ * Something ticked on the lists that the pantry doesn't have, to put in it
+ * after a shop: once, however many lines of the lists it is.
+ */
+export type PutAwayItem = {
+  /** The key the lists and the pantry both give it. */
+  key: string
+  /** As the household's list names it, or the person's own without it. */
+  name: string
+}
+
+/** What Put in pantry is given of the page. */
+export type PutAwayOptions = {
+  /** The lists shown, as one, with what's ticked on them. */
+  parts: ListPart[]
+  /** The pantry shown, which what's put away goes in. */
+  pantry?: PantryState
+  /** Whether every list loaded, so what's ticked on them is all known. */
+  settled: boolean
+  today: string
+  /** Has the lists and the pantry load again once changes settle. */
+  catchUp: VoidFunction
+  /** The page, where focus finds the rows. */
+  page: RefObject<HTMLDivElement | null>
+  /** The toggle of what's checked off, when it shows. */
+  doneToggle: RefObject<HTMLButtonElement | null>
+}
+
+/**
+ * Put in pantry, after a shop: whether its card offers it, the panel to
+ * tick what to keep and add it, and what the add did.
+ */
+export type PutAwayState = {
+  /** Whether the card shows, offering it. */
+  offering: boolean
+  /** Whether the panel's open. */
+  open: boolean
+  /** What the panel lists to tick, as it was when it opened. */
+  rows: TickRow[]
+  /** The keys of the rows ticked. */
+  ticked: string[]
+  allTicked: boolean
+  /** Whether what's ticked is being added. */
+  saving: boolean
+  /** Why it couldn't be added, said in the panel. */
+  error?: string
+  /** What the last add did. */
+  said?: string
+  /**
+   * Where focus goes once it's said, when the button that opened the panel
+   * went with the card.
+   */
+  saidRef: RefObject<HTMLParagraphElement | null>
+  openPanel: VoidFunction
+  notNow: VoidFunction
+  toggle: (key: string) => void
+  tickAll: VoidFunction
+  add: () => Promise<void>
+  close: VoidFunction
+}
+
+export type PutAwayProps = { putAway: PutAwayState }
 
 export type ListProgressProps = {
   /** How many are checked off. */

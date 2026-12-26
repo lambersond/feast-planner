@@ -1,8 +1,12 @@
 import type { AppBarItem, Page } from './sections/types'
 import type { MealPageFrom } from '@/utils/types'
 
-// Pages that belong under a tab, though the tab doesn't lead to them
-const WITHIN: Partial<Record<Page, string>> = { 'my-recipes': '/recipes/' }
+// Pages that belong under a tab, though the tab doesn't lead to them, as
+// the pantry, which the shopping list leads to
+const WITHIN: Partial<Record<Page, string>> = {
+  'my-recipes': '/recipes/',
+  'shopping-list': '/pantry',
+}
 
 // A meal's page belongs under the tab it was opened from
 const MEAL_PAGES = '/meals/'

@@ -1,7 +1,8 @@
 import 'server-only'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
-import type { AiRecipe, RecipePhoto } from './types'
+import type { AiRecipe } from './types'
+import type { PhotoData } from '@/schemas/photo-schema'
 
 // The model answers within this, so the import fits its time limit
 const AI_TIMEOUT_MS = 25_000
@@ -157,7 +158,7 @@ export async function readRecipeWithAi(
  * model can't be reached or gives no answer. The photos aren't kept.
  */
 export async function readRecipeFromPhotos(
-  photos: RecipePhoto[],
+  photos: PhotoData[],
   model: string,
 ): Promise<AiRecipe | undefined> {
   if (photos.length === 0) return

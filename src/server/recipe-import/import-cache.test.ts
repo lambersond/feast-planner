@@ -1,12 +1,6 @@
 /** @jest-environment node */
 import { mockDeep, mockReset } from 'jest-mock-extended'
-import {
-  addImportUrls,
-  countAiReads,
-  findImport,
-  recordAiRead,
-  saveImport,
-} from './import-cache'
+import { addImportUrls, findImport, saveImport } from './import-cache'
 import prismaClient from '@/lib/prisma'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 import type { PrismaClient } from '@prisma/client'
@@ -330,21 +324,6 @@ describe('server/recipe-import/import-cache', () => {
       await addImportUrls(found, [URL_A])
 
       expect(prisma.recipeImport.update).not.toHaveBeenCalled()
-    })
-  })
-
-  it('counts and records AI reads for a person', async () => {
-    prisma.aiPageRead.count.mockResolvedValue(4)
-    const since = new Date('2026-10-09T12:00:00Z')
-
-    await expect(countAiReads(7, since)).resolves.toBe(4)
-    await recordAiRead(7)
-
-    expect(prisma.aiPageRead.count).toHaveBeenCalledWith({
-      where: { userId: 7, createdAt: { gte: since } },
-    })
-    expect(prisma.aiPageRead.create).toHaveBeenCalledWith({
-      data: { userId: 7 },
     })
   })
 })

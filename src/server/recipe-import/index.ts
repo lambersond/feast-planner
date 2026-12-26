@@ -3,9 +3,4 @@ export {
   importPhotosFor,
   importRecipeFor,
 } from './import-for-user'
-export type {
-  AiProblemCode,
-  BrowserPage,
-  ImportResult,
-  RecipePhoto,
-} from './types'
+export type { AiProblemCode, BrowserPage, ImportResult } from './types'

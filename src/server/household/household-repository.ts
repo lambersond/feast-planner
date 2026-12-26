@@ -1,4 +1,5 @@
 import 'server-only'
+import { PANTRY_LOCKS } from '../constants'
 import { isUniqueViolation } from '../db-errors'
 import prisma from '@/lib/prisma'
 import type { Db } from '../types'
@@ -133,14 +134,43 @@ export async function findMembers(householdId: number, db: Db = prisma) {
 }
 
 /**
- * Makes a household with someone as its first member, and so its owner.
- * Undefined when they're in one already.
+ * Moves someone's own pantry into a household that has none, so it's the
+ * one the household uses. A household that has a pantry keeps it, and theirs
+ * stays aside for if they leave. It takes both pantries' locks first, in
+ * `db`'s transaction, so an add to either that's under way is in, and seen,
+ * before it moves anything. A change to a pantry takes only that pantry's
+ * lock, and nothing takes a household's own lock after a pantry's, so none
+ * of these can wait on each other. In SQL, as Prisma empties a column only
+ * when given null, which this project doesn't write.
+ */
+export async function movePantryIn(
+  userId: number,
+  householdId: number,
+  db: Db,
+) {
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(${PANTRY_LOCKS.own}::int, ${userId}::int)`
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(${PANTRY_LOCKS.household}::int, ${householdId}::int)`
+  await db.$executeRaw`
+    UPDATE "PantryItem" SET "userId" = NULL, "householdId" = ${householdId}
+    WHERE "userId" = ${userId}
+      AND NOT EXISTS (
+        SELECT 1 FROM "PantryItem" WHERE "householdId" = ${householdId})`
+}
+
+/**
+ * Makes a household with someone as its first member, and so its owner,
+ * moving their pantry into it in the same transaction, so it's never out of
+ * sight. Undefined when they're in one already.
  */
 export async function createHousehold(userId: number, name: string) {
   try {
-    return await prisma.household.create({
-      data: { name, members: { create: { userId } } },
-      select: { id: true },
+    return await prisma.$transaction(async tx => {
+      const household = await tx.household.create({
+        data: { name, members: { create: { userId } } },
+        select: { id: true },
+      })
+      await movePantryIn(userId, household.id, tx)
+      return household
     })
   } catch (error) {
     if (isUniqueViolation(error)) return

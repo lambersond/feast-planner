@@ -1,12 +1,6 @@
 /** @jest-environment node */
 import { readRecipeFromPhotos, readRecipeWithAi } from './ai-reader'
-import {
-  addImportUrls,
-  countAiReads,
-  findImport,
-  recordAiRead,
-  saveImport,
-} from './import-cache'
+import { addImportUrls, findImport, saveImport } from './import-cache'
 import {
   importPageFor,
   importPhotosFor,
@@ -14,6 +8,7 @@ import {
 } from './import-for-user'
 import { importRecipe, photoImport } from './import-recipe'
 import { AI_READS_PER_DAY } from '@/constants'
+import { startAiRead } from '@/server/ai/ai-reads'
 import type { ImportOptions } from './types'
 
 jest.mock('server-only', () => ({}))
@@ -23,11 +18,11 @@ jest.mock('./ai-reader', () => ({
 }))
 jest.mock('./import-cache', () => ({
   addImportUrls: jest.fn(),
-  countAiReads: jest.fn(),
   findImport: jest.fn(),
-  recordAiRead: jest.fn(),
   saveImport: jest.fn(),
 }))
+// Only the limits, so the real models and AI Gateway's errors are read
+jest.mock('@/server/ai/ai-reads', () => ({ startAiRead: jest.fn() }))
 jest.mock('./import-recipe', () => ({
   importRecipe: jest.fn(),
   photoImport: jest.fn(),
@@ -57,7 +52,7 @@ const PHOTO_MODEL = 'anthropic/claude-sonnet-5.5'
 
 beforeEach(() => {
   process.env.RECIPE_AI_MODEL = MODEL
-  jest.mocked(countAiReads).mockResolvedValue(0)
+  jest.mocked(startAiRead).mockResolvedValue('ok')
   jest.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -88,7 +83,7 @@ describe('server/recipe-import/import-for-user', () => {
       pageUrl,
       MODEL,
     )
-    expect(recordAiRead).toHaveBeenCalledWith(7)
+    expect(startAiRead).toHaveBeenCalledWith(7)
   })
 
   it('leaves reading a downloaded page’s text to the importer, from its HTML', async () => {
@@ -98,15 +93,25 @@ describe('server/recipe-import/import-for-user', () => {
   })
 
   it('stops reading at the day’s limit, saying that’s why', async () => {
-    jest.mocked(countAiReads).mockResolvedValue(AI_READS_PER_DAY)
+    jest.mocked(startAiRead).mockResolvedValue('limit')
     const { readWithAi } = await optionsFor()
 
     await expect(readWithAi?.('Chili', pageUrl)).resolves.toEqual({
-      warning: `AI reads up to ${AI_READS_PER_DAY} pages a day for each person, and you've reached that today.`,
+      warning: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you’ve reached that today.`,
       reason: 'AI_LIMIT',
     })
     expect(readRecipeWithAi).not.toHaveBeenCalled()
-    expect(recordAiRead).not.toHaveBeenCalled()
+  })
+
+  it('says AI reading isn’t available while it’s paused for everyone', async () => {
+    jest.mocked(startAiRead).mockResolvedValue('paused')
+    const { readWithAi } = await optionsFor()
+
+    await expect(readWithAi?.('Chili', pageUrl)).resolves.toEqual({
+      warning: "AI reading isn't available right now.",
+      reason: 'AI_UNAVAILABLE',
+    })
+    expect(readRecipeWithAi).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -227,7 +232,7 @@ describe('server/recipe-import/import-for-user', () => {
       expect(readText?.(page.html)).toBe(page.text)
       await readWithAi?.(page.text, pageUrl)
       expect(readRecipeWithAi).toHaveBeenCalledWith(page.text, pageUrl, MODEL)
-      expect(recordAiRead).toHaveBeenCalledWith(7)
+      expect(startAiRead).toHaveBeenCalledWith(7)
     })
 
     it('cuts long text to what AI reads', async () => {
@@ -273,7 +278,9 @@ describe('server/recipe-import/import-for-user', () => {
       steps: [{ text: 'Simmer.' }],
     }
 
-    it('reads the photos with the chosen model, counting the read', async () => {
+    // Which model each setting gives is tested in server/ai/models
+    it('reads the photos with the photo model, counting the read', async () => {
+      process.env.RECIPE_PHOTO_MODEL = PHOTO_MODEL
       jest.mocked(readRecipeFromPhotos).mockResolvedValue(READ)
       jest.mocked(photoImport).mockReturnValue({
         ok: true,
@@ -284,18 +291,10 @@ describe('server/recipe-import/import-for-user', () => {
 
       const result = await importPhotosFor(7, PHOTOS)
 
-      expect(readRecipeFromPhotos).toHaveBeenCalledWith(PHOTOS, MODEL)
-      expect(recordAiRead).toHaveBeenCalledWith(7)
+      expect(readRecipeFromPhotos).toHaveBeenCalledWith(PHOTOS, PHOTO_MODEL)
+      expect(startAiRead).toHaveBeenCalledWith(7)
       expect(photoImport).toHaveBeenCalledWith(READ)
       expect(result).toMatchObject({ ok: true })
-    })
-
-    it('reads them with a model of their own when one is chosen', async () => {
-      process.env.RECIPE_PHOTO_MODEL = PHOTO_MODEL
-      jest.mocked(readRecipeFromPhotos).mockResolvedValue(READ)
-
-      await importPhotosFor(7, PHOTOS)
-      expect(readRecipeFromPhotos).toHaveBeenCalledWith(PHOTOS, PHOTO_MODEL)
 
       // Pages keep theirs
       jest
@@ -325,17 +324,29 @@ describe('server/recipe-import/import-for-user', () => {
         ok: false,
         error: 'AI_UNAVAILABLE',
       })
+      expect(startAiRead).not.toHaveBeenCalled()
       expect(readRecipeFromPhotos).not.toHaveBeenCalled()
     })
 
-    it('stops at the daily limit, which pages share', async () => {
-      jest.mocked(countAiReads).mockResolvedValue(AI_READS_PER_DAY)
+    it('stops at the daily limit, which pages and receipts share', async () => {
+      jest.mocked(startAiRead).mockResolvedValue('limit')
 
-      await expect(importPhotosFor(7, PHOTOS)).resolves.toMatchObject({
+      await expect(importPhotosFor(7, PHOTOS)).resolves.toEqual({
         ok: false,
         error: 'AI_LIMIT',
+        message: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you’ve reached that today. Try again tomorrow, or fill the recipe in by hand.`,
       })
-      expect(recordAiRead).not.toHaveBeenCalled()
+      expect(readRecipeFromPhotos).not.toHaveBeenCalled()
+    })
+
+    it('isn’t available while AI reading is paused for everyone', async () => {
+      jest.mocked(startAiRead).mockResolvedValue('paused')
+
+      await expect(importPhotosFor(7, PHOTOS)).resolves.toEqual({
+        ok: false,
+        error: 'AI_UNAVAILABLE',
+        message: "Reading recipes from photos isn't available right now.",
+      })
       expect(readRecipeFromPhotos).not.toHaveBeenCalled()
     })
 
@@ -348,7 +359,7 @@ describe('server/recipe-import/import-for-user', () => {
         message: expect.stringContaining("couldn't find a recipe"),
       })
       // Photos without a recipe still count
-      expect(recordAiRead).toHaveBeenCalledWith(7)
+      expect(startAiRead).toHaveBeenCalledWith(7)
     })
 
     it('says when AI couldn’t be reached', async () => {
