@@ -9,7 +9,8 @@ import { pantryService } from '@/server/pantry'
 /**
  * Adds things to the person's pantry, as they named them, seen on the day
  * `seenOn`: today for the browser, since only it knows the time zone. On
- * Undo, `always` puts back something always here as it was.
+ * Undo, `always`, `storedOn` and `expiresOn` put back what it takes back
+ * as it was.
  */
 export const POST = withUser(async (req: NextRequest, _context, user) => {
   const elsewhere = fromElsewhere(req)
@@ -24,13 +25,16 @@ export const POST = withUser(async (req: NextRequest, _context, user) => {
     )
   }
 
-  const { names, seenOn, always } = parsed.data
-  // Undo can put back a day Still have kept as tomorrow
-  const wrong = wrongDay(seenOn, 1)
+  const { names, seenOn, ...putBack } = parsed.data
+  // Undo can put back a day Still have kept as tomorrow, and a day stored
+  // on as late, as an add stores what's new on the day it's seen
+  const wrong =
+    wrongDay(seenOn, 1) ??
+    (putBack.storedOn ? wrongDay(putBack.storedOn, 1) : undefined)
   if (wrong) return wrong
 
   const scope = await planScopeFor(user.id)
-  const result = await pantryService.addItems(scope, names, seenOn, always)
+  const result = await pantryService.addItems(scope, names, seenOn, putBack)
   if ('error' in result) return NextResponse.json(result, { status: 422 })
   return NextResponse.json(result, { status: 201 })
 })

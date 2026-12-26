@@ -117,6 +117,11 @@ export type AtHomeRow = {
    * there are some.
    */
   usedIn?: PantryUse[]
+  /**
+   * The earliest day the pantry's things it matched expire, when one has
+   * an expiry date.
+   */
+  expiresOn?: string
 }
 
 /** What the list shows, worked out from it and how it's grouped. */

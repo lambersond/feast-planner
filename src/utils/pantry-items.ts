@@ -1,5 +1,5 @@
 import { addDays, dayFrom } from './meal-schedule'
-import type { PantryItemsChange } from './types'
+import type { ExpiryState, PantryItemsChange } from './types'
 import type { PantryItem } from '@/schemas/types'
 
 // Changes to the pantry's things as a page shows them, the same on the
@@ -8,6 +8,33 @@ import type { PantryItem } from '@/schemas/types'
 /** From A to Z by name, as the API lists the pantry's things. */
 export const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+
+// How many days before its expiry date something is soon to expire, so
+// there's time to cook it
+const SOON_DAYS = 3
+
+/**
+ * Whether something expiring on `expiresOn` is past it on `today`, or soon
+ * to expire: from a few days before it, to the day itself. Nothing when it
+ * has no expiry date, or it's further off.
+ */
+export function expiryState(
+  expiresOn: string | undefined,
+  today: string,
+): ExpiryState | undefined {
+  if (!expiresOn) return
+  if (expiresOn < today) return 'past'
+  if (expiresOn <= addDays(today, SOON_DAYS)) return 'soon'
+}
+
+/**
+ * The day something was stored, but never after `today`, as from someone a
+ * time zone ahead: today, too, when the day isn't known.
+ */
+export const storedDay = (
+  { storedOn }: Pick<PantryItem, 'storedOn'>,
+  today: string,
+) => (storedOn && storedOn < today ? storedOn : today)
 
 /** Takes things out. */
 export const outOfPantry =

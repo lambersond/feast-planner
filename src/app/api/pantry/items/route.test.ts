@@ -39,6 +39,10 @@ beforeEach(() => {
   scopeFor.mockResolvedValue(ME)
 })
 
+afterEach(() => {
+  jest.useRealTimers()
+})
+
 describe('app/api/pantry/items', () => {
   describe('POST', () => {
     it('requires a signed-in user', async () => {
@@ -74,25 +78,30 @@ describe('app/api/pantry/items', () => {
         ME,
         ['rice', 'Extra virgin olive oil'],
         '2026-12-26',
-        undefined,
+        {},
       )
     })
 
-    it('puts back something always here as it was, as Undo does', async () => {
+    it('puts back something as it was, always here and with its dates, as Undo does', async () => {
       service.addItems.mockResolvedValue({
         items: [],
         added: ['Salt'],
         already: [],
         scope: 'me',
       })
+      const putBack = {
+        always: true,
+        storedOn: '2026-11-20',
+        expiresOn: '2027-06-01',
+      }
 
-      await post({ names: ['Salt'], seenOn: '2026-12-01', always: true })
+      await post({ names: ['Salt'], seenOn: '2026-12-01', ...putBack })
 
       expect(service.addItems).toHaveBeenCalledWith(
         ME,
         ['Salt'],
         '2026-12-01',
-        true,
+        putBack,
       )
     })
 
@@ -126,6 +135,10 @@ describe('app/api/pantry/items', () => {
           seenOn: '2026-12-26',
         },
       ],
+      [
+        'with an expiry date past 2099',
+        { names: ['Rice'], seenOn: '2026-12-26', expiresOn: '2100-01-01' },
+      ],
       ['that isn’t JSON', 'Rice, cumin'],
     ])('turns away an add %s', async (_case, body) => {
       const response = await post(body)
@@ -149,6 +162,34 @@ describe('app/api/pantry/items', () => {
         message: 'Check your device’s date, then try again.',
       })
       expect(service.addItems).not.toHaveBeenCalled()
+    })
+
+    // Late on December 26 in UTC, when a browser's today is at most December
+    // 27, and Still have can keep the 28th. An add stores what's new on the
+    // day it's seen, so Undo can put back a day stored on as late, and no
+    // later.
+    it.each([
+      ['2026-12-28', 201],
+      ['2026-12-29', 400],
+    ])('takes Undo’s day stored on of %s with %i', async (storedOn, status) => {
+      jest.useFakeTimers({
+        now: new Date('2026-12-26T23:00:00Z'),
+        doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+      })
+      service.addItems.mockResolvedValue({
+        items: [],
+        added: ['Milk'],
+        already: [],
+        scope: 'me',
+      })
+
+      const response = await post({
+        names: ['Milk'],
+        seenOn: '2026-12-28',
+        storedOn,
+      })
+
+      expect(response.status).toBe(status)
     })
 
     it('turns away an add sent from another site', async () => {

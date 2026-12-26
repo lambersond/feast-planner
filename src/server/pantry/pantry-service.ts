@@ -5,9 +5,15 @@ import * as repository from './pantry-repository'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
 import { listKey } from '@/server/shopping-list'
 import { byName, stillHaveDay } from '@/utils/pantry-items'
-import type { PantryFailure, PlanMeal } from './types'
+import type { NewPantryRows, PantryFailure, PlanMeal } from './types'
 import type { PlanScope } from '../household/types'
-import type { PantryAdded, PantryItem, PantryState } from '@/schemas/types'
+import type {
+  PantryAdded,
+  PantryDates,
+  PantryItem,
+  PantryPutBack,
+  PantryState,
+} from '@/schemas/types'
 
 /** The refusal for an add that would leave more than the pantry keeps. */
 function full(room: number): PantryFailure {
@@ -25,12 +31,16 @@ const toPantryItem = ({
   name,
   seenOn,
   always,
+  storedOn,
+  expiresOn,
 }: repository.PantryRow): PantryItem => ({
   id,
   name,
   key: listKey(name),
   seenOn: fromStoredDate(seenOn),
   always,
+  storedOn: fromStoredDate(storedOn),
+  ...(expiresOn && { expiresOn: fromStoredDate(expiresOn) }),
 })
 
 // From A to Z, as the pantry page lists it
@@ -92,20 +102,32 @@ export async function getPantry(
   }
 }
 
+// What new things are kept with: seen and stored on `day`, with no expiry
+// date, or with what Undo puts back
+const newRows = (day: Date, putBack: PantryPutBack): NewPantryRows => ({
+  seenOn: day,
+  storedOn: putBack.storedOn ? toStoredDate(putBack.storedOn) : day,
+  expiresOn: putBack.expiresOn ? toStoredDate(putBack.expiresOn) : undefined,
+  always: putBack.always ?? false,
+})
+
 /**
- * Adds things to the pantry, as the person named them, seen on the day
- * `seenOn`: today for the browser, as only it knows the time zone. Each is
- * tidied, and added once, always here when `always` says so, as when Undo
- * puts back something that was. One the pantry has already, by the list's
- * key, is marked seen that day instead, and keeps its own `always`. Adds
- * nothing when the new ones would leave more in the pantry than it keeps,
- * and says how many more it has room for.
+ * Adds things to the pantry, as the person named them, seen and stored on
+ * the day `seenOn`: today for the browser, as only it knows the time zone.
+ * Each is tidied, and added once, with no expiry date. Undo sends
+ * `putBack` to put back something it takes back as it was: always here or
+ * not, with its own dates. One the pantry has already, by the list's key,
+ * is marked seen that day instead, and keeps its own `always` and dates,
+ * unless its expiry date had passed: then it starts again, stored that day
+ * with no expiry date, except on Undo. Adds nothing when the new ones
+ * would leave more in the pantry than it keeps, and says how many more it
+ * has room for.
  */
 export function addItems(
   scope: PlanScope,
   names: string[],
   seenOn: string,
-  always = false,
+  putBack: PantryPutBack = {},
 ): Promise<PantryAdded | PantryFailure> {
   return repository.changePantry(scope, async db => {
     const items = await repository.findItems(scope, db)
@@ -117,9 +139,13 @@ export function addItems(
     if (already.length > 0) {
       const ids = already.map(item => item.id)
       await repository.markSeen(scope, ids, day, db)
+      // Undo always sends the day it was stored, so it only puts back
+      if (!putBack.storedOn) {
+        await repository.restartExpired(scope, ids, day, db)
+      }
     }
     if (add.length > 0) {
-      await repository.addItems(scope, add, day, always, db)
+      await repository.addItems(scope, add, newRows(day, putBack), db)
     }
 
     const saved = await repository.findItems(scope, db)
@@ -186,4 +212,23 @@ export function stillHave(scope: PlanScope, ids: number[], today: string) {
  */
 export function setAlways(scope: PlanScope, id: number, always: boolean) {
   return repository.setAlways(scope, id, always)
+}
+
+/**
+ * Sets the days something in the pantry was stored and expires on, or no
+ * expiry date without `expiresOn`. False when it isn't in the pantry. One
+ * write, so it needn't wait its turn: an add that starts it again is one
+ * write too, and each lands whole, in either order.
+ */
+export function setDates(
+  scope: PlanScope,
+  id: number,
+  { storedOn, expiresOn }: PantryDates,
+) {
+  return repository.setDates(
+    scope,
+    id,
+    toStoredDate(storedOn),
+    expiresOn ? toStoredDate(expiresOn) : undefined,
+  )
 }

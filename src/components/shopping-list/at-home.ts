@@ -1,6 +1,6 @@
 import { formatAmount } from '@/utils/format-amount'
-import { byName } from '@/utils/pantry-items'
-import { usesPhrase } from '@/utils/pantry-messages'
+import { byName, expiryState } from '@/utils/pantry-items'
+import { expiryPhrase, usesPhrase } from '@/utils/pantry-messages'
 import { itemNameKey } from '@/utils/shopping-item-name'
 import type { AtHomeRow, ListItem } from './types'
 import type { PantryItem, PantryState } from '@/schemas/types'
@@ -33,10 +33,23 @@ function usesOf(kept: PantryItem[]) {
   return uses.length > 0 ? { usedIn: uses } : {}
 }
 
-// What meals used first, as it's what to check, then A to Z
-const flaggedFirst = (a: AtHomeRow, b: AtHomeRow) =>
-  Number(b.usedIn !== undefined) - Number(a.usedIn !== undefined) ||
-  byName(a, b)
+// The earliest day the pantry's things of a row expire, when one has an
+// expiry date
+function expiryOf(kept: PantryItem[]) {
+  const [earliest] = kept
+    .flatMap(({ expiresOn }) => expiresOn ?? [])
+    .toSorted((a, b) => a.localeCompare(b))
+  return earliest ? { expiresOn: earliest } : {}
+}
+
+// Whether a row needs a look: meals used it, or it's near or past its
+// expiry date
+const needsALook = (row: AtHomeRow, today: string) =>
+  row.usedIn !== undefined || expiryState(row.expiresOn, today) !== undefined
+
+// What needs a look first, as it's what to check, then A to Z
+const lookFirst = (today: string) => (a: AtHomeRow, b: AtHomeRow) =>
+  Number(needsALook(b, today)) - Number(needsALook(a, today)) || byName(a, b)
 
 /**
  * What the lists need that the pantry has, so it's left off what's to buy:
@@ -44,12 +57,14 @@ const flaggedFirst = (a: AtHomeRow, b: AtHomeRow) =>
  * the pantry, and nobody typed the same thing onto either list, as typing
  * it says it's wanted. One row for each key, however many lines of the
  * lists it is, with the meals that used it since the pantry last had it
- * said. Those rows come first, then the rest, each A to Z. Without a
- * pantry, nothing is.
+ * said, and the earliest day it expires. The rows that need a look come
+ * first, those meals used or near or past their expiry date on `today`,
+ * then the rest, each A to Z. Without a pantry, nothing is.
  */
 export function atHomeRows(
   pantry: PantryState | undefined,
   items: ListItem[],
+  today: string,
 ): AtHomeRow[] {
   if (!pantry) return []
   const kept = byKey(pantry.items)
@@ -71,6 +86,7 @@ export function atHomeRows(
       lines: [],
       pantryIds: matched.map(({ id }) => id),
       ...usesOf(matched),
+      ...expiryOf(matched),
     }
     row.lines.push(item)
     rows.set(item.key, row)
@@ -78,7 +94,7 @@ export function atHomeRows(
 
   return [...rows.values()]
     .filter(row => !namedOffline(row, kept.get(row.key) ?? [], typedOffline))
-    .toSorted(flaggedFirst)
+    .toSorted(lookFirst(today))
 }
 
 // How much of it lines need, as amounts are shown on a recipe's page, and
@@ -114,3 +130,12 @@ export function atHomeDetail({ lines }: AtHomeRow) {
  */
 export const usedInNote = ({ usedIn }: AtHomeRow, today: string) =>
   usedIn ? `Used in ${usesPhrase(usedIn, today)}` : ''
+
+/**
+ * What a row says of its expiry date when it's near or past it, in the
+ * pantry's words, as "Expires tomorrow"; nothing otherwise.
+ */
+export const expiryNote = ({ expiresOn }: AtHomeRow, today: string) =>
+  expiresOn && expiryState(expiresOn, today)
+    ? expiryPhrase(expiresOn, today)
+    : ''

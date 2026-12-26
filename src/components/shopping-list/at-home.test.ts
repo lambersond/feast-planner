@@ -1,4 +1,4 @@
-import { atHomeDetail, atHomeRows, usedInNote } from './at-home'
+import { atHomeDetail, atHomeRows, expiryNote, usedInNote } from './at-home'
 import type { ListItem } from './types'
 import type { PantryItem, PantryState } from '@/schemas/types'
 
@@ -48,6 +48,9 @@ const typedOffline = (name: string) =>
 
 const EGGS = stored(1, 'Eggs', 'egg')
 const LARGE_EGGS = line(2, 'Large eggs')
+
+// Saturday, December 26, 2026
+const TODAY = '2026-12-26'
 
 describe('components/shopping-list/at-home', () => {
   it.each([
@@ -108,7 +111,7 @@ describe('components/shopping-list/at-home', () => {
       true,
     ],
   ])('says whether it leaves off %s', (_, pantry, items, leftOff) => {
-    expect(atHomeRows(pantry, items).length > 0).toBe(leftOff)
+    expect(atHomeRows(pantry, items, TODAY).length > 0).toBe(leftOff)
   })
 
   it('makes one row of each thing, A to Z, however many lists need it', () => {
@@ -124,6 +127,7 @@ describe('components/shopping-list/at-home', () => {
           recipes: ['Pasta e fagioli', 'Shakshuka'],
         }),
       ],
+      TODAY,
     )
 
     expect(
@@ -159,9 +163,10 @@ describe('components/shopping-list/at-home', () => {
       ['Apples', 'Butter', 'Eggs', 'Onions'].map((name, at) =>
         line(at + 10, name, { key: name.toLowerCase() }),
       ),
+      TODAY,
     )
 
-    expect(rows.map(row => [row.name, usedInNote(row, '2026-12-26')])).toEqual([
+    expect(rows.map(row => [row.name, usedInNote(row, TODAY)])).toEqual([
       ['Butter', 'Used in Shakshuka on Tue'],
       ['Onions', 'Used in Pilaf on Tue'],
       ['Apples', ''],
@@ -169,10 +174,46 @@ describe('components/shopping-list/at-home', () => {
     ])
   })
 
-  it('matches every pantry thing of the key, for Buy it to take each out', () => {
-    const [row] = atHomeRows(pantryOf(EGGS, stored(7, 'Egg', 'egg')), [
-      LARGE_EGGS,
+  it('puts what’s near or past its expiry date first too, by the earliest of its things, saying so', () => {
+    const expiring = (
+      id: number,
+      name: string,
+      key: string,
+      expiresOn: string,
+    ): PantryItem => ({ ...stored(id, name, key), expiresOn })
+    const rows = atHomeRows(
+      pantryOf(
+        stored(1, 'Apples', 'apples'),
+        expiring(2, 'Butter', 'butter', '2027-02-01'),
+        expiring(3, 'Eggs', 'eggs', '2026-12-24'),
+        expiring(4, 'Milk', 'milk', '2027-01-20'),
+        expiring(5, 'Whole milk', 'milk', '2026-12-27'),
+        {
+          ...stored(6, 'Onions', 'onions'),
+          usedIn: [{ title: 'Pilaf', day: '2026-12-22' }],
+        },
+      ),
+      ['Apples', 'Butter', 'Eggs', 'Milk', 'Onions'].map((name, at) =>
+        line(at + 10, name, { key: name.toLowerCase() }),
+      ),
+      TODAY,
+    )
+
+    expect(rows.map(row => [row.name, expiryNote(row, TODAY)])).toEqual([
+      ['Eggs', 'Expired on Dec 24'],
+      ['Milk', 'Expires tomorrow'],
+      ['Onions', ''],
+      ['Apples', ''],
+      ['Butter', ''],
     ])
+  })
+
+  it('matches every pantry thing of the key, for Buy it to take each out', () => {
+    const [row] = atHomeRows(
+      pantryOf(EGGS, stored(7, 'Egg', 'egg')),
+      [LARGE_EGGS],
+      TODAY,
+    )
 
     expect(row.pantryIds).toEqual([1, 7])
   })
@@ -189,7 +230,7 @@ describe('components/shopping-list/at-home', () => {
       { amount: '3', justYou: false, ownAmount: '' },
     ],
   ])('shows a row of only %s', (_, only, shown) => {
-    const [row] = atHomeRows(pantryOf(EGGS), [only])
+    const [row] = atHomeRows(pantryOf(EGGS), [only], TODAY)
 
     expect(atHomeDetail(row)).toMatchObject(shown)
   })

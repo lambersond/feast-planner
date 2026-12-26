@@ -1,18 +1,20 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronLeft, Package, Receipt } from 'lucide-react'
 import Link from 'next/link'
 import { AddToPantry } from './add-to-pantry'
 import { CheckThese } from './check-these'
+import { DatesPanel } from './dates'
 import { PantryList } from './pantry-list'
 import { ReceiptImport, useReceiptPanel } from './receipt'
 import { usePantry } from './use-pantry'
 import { Alert, Button, LogoLoader, PinnedStatus } from '@/components/common'
+import type { PantryItem } from '@/schemas/types'
 
 /**
  * The things the person has at home, their household's when they're in
  * one, which their shopping list leaves off: checking what meals used,
- * adding them, typed or from a receipt, and taking them out once they're
- * used up.
+ * adding them, typed or from a receipt, their dates, and taking them out
+ * once they're used up.
  */
 export function PantryContent() {
   const {
@@ -35,10 +37,13 @@ export function PantryContent() {
     undo,
     stillHave,
     setAlways,
+    setDates,
   } = usePantry()
   // Where focus goes once the Check these card goes
   const headingRef = useRef<HTMLHeadingElement>(null)
   const receipt = useReceiptPanel(refs.field)
+  // What the dates panel is open for
+  const [datesFor, setDatesFor] = useState<PantryItem>()
 
   if (loading) return <LogoLoader />
 
@@ -117,9 +122,11 @@ export function PantryContent() {
       {items && items.length > 0 && (
         <PantryList
           items={items}
+          today={today}
           listRef={refs.list}
           onUsedUp={remove}
           onAlways={setAlways}
+          onDates={setDatesFor}
         />
       )}
 
@@ -140,6 +147,16 @@ export function PantryContent() {
           onAdd={save}
           onClose={receipt.close}
           onTypeThemIn={receipt.typeThemIn}
+        />
+      )}
+
+      {/* Only while it's open, so closing it throws the dates picked away */}
+      {datesFor && (
+        <DatesPanel
+          item={datesFor}
+          today={today}
+          onSave={setDates}
+          onClose={() => setDatesFor(undefined)}
         />
       )}
     </div>

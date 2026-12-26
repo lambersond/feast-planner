@@ -1,4 +1,4 @@
-import type { PantryItem, PantryState } from '@/schemas/types'
+import type { PantryDates, PantryItem, PantryState } from '@/schemas/types'
 import type { RefObject } from 'react'
 
 /**
@@ -55,17 +55,30 @@ export type StillHave = (ids: number[]) => Promise<void>
 /** Says whether something is always here, as salt is, or not. */
 export type SetAlways = (id: number, always: boolean) => Promise<void>
 
+/**
+ * Sets all of something's dates, once that's saved, answering how it went,
+ * with why it couldn't be done for the dates panel to say.
+ */
+export type SetDates = (id: number, dates: PantryDates) => Promise<AddOutcome>
+
+/** Opens the dates panel for something. */
+export type OnDates = (item: PantryItem) => void
+
 export type PantryListProps = {
   /** From A to Z. */
   items: PantryItem[]
+  /** The browser's day, which the dates are said from. */
+  today: string
   listRef: RefObject<HTMLUListElement | null>
   onUsedUp: OnUsedUp
   onAlways: SetAlways
+  onDates: OnDates
 }
 
 export type PantryRowMenuProps = {
   item: PantryItem
   onAlways: SetAlways
+  onDates: OnDates
 }
 
 export type CheckTheseProps = {

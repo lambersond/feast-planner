@@ -11,6 +11,17 @@ export type PantryFailure = {
 }
 
 /**
+ * What new things in the pantry are stored with, as days: seen and stored
+ * on, and the day they expire, when they do.
+ */
+export type NewPantryRows = {
+  seenOn: Date
+  storedOn: Date
+  expiresOn?: Date
+  always: boolean
+}
+
+/**
  * A meal on a plan that may have used something in the pantry, with its
  * recipe's title and ingredients. Its days are calendar days: the day it was
  * planned for, and once it's marked cooked, the day it was cooked.

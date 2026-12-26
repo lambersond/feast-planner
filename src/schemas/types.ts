@@ -327,11 +327,30 @@ export type PantryItem = {
   /** Whether it's always here, as salt is, so meals that use it don't flag it. */
   always?: boolean
   /**
+   * The browser's day it went into the pantry. Missing only from a copy the
+   * service worker saved before dates came.
+   */
+  storedOn?: string
+  /** The day it expires, when someone set one. */
+  expiresOn?: string
+  /**
    * The meals that used it since `seenOn`, the latest first, so someone can
    * say whether it's still here. Only when there are some.
    */
   usedIn?: PantryUse[]
 }
+
+/**
+ * All of something's dates in the pantry: the day it was stored, and the
+ * day it expires, when it has one.
+ */
+export type PantryDates = { storedOn: string; expiresOn?: string }
+
+/** What Undo puts back of something it takes back into the pantry. */
+export type PantryPutBack = Pick<
+  PantryItem,
+  'always' | 'storedOn' | 'expiresOn'
+>
 
 /** A meal that used something in the pantry: its recipe, and the day it was had. */
 export type PantryUse = { title: string; day: string }

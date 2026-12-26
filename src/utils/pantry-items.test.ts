@@ -1,4 +1,10 @@
-import { asTheyWere, keepUses, seenToday } from './pantry-items'
+import {
+  asTheyWere,
+  expiryState,
+  keepUses,
+  seenToday,
+  storedDay,
+} from './pantry-items'
 import type { PantryItem } from '@/schemas/types'
 
 const USED = [{ title: 'Shakshuka', day: '2026-12-22' }]
@@ -68,5 +74,26 @@ describe('utils/pantry-items', () => {
     expect(seen[1]).toBe(before[1])
     // Rice was taken out meanwhile, so it stays out
     expect(asTheyWere(before)(seen.slice(0, 1))).toEqual(before.slice(0, 1))
+  })
+
+  // Today is December 26, 2026
+  it.each([
+    ['no expiry date', undefined, undefined],
+    ['yesterday', '2026-12-25', 'past'],
+    ['today', '2026-12-26', 'soon'],
+    ['in 3 days', '2026-12-29', 'soon'],
+    ['in 4 days', '2026-12-30', undefined],
+  ])('says what expiring on %s is near: %p', (_, expiresOn, state) => {
+    expect(expiryState(expiresOn, '2026-12-26')).toBe(state)
+  })
+
+  it.each([
+    ['an earlier day', '2026-12-20', '2026-12-20'],
+    ['today', '2026-12-26', '2026-12-26'],
+    // As from someone a time zone ahead
+    ['tomorrow, as today', '2026-12-27', '2026-12-26'],
+    ['no day, as today', undefined, '2026-12-26'],
+  ])('takes a day stored on %s', (_, storedOn, day) => {
+    expect(storedDay({ storedOn }, '2026-12-26')).toBe(day)
   })
 })

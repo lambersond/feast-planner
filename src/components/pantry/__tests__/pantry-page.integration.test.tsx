@@ -7,12 +7,13 @@ import { forgetPlanScope } from '@/hooks/plan-scope'
 import { householdState } from '@/utils/household-fixtures'
 import { addDays, shortWeekday, toDateKey } from '@/utils/meal-schedule'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { HouseholdState, PantryItem } from '@/schemas/types'
+import type { HouseholdState, PantryItem, PantryPutBack } from '@/schemas/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
 
 const TODAY = toDateKey(new Date())
+const TOMORROW = addDays(TODAY, 1)
 // The day something already in the pantry was last said to be there
 const SEEN = '2026-12-01'
 // A meal since, which used what's flagged
@@ -62,10 +63,11 @@ const flagged = (id: number, name: string): PantryItem => ({
   usedIn: SHAKSHUKA,
 })
 
-// An add, as the API makes it: what's new goes in, from A to Z, and what
-// the pantry has already is named as it has it. It answers without the
-// meals that used each thing, as only loading the pantry says.
-function add(names: string[], seenOn: string, always?: boolean) {
+// An add, as the API makes it: what's new goes in, from A to Z, with what
+// Undo puts back of it, and what the pantry has already is named as it has
+// it. It answers without the meals that used each thing, as only loading
+// the pantry says.
+function add(names: string[], seenOn: string, putBack: PantryPutBack) {
   const added: string[] = []
   const already: string[] = []
   for (const written of names) {
@@ -76,7 +78,7 @@ function add(names: string[], seenOn: string, always?: boolean) {
     } else {
       added.push(name)
       nextId += 1
-      items = [...items, { ...stored(nextId, name, seenOn), always }]
+      items = [...items, { ...stored(nextId, name, seenOn), ...putBack }]
     }
   }
   items = items.toSorted((a, b) => a.name.localeCompare(b.name))
@@ -84,14 +86,22 @@ function add(names: string[], seenOn: string, always?: boolean) {
   return json({ items: answered, scope, added, already }, 201)
 }
 
-// Still have, which marks things seen today, or Always have
+// Still have, which marks things seen today, Always have, or all of
+// something's dates
 function change(url: string, sent: Record<string, unknown>) {
   const id = Number(url.split('/').at(-1))
+  const changed =
+    'storedOn' in sent
+      ? {
+          storedOn: String(sent.storedOn),
+          expiresOn: sent.expiresOn as string | undefined,
+        }
+      : { always: Boolean(sent.always) }
   items = items.map(item => {
     if (Array.isArray(sent.ids) && sent.ids.includes(item.id)) {
       return { ...item, seenOn: String(sent.today), usedIn: undefined }
     }
-    return item.id === id ? { ...item, always: Boolean(sent.always) } : item
+    return item.id === id ? { ...item, ...changed } : item
   })
   return json({}, 204)
 }
@@ -102,8 +112,8 @@ function answer(url: string, init?: RequestInit) {
     return json({ message: refused.message }, refused.status)
   }
   if (init?.method === 'POST') {
-    const sent = body(init)
-    return add(sent.names, sent.seenOn, sent.always)
+    const { names, seenOn, ...putBack } = body(init)
+    return add(names, seenOn, putBack)
   }
   if (init?.method === 'PATCH') return change(url, body(init))
   if (init?.method === 'DELETE') {
@@ -134,6 +144,31 @@ const checkRows = () =>
   within(card())
     .getAllByRole('listitem')
     .map(row => row.firstChild?.textContent)
+
+// ⋮ on Yogurt's row, then Edit dates, which opens its dates panel
+async function openDates(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(
+    await screen.findByRole('button', { name: 'More for Yogurt' }),
+  )
+  await user.click(screen.getByRole('button', { name: 'Edit dates' }))
+  return screen.findByRole('dialog', { name: 'Dates for Yogurt' })
+}
+
+const dateField = (panel: HTMLElement, label: string) =>
+  within(panel).getByLabelText(label)
+
+// What a field was described as when focus last landed on it. A screen
+// reader reads that out then, and not again if it changes after.
+function describedOnFocus(input: HTMLElement) {
+  let described = ''
+  input.addEventListener('focus', () => {
+    const ids = input.getAttribute('aria-describedby')?.split(' ') ?? []
+    described = ids
+      .map(id => document.querySelector(`#${id}`)?.textContent)
+      .join(' ')
+  })
+  return () => described
+}
 
 // How many times the pantry was loaded
 const loads = () =>
@@ -262,7 +297,12 @@ describe('the pantry page', () => {
   it('takes out what’s used up at once, and Undo puts it back as it was', async () => {
     items = [
       stored(1, 'Cumin'),
-      { ...stored(2, 'Olive oil'), always: true },
+      {
+        ...stored(2, 'Olive oil'),
+        always: true,
+        storedOn: SEEN,
+        expiresOn: TOMORROW,
+      },
       stored(3, 'Rice'),
     ]
     const user = userEvent.setup()
@@ -286,12 +326,16 @@ describe('the pantry page', () => {
       screen.getByRole('heading', { name: 'In your pantry (2)' }),
     ).toBeVisible()
 
-    // Back with its own day, still always here, and focus on it
+    // Back with its own days, still always here, and focus on it
     await user.click(undo)
     expect(
       await screen.findByRole('button', { name: 'Used up: Olive oil' }),
     ).toHaveFocus()
-    expect(rows()).toEqual(['Cumin', 'Olive oil, Always have', 'Rice'])
+    expect(rows()).toEqual([
+      'Cumin',
+      'Olive oil, Always have, Expires tomorrow',
+      'Rice',
+    ])
     expect(
       screen.queryByRole('button', { name: 'Undo' }),
     ).not.toBeInTheDocument()
@@ -300,7 +344,13 @@ describe('the pantry page', () => {
       [
         'POST',
         '/api/pantry/items',
-        { names: ['Olive oil'], seenOn: SEEN, always: true },
+        {
+          names: ['Olive oil'],
+          seenOn: SEEN,
+          always: true,
+          storedOn: SEEN,
+          expiresOn: TOMORROW,
+        },
       ],
     ])
 
@@ -395,6 +445,134 @@ describe('the pantry page', () => {
     expect(
       screen.getByRole('textbox', { name: 'Add what you have' }),
     ).toHaveFocus()
+  })
+
+  describe('dates', () => {
+    const NOT_STORED = 'Pick the day it was stored, up to today.'
+    const HALF_TYPED = 'Check the expiry date.'
+
+    beforeEach(() => {
+      items = [
+        stored(1, 'Cumin'),
+        { ...stored(2, 'Yogurt'), storedOn: YESTERDAY },
+      ]
+    })
+
+    it('shows one date on each row, and Edit dates changes it, with focus back on ⋮', async () => {
+      const user = userEvent.setup()
+      render(<PantryPage />)
+
+      expect(await screen.findByText('Stored yesterday')).toBeVisible()
+      expect(rows()).toEqual(['Cumin', 'Yogurt, Stored yesterday'])
+
+      const panel = await openDates(user)
+      expect(panel).toContainElement(document.activeElement as HTMLElement)
+      expect(dateField(panel, 'Stored on')).toHaveValue(YESTERDAY)
+      expect(dateField(panel, 'Expires on')).toHaveValue('')
+
+      await user.type(dateField(panel, 'Expires on'), TOMORROW)
+      await user.click(within(panel).getByRole('button', { name: 'Save' }))
+
+      expect(await screen.findByText('Expires tomorrow')).toBeVisible()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(rows()).toEqual(['Cumin', 'Yogurt, Expires tomorrow'])
+      expect(
+        screen.getByRole('button', { name: 'More for Yogurt' }),
+      ).toHaveFocus()
+      expect(changes()).toEqual([
+        [
+          'PATCH',
+          '/api/pantry/items/2',
+          { storedOn: YESTERDAY, expiresOn: TOMORROW },
+        ],
+      ])
+    })
+
+    it('No expiry date empties Expires on, and Save sends none', async () => {
+      items = [
+        { ...stored(2, 'Yogurt'), storedOn: YESTERDAY, expiresOn: TOMORROW },
+      ]
+      const user = userEvent.setup()
+      render(<PantryPage />)
+
+      const panel = await openDates(user)
+      await user.click(
+        within(panel).getByRole('button', { name: 'No expiry date' }),
+      )
+
+      // Its button goes, so focus goes to Save, not to a date field, which
+      // a phone could open its calendar for
+      const save = within(panel).getByRole('button', { name: 'Save' })
+      expect(dateField(panel, 'Expires on')).toHaveValue('')
+      expect(save).toHaveFocus()
+      expect(
+        within(panel).queryByRole('button', { name: 'No expiry date' }),
+      ).not.toBeInTheDocument()
+
+      await user.click(save)
+
+      expect(await screen.findByText('Stored yesterday')).toBeVisible()
+      expect(changes()).toEqual([
+        ['PATCH', '/api/pantry/items/2', { storedOn: YESTERDAY }],
+      ])
+    })
+
+    it.each([
+      [
+        'Stored on emptied',
+        'Stored on',
+        NOT_STORED,
+        (input: HTMLElement, user: ReturnType<typeof userEvent.setup>) =>
+          user.clear(input),
+      ],
+      [
+        // A date field's value is '' until a whole date is typed, and jsdom
+        // never says one's half typed, so this says it
+        'Expires on half typed',
+        'Expires on',
+        HALF_TYPED,
+        (input: HTMLElement) => {
+          Object.defineProperty(input, 'validity', {
+            value: { badInput: true },
+          })
+        },
+      ],
+    ])(
+      'says what’s wrong with %s, with focus on it, and sends nothing',
+      async (_, label, said, spoil) => {
+        const user = userEvent.setup()
+        render(<PantryPage />)
+
+        const panel = await openDates(user)
+        const input = dateField(panel, label)
+        const heard = describedOnFocus(input)
+        await spoil(input, user)
+        await user.click(within(panel).getByRole('button', { name: 'Save' }))
+
+        expect(within(panel).getByText(said)).toBeVisible()
+        expect(input).toHaveFocus()
+        expect(heard()).toContain(said)
+        expect(screen.getByRole('dialog')).toBe(panel)
+        expect(changes()).toEqual([])
+      },
+    )
+
+    it('keeps the panel open with both dates when Save fails, saying why', async () => {
+      refused = { method: 'PATCH', status: 500 }
+      const user = userEvent.setup()
+      render(<PantryPage />)
+
+      const panel = await openDates(user)
+      await user.type(dateField(panel, 'Expires on'), TOMORROW)
+      await user.click(within(panel).getByRole('button', { name: 'Save' }))
+
+      expect(await within(panel).findByRole('alert')).toHaveTextContent(
+        'That couldn’t be saved. Try again.',
+      )
+      expect(dateField(panel, 'Stored on')).toHaveValue(YESTERDAY)
+      expect(dateField(panel, 'Expires on')).toHaveValue(TOMORROW)
+      expect(rows()).toEqual(['Cumin', 'Yogurt, Stored yesterday'])
+    })
   })
 
   describe('checking what meals used', () => {

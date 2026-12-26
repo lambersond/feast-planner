@@ -103,6 +103,9 @@ export const PANTRY_LIMITS = {
   length: 80,
 } as const
 
+/** The days a date the app takes can fall on, such as a pantry item's. */
+export const DAY_RANGE = { first: '2000-01-01', last: '2099-12-31' } as const
+
 /** How big a household can be, and how its invitations work. */
 export const HOUSEHOLD_LIMITS = {
   /** People in a household, counting invitations waiting for an answer. */

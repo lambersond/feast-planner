@@ -5,6 +5,7 @@ import { MAIN_FIRST, NOT_COOKED } from '../meal-plan/meal-plan-repository'
 import prisma from '@/lib/prisma'
 import type { PlanScope } from '../household/types'
 import type { Db } from '../types'
+import type { NewPantryRows } from './types'
 import type { Prisma } from '@prisma/client'
 
 // Changing a pantry takes its lock, in turn, so adds sent at once can't
@@ -19,7 +20,15 @@ const itemFields = {
   name: true,
   seenOn: true,
   always: true,
+  storedOn: true,
+  expiresOn: true,
 } satisfies Prisma.PantryItemSelect
+
+// Something with no expiry date
+const NO_EXPIRY = {
+  // eslint-disable-next-line unicorn/no-null -- how Prisma clears a column
+  expiresOn: null,
+} satisfies Prisma.PantryItemUpdateManyMutationInput
 
 export type PantryRow = Prisma.PantryItemGetPayload<{
   select: typeof itemFields
@@ -62,18 +71,17 @@ export function findItemsById(scope: PlanScope, ids: number[], db: Db) {
 }
 
 /**
- * Adds things to the pantry by name, seen on the day `seenOn`, and always
- * here or not.
+ * Adds things to the pantry by name, each with the same `fields`: the days
+ * it was seen, stored and expires on, and whether it's always here.
  */
 export async function addItems(
   scope: PlanScope,
   names: string[],
-  seenOn: Date,
-  always: boolean,
+  fields: NewPantryRows,
   db: Db,
 ) {
   await db.pantryItem.createMany({
-    data: names.map(name => ({ ...ownerOf(scope), name, seenOn, always })),
+    data: names.map(name => ({ ...ownerOf(scope), name, ...fields })),
   })
 }
 
@@ -93,6 +101,41 @@ export async function markSeen(
     where: { ...ownedBy(scope), id: { in: ids }, seenOn: { lt: seenOn } },
     data: { seenOn },
   })
+}
+
+/**
+ * Starts again, as stored on the day `day` with no expiry date, the things
+ * in the pantry with these ids that expired before it. One with no expiry
+ * date is left as it is.
+ */
+export async function restartExpired(
+  scope: PlanScope,
+  ids: number[],
+  day: Date,
+  db: Db,
+) {
+  await db.pantryItem.updateMany({
+    where: { ...ownedBy(scope), id: { in: ids }, expiresOn: { lt: day } },
+    data: { storedOn: day, ...NO_EXPIRY },
+  })
+}
+
+/**
+ * Sets the days something in the pantry was stored and expires on, or no
+ * expiry date without `expiresOn`. False when it isn't there.
+ */
+export async function setDates(
+  scope: PlanScope,
+  id: number,
+  storedOn: Date,
+  expiresOn: Date | undefined,
+  db: Db = prisma,
+) {
+  const { count } = await db.pantryItem.updateMany({
+    where: { ...ownedBy(scope), id },
+    data: { storedOn, expiresOn: expiresOn ?? NO_EXPIRY.expiresOn },
+  })
+  return count > 0
 }
 
 /**

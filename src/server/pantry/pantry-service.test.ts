@@ -5,6 +5,7 @@ import {
   getPantry,
   removeItem,
   setAlways,
+  setDates,
   stillHave,
 } from './pantry-service'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
@@ -34,7 +35,14 @@ const day = (date: string) => new Date(`${date}T00:00:00.000Z`)
 // The browser's day
 const TODAY = '2026-12-26'
 
-type Row = { id: number; name: string; seenOn: Date; always: boolean }
+type Row = {
+  id: number
+  name: string
+  seenOn: Date
+  always: boolean
+  storedOn: Date
+  expiresOn?: Date
+}
 
 // The pantry as stored, which adding and taking out change
 let rows: Row[]
@@ -43,9 +51,22 @@ let rows: Row[]
 let lastId: number
 let lastMealId: number
 
-const stored = (name: string, seenOn = '2026-12-01', always = false): Row => {
+// Stored on the day it was seen, and expiring on `expiresOn` when given
+const stored = (
+  name: string,
+  seenOn = '2026-12-01',
+  always = false,
+  expiresOn?: string,
+): Row => {
   lastId += 1
-  return { id: lastId, name, seenOn: day(seenOn), always }
+  return {
+    id: lastId,
+    name,
+    seenOn: day(seenOn),
+    always,
+    storedOn: day(seenOn),
+    ...(expiresOn && { expiresOn: day(expiresOn) }),
+  }
 }
 
 // So many things, each its own
@@ -55,6 +76,7 @@ const lots = (count: number) =>
     name: `Spice ${index + 1}`,
     seenOn: day('2026-12-01'),
     always: false,
+    storedOn: day('2026-12-01'),
   }))
 
 // The lock a change took: its kind, and whose pantry
@@ -134,11 +156,11 @@ beforeEach(() => {
   prisma.pantryItem.createMany.mockImplementation((async ({
     data,
   }: {
-    data: { name: string; seenOn: Date; always: boolean }[]
+    data: Omit<Row, 'id'>[]
   }) => {
-    for (const { name, seenOn, always } of data) {
+    for (const row of data) {
       lastId += 1
-      rows.push({ id: lastId, name, seenOn, always })
+      rows.push({ id: lastId, ...row })
     }
     return { count: data.length }
   }) as never)
@@ -148,16 +170,30 @@ beforeEach(() => {
 
 describe('server/pantry/pantry-service', () => {
   describe('getPantry', () => {
-    it('gives the pantry from A to Z, each thing with the list’s key and its day', async () => {
+    it('gives the pantry from A to Z, each thing with the list’s key and its days, and an expiry date only when it has one', async () => {
       rows = [
-        { id: 1, name: 'rice', seenOn: day('2026-12-20'), always: false },
+        {
+          id: 1,
+          name: 'rice',
+          seenOn: day('2026-12-20'),
+          always: false,
+          storedOn: day('2026-12-18'),
+        },
         {
           id: 2,
           name: 'Extra virgin olive oil',
           seenOn: day('2026-12-24'),
           always: true,
+          storedOn: day('2026-12-24'),
+          expiresOn: day('2027-06-01'),
         },
-        { id: 3, name: 'Cumin', seenOn: day('2026-12-01'), always: false },
+        {
+          id: 3,
+          name: 'Cumin',
+          seenOn: day('2026-12-01'),
+          always: false,
+          storedOn: day('2026-12-01'),
+        },
       ]
 
       await expect(getPantry(HOME, TODAY)).resolves.toEqual({
@@ -168,6 +204,7 @@ describe('server/pantry/pantry-service', () => {
             key: 'cumin',
             seenOn: '2026-12-01',
             always: false,
+            storedOn: '2026-12-01',
           },
           {
             id: 2,
@@ -175,6 +212,8 @@ describe('server/pantry/pantry-service', () => {
             key: 'olive oil',
             seenOn: '2026-12-24',
             always: true,
+            storedOn: '2026-12-24',
+            expiresOn: '2027-06-01',
           },
           {
             id: 1,
@@ -182,6 +221,7 @@ describe('server/pantry/pantry-service', () => {
             key: 'rice',
             seenOn: '2026-12-20',
             always: false,
+            storedOn: '2026-12-18',
           },
         ],
         scope: 'household',
@@ -230,7 +270,7 @@ describe('server/pantry/pantry-service', () => {
   })
 
   describe('addItems', () => {
-    it('takes the household pantry’s lock before reading it, and adds to it', async () => {
+    it('takes the household pantry’s lock before reading it, and adds to it, stored that day with no expiry date', async () => {
       await addItems(HOME, ['Rice'], '2026-12-26')
 
       expect(lockTaken()).toEqual([7_520_662, HOUSEHOLD])
@@ -246,6 +286,7 @@ describe('server/pantry/pantry-service', () => {
             householdId: HOUSEHOLD,
             name: 'Rice',
             seenOn: day('2026-12-26'),
+            storedOn: day('2026-12-26'),
             always: false,
           },
         ],
@@ -265,6 +306,7 @@ describe('server/pantry/pantry-service', () => {
             userId: USER,
             name: 'Rice',
             seenOn: day('2026-12-26'),
+            storedOn: day('2026-12-26'),
             always: false,
           },
         ],
@@ -308,6 +350,38 @@ describe('server/pantry/pantry-service', () => {
       expect(prisma.pantryItem.createMany).not.toHaveBeenCalled()
     })
 
+    it('starts again what was there already, in turn with other changes, if it expired before that day', async () => {
+      rows = [stored('Milk', '2026-12-01', false, '2026-12-25')]
+
+      await addItems(HOME, ['Milk'], TODAY)
+
+      expect(lockTaken()).toEqual([7_520_662, HOUSEHOLD])
+      expect(prisma.pantryItem.updateMany).toHaveBeenCalledTimes(2)
+      const [{ where, data }] = prisma.pantryItem.updateMany.mock.calls[1] as [
+        { where: unknown; data: { storedOn: Date; expiresOn: unknown } },
+      ]
+      // Only one with an expiry date before that day
+      expect(where).toEqual({
+        householdId: HOUSEHOLD,
+        id: { in: [1] },
+        expiresOn: { lt: day(TODAY) },
+      })
+      expect(data.storedOn).toEqual(day(TODAY))
+      expect(data.expiresOn).toBeNull()
+    })
+
+    it('starts nothing again on Undo, which puts back', async () => {
+      rows = [stored('Milk', '2026-12-01', false, '2026-12-25')]
+
+      await addItems(HOME, ['Milk'], '2026-12-01', { storedOn: '2026-12-01' })
+
+      // Only marked seen
+      expect(prisma.pantryItem.updateMany).toHaveBeenCalledTimes(1)
+      expect(
+        whereOf(prisma.pantryItem.updateMany.mock.calls[0]),
+      ).toHaveProperty('seenOn')
+    })
+
     it('adds nothing when the new things would pass the limit, and says how many more fit', async () => {
       rows = lots(LIMITS.kept - 10)
       const names = Array.from({ length: 14 }, (_, index) => `Herb ${index}`)
@@ -324,8 +398,12 @@ describe('server/pantry/pantry-service', () => {
       expect(prisma.pantryItem.updateMany).not.toHaveBeenCalled()
     })
 
-    it('puts back something always here as it was, as Undo does', async () => {
-      await addItems(HOME, ['Salt'], '2026-12-01', true)
+    it('puts back something as it was, always here and with its dates, as Undo does', async () => {
+      await addItems(HOME, ['Salt'], '2026-12-01', {
+        always: true,
+        storedOn: '2026-11-20',
+        expiresOn: '2027-06-01',
+      })
 
       expect(prisma.pantryItem.createMany).toHaveBeenCalledWith({
         data: [
@@ -333,6 +411,8 @@ describe('server/pantry/pantry-service', () => {
             householdId: HOUSEHOLD,
             name: 'Salt',
             seenOn: day('2026-12-01'),
+            storedOn: day('2026-11-20'),
+            expiresOn: day('2027-06-01'),
             always: true,
           },
         ],
@@ -498,6 +578,41 @@ describe('server/pantry/pantry-service', () => {
       prisma.pantryItem.updateMany.mockResolvedValue({ count: 0 })
 
       await expect(setAlways(ME, 3, false)).resolves.toBe(false)
+
+      expect(whereOf(prisma.pantryItem.updateMany.mock.calls[0])).toMatchObject(
+        { userId: USER, id: 3 },
+      )
+    })
+  })
+
+  describe('setDates', () => {
+    // One write, and an add that starts it again is one write too
+    it('sets the days something was stored and expires on, without waiting for other changes', async () => {
+      await expect(
+        setDates(HOME, 3, { storedOn: '2026-12-20', expiresOn: '2027-01-03' }),
+      ).resolves.toBe(true)
+
+      expect(prisma.$executeRaw).not.toHaveBeenCalled()
+      expect(prisma.pantryItem.updateMany).toHaveBeenCalledWith({
+        where: { householdId: HOUSEHOLD, id: 3 },
+        data: { storedOn: day('2026-12-20'), expiresOn: day('2027-01-03') },
+      })
+    })
+
+    it('clears the expiry date when there’s none', async () => {
+      await setDates(HOME, 3, { storedOn: '2026-12-20' })
+
+      const [{ data }] = prisma.pantryItem.updateMany.mock.calls[0] as [
+        { data: { storedOn: Date; expiresOn: unknown } },
+      ]
+      expect(data.storedOn).toEqual(day('2026-12-20'))
+      expect(data.expiresOn).toBeNull()
+    })
+
+    it('says when it isn’t in that pantry, as with another kitchen’s', async () => {
+      prisma.pantryItem.updateMany.mockResolvedValue({ count: 0 })
+
+      await expect(setDates(ME, 3, { storedOn: TODAY })).resolves.toBe(false)
 
       expect(whereOf(prisma.pantryItem.updateMany.mock.calls[0])).toMatchObject(
         { userId: USER, id: 3 },
