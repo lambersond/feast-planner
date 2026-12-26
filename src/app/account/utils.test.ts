@@ -1,7 +1,11 @@
 import {
+  actionKey,
   knownTimeZones,
+  priceLabel,
   REMINDER_HOURS,
   reminderNote,
+  returnFrom,
+  tierNote,
   timeZoneGroups,
   toSetting,
 } from './utils'
@@ -92,5 +96,96 @@ describe('app/account/utils', () => {
         expect(reminderNote(push)).toBe(note)
       },
     )
+  })
+
+  describe('priceLabel', () => {
+    it.each([
+      ['tasty', 'month', '$3 a month'],
+      ['delicious', 'year', '$50 a year'],
+    ] as const)('says %s’s price each %s as %s', (tier, interval, label) => {
+      expect(priceLabel(tier, interval)).toBe(label)
+    })
+  })
+
+  describe('actionKey', () => {
+    it.each([
+      {
+        action: { kind: 'tier', tier: 'tasty', interval: 'month' },
+        key: 'tasty-month',
+      },
+      { action: { kind: 'once' }, key: 'once' },
+      { action: 'portal', key: 'portal' },
+    ] as const)('names what’s opening at Stripe $key', ({ action, key }) => {
+      expect(actionKey(action)).toBe(key)
+    })
+  })
+
+  describe('tierNote', () => {
+    const moment = 'Your tier will show here in a moment.'
+    const refresh =
+      'Your tier can take a few minutes to show here. Refresh the page to see it.'
+
+    it.each([
+      ['nothing', 'hasn’t loaded', undefined, false, undefined],
+      ['nothing', 'isn’t available', { available: false }, true, undefined],
+      [
+        'nothing',
+        'is at a tier',
+        { available: true, tier: 'tasty' },
+        true,
+        undefined,
+      ],
+      [
+        'it’s coming',
+        'has none while it’s looked for',
+        { available: true },
+        true,
+        moment,
+      ],
+      [
+        'to refresh',
+        'has none once it’s no longer looked for',
+        { available: true },
+        false,
+        refresh,
+      ],
+    ] as const)(
+      'says %s of a new tier when their support %s',
+      (_says, _when, support, checking, note) => {
+        expect(tierNote(support, checking)).toBe(note)
+      },
+    )
+  })
+
+  describe('returnFrom', () => {
+    it.each([
+      [
+        'subscribed',
+        'https://feast.test/account?support=subscribed',
+        'https://feast.test/account',
+      ],
+      [
+        'paid',
+        'https://feast.test/account?from=mail&support=paid&tab=2#top',
+        'https://feast.test/account?from=mail&tab=2#top',
+      ],
+      [
+        'back',
+        'https://feast.test/account?support=back#support',
+        'https://feast.test/account#support',
+      ],
+    ] as const)(
+      'reads how they came back, %s, taking that alone out of %s',
+      (from, href, cleaned) => {
+        expect(returnFrom(href)).toEqual({ from, href: cleaned })
+      },
+    )
+
+    it.each([
+      'https://feast.test/account',
+      'https://feast.test/account?support=thanks',
+    ])('gives nothing for %s, which doesn’t say', href => {
+      expect(returnFrom(href)).toBeUndefined()
+    })
   })
 })

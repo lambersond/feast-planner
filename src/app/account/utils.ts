@@ -1,6 +1,19 @@
-import type { Choice, DevicePush, ShownReminder, TimeZoneGroup } from './types'
+import {
+  SUPPORT_PRICES,
+  SUPPORT_RETURNS,
+  type SupportInterval,
+  type SupportReturn,
+  type SupportTier,
+} from '@/constants/support'
+import type {
+  Choice,
+  DevicePush,
+  ShownReminder,
+  StripeAction,
+  TimeZoneGroup,
+} from './types'
 import type { MealReminderSetting } from '@/schemas/meal-reminder-schema'
-import type { HouseholdMember } from '@/schemas/types'
+import type { HouseholdMember, SupportState } from '@/schemas/types'
 
 /** The first word of a member's name, or "A member" when they have none. */
 export const firstName = (member: HouseholdMember) =>
@@ -79,4 +92,46 @@ export function reminderNote(push: DevicePush) {
     return 'Notifications aren’t available right now, so the reminder can’t be sent.'
   }
   return 'Notifications aren’t on for this device, so the reminder won’t come here.'
+}
+
+/** A tier's price, such as "$3 a month". */
+export const priceLabel = (tier: SupportTier, interval: SupportInterval) =>
+  `$${SUPPORT_PRICES[tier][interval]} a ${interval}`
+
+/**
+ * What's being opened at Stripe, as one word, such as "tasty-month",
+ * "once" or "portal", so the button that opened it can say it's waiting.
+ */
+export function actionKey(action: StripeAction) {
+  if (action === 'portal') return action
+  if (action.kind === 'once') return action.kind
+  return `${action.tier}-${action.interval}`
+}
+
+/**
+ * What the thanks for subscribing says of the new tier while the page
+ * hasn't heard of it: that it's coming, while the page still looks for it,
+ * or else how to see it. Nothing once it shows, or when the page can't.
+ */
+export function tierNote(support: SupportState | undefined, checking: boolean) {
+  if (!support?.available || support.tier) return
+  return checking
+    ? 'Your tier will show here in a moment.'
+    : 'Your tier can take a few minutes to show here. Refresh the page to see it.'
+}
+
+const isReturn = (mark: string | null): mark is SupportReturn =>
+  SUPPORT_RETURNS.includes(mark as SupportReturn)
+
+/**
+ * How Stripe sent the person back, as the page's address says
+ * (`?support=paid`), with the address without it, or nothing when it
+ * doesn't say.
+ */
+export function returnFrom(href: string) {
+  const url = new URL(href)
+  const from = url.searchParams.get('support')
+  if (!isReturn(from)) return
+  url.searchParams.delete('support')
+  return { from, href: url.href }
 }

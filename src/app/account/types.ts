@@ -1,4 +1,5 @@
 import type { PushState } from '@/components/push'
+import type { SupportChoice } from '@/schemas/support-schema'
 
 export type MeResponse = {
   name: string
@@ -23,3 +24,12 @@ export type TimeZoneGroup = { region: string; zones: Choice<string>[] }
 export type DevicePush = PushState | 'unavailable'
 
 export type MealReminderSettingProps = { push: DevicePush }
+
+/** What can be opened at Stripe: Checkout, for a choice, or the portal. */
+export type StripeAction = SupportChoice | 'portal'
+
+export type SupportChoicesProps = {
+  /** What's being opened at Stripe, as actionKey says it, if anything. */
+  opening?: string
+  onChoose: (choice: SupportChoice) => void
+}

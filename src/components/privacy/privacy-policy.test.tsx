@@ -776,4 +776,43 @@ describe('components/privacy', () => {
       ).toHaveAttribute('href', `mailto:${PRIVACY_CONTACT}`)
     }
   })
+
+  it('says what supporting Feast Planner keeps, that Stripe takes the payments, what deleting does, and when that began', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('December 26, 2026')
+    expect(
+      section('What Feast Planner keeps')
+        .getByText(/^Your support,/)
+        .closest('li'),
+    ).toHaveTextContent(
+      'Your support, if you choose to support Feast Planner: your customer ID at Stripe, and the tier you support it at while you do. Stripe keeps your card and payments, not Feast Planner.',
+    )
+    expect(
+      section('What Feast Planner keeps').getByText(/^It’s used only to run/),
+    ).toHaveTextContent(
+      'send the notifications you turn on, and take the payments you choose to make to support it.',
+    )
+    const stripe = section('Who else handles it')
+      .getByText(/^Stripe$/)
+      .closest('li')
+    expect(stripe).toHaveTextContent(
+      'Stripe, which takes the payments you choose to make to support Feast Planner. It gets your name and email address from Feast Planner, and your payment details from you, and keeps them under its own privacy policy.',
+    )
+    expect(
+      within(stripe as HTMLElement).getByRole('link', {
+        name: 'privacy policy',
+      }),
+    ).toHaveAttribute('href', 'https://stripe.com/privacy')
+    expect(
+      section('Keeping and deleting').getByText(/^Your tier is kept/),
+    ).toHaveTextContent(
+      'Your tier is kept while you support Feast Planner, and your customer ID at Stripe until your account is deleted. Deleting your account cancels your support and deletes your customer at Stripe, which keeps records of your past payments as the law requires.',
+    )
+    expect(
+      section('Changes').getByText(/began to take the payments/),
+    ).toHaveTextContent(
+      'On December 26, 2026, Feast Planner began to take the payments you choose to make to support it, through Stripe, and to keep your customer ID at Stripe and the tier you support it at.',
+    )
+  })
 })
