@@ -4,7 +4,7 @@ import { firstDayChecked, sortNew, usedSince, usedToday } from './pantry'
 import * as repository from './pantry-repository'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
 import { listKey } from '@/server/shopping-list'
-import { stillHaveDay } from '@/utils/pantry-items'
+import { byName, stillHaveDay } from '@/utils/pantry-items'
 import type { PantryFailure, PlanMeal } from './types'
 import type { PlanScope } from '../household/types'
 import type { PantryAdded, PantryItem, PantryState } from '@/schemas/types'
@@ -38,11 +38,7 @@ const toState = (
   scope: PlanScope,
   rows: repository.PantryRow[],
 ): PantryState => ({
-  items: rows
-    .map(row => toPantryItem(row))
-    .toSorted((a, b) =>
-      a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
-    ),
+  items: rows.map(row => toPantryItem(row)).toSorted(byName),
   scope: scope.name,
 })
 
@@ -66,21 +62,22 @@ const toPlanMeal = ({
  * meals, so someone can say whether it's still here. `today` is the
  * browser's, as only it knows the person's time zone: meals are read on
  * the pantry's plan, and in a household on the person's own too, from two
- * weeks before it.
+ * weeks before it, but only when something could be flagged: not for an
+ * empty pantry, or one where everything is always here.
  */
 export async function getPantry(
   scope: PlanScope,
   today: string,
 ): Promise<PantryState> {
-  const [rows, meals] = await Promise.all([
-    repository.findItems(scope),
-    repository.findMealsHad(
-      scope,
-      toStoredDate(firstDayChecked(today)),
-      toStoredDate(today),
-    ),
-  ])
+  const rows = await repository.findItems(scope)
   const state = toState(scope, rows)
+  if (rows.every(row => row.always)) return state
+
+  const meals = await repository.findMealsHad(
+    scope,
+    toStoredDate(firstDayChecked(today)),
+    toStoredDate(today),
+  )
   const used = usedSince(
     state.items,
     meals.map(meal => toPlanMeal(meal)),
@@ -184,11 +181,9 @@ export function stillHave(scope: PlanScope, ids: number[], today: string) {
 
 /**
  * Marks something in the pantry always here, as salt is, so meals never
- * flag it, or not. False when it isn't in the pantry. In turn with other
- * changes to it.
+ * flag it, or not. False when it isn't in the pantry. One write, and no
+ * other change reads `always` to write it, so it needn't wait its turn.
  */
 export function setAlways(scope: PlanScope, id: number, always: boolean) {
-  return repository.changePantry(scope, db =>
-    repository.setAlways(scope, id, always, db),
-  )
+  return repository.setAlways(scope, id, always)
 }

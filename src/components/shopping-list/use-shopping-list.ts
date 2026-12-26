@@ -58,7 +58,10 @@ export function useShoppingList(grouping: Grouping) {
   const { householdChanges } = usePlanToLoad()
   const loadKey = String(householdChanges)
   const household = useHouseholdState()
-  const [loaded, setLoaded, catchUp] = useLoadedLists(today, loadKey)
+  const [loaded, setLoaded, catchUp, countPantryChange] = useLoadedLists(
+    today,
+    loadKey,
+  )
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string>()
   const [copied, setCopied] = useState(false)
@@ -86,6 +89,7 @@ export function useShoppingList(grouping: Grouping) {
     today,
     setLoaded,
     catchUp,
+    countChange: countPantryChange,
     page: refs.page,
   })
   const putAway = usePutAway({

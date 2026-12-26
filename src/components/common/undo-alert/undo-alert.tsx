@@ -34,7 +34,6 @@ export function UndoAlert({
               <Button
                 ref={undoRef}
                 variant='secondary'
-                size='sm'
                 icon={Undo2}
                 loading={undoing}
                 onClick={onUndo}

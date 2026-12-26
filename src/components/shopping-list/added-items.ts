@@ -15,15 +15,3 @@ export function withHeard(written: string, { final, interim }: Heard) {
   if (heard.length === 0) return written
   return [written.replace(/[\s,;]+$/, ''), ...heard].filter(Boolean).join(', ')
 }
-
-/**
- * What the field has once an add is done, as more can be written while it's
- * sent: what's written since goes after `kept`, the part of what was sent
- * that stays. When what was sent was changed, all of it stays as it is.
- */
-export function afterSending(current: string, sent: string, kept: string) {
-  if (current === sent) return kept
-  if (!current.startsWith(sent)) return current
-  const since = current.slice(sent.length).replace(/^[\s,;]+/, '')
-  return [kept.replace(/[\s,;]+$/, ''), since].filter(Boolean).join(', ')
-}

@@ -3,6 +3,7 @@ import type { PlanScopeName } from '@/schemas/household-schema'
 import type { PhotoData } from '@/schemas/photo-schema'
 import type {
   AddLabelsCounts,
+  PantryItem,
   PlannedMeal,
   PlanNoticeView,
   RecipeSummary,
@@ -183,3 +184,9 @@ export type SwipeEnd = {
 
 /** Which side of the tab shown another tab shows, while a swipe's followed. */
 export type SwipeSide = 'before' | 'after'
+
+/**
+ * A change to the pantry's things as a page shows them, made to them as
+ * they are by then.
+ */
+export type PantryItemsChange = (items: PantryItem[]) => PantryItem[]

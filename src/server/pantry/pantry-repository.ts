@@ -103,7 +103,7 @@ export async function setAlways(
   scope: PlanScope,
   id: number,
   always: boolean,
-  db: Db,
+  db: Db = prisma,
 ) {
   const { count } = await db.pantryItem.updateMany({
     where: { ...ownedBy(scope), id },

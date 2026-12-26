@@ -138,6 +138,19 @@ describe('app/api/pantry/items', () => {
       expect(service.addItems).not.toHaveBeenCalled()
     })
 
+    // As from a device whose clock is wrong, which would keep meals from
+    // flagging it until then
+    it('turns away an add seen on a day no browser has yet', async () => {
+      const response = await post({ names: ['Rice'], seenOn: '2099-01-01' })
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toEqual({
+        error: 'INVALID_DATE',
+        message: 'Check your device’s date, then try again.',
+      })
+      expect(service.addItems).not.toHaveBeenCalled()
+    })
+
     it('turns away an add sent from another site', async () => {
       const response = await post(
         { names: ['Rice'], seenOn: '2026-12-26' },
@@ -197,6 +210,16 @@ describe('app/api/pantry/items', () => {
         error: 'INVALID_ITEMS',
         message:
           'Say which things you still have, and give today’s date as YYYY-MM-DD.',
+      })
+      expect(service.stillHave).not.toHaveBeenCalled()
+    })
+
+    it('turns away a Still have on a day no browser has yet', async () => {
+      const response = await patch({ ids: [1], today: '2099-01-01' })
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'INVALID_DATE',
       })
       expect(service.stillHave).not.toHaveBeenCalled()
     })

@@ -98,9 +98,6 @@ export type ListHeading = {
 /** A change to the list's items, made to them as they are by then. */
 export type ItemsChange = (items: ShoppingListItem[]) => ShoppingListItem[]
 
-/** A change to the pantry's things, made to them as they are by then. */
-export type PantryChange = (items: PantryItem[]) => PantryItem[]
-
 /**
  * Something the pantry has that the lists need from recipes, so it's left
  * off what's to buy: once, however many of the lists need it.
@@ -222,6 +219,9 @@ export type OnBuyIt = (row: AtHomeRow, button: HTMLButtonElement) => void
 export type OnStillHave = (row: AtHomeRow) => Promise<void>
 
 /** What Buy it and Still have are given of the page. */
+/** Sends a change, counting it as it starts and once it's settled. */
+export type CountChange = <T>(change: Promise<T>) => Promise<T>
+
 export type BuyItOptions = {
   /** The pantry shown, whose things Buy it takes out. */
   pantry?: PantryState
@@ -230,6 +230,8 @@ export type BuyItOptions = {
   setLoaded: Dispatch<SetStateAction<LoadedLists>>
   /** Has the lists and the pantry load again once changes settle. */
   catchUp: VoidFunction
+  /** Sends a change to the pantry, so lists loading meanwhile keep it. */
+  countChange: CountChange
   /** The page, where focus finds the rows. */
   page: RefObject<HTMLDivElement | null>
 }

@@ -8,6 +8,7 @@ import {
   itemLine,
 } from './groups'
 import { PANTRY_LIMITS } from '@/constants'
+import { byName } from '@/utils/pantry-items'
 import type {
   AtHomeRow,
   Grouping,
@@ -16,17 +17,16 @@ import type {
   ListPart,
   ListView,
   LoadedLists,
-  PantryChange,
   PutAwayItem,
   ShownLists,
 } from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
 import type {
-  PantryItem,
   ShoppingList,
   ShoppingListItem,
   ShoppingListState,
 } from '@/schemas/types'
+import type { PantryItemsChange } from '@/utils/types'
 
 // The meals or dishes of lists that can be grouped, as chosen
 function groupsIn(items: ListItem[], grouping: Grouping, now: Date) {
@@ -125,9 +125,7 @@ export function toPutAway(
     const keepable = key && name.length <= PANTRY_LIMITS.length
     if (checked && keepable && left) toPut.set(key, { key, name })
   }
-  return [...toPut.values()].toSorted((a, b) =>
-    a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
-  )
+  return [...toPut.values()].toSorted(byName)
 }
 
 /**
@@ -220,40 +218,28 @@ export const withMade = (
   })
 
 /**
- * The lists a quiet reload loaded, keeping the pantry shown when only the
- * pantry couldn't be loaded, so what's left off doesn't all move back to
- * what's to buy mid-shop for one failed request.
+ * The lists a reload loaded, keeping the pantry shown when only the pantry
+ * couldn't be loaded, so what's left off doesn't all move back to what's
+ * to buy mid-shop for one failed request; or when the pantry was `changed`
+ * here while they loaded, as what loaded may be from before the change.
  */
 export function withLastPantry(
   lists: ShownLists,
   shown: LoadedLists,
+  changed = false,
 ): ShownLists {
   const pantry = shown.status === 'ready' ? shown.lists.pantry : undefined
-  if (!lists.pantryFailed || !pantry) return lists
+  if (!(lists.pantryFailed || changed) || !pantry) return lists
   return { ...lists, pantry, pantryFailed: undefined }
 }
 
 /** The lists shown with their pantry's things changed, when it shows. */
 export function withPantry(
   loaded: LoadedLists,
-  change: PantryChange,
+  change: PantryItemsChange,
 ): LoadedLists {
   const pantry = loaded.status === 'ready' ? loaded.lists.pantry : undefined
   if (loaded.status !== 'ready' || !pantry) return loaded
   const items = change(pantry.items)
   return { ...loaded, lists: { ...loaded.lists, pantry: { ...pantry, items } } }
 }
-
-/** Takes things out of the pantry. */
-export const outOfPantry =
-  (ids: number[]): PantryChange =>
-  items =>
-    items.filter(item => !ids.includes(item.id))
-
-/** Puts things back in the pantry, unless they're back already. */
-export const backInPantry =
-  (back: PantryItem[]): PantryChange =>
-  items => [
-    ...items,
-    ...back.filter(item => !items.some(other => other.id === item.id)),
-  ]

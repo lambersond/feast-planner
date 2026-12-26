@@ -122,6 +122,26 @@ export const namesPastLimit = (text: string, max: number = LIMITS.perAdd) =>
   allNames(text).slice(max)
 
 /**
+ * What's said after an add that left some of what was written for the
+ * next, as one add takes up to `max`.
+ */
+export const leftToAdd = (max: number) =>
+  `You can add up to ${max} at once, so the rest are left to add.`
+
+/**
+ * What an add field has once an add is done, as more can be written while
+ * it's sent: what's written since goes after `kept`, the part of what was
+ * sent that stays. When what was sent was changed, all of it stays as it
+ * is.
+ */
+export function afterSending(current: string, sent: string, kept: string) {
+  if (current === sent) return kept
+  if (!current.startsWith(sent)) return current
+  const since = current.slice(sent.length).replace(/^[\s,;]+/, '')
+  return [kept.replace(/[\s,;]+$/, ''), since].filter(Boolean).join(', ')
+}
+
+/**
  * Things named in a sentence, such as "Milk, Eggs and Bread", or past a few
  * "4 things", so the shopping list and the pantry say what they added alike.
  */

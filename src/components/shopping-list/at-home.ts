@@ -1,4 +1,5 @@
 import { formatAmount } from '@/utils/format-amount'
+import { byName } from '@/utils/pantry-items'
 import { usesPhrase } from '@/utils/pantry-messages'
 import { itemNameKey } from '@/utils/shopping-item-name'
 import type { AtHomeRow, ListItem } from './types'
@@ -35,7 +36,7 @@ function usesOf(kept: PantryItem[]) {
 // What meals used first, as it's what to check, then A to Z
 const flaggedFirst = (a: AtHomeRow, b: AtHomeRow) =>
   Number(b.usedIn !== undefined) - Number(a.usedIn !== undefined) ||
-  a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+  byName(a, b)
 
 /**
  * What the lists need that the pantry has, so it's left off what's to buy:

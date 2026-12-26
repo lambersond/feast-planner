@@ -234,15 +234,24 @@ describe('adding to the pantry from a receipt', () => {
       within(panel()).getByRole('button', { name: 'Add 1 to pantry' }),
     )
 
-    expect(await within(panel()).findByRole('alert')).toHaveTextContent(
-      'That couldn’t be saved. Try again.',
-    )
+    const alert = await within(panel()).findByRole('alert')
+    expect(alert).toHaveTextContent('That couldn’t be saved. Try again.')
+    // Beside Add, in sight wherever the list is scrolled
+    expect(
+      within(panel()).getByRole('button', { name: 'Add 1 to pantry' })
+        .parentElement,
+    ).toContainElement(alert)
     expect(
       within(panel()).getByRole('checkbox', { name: 'Oats' }),
     ).toBeChecked()
     expect(
       within(panel()).queryByRole('button', { name: 'Type them in' }),
     ).not.toBeInTheDocument()
+
+    // Said in the panel only, so nothing's left on the page once it's closed
+    await user.click(within(panel()).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('throws the photos and a read on its way away once the panel’s closed', async () => {

@@ -12,6 +12,7 @@ function RowActions({ item, onAlways }: Readonly<PantryRowMenuProps>) {
     void onAlways(item.id, !item.always)
   }
 
+  // As big as a finger needs
   return (
     <Menu
       options={[
@@ -20,11 +21,13 @@ function RowActions({ item, onAlways }: Readonly<PantryRowMenuProps>) {
               label: 'Turn off Always have',
               icon: <PinOff className='size-4' />,
               onClick: toggleAlways,
+              className: 'min-h-11',
             }
           : {
               label: 'Always have',
               icon: <Pin className='size-4' />,
               onClick: toggleAlways,
+              className: 'min-h-11',
             },
       ]}
     />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CHECKBOXES, FAILED } from './constants'
 import { forgetOfferedBut, markOffered, useOffered } from './put-away-offered'
 import { toPutAway } from './utils'
+import { useTicks } from '@/components/common'
 import { PANTRY_LIMITS } from '@/constants'
 import { errorMessage } from '@/utils/error-message'
 import { addToPantry } from '@/utils/pantry-api'
@@ -52,7 +53,9 @@ export function usePutAway({
   const [open, setOpen] = useState(false)
   // What the panel lists, as it was when it opened
   const [shown, setShown] = useState<PutAwayItem[]>([])
-  const [ticked, setTicked] = useState<string[]>([])
+  const { ticked, allTicked, toggle, tickAll, clear } = useTicks(
+    shown.map(item => item.key),
+  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [said, setSaid] = useState<string>()
@@ -67,7 +70,6 @@ export function usePutAway({
   const offering =
     (pantry?.items.length ?? 0) > 0 &&
     toPutAway(parts, pantryKeys, offered).length > 0
-  const allTicked = shown.length > 0 && ticked.length === shown.length
 
   // What was offered is forgotten once it isn't ticked, so it's offered
   // again when it's ticked on another list, as next week's; but not while a
@@ -89,7 +91,7 @@ export function usePutAway({
 
   const openPanel = () => {
     setShown(toPut)
-    setTicked([])
+    clear()
     setError(undefined)
     setSaid(undefined)
     setOpen(true)
@@ -105,16 +107,6 @@ export function usePutAway({
       [...(page.current?.querySelectorAll<HTMLElement>(CHECKBOXES) ?? [])].at(
         -1,
       )
-  }
-
-  const toggle = (key: string) => {
-    setTicked(keys =>
-      keys.includes(key) ? keys.filter(other => other !== key) : [...keys, key],
-    )
-  }
-
-  const tickAll = () => {
-    setTicked(allTicked ? [] : shown.map(item => item.key))
   }
 
   // Adds what's ticked, by the lists' names, and once it's added, says so

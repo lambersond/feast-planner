@@ -1,5 +1,5 @@
 import { SHOPPING_ITEM_LIMITS as LIMITS } from '@/constants'
-import { thingsPhrase } from '@/utils/item-names'
+import { leftToAdd, thingsPhrase } from '@/utils/item-names'
 import { tidyItemName } from '@/utils/shopping-item-name'
 import type { ShoppingList, ShoppingListItem } from '@/schemas/types'
 
@@ -63,7 +63,7 @@ export const waitingToAdd = (names: string[], justForYou = false) =>
   `${thingsPhrase(names.map(name => tidyItemName(name)))} will be added${justForYou ? ', just for you,' : ''} once you’re connected.`
 
 /** Said after an add that left some of what was written for the next. */
-export const LEFT_OVER = `You can add up to ${LIMITS.perAdd} at once, so the rest are left to add.`
+export const LEFT_OVER = leftToAdd(LIMITS.perAdd)
 
 /** Under the things to add, when there are more than one add takes. */
 export const leftForNext = (count: number) =>

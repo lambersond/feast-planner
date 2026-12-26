@@ -26,6 +26,7 @@ export function ReceiptImport({
     error,
     failedRead,
     found,
+    closed,
     add,
     remove,
     read,
@@ -57,7 +58,12 @@ export function ReceiptImport({
       closeOnBackdropClick={false}
     >
       {found ? (
-        <ReceiptReview found={found} onAdd={onAdd} onClose={onClose} />
+        <ReceiptReview
+          found={found}
+          closed={closed}
+          onAdd={onAdd}
+          onClose={onClose}
+        />
       ) : (
         <div className='flex flex-col gap-3'>
           <PhotoPicker

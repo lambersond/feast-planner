@@ -2,7 +2,6 @@ import {
   alwaysAs,
   foundMessage,
   readReceiptLabel,
-  receiptRows,
   stillHaveAllLabel,
 } from './utils'
 import type { PantryItem } from '@/schemas/types'
@@ -62,21 +61,5 @@ describe('components/pantry/utils', () => {
     [2, 'Read receipt from 2 photos'],
   ])('says Read receipt for %i photos as "%s"', (photos, said) => {
     expect(readReceiptLabel(photos)).toBe(said)
-  })
-
-  it('lists what was read off a receipt in order, noting what AI wasn’t sure of', () => {
-    expect(
-      receiptRows([
-        { name: 'Whole milk', unsure: false },
-        { name: 'Oats', unsure: true },
-      ]),
-    ).toEqual([
-      { id: '0', label: 'Whole milk', note: undefined },
-      {
-        id: '1',
-        label: 'Oats',
-        note: 'Not sure what this is. Tick it if it’s right.',
-      },
-    ])
   })
 })

@@ -1,7 +1,11 @@
 import type { PantryAdded, PantryState } from '@/schemas/types'
 
-// What's said when a change to the pantry fails and the API doesn't say why
-const NOT_SAVED = 'That couldn’t be saved. Try again.'
+/** What's said when a change to the pantry fails and the API doesn't say why. */
+export const PANTRY_NOT_SAVED = 'That couldn’t be saved. Try again.'
+
+/** What's said when the pantry can't be loaded and the API doesn't say why. */
+export const PANTRY_NOT_LOADED =
+  'Your pantry couldn’t be loaded. Refresh the page to try again.'
 
 // What went wrong, in the API's words when it says, as when the pantry is
 // full
@@ -21,10 +25,7 @@ export async function fetchPantry(today: string): Promise<PantryState> {
   }).catch(() => {})
 
   if (!response?.ok) {
-    throw await failure(
-      response,
-      'Your pantry couldn’t be loaded. Refresh the page to try again.',
-    )
+    throw await failure(response, PANTRY_NOT_LOADED)
   }
   return response.json()
 }
@@ -48,7 +49,7 @@ export async function addToPantry(
     body: JSON.stringify({ names, seenOn, always }),
   }).catch(() => {})
 
-  if (!response?.ok) throw await failure(response, NOT_SAVED)
+  if (!response?.ok) throw await failure(response, PANTRY_NOT_SAVED)
   return response.json()
 }
 
@@ -62,7 +63,7 @@ export async function removeFromPantry(id: number): Promise<void> {
   // Already gone, as when someone else in the household took it out, is as
   // good as taken out
   if (!response?.ok && response?.status !== 404) {
-    throw await failure(response, NOT_SAVED)
+    throw await failure(response, PANTRY_NOT_SAVED)
   }
 }
 
@@ -75,7 +76,7 @@ async function patchPantry(url: string, change: object): Promise<void> {
     body: JSON.stringify(change),
   }).catch(() => {})
 
-  if (!response?.ok) throw await failure(response, NOT_SAVED)
+  if (!response?.ok) throw await failure(response, PANTRY_NOT_SAVED)
 }
 
 /**

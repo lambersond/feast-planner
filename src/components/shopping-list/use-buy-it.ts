@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { BUY_IT_NAME, CHECKBOXES, FAILED } from './constants'
-import {
-  backInPantry,
-  boughtMessage,
-  lineId,
-  outOfPantry,
-  withPantry,
-} from './utils'
+import { boughtMessage, lineId, withPantry } from './utils'
+import { useRowFocus } from '@/hooks/use-row-focus'
 import { isAppOffline } from '@/utils/connectivity-store'
 import { errorMessage } from '@/utils/error-message'
 import { addToPantry, removeFromPantry, stillHave } from '@/utils/pantry-api'
-import { asTheyWere, keepUses, seenToday } from '@/utils/pantry-items'
+import {
+  afterAdd,
+  asTheyWere,
+  backInPantry,
+  outOfPantry,
+  seenToday,
+} from '@/utils/pantry-items'
 import type {
   AtHomeRow,
   Bought,
@@ -65,6 +66,7 @@ export function useBuyIt({
   today,
   setLoaded,
   catchUp,
+  countChange,
   page,
 }: BuyItOptions) {
   const [bought, setBought] = useState<Bought>()
@@ -72,6 +74,12 @@ export function useBuyIt({
   const [undoing, setUndoing] = useState(false)
   // What focus goes to once the rows show as changed
   const focusNext = useRef<() => HTMLElement | null | undefined>(undefined)
+  // After Buy it, the line that moved, whose checkbox focus goes to once
+  // no row's left at home
+  const moved = useRef<ListItem>(undefined)
+  const focusAt = useRowFocus(page, BUY_IT, () =>
+    checkboxOf(page.current, moved.current),
+  )
   // What Buy it has taken out of the pantry, so Undo's answer, made before
   // the next Buy it took something out, can't put that back. Ids aren't
   // used again, so these are never back.
@@ -84,23 +92,22 @@ export function useBuyIt({
     next()?.focus()
   })
 
-  // Out of the pantry at once, and back if that can't be saved
+  // Out of the pantry at once, and back if that can't be saved. Offline,
+  // it stays, saying why, as the pantry can't change.
   const buy = (row: AtHomeRow, button: HTMLButtonElement) => {
+    if (isAppOffline()) {
+      setError(FAILED.buyItOffline)
+      return
+    }
     const taken =
       pantry?.items.filter(item => row.pantryIds.includes(item.id)) ?? []
-    const at = buyItButtons(page.current).indexOf(button)
-    focusNext.current = () => {
-      const buttons = buyItButtons(page.current)
-      return (
-        buttons[Math.min(at, buttons.length - 1)] ??
-        checkboxOf(page.current, row.lines[0])
-      )
-    }
+    focusAt.current = buyItButtons(page.current).indexOf(button)
+    moved.current = row.lines[0]
     setError(undefined)
     for (const id of row.pantryIds) takenOut.current.add(id)
     setLoaded(shown => withPantry(shown, outOfPantry(row.pantryIds)))
-    const saved = Promise.all(
-      row.pantryIds.map(id => removeFromPantry(id)),
+    const saved = countChange(
+      Promise.all(row.pantryIds.map(id => removeFromPantry(id))),
     ).then(
       () => {
         catchUp()
@@ -130,16 +137,13 @@ export function useBuyIt({
       setError(undefined)
       try {
         if ((await bought.saved) && item) {
-          const { items } = await addToPantry(
-            [item.name],
-            item.seenOn,
-            item.always,
+          const { items } = await countChange(
+            addToPantry([item.name], item.seenOn, item.always),
           )
           focusNext.current = () => buyItOf(page.current, bought.key)
-          const kept = outOfPantry([...takenOut.current])(items)
           setLoaded(shown =>
             withPantry(shown, before =>
-              keepUses(kept, [...before, ...bought.taken]),
+              afterAdd(items, takenOut.current, [...before, ...bought.taken]),
             ),
           )
           setBought(current => (current === bought ? undefined : current))
@@ -159,7 +163,7 @@ export function useBuyIt({
     setError(undefined)
     setLoaded(shown => withPantry(shown, seenToday(row.pantryIds, today)))
     try {
-      await stillHave(row.pantryIds, today)
+      await countChange(stillHave(row.pantryIds, today))
       catchUp()
     } catch (error_) {
       setLoaded(shown => withPantry(shown, asTheyWere(before)))

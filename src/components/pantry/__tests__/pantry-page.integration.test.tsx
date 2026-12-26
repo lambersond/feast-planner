@@ -222,6 +222,43 @@ describe('the pantry page', () => {
     },
   )
 
+  it('leaves what one add can’t take in the field, saying so, after what’s written while it’s saved', async () => {
+    let answerAdd: VoidFunction | undefined
+    globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return answer(url, init)
+      const added = answer(url, init)
+      return new Promise(resolve => {
+        answerAdd = () => resolve(added)
+      })
+    }) as never
+    const names = Array.from({ length: 51 }, (_, index) => `Thing ${index + 1}`)
+    const user = userEvent.setup()
+    render(<PantryPage />)
+
+    const field = await screen.findByRole('textbox', {
+      name: 'Add what you have',
+    })
+    await user.click(field)
+    await user.paste(names.join(', '))
+    await user.keyboard('{Enter}')
+    await user.type(field, ', oats')
+    await act(async () => answerAdd?.())
+
+    expect(
+      await screen.findByText(
+        'Added 50 things to your pantry. You can add up to 50 at once, so the rest are left to add.',
+      ),
+    ).toBeVisible()
+    expect(field).toHaveValue('Thing 51, oats')
+    expect(changes()).toEqual([
+      [
+        'POST',
+        '/api/pantry/items',
+        { names: names.slice(0, 50), seenOn: TODAY },
+      ],
+    ])
+  })
+
   it('takes out what’s used up at once, and Undo puts it back as it was', async () => {
     items = [
       stored(1, 'Cumin'),
@@ -238,15 +275,19 @@ describe('the pantry page', () => {
     // Gone straight away, with focus on the next row
     expect(rows()).toEqual(['Cumin', 'Rice'])
     expect(usedUp('Rice')).toHaveFocus()
-    expect(screen.getByRole('status')).toHaveTextContent(
+    // Said with Undo, kept in sight at the bottom of the screen, wherever
+    // the row was
+    const undo = screen.getByRole('button', { name: 'Undo' })
+    expect(undo.closest('[role="status"]')).toHaveTextContent(
       'Took olive oil out of your pantry.',
     )
+    expect(undo.closest('.sticky')).toBeInTheDocument()
     expect(
       screen.getByRole('heading', { name: 'In your pantry (2)' }),
     ).toBeVisible()
 
     // Back with its own day, still always here, and focus on it
-    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await user.click(undo)
     expect(
       await screen.findByRole('button', { name: 'Used up: Olive oil' }),
     ).toHaveFocus()
@@ -418,9 +459,12 @@ describe('the pantry page', () => {
       ])
 
       await user.click(screen.getByRole('button', { name: 'More for Eggs' }))
-      await user.click(
-        await screen.findByRole('button', { name: 'Turn off Always have' }),
-      )
+      const turnOff = await screen.findByRole('button', {
+        name: 'Turn off Always have',
+      })
+      // As big as a finger needs
+      expect(turnOff).toHaveClass('min-h-11')
+      await user.click(turnOff)
 
       expect(rows()).toEqual(['Cumin', 'Eggs', 'Onions, Check', 'Rice'])
       expect(changes()).toEqual([

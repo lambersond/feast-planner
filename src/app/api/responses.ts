@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { errorResponse } from '@/lib/auth-handlers'
+import { isBrowserDay } from '@/server/calendar-day'
 
 /** What a change answers with when it has nothing to say. */
 export const done = () => new NextResponse(undefined, { status: 204 })
@@ -22,4 +23,18 @@ export function fromElsewhere(
 ) {
   if (!isCrossSite(req)) return
   return errorResponse('CROSS_SITE', message, 403)
+}
+
+/**
+ * A refusal for a day no browser could send as its day, or as a day up to
+ * `daysAfter` after it, as from a device whose clock is wrong, if it is
+ * one. Kept, a day to come would stop meals flagging the pantry until then.
+ */
+export function wrongDay(day: string, daysAfter = 0) {
+  if (isBrowserDay(day, new Date(), daysAfter)) return
+  return errorResponse(
+    'INVALID_DATE',
+    'Check your device’s date, then try again.',
+    400,
+  )
 }

@@ -4,8 +4,13 @@ import { addImportUrls, findImport, saveImport } from './import-cache'
 import { importRecipe, photoImport } from './import-recipe'
 import { fitText, pageText } from './page-text'
 import { isPinterestUrl } from './pinterest'
-import { AI_READS_PER_DAY } from '@/constants'
-import { aiModel, isAiAccessError, photoModel, startAiRead } from '@/server/ai'
+import {
+  AI_LIMIT_REACHED,
+  aiModel,
+  isAiAccessError,
+  photoModel,
+  startAiRead,
+} from '@/server/ai'
 import type {
   AiRead,
   BrowserPage,
@@ -80,7 +85,7 @@ function aiReaderFor(userId: number): ReadWithAi | undefined {
     const start = await startAiRead(userId)
     if (start === 'limit') {
       return {
-        warning: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you've reached that today.`,
+        warning: AI_LIMIT_REACHED,
         reason: 'AI_LIMIT',
       }
     }
@@ -165,7 +170,7 @@ export async function importPhotosFor(
     return {
       ok: false,
       error: 'AI_LIMIT',
-      message: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you've reached that today. Try again tomorrow, or fill the recipe in by hand.`,
+      message: `${AI_LIMIT_REACHED} Try again tomorrow, or fill the recipe in by hand.`,
     }
   }
   if (start === 'paused') return PHOTOS_UNAVAILABLE

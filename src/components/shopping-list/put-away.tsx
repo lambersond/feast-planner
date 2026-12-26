@@ -59,11 +59,16 @@ export function PutAway({ putAway }: Readonly<PutAwayProps>) {
         </section>
       )}
       {/* Always on the page, out of the way while empty, so what an add did
-          is announced. Focus comes to it when the card goes. */}
+          is announced. Focus comes to it when the card goes. Names people
+          add can be long without a space. */}
       <div role='status' className='empty:absolute'>
         {said && (
           <Alert tone='success' live={false}>
-            <p ref={saidRef} tabIndex={-1} className='focus:outline-none'>
+            <p
+              ref={saidRef}
+              tabIndex={-1}
+              className='wrap-anywhere focus:outline-none'
+            >
               {said}
             </p>
           </Alert>
@@ -83,12 +88,21 @@ export function PutAway({ putAway }: Readonly<PutAwayProps>) {
         closeOnBackdropClick={false}
       >
         <div className='flex flex-col gap-3'>
-          <Button variant='ghost' onClick={tickAll} className='self-start'>
-            {allTicked ? 'Untick all' : 'Tick all'}
-          </Button>
-          <TickList rows={rows} ticked={ticked} onToggle={toggle} />
-          {error && <Alert tone='error'>{error}</Alert>}
+          <TickList
+            rows={rows}
+            ticked={ticked}
+            onToggle={toggle}
+            allTicked={allTicked}
+            onTickAll={tickAll}
+          />
           <ModalFooter>
+            {/* In the footer, so it's in sight beside Add wherever the list
+                is scrolled */}
+            {error && (
+              <Alert tone='error' className='w-full'>
+                {error}
+              </Alert>
+            )}
             <Button variant='secondary' disabled={saving} onClick={close}>
               Cancel
             </Button>

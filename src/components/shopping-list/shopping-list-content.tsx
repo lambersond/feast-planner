@@ -13,7 +13,7 @@ import { ListHeader } from './list-header'
 import { PutAway } from './put-away'
 import { UpdateListAlert } from './update-list-alert'
 import { useShoppingList } from './use-shopping-list'
-import { Alert, Button, LogoLoader, UndoAlert } from '@/components/common'
+import { Alert, Button, LogoLoader, PinnedStatus } from '@/components/common'
 import type { RowActions } from './types'
 
 /**
@@ -135,15 +135,6 @@ export function ShoppingListContent() {
           onStillHave={buyIt.stillHave}
         />
       )}
-      {/* What Buy it last did, with Undo, and why it, Undo or Still have
-          couldn't be done: under the At home section, so it's in sight
-          after Buy it, and stays once the last row's bought */}
-      <UndoAlert
-        message={buyIt.message}
-        undoing={buyIt.undoing}
-        onUndo={buyIt.undo}
-      />
-      {buyIt.error && <Alert tone='error'>{buyIt.error}</Alert>}
       {view.aToZ && view.done.length > 0 && (
         <CheckedOff
           items={view.done}
@@ -155,6 +146,15 @@ export function ShoppingListContent() {
       )}
       {/* Last, so it doesn't push what's to buy down in the shop */}
       <PutAway putAway={putAway} />
+      {/* What Buy it last did, with Undo, and why it, Undo or Still have
+          couldn't be done: in sight wherever the row was, and once the last
+          row's bought */}
+      <PinnedStatus
+        message={buyIt.message}
+        undoing={buyIt.undoing}
+        onUndo={buyIt.undo}
+        error={buyIt.error}
+      />
     </div>
   )
 }

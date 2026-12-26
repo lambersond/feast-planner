@@ -6,7 +6,7 @@ import { CheckThese } from './check-these'
 import { PantryList } from './pantry-list'
 import { ReceiptImport, useReceiptPanel } from './receipt'
 import { usePantry } from './use-pantry'
-import { Alert, Button, LogoLoader } from '@/components/common'
+import { Alert, Button, LogoLoader, PinnedStatus } from '@/components/common'
 
 /**
  * The things the person has at home, their household's when they're in
@@ -23,10 +23,13 @@ export function PantryContent() {
     checking,
     sharedWith,
     status,
+    addError,
+    tookOut,
     error,
     undoing,
     refs,
     add,
+    save,
     remove,
     takeOut,
     undo,
@@ -84,9 +87,7 @@ export function PantryContent() {
           <AddToPantry
             fieldRef={refs.field}
             status={status}
-            error={error}
-            undoing={undoing}
-            onUndo={undo}
+            error={addError}
             onAdd={add}
           />
           <Button
@@ -122,11 +123,21 @@ export function PantryContent() {
         />
       )}
 
+      {/* What was taken out, with Undo, and why a change couldn't be made:
+          in sight wherever the row was */}
+      <PinnedStatus
+        message={tookOut}
+        undoing={undoing}
+        onUndo={undo}
+        error={error}
+      />
+
       {/* Only while it's open, so closing it throws its photos and ticks
-          away, and a read on its way with them */}
+          away, and a read on its way with them. It says itself why its
+          add failed. */}
       {receipt.open && (
         <ReceiptImport
-          onAdd={add}
+          onAdd={save}
           onClose={receipt.close}
           onTypeThemIn={receipt.typeThemIn}
         />

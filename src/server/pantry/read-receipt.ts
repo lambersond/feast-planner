@@ -1,7 +1,11 @@
 import 'server-only'
 import { readReceiptFromPhotos } from './receipt-reader'
-import { AI_READS_PER_DAY } from '@/constants'
-import { isAiAccessError, photoModel, startAiRead } from '@/server/ai'
+import {
+  AI_LIMIT_REACHED,
+  isAiAccessError,
+  photoModel,
+  startAiRead,
+} from '@/server/ai'
 import type { ReceiptResult } from './types'
 import type { PhotoData } from '@/schemas/photo-schema'
 
@@ -62,7 +66,7 @@ export async function readReceiptFor(
   if (start === 'limit') {
     return {
       error: 'AI_LIMIT',
-      message: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you’ve reached that today. Try again tomorrow, or type what you bought.`,
+      message: `${AI_LIMIT_REACHED} Try again tomorrow, or type what you bought.`,
     }
   }
   if (start === 'paused') {

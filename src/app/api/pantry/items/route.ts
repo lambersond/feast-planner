@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { done, fromElsewhere } from '@/app/api/responses'
+import { done, fromElsewhere, wrongDay } from '@/app/api/responses'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
 import { addPantryItemsSchema, stillHaveSchema } from '@/schemas/pantry-schema'
@@ -25,6 +25,10 @@ export const POST = withUser(async (req: NextRequest, _context, user) => {
   }
 
   const { names, seenOn, always } = parsed.data
+  // Undo can put back a day Still have kept as tomorrow
+  const wrong = wrongDay(seenOn, 1)
+  if (wrong) return wrong
+
   const scope = await planScopeFor(user.id)
   const result = await pantryService.addItems(scope, names, seenOn, always)
   if ('error' in result) return NextResponse.json(result, { status: 422 })
@@ -53,6 +57,9 @@ export const PATCH = withUser(async (req: NextRequest, _context, user) => {
   }
 
   const { ids, today } = parsed.data
+  const wrong = wrongDay(today)
+  if (wrong) return wrong
+
   const scope = await planScopeFor(user.id)
   if ((await pantryService.stillHave(scope, ids, today)) === 0) {
     return errorResponse(

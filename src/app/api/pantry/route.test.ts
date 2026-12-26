@@ -68,6 +68,8 @@ describe('app/api/pantry', () => {
     it.each([
       ['without the browser’s day', ''],
       ['with a day that isn’t one', '?today=2026-13-40'],
+      // As from a device whose clock is wrong
+      ['with a day no browser has yet', '?today=2099-01-01'],
     ])('turns away a request %s', async (_case, query) => {
       const response = await get(query)
 

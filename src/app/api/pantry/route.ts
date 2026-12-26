@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server'
+import { wrongDay } from '@/app/api/responses'
 import { errorResponse, withUser } from '@/lib/auth-handlers'
 import { dateKeySchema } from '@/schemas/meal-plan-schema'
 import { planScopeFor } from '@/server/household/plan-scope'
@@ -19,6 +20,8 @@ export const GET = withUser(async (req: NextRequest, _context, user) => {
       400,
     )
   }
+  const wrong = wrongDay(today.data)
+  if (wrong) return wrong
 
   const scope = await planScopeFor(user.id)
   return NextResponse.json(await pantryService.getPantry(scope, today.data))

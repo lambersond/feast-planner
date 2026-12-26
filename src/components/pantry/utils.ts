@@ -1,8 +1,9 @@
 import { PANTRY_LIMITS } from '@/constants'
-import type { ItemsChange } from './types'
+import { backInPantry, byName } from '@/utils/pantry-items'
 import type { TickRow } from '@/components/common'
 import type { PlanScopeName } from '@/schemas/household-schema'
 import type { Household, PantryItem, ReceiptItem } from '@/schemas/types'
+import type { PantryItemsChange } from '@/utils/types'
 
 // The note on a row of a receipt's review that AI wasn't sure of
 const UNSURE = 'Not sure what this is. Tick it if it’s right.'
@@ -19,21 +20,11 @@ export const sharedWith = (
     ? `Shared with ${household.displayName}.`
     : undefined
 
-// From A to Z, as the API lists them
-const byName = (a: PantryItem, b: PantryItem) =>
-  a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
-
-/** Takes something out. */
-export const without =
-  (id: number): ItemsChange =>
-  items =>
-    items.filter(item => item.id !== id)
-
 /** Puts something back in its place from A to Z, once. */
 export const putBack =
-  (item: PantryItem): ItemsChange =>
+  (item: PantryItem): PantryItemsChange =>
   items =>
-    [...without(item.id)(items), item].toSorted(byName)
+    backInPantry([item])(items).toSorted(byName)
 
 /**
  * What the Check these card asks about: what meals used since anyone last
@@ -55,7 +46,7 @@ export const stillHaveAllLabel = (count: number) =>
  * not.
  */
 export const alwaysAs =
-  (id: number, always: boolean): ItemsChange =>
+  (id: number, always: boolean): PantryItemsChange =>
   items =>
     items.map(item =>
       item.id === id

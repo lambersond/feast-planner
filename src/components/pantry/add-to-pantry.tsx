@@ -1,19 +1,17 @@
 import { useId } from 'react'
-import { Plus, Undo2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useAddToPantry } from './use-add-to-pantry'
 import { Alert, Button, Input } from '@/components/common'
 import type { AddToPantryProps } from './types'
 
 /**
  * Adds things to the pantry, typed, one or several at once, and says what
- * was last done to it, with Undo once something's taken out.
+ * the last add did, or why it couldn't be done.
  */
 export function AddToPantry({
   fieldRef,
   status,
   error,
-  onUndo,
-  undoing,
   onAdd,
 }: Readonly<AddToPantryProps>) {
   const fieldId = useId()
@@ -50,22 +48,9 @@ export function AddToPantry({
         </Button>
       </form>
       {/* Always on the page, so each thing said in it is announced */}
-      <div
-        role='status'
-        className='flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-secondary wrap-anywhere'
-      >
-        {status && <p>{status}</p>}
-        {onUndo && (
-          <Button
-            variant='secondary'
-            icon={Undo2}
-            loading={undoing}
-            onClick={onUndo}
-          >
-            Undo
-          </Button>
-        )}
-      </div>
+      <p role='status' className='text-sm text-text-secondary wrap-anywhere'>
+        {status}
+      </p>
       {error && <Alert tone='error'>{error}</Alert>}
     </div>
   )

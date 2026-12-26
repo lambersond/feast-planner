@@ -1,5 +1,6 @@
 import type { AddToPantry } from '../types'
 import type { ReceiptRead } from '@/schemas/types'
+import type { RefObject } from 'react'
 
 export type ReceiptImportProps = {
   /** Adds the names ticked to the pantry, answering how that went. */
@@ -19,4 +20,6 @@ export type ReceiptReviewProps = Pick<
 > & {
   /** What was read off the receipt, to tick what to keep and add it. */
   found: ReceiptRead
+  /** Aborted once the panel's closed, so an add on its way isn't waited for. */
+  closed: RefObject<AbortSignal | undefined>
 }

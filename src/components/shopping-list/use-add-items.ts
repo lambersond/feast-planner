@@ -6,7 +6,7 @@ import {
   useState,
 } from 'react'
 import { addedMessage, LEFT_OVER, waitingToAdd } from './add-messages'
-import { afterSending, withHeard } from './added-items'
+import { withHeard } from './added-items'
 import { FAILED } from './constants'
 import { useJustForMe } from './just-for-me'
 import { addShoppingItems } from './shopping-list-api'
@@ -14,7 +14,7 @@ import { useDictation } from './use-dictation'
 import { useListOutbox } from './use-list-outbox'
 import { notePlanScope } from '@/hooks/plan-scope'
 import { errorMessage } from '@/utils/error-message'
-import { namesFromText, namesPastLimit } from '@/utils/item-names'
+import { afterSending, namesFromText, namesPastLimit } from '@/utils/item-names'
 import type { AddItemsProps, SavedList } from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
 

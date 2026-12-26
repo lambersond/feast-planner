@@ -18,7 +18,7 @@ export function useReceiptImport() {
   // and not with what's said of the photos since
   const [readFailure, setReadFailure] = useState<string>()
   const [found, setFound] = useState<ReceiptRead>()
-  // Aborted once the panel's closed
+  // Aborted once the panel's closed, for what was found to stop an add too
   const closed = useRef<AbortSignal>(undefined)
 
   useEffect(() => {
@@ -57,6 +57,7 @@ export function useReceiptImport() {
     // Whether what's said is why the read failed, which offers Type them in
     failedRead: error !== undefined && error === readFailure,
     found,
+    closed,
     add,
     remove,
     read,

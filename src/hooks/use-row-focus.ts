@@ -2,14 +2,14 @@ import { type RefObject, useEffect, useRef } from 'react'
 
 /**
  * Moves focus among a list's rows once they show, as after one's answered
- * or taken out: to the button `selector` finds in the row at the index set,
- * or in the last row when there are fewer, or else to `fallback`. Gives the
- * index to set.
+ * or taken out: to what `selector` finds in the row at the index set, or in
+ * the last row when there are fewer, or else to what `fallback` gives. Gives
+ * the index to set.
  */
 export function useRowFocus(
   listRef: RefObject<HTMLElement | null>,
   selector: string,
-  fallback?: RefObject<HTMLElement | null>,
+  fallback?: () => HTMLElement | null | undefined,
 ) {
   const focusAt = useRef<number>(undefined)
 
@@ -17,9 +17,9 @@ export function useRowFocus(
     const index = focusAt.current
     if (index === undefined) return
     focusAt.current = undefined
-    const buttons = listRef.current?.querySelectorAll<HTMLElement>(selector)
-    const row = buttons?.[Math.min(index, buttons.length - 1)]
-    ;(row ?? fallback?.current)?.focus()
+    const rows = listRef.current?.querySelectorAll<HTMLElement>(selector)
+    const row = rows?.[Math.min(index, rows.length - 1)]
+    ;(row ?? fallback?.())?.focus()
   })
 
   return focusAt

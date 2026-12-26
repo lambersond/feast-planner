@@ -201,6 +201,8 @@ describe('server/pantry/pantry-service', () => {
 
   describe('getPantry, after meals', () => {
     it('reads the meals of the two weeks up to the browser’s today', async () => {
+      rows = [stored('Eggs')]
+
       await getPantry(HOME, TODAY)
 
       const [{ where }] = prisma.plannedMeal.findMany.mock.calls[0] as [
@@ -209,6 +211,21 @@ describe('server/pantry/pantry-service', () => {
       expect(where.AND[1].OR[0]).toEqual({
         cookedOn: { gte: day('2026-12-12'), lte: day(TODAY) },
       })
+    })
+
+    // As every list loads the pantry, and most pantries are empty
+    it.each([
+      ['an empty pantry', []],
+      [
+        'one where everything is always here',
+        [stored('Salt', '2026-12-01', true)],
+      ],
+    ])('reads no meals for %s, as nothing can be flagged', async (_, kept) => {
+      rows = kept
+
+      await getPantry(HOME, TODAY)
+
+      expect(prisma.plannedMeal.findMany).not.toHaveBeenCalled()
     })
   })
 
@@ -466,10 +483,11 @@ describe('server/pantry/pantry-service', () => {
   })
 
   describe('setAlways', () => {
-    it('marks something in the pantry always here, in turn with other changes', async () => {
+    // One write, which no other change reads to write, so it takes no lock
+    it('marks something in the pantry always here, without waiting for other changes', async () => {
       await expect(setAlways(HOME, 3, true)).resolves.toBe(true)
 
-      expect(lockTaken()).toEqual([7_520_662, HOUSEHOLD])
+      expect(prisma.$executeRaw).not.toHaveBeenCalled()
       expect(prisma.pantryItem.updateMany).toHaveBeenCalledWith({
         where: { householdId: HOUSEHOLD, id: 3 },
         data: { always: true },
@@ -481,7 +499,9 @@ describe('server/pantry/pantry-service', () => {
 
       await expect(setAlways(ME, 3, false)).resolves.toBe(false)
 
-      expect(lockTaken()).toEqual([7_520_661, USER])
+      expect(whereOf(prisma.pantryItem.updateMany.mock.calls[0])).toMatchObject(
+        { userId: USER, id: 3 },
+      )
     })
   })
 

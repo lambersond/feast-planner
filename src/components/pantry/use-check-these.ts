@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { STILL_HAVE_NAME } from './constants'
-import { useRowFocus } from './use-row-focus'
 import { stillHaveAllLabel } from './utils'
+import { useRowFocus } from '@/hooks/use-row-focus'
 import { usesPhrase } from '@/utils/pantry-messages'
 import type { CheckRow, CheckTheseProps } from './types'
 

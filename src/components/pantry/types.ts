@@ -7,11 +7,14 @@ import type { RefObject } from 'react'
  */
 export type AddOutcome = { ok: true } | { ok: false; message: string }
 
-/** Adds things to the pantry, as the person named them. */
-export type AddToPantry = (names: string[]) => Promise<AddOutcome>
-
-/** A change to the pantry's things as shown. */
-export type ItemsChange = (items: PantryItem[]) => PantryItem[]
+/**
+ * Adds things to the pantry, as the person named them, saying the rest are
+ * left to add when `leftOver` says some were.
+ */
+export type AddToPantry = (
+  names: string[],
+  leftOver?: boolean,
+) => Promise<AddOutcome>
 
 /** The pantry as it loads. */
 export type LoadedPantry =
@@ -27,7 +30,7 @@ export type Removed = {
   saved: Promise<boolean>
 }
 
-/** What was last done to the pantry, said in its status line. */
+/** What was last done to the pantry, said on the page. */
 export type Said = {
   message: string
   /** What was taken out, while it can be put back. */
@@ -36,14 +39,10 @@ export type Said = {
 
 export type AddToPantryProps = {
   fieldRef: RefObject<HTMLInputElement | null>
-  /** What was last done, said in the status line. */
+  /** What the last add did, said in the status line. */
   status: string
-  /** Why the last change couldn't be made. */
+  /** Why the last add couldn't be made. */
   error?: string
-  /** Puts back what was last taken out; without it, there's no Undo. */
-  onUndo?: VoidFunction
-  /** Whether it's being put back right now. */
-  undoing: boolean
   onAdd: AddToPantry
 }
 

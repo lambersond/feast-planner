@@ -21,8 +21,9 @@ describe('components/common/undo-alert', () => {
     // The same status, and only one, so the message is said once
     expect(screen.getByRole('status')).toBe(status)
     expect(status).toHaveTextContent('Marked yesterday’s dinner cooked.')
-    expect(within(status).getByRole('button', { name: 'Undo' })).toBe(
-      undoRef.current,
-    )
+    const undo = within(status).getByRole('button', { name: 'Undo' })
+    expect(undo).toBe(undoRef.current)
+    // As big as a finger needs
+    expect(undo).toHaveClass('h-11')
   })
 })

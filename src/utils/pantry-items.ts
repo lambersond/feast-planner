@@ -1,8 +1,27 @@
 import { addDays, dayFrom } from './meal-schedule'
+import type { PantryItemsChange } from './types'
 import type { PantryItem } from '@/schemas/types'
 
 // Changes to the pantry's things as a page shows them, the same on the
 // pantry page and the shopping list
+
+/** From A to Z by name, as the API lists the pantry's things. */
+export const byName = (a: { name: string }, b: { name: string }) =>
+  a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+
+/** Takes things out. */
+export const outOfPantry =
+  (ids: number[]): PantryItemsChange =>
+  items =>
+    items.filter(item => !ids.includes(item.id))
+
+/** Puts things back, at the end, unless they're back already. */
+export const backInPantry =
+  (back: PantryItem[]): PantryItemsChange =>
+  items => [
+    ...items,
+    ...back.filter(item => !items.some(other => other.id === item.id)),
+  ]
 
 // What a thing was last seen as: its key on the day it was seen
 const seenAs = ({ key, seenOn }: PantryItem) => `${seenOn} ${key}`
@@ -24,6 +43,17 @@ export function keepUses(items: PantryItem[], known: PantryItem[]) {
     return usedIn ? { ...item, usedIn } : item
   })
 }
+
+/**
+ * The pantry as an add answered it, as Undo's, but for what the page took
+ * out since, `takenOut`, as the answer may have been made before, and with
+ * the meals that used what's `shown` kept (keepUses).
+ */
+export const afterAdd = (
+  answer: PantryItem[],
+  takenOut: Set<number>,
+  shown: PantryItem[],
+) => keepUses(outOfPantry([...takenOut])(answer), shown)
 
 /**
  * The day kept as when something was last seen once someone says, on
@@ -49,7 +79,8 @@ const usedOn = (today: string, { usedIn }: PantryItem) =>
  * left open can't undo a later Still have.
  */
 export const seenToday =
-  (ids: number[], today: string) => (items: PantryItem[]) =>
+  (ids: number[], today: string): PantryItemsChange =>
+  items =>
     items.map(item => {
       if (!ids.includes(item.id)) return item
       const day = stillHaveDay(today, usedOn(today, item))
@@ -61,5 +92,7 @@ export const seenToday =
  * Puts things back as they were, where they're still there, as when a
  * change to them couldn't be saved.
  */
-export const asTheyWere = (before: PantryItem[]) => (items: PantryItem[]) =>
-  items.map(item => before.find(({ id }) => id === item.id) ?? item)
+export const asTheyWere =
+  (before: PantryItem[]): PantryItemsChange =>
+  items =>
+    items.map(item => before.find(({ id }) => id === item.id) ?? item)

@@ -1,4 +1,5 @@
 import { OFFLINE_MESSAGE } from '@/constants/offline'
+import { PANTRY_NOT_SAVED } from '@/utils/pantry-api'
 
 // Each list of things to buy, A to Z or in a group
 export const LIST_STYLES =
@@ -37,7 +38,7 @@ export const FAILED = {
   // While the pantry can't be loaded, the lists show everything
   pantry: 'Your pantry couldn’t be loaded, so nothing is left off.',
   // A change to the pantry, as Buy it, Still have or Put in pantry
-  pantryChange: 'That couldn’t be saved. Try again.',
+  pantryChange: PANTRY_NOT_SAVED,
   // Changing the pantry needs a connection, but the list doesn't
   buyItOffline: `${OFFLINE_MESSAGE} You can still add it to the list above.`,
 } as const

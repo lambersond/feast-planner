@@ -15,13 +15,10 @@ const focusOnShow = (element: HTMLElement | null) => element?.focus()
  * the ones the AI wasn't sure of, to tick what to keep and add it to the
  * pantry.
  */
-export function ReceiptReview({
-  found,
-  onAdd,
-  onClose,
-}: Readonly<ReceiptReviewProps>) {
+export function ReceiptReview(props: Readonly<ReceiptReviewProps>) {
+  const { found, onClose } = props
   const { rows, ticked, allTicked, saving, error, toggle, tickAll, add } =
-    useReceiptReview({ found, onAdd, onClose })
+    useReceiptReview(props)
 
   return (
     <div className='flex flex-col gap-3'>
@@ -32,12 +29,21 @@ export function ReceiptReview({
       >
         {foundMessage(rows.length, found.more)}
       </p>
-      <Button variant='ghost' onClick={tickAll} className='self-start'>
-        {allTicked ? 'Untick all' : 'Tick all'}
-      </Button>
-      <TickList rows={rows} ticked={ticked} onToggle={toggle} />
-      {error && <Alert tone='error'>{error}</Alert>}
+      <TickList
+        rows={rows}
+        ticked={ticked}
+        onToggle={toggle}
+        allTicked={allTicked}
+        onTickAll={tickAll}
+      />
       <ModalFooter>
+        {/* In the footer, so it's in sight beside Add wherever the list is
+            scrolled */}
+        {error && (
+          <Alert tone='error' className='w-full'>
+            {error}
+          </Alert>
+        )}
         <Button variant='secondary' disabled={saving} onClick={onClose}>
           Cancel
         </Button>

@@ -224,8 +224,11 @@ describe('the pantry on the shopping list', () => {
     expect(
       await screen.findByText('Eggs is on To buy and out of your pantry.'),
     ).toBeVisible()
+    // Kept in sight at the bottom of the screen, wherever the row was
+    const undo = screen.getByRole('button', { name: 'Undo' })
+    expect(undo.closest('.sticky')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await user.click(undo)
 
     expect(
       await screen.findByRole('heading', { name: 'At home (2)' }),
@@ -299,6 +302,51 @@ describe('the pantry on the shopping list', () => {
     ])
   })
 
+  // As when the tab comes back into view just before a tap
+  it.each([
+    [
+      'Buy it',
+      'Buy it: Olive oil, move it to To buy and take it out of your pantry',
+      1,
+    ],
+    ['Still have', 'Still have: Olive oil', 2],
+  ])(
+    'keeps what %s changed when lists that started loading before it load',
+    async (_, button, rowsLeft) => {
+      pantry = [
+        stored(7, 'Eggs', 'egg'),
+        {
+          ...stored(8, 'Olive oil', 'olive oil'),
+          usedIn: [{ title: 'Minestrone', day: addDays(TODAY, -1) }],
+        },
+      ]
+      let holding = false
+      let release: VoidFunction | undefined
+      globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
+        // The pantry is read now, but answered later
+        const answered = answer(url, init)
+        if (!holding || !url.startsWith('/api/pantry?')) return answered
+        return new Promise(resolve => {
+          release = () => resolve(answered)
+        })
+      }) as never
+      const user = userEvent.setup()
+      render(<ShoppingListPage />)
+      await screen.findByRole('heading', { name: 'At home (2)' })
+
+      holding = true
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      holding = false
+      await user.click(screen.getByRole('button', { name: button }))
+      await act(async () => release?.())
+
+      expect(atHomeRows()).toHaveLength(rowsLeft)
+      expect(screen.queryByText(/^Used in Minestrone/)).toBeNull()
+    },
+  )
+
   it('says when everything’s in the pantry, and moves focus to the line on To buy once the last is bought', async () => {
     lists = { household: stateOf(EGGS), me: stateOf() }
     const user = userEvent.setup()
@@ -316,16 +364,18 @@ describe('the pantry on the shopping list', () => {
     ).toBeNull()
   })
 
+  // Offline, nothing's sent, so the row doesn't go and come back
   it.each([
-    ['when it can’t be saved', true, 'That couldn’t be saved. Try again.'],
+    ['when it can’t be saved', true, 'That couldn’t be saved. Try again.', 1],
     [
       'offline, where the list can still have it',
       false,
       'You’re offline. Try again once you’re connected. You can still add it to the list above.',
+      0,
     ],
   ])(
-    'puts what Buy it took out back, saying why, %s',
-    async (_, online, said) => {
+    'keeps what Buy it would take out at home, saying why, %s',
+    async (_, online, said, sent) => {
       const user = userEvent.setup()
       render(<ShoppingListPage />)
       await screen.findByRole('heading', { name: 'At home (2)' })
@@ -336,6 +386,9 @@ describe('the pantry on the shopping list', () => {
         await user.click(buyIt('Eggs'))
 
         expect(await screen.findByRole('alert')).toHaveTextContent(said)
+        expect(
+          changes().filter(([method]) => method === 'DELETE'),
+        ).toHaveLength(sent)
         expect(atHomeRows()).toHaveLength(2)
         expect(toBuyRows()).toEqual(['Rice, 1 cupPilaf'])
         expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()

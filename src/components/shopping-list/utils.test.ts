@@ -422,7 +422,7 @@ describe('components/shopping-list/utils', () => {
       expect(leftOffText(count)).toBe(said)
     })
 
-    it('keeps the pantry shown when catching up couldn’t load it', () => {
+    it('keeps the pantry shown when catching up couldn’t load it, or it changed meanwhile', () => {
       const me = { list: listOf(1, rice), planned: 1, changed: false }
       const pantry: PantryState = {
         items: [{ id: 9, name: 'Rice', key: 'rice', seenOn: '2026-10-01' }],
@@ -440,8 +440,13 @@ describe('components/shopping-list/utils', () => {
       expect(withLastPantry(failed, { key: '0', status: 'loading' })).toBe(
         failed,
       )
-      // One that loaded shows as it is now
+      // One that loaded shows as it is now, unless it was changed here
+      // while it loaded
       expect(withLastPantry(loaded, ready('0', { me, pantry }))).toBe(loaded)
+      expect(withLastPantry(loaded, ready('0', { me, pantry }), true)).toEqual({
+        me,
+        pantry,
+      })
     })
   })
 

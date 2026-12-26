@@ -97,7 +97,7 @@ describe('server/recipe-import/import-for-user', () => {
     const { readWithAi } = await optionsFor()
 
     await expect(readWithAi?.('Chili', pageUrl)).resolves.toEqual({
-      warning: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you've reached that today.`,
+      warning: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you’ve reached that today.`,
       reason: 'AI_LIMIT',
     })
     expect(readRecipeWithAi).not.toHaveBeenCalled()
@@ -334,7 +334,7 @@ describe('server/recipe-import/import-for-user', () => {
       await expect(importPhotosFor(7, PHOTOS)).resolves.toEqual({
         ok: false,
         error: 'AI_LIMIT',
-        message: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you've reached that today. Try again tomorrow, or fill the recipe in by hand.`,
+        message: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you’ve reached that today. Try again tomorrow, or fill the recipe in by hand.`,
       })
       expect(readRecipeFromPhotos).not.toHaveBeenCalled()
     })

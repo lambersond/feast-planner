@@ -214,9 +214,11 @@ describe('putting what was bought in the pantry', () => {
     )
 
     const said = await screen.findByText('Added basil and rice to your pantry.')
-    // Said in a status line, where the card was
+    // Said in a status line, where the card was, wrapping a name with no
+    // space, as a link
     expect(said).toHaveFocus()
     expect(said.closest('[role="status"]')).not.toBeNull()
+    expect(said).toHaveClass('wrap-anywhere')
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(card()).toBeNull()
     expect(screen.queryByRole('button', { name: 'Put in pantry' })).toBeNull()
@@ -302,7 +304,13 @@ describe('putting what was bought in the pantry', () => {
       within(panel()).getByRole('button', { name: 'Add 2 to pantry' }),
     )
 
-    expect(await within(panel()).findByRole('alert')).toHaveTextContent(message)
+    const alert = await within(panel()).findByRole('alert')
+    expect(alert).toHaveTextContent(message)
+    // Beside Add, in sight wherever the list is scrolled
+    expect(
+      within(panel()).getByRole('button', { name: 'Add 2 to pantry' })
+        .parentElement,
+    ).toContainElement(alert)
     expect(rows()).toEqual([
       ['Basil', true],
       ['Rice', true],
