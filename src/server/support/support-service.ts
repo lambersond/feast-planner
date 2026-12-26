@@ -1,8 +1,14 @@
 import 'server-only'
 import { PORTAL_MARK } from './constants'
-import { stripeClient } from './stripe-client'
+import { isMissing, stripeClient } from './stripe-client'
 import * as repository from './support-repository'
-import { checkoutFor, fromStored, priceKeyFor, tierOf } from './utils'
+import {
+  accountPage,
+  checkoutFor,
+  fromStored,
+  priceKeyFor,
+  tierOf,
+} from './utils'
 import type { SupporterRow, SupportFailure } from './types'
 import type { SupportChoice } from '@/schemas/support-schema'
 import type { StripePage, SupportState } from '@/schemas/types'
@@ -35,20 +41,18 @@ const NOT_SUPPORTING: SupportFailure = {
  */
 export async function supportState(userId: number): Promise<SupportState> {
   const supporter = await repository.supporterFor(userId)
-  const available = stripeClient() !== undefined
   return {
-    available,
+    available: stripeClient() !== undefined,
     tier: fromStored(supporter?.supportTier),
-    canManage: available && Boolean(supporter?.stripeCustomerId),
   }
 }
 
 /**
  * Starts paying for what the person chose: Stripe's Checkout page for it,
  * which sends them back to `origin` after. Someone who supports Feast
- * Planner at a tier already changes it in the portal instead, and starting
- * a tier ends their other unpaid Checkout for one, as in another tab, so
- * they're never charged for two.
+ * Planner at a tier already changes it in the portal instead, and a new
+ * Checkout for a tier ends their others, as in another tab, so they're
+ * never charged for two.
  */
 export async function startCheckout(
   userId: number,
@@ -59,19 +63,19 @@ export async function startCheckout(
   if (!stripe) return UNAVAILABLE
   const supporter = await repository.supporterFor(userId)
   if (!supporter) return NO_ACCOUNT
-
-  const customer =
-    supporter.stripeCustomerId ?? (await newCustomer(stripe, userId, supporter))
-  if (choice.kind === 'tier') {
-    if (await supports(stripe, customer)) return ALREADY_SUPPORTING
-    await endOpenTierCheckouts(stripe, customer)
-  }
   const price = await priceFor(stripe, priceKeyFor(choice))
   if (!price) return UNAVAILABLE
 
+  const customer = await customerFor(stripe, userId, supporter)
+  if (choice.kind === 'tier' && (await supports(stripe, customer))) {
+    return ALREADY_SUPPORTING
+  }
   const session = await stripe.checkout.sessions.create(
     checkoutFor(choice, customer, price, origin),
   )
+  if (choice.kind === 'tier') {
+    await endOtherTierCheckouts(stripe, customer, session.id)
+  }
   return session.url ? { url: session.url } : UNAVAILABLE
 }
 
@@ -90,16 +94,48 @@ export async function openPortal(
   const customer = supporter?.stripeCustomerId
   if (!customer) return NOT_SUPPORTING
 
-  const session = await stripe.billingPortal.sessions.create({
-    customer,
-    // eslint-disable-next-line camelcase -- Stripe's name for it
-    return_url: `${origin}/account`,
-    configuration: await portalSettings(stripe),
-  })
-  return { url: session.url }
+  const configuration = await portalSettings(stripe)
+  try {
+    const session = await stripe.billingPortal.sessions.create({
+      customer,
+      // eslint-disable-next-line camelcase -- Stripe's name for it
+      return_url: accountPage(origin, 'back'),
+      configuration,
+    })
+    return { url: session.url }
+  } catch (error) {
+    if (!isMissing(error)) throw error
+    await repository.forgetCustomer(customer)
+    return NOT_SUPPORTING
+  }
 }
 
-// A Stripe customer for the person, kept with their account
+// The person's Stripe customer: the one kept with their account while
+// Stripe still has it, or else a new one
+async function customerFor(
+  stripe: Stripe,
+  userId: number,
+  supporter: SupporterRow,
+) {
+  const kept = supporter.stripeCustomerId
+  if (kept && (await stillAtStripe(stripe, kept))) return kept
+  if (kept) await repository.forgetCustomer(kept)
+  return newCustomer(stripe, userId, supporter)
+}
+
+// Whether Stripe still has the customer, which could have been deleted in
+// its Dashboard without Feast Planner hearing
+async function stillAtStripe(stripe: Stripe, customer: string) {
+  try {
+    const found = await stripe.customers.retrieve(customer)
+    return !found.deleted
+  } catch (error) {
+    if (isMissing(error)) return false
+    throw error
+  }
+}
+
+// A new Stripe customer for the person, kept with their account
 async function newCustomer(
   stripe: Stripe,
   userId: number,
@@ -127,17 +163,25 @@ async function supports(stripe: Stripe, customer: string) {
   return tierOf(data) !== undefined
 }
 
-// Ends the customer's unpaid Checkout pages for a tier, so only the newest
-// can be paid
-async function endOpenTierCheckouts(stripe: Stripe, customer: string) {
+// Ends the customer's other unpaid Checkout pages for a tier, so only the
+// newest can be paid. It's done after the new one is made: two made at the
+// same moment then end each other, which costs a retry, never a second
+// subscription. One that's closed meanwhile can't be ended, and needn't be
+async function endOtherTierCheckouts(
+  stripe: Stripe,
+  customer: string,
+  newest: string,
+) {
   const { data } = await stripe.checkout.sessions.list({
     customer,
     status: 'open',
     limit: 100,
   })
-  await Promise.all(
+  await Promise.allSettled(
     data
-      .filter(session => session.mode === 'subscription')
+      .filter(
+        session => session.mode === 'subscription' && session.id !== newest,
+      )
       .map(session => stripe.checkout.sessions.expire(session.id)),
   )
 }

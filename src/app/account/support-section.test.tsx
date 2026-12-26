@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SupportSection } from './support-section'
 import { loadPage } from '@/utils/page-load'
+import type { SupportState } from '@/schemas/types'
 
 jest.mock('@/utils/page-load', () => ({ loadPage: jest.fn() }))
 
@@ -11,12 +12,14 @@ const PORTAL = 'https://billing.stripe.com/p/session/test_fake'
 const OPEN_FAILED = 'Stripe couldn’t be opened. Try again.'
 const ALREADY =
   'You already support Feast Planner. To change your tier, choose Manage your support.'
+const THANKS = 'Thank you for supporting Feast Planner!'
+const TIER_TO_COME = 'Your tier will show here in a moment.'
 
 const reply = (status: number, body?: unknown) =>
   ({ ok: status < 400, status, json: async () => body }) as Response
 
 // The person's support as the API has it, and the Stripe page each asks for
-let stored: unknown
+let stored: SupportState
 const pages: Record<string, string> = {
   [`${SUPPORT}/checkout`]: CHECKOUT,
   [`${SUPPORT}/portal`]: PORTAL,
@@ -29,8 +32,16 @@ const posts = () =>
     .mock.calls.filter(([, init]) => init?.method === 'POST')
     .map(([url, init]) => [url, JSON.parse(String(init?.body))])
 
+// How many times the section has looked at the person's support
+const looks = () =>
+  jest.mocked(fetch).mock.calls.filter(([url]) => url === SUPPORT).length
+
 const button = (name: string) => screen.getByRole('button', { name })
 const choose = (name: string) => userEvent.click(button(name))
+const section = () =>
+  screen.getByRole('region', { name: 'Support Feast Planner' })
+const heading = () =>
+  screen.getByRole('heading', { name: 'Support Feast Planner' })
 
 async function renderSection() {
   render(<SupportSection />)
@@ -39,38 +50,67 @@ async function renderSection() {
   )
 }
 
+// Lets the fake clock run on, and what was waiting on it, such as the
+// API's answer, come back
+const wait = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms))
+
+// The page as Stripe sends the person back to it, saying how, once their
+// support has loaded. The clock is fake, so the section's looks for a new
+// tier can be counted.
+async function renderBack(from: string) {
+  jest.useFakeTimers()
+  globalThis.history.replaceState(
+    {},
+    '',
+    `/account?support=${from}&from=mail#support`,
+  )
+  render(<SupportSection />)
+  await wait(0)
+}
+
 beforeEach(() => {
-  stored = { available: true, canManage: false }
+  stored = { available: true }
+  // A fresh copy each time, as the API sends
   globalThis.fetch = jest.fn(async (url: string) =>
-    url in pages ? reply(200, { url: pages[url] }) : reply(200, stored),
+    url in pages ? reply(200, { url: pages[url] }) : reply(200, { ...stored }),
   ) as never
 })
 
 afterEach(() => {
+  jest.useRealTimers()
   globalThis.history.replaceState({}, '', '/')
 })
 
 describe('app/account/support-section', () => {
-  it('shows each tier’s monthly price once it loads, and its yearly one when chosen', async () => {
+  it('describes each tier’s Choose button by its monthly price once it loads, and its yearly one when chosen', async () => {
     render(<SupportSection />)
 
     expect(screen.getByLabelText('Loading your support')).toBeInTheDocument()
-    expect(await screen.findByRole('radio', { name: 'Monthly' })).toBeChecked()
+    const tiers = await screen.findByRole('group', {
+      name: 'Support it at a tier',
+    })
+    const often = within(tiers).getByRole('group', { name: 'How often to pay' })
+    expect(within(often).getByRole('radio', { name: 'Monthly' })).toBeChecked()
     expect(fetch).toHaveBeenCalledWith(SUPPORT, { credentials: 'include' })
-    for (const price of ['$3 a month', '$5 a month', '$8 a month']) {
-      expect(screen.getByText(price)).toBeInTheDocument()
-    }
+    expect(button('Choose Tasty')).toHaveAccessibleDescription('$3 a month')
+    expect(button('Choose Delicious')).toHaveAccessibleDescription('$5 a month')
+    expect(button('Choose Chef’s kiss')).toHaveAccessibleDescription(
+      '$8 a month',
+    )
     expect(
       screen.queryByRole('button', { name: 'Manage your support' }),
     ).not.toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    // Not back from Stripe, so the page stays where it was
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Yearly' }))
+    await userEvent.click(within(often).getByRole('radio', { name: 'Yearly' }))
 
-    for (const price of ['$30 a year', '$50 a year', '$80 a year']) {
-      expect(screen.getByText(price)).toBeInTheDocument()
-    }
-    expect(screen.queryByText('$3 a month')).not.toBeInTheDocument()
+    expect(button('Choose Tasty')).toHaveAccessibleDescription('$30 a year')
+    expect(button('Choose Delicious')).toHaveAccessibleDescription('$50 a year')
+    expect(button('Choose Chef’s kiss')).toHaveAccessibleDescription(
+      '$80 a year',
+    )
   })
 
   it('opens Stripe to pay for the tier chosen, waiting on its button alone', async () => {
@@ -88,6 +128,7 @@ describe('app/account/support-section', () => {
     expect(button('Choose Tasty')).not.toHaveAttribute('aria-busy')
     expect(button('Pay what you want')).toBeDisabled()
     expect(screen.getByRole('radio', { name: 'Monthly' })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: 'Yearly' })).toBeDisabled()
     expect(fetch).toHaveBeenLastCalledWith(`${SUPPORT}/checkout`, {
       method: 'POST',
       credentials: 'include',
@@ -108,6 +149,12 @@ describe('app/account/support-section', () => {
   it('opens Stripe to pay what they want, once', async () => {
     await renderSection()
 
+    expect(
+      screen.getByRole('group', { name: 'Pay what you want' }),
+    ).toHaveTextContent(
+      'A one-time payment of the amount you choose, from $3 to $500, whenever you like.',
+    )
+
     await choose('Pay what you want')
 
     expect(posts()).toEqual([[`${SUPPORT}/checkout`, { kind: 'once' }]])
@@ -115,12 +162,17 @@ describe('app/account/support-section', () => {
   })
 
   it('thanks a supporter at their tier, offering no other, with the way to manage it at Stripe', async () => {
-    stored = { available: true, tier: 'delicious', canManage: true }
+    stored = { available: true, tier: 'delicious' }
     await renderSection()
 
+    expect(section()).toHaveTextContent(
+      'You support Feast Planner at Delicious. Thank you!',
+    )
     expect(
-      screen.getByRole('region', { name: 'Support Feast Planner' }),
-    ).toHaveTextContent('You support Feast Planner at Delicious. Thank you!')
+      screen.getByText(
+        'Change or cancel your tier, change your card, or see your invoices, at Stripe.',
+      ),
+    ).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: /^Choose / }),
     ).not.toBeInTheDocument()
@@ -132,15 +184,6 @@ describe('app/account/support-section', () => {
 
     expect(posts()).toEqual([[`${SUPPORT}/portal`, {}]])
     expect(loadPage).toHaveBeenCalledWith(PORTAL)
-  })
-
-  it('offers the choices beside the way to manage support to someone who’s paid before', async () => {
-    stored = { available: true, canManage: true }
-    await renderSection()
-
-    expect(button('Choose Tasty')).toBeEnabled()
-    expect(button('Pay what you want')).toBeEnabled()
-    expect(button('Manage your support')).toBeEnabled()
   })
 
   it.each([
@@ -169,6 +212,25 @@ describe('app/account/support-section', () => {
     },
   )
 
+  it('looks at their support again when Stripe couldn’t be opened, showing a tier the page didn’t', async () => {
+    await renderSection()
+    // Their tier came while the page was open, from another tab
+    stored = { available: true, tier: 'tasty' }
+    jest
+      .mocked(fetch)
+      .mockImplementationOnce(async () => reply(409, { message: ALREADY }))
+
+    await choose('Choose Delicious')
+
+    expect(
+      await screen.findByRole('button', { name: 'Manage your support' }),
+    ).toBeEnabled()
+    expect(section()).toHaveTextContent(
+      'You support Feast Planner at Tasty. Thank you!',
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent(ALREADY)
+  })
+
   it('says so when the person’s support can’t be loaded', async () => {
     jest.mocked(fetch).mockResolvedValue(reply(500))
 
@@ -181,7 +243,7 @@ describe('app/account/support-section', () => {
   })
 
   it('says when support isn’t available, with nothing to choose', async () => {
-    stored = { available: false, canManage: false }
+    stored = { available: false }
     render(<SupportSection />)
 
     expect(
@@ -191,17 +253,73 @@ describe('app/account/support-section', () => {
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   })
 
-  it('thanks them once they’re back from paying, taking that out of the address alone', async () => {
-    globalThis.history.replaceState({}, '', '/account?support=thanks&from=mail')
+  it('thanks them back from subscribing, at the section, looking again every 2 seconds until their tier shows', async () => {
+    const entries = globalThis.history.length
 
-    await renderSection()
+    await renderBack('subscribed')
 
-    const thanks = screen.getByRole('status')
-    expect(thanks).toHaveTextContent('Thank you for supporting Feast Planner!')
-    expect(thanks).toHaveTextContent(
-      'A new tier can take a minute to show here.',
+    expect(screen.getByRole('status')).toHaveTextContent(
+      `${THANKS}${TIER_TO_COME}`,
     )
-    expect(globalThis.location.pathname).toBe('/account')
+    // jsdom doesn't scroll; jest.setup.ts stubs it
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
+      block: 'start',
+    })
+    expect(jest.mocked(Element.prototype.scrollIntoView).mock.contexts).toEqual(
+      [heading()],
+    )
+    expect(heading()).toHaveFocus()
+    // The mark alone is taken out, in place, so a reload doesn't thank them
+    expect(globalThis.location.href).toBe(
+      `${globalThis.location.origin}/account?from=mail#support`,
+    )
+    expect(globalThis.history.length).toBe(entries)
+    expect(looks()).toBe(1)
+
+    await wait(1999)
+    expect(looks()).toBe(1)
+    await wait(1)
+    expect(looks()).toBe(2)
+
+    stored = { available: true, tier: 'tasty' }
+    await wait(2000)
+    expect(looks()).toBe(3)
+    expect(section()).toHaveTextContent(
+      'You support Feast Planner at Tasty. Thank you!',
+    )
+    expect(button('Manage your support')).toBeEnabled()
+    expect(screen.getByRole('status')).toHaveTextContent(THANKS)
+    expect(screen.getByRole('status')).not.toHaveTextContent(TIER_TO_COME)
+
+    await wait(10_000)
+    expect(looks()).toBe(3)
+  })
+
+  it('stops looking for a new tier after 15 more looks', async () => {
+    await renderBack('subscribed')
+
+    for (let check = 0; check < 20; check += 1) await wait(2000)
+
+    expect(looks()).toBe(16)
+    expect(screen.getByRole('status')).toHaveTextContent(TIER_TO_COME)
+  })
+
+  it('thanks them back from paying once, with no tier to wait for', async () => {
+    await renderBack('paid')
+
+    expect(screen.getByRole('status')).toHaveTextContent(THANKS)
+    expect(screen.getByRole('status')).not.toHaveTextContent(TIER_TO_COME)
+    expect(heading()).toHaveFocus()
+
+    await wait(2000)
+    expect(looks()).toBe(1)
+  })
+
+  it('brings them back to the section, thanking nobody, when they come back without paying', async () => {
+    await renderBack('back')
+
+    expect(heading()).toHaveFocus()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(globalThis.location.search).toBe('?from=mail')
   })
 

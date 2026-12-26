@@ -10,6 +10,7 @@ jest.mock('server-only', () => ({}))
 jest.mock('./support-repository', () => ({
   supporterFor: jest.fn(),
   keepCustomer: jest.fn(),
+  changeTier: jest.fn(),
   setTier: jest.fn(),
   forgetCustomer: jest.fn(),
 }))
@@ -27,6 +28,8 @@ const secret = jest.mocked(webhookSecret)
 const SECRET = 'whsec_test_secret'
 const PAYLOAD = '{"id":"evt_test_1"}'
 const SIGNATURE = 't=1767225600,v1=fake_signature'
+// The transaction a change to a customer's tier runs in, in its turn
+const TIER_TX = { transaction: 'tier' } as never
 
 // A subscription to a tier's product, as Stripe gives it, with only what's
 // read of it
@@ -60,6 +63,9 @@ beforeEach(() => {
   stripe = fakeStripe()
   client.mockReturnValue(stripe as unknown as Stripe)
   secret.mockReturnValue(SECRET)
+  repo.changeTier.mockImplementation(async (_customer, change) =>
+    change(TIER_TX),
+  )
 })
 
 describe('server/support/support-events', () => {
@@ -119,16 +125,30 @@ describe('server/support/support-events', () => {
           customer: 'cus_1',
           limit: 100,
         })
-        expect(repo.setTier).toHaveBeenCalledWith('cus_1', 'DELICIOUS')
+        expect(repo.setTier).toHaveBeenCalledWith('cus_1', 'DELICIOUS', TIER_TX)
       },
     )
+
+    it('reads Stripe’s subscriptions in the customer’s turn, where the tier is set, so events at once go one by one', async () => {
+      receiving(event('customer.subscription.updated', subscription('tasty')))
+
+      await receiveEvent(PAYLOAD, SIGNATURE)
+
+      expect(repo.changeTier).toHaveBeenCalledWith(
+        'cus_1',
+        expect.any(Function),
+      )
+      expect(
+        stripe.subscriptions.list.mock.invocationCallOrder[0],
+      ).toBeGreaterThan(repo.changeTier.mock.invocationCallOrder[0])
+    })
 
     it('clears the tier when Stripe lists no subscription now, whatever the event says', async () => {
       receiving(event('customer.subscription.updated', subscription('tasty')))
 
       await receiveEvent(PAYLOAD, SIGNATURE)
 
-      expect(repo.setTier).toHaveBeenCalledWith('cus_1', undefined)
+      expect(repo.setTier).toHaveBeenCalledWith('cus_1', undefined, TIER_TX)
     })
 
     it('reads the customer’s id when the event gives the whole customer', async () => {
@@ -148,7 +168,7 @@ describe('server/support/support-events', () => {
         customer: 'cus_1',
         limit: 100,
       })
-      expect(repo.setTier).toHaveBeenCalledWith('cus_1', 'TASTY')
+      expect(repo.setTier).toHaveBeenCalledWith('cus_1', 'TASTY', TIER_TX)
     })
 
     it('clears the tier of a customer Stripe has since deleted', async () => {
@@ -162,7 +182,7 @@ describe('server/support/support-events', () => {
       )
 
       await expect(receiveEvent(PAYLOAD, SIGNATURE)).resolves.toBeUndefined()
-      expect(repo.setTier).toHaveBeenCalledWith('cus_1', undefined)
+      expect(repo.setTier).toHaveBeenCalledWith('cus_1', undefined, TIER_TX)
     })
 
     it.each([

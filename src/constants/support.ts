@@ -26,6 +26,15 @@ export const SUPPORT_PRICES: Record<
 }
 
 /**
+ * How Stripe sends someone back to the account page, in its address as
+ * `?support=`: having subscribed to a tier, having paid once, or having
+ * gone back without paying, or from managing their support.
+ */
+export const SUPPORT_RETURNS = ['subscribed', 'paid', 'back'] as const
+
+export type SupportReturn = (typeof SUPPORT_RETURNS)[number]
+
+/**
  * A one-time payment of any amount: the least it can be, the amount it
  * starts at, and the most. Under $3, most of it would go to card fees.
  */

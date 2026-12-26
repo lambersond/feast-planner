@@ -63,18 +63,21 @@ async function record(stripe: Stripe, event: Stripe.Event) {
   }
 }
 
-// Stripe can send events late, twice or out of order, so the tier comes
-// from the customer's subscriptions as they are now, not from the event.
-// A customer that's since been deleted has none
+// Stripe can send events late, twice, out of order or at once, so the tier
+// comes from the customer's subscriptions as they are now, not from the
+// event, read and written in turn with any other event's. A customer that's
+// since been deleted has none
 async function syncTier(stripe: Stripe, customer: string) {
-  const subscriptions = await stripe.subscriptions
-    .list({ customer, limit: 100 })
-    .then(
-      ({ data }) => data,
-      (error: unknown) => {
-        if (isMissing(error)) return []
-        throw error
-      },
-    )
-  await repository.setTier(customer, toStored(tierOf(subscriptions)))
+  await repository.changeTier(customer, async db => {
+    const subscriptions = await stripe.subscriptions
+      .list({ customer, limit: 100 })
+      .then(
+        ({ data }) => data,
+        (error: unknown) => {
+          if (isMissing(error)) return []
+          throw error
+        },
+      )
+    await repository.setTier(customer, toStored(tierOf(subscriptions)), db)
+  })
 }

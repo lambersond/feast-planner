@@ -6,8 +6,10 @@
 //   STRIPE_SECRET_KEY=sk_... node scripts/stripe-catalog.mjs
 //
 // It only makes what's missing, so it's safe to run again. It never changes
-// a price, which Stripe doesn't allow: to change one, archive it in Stripe's
+// a price, which Stripe doesn't allow. To change one: archive it in Stripe's
 // Dashboard, change it below and in src/constants/support.ts, and run this.
+// The new price takes the old one's lookup key; people who pay the old one
+// keep paying it, at the same tier.
 import Stripe from 'stripe'
 
 const SITE_URL = 'https://www.feastplanner.app'
@@ -60,8 +62,6 @@ export const CATALOG = [
 
 const TIERS = CATALOG.filter(({ prices }) => prices.some(p => p.interval))
 
-/* eslint-disable camelcase -- Stripe's names for them */
-
 /**
  * The product's description, as Checkout and the portal show it.
  *
@@ -80,7 +80,14 @@ function descriptionOf(item) {
  * @param {(typeof CATALOG)[number]['prices'][number]} price
  */
 export function priceParams(product, price) {
-  const made = { product, currency: 'usd', lookup_key: price.key }
+  /* eslint-disable camelcase -- Stripe's names for them */
+  const made = {
+    product,
+    currency: 'usd',
+    lookup_key: price.key,
+    // From the price archived to change it, which keeps it otherwise
+    transfer_lookup_key: true,
+  }
   if (price.custom) {
     return { ...made, custom_unit_amount: { enabled: true, ...price.custom } }
   }
@@ -89,6 +96,7 @@ export function priceParams(product, price) {
     unit_amount: price.amount,
     recurring: { interval: price.interval },
   }
+  /* eslint-enable camelcase */
 }
 
 /**
@@ -119,6 +127,7 @@ function matches(made, price) {
  * @param {Map<string, string>} priceIds Each price's id, by lookup key.
  */
 export function portalParams(priceIds) {
+  /* eslint-disable camelcase -- Stripe's names for them */
   return {
     business_profile: {
       headline: 'Manage your support for Feast Planner',
@@ -142,6 +151,7 @@ export function portalParams(priceIds) {
     },
     metadata: PORTAL_MARK,
   }
+  /* eslint-enable camelcase */
 }
 
 /**
@@ -179,6 +189,7 @@ async function makePrices(stripe, say) {
     prices.map(price => ({ product, price })),
   )
   const { data } = await stripe.prices.list({
+    // eslint-disable-next-line camelcase -- Stripe's name for it
     lookup_keys: wanted.map(({ price }) => price.key),
     active: true,
     limit: 100,
@@ -227,8 +238,6 @@ async function makePortal(stripe, priceIds, say) {
     say('Made the portal settings')
   }
 }
-
-/* eslint-enable camelcase */
 
 /**
  * Makes the whole catalog at Stripe: what's missing, and the portal.

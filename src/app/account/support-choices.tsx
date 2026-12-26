@@ -17,25 +17,33 @@ const INTERVALS: { value: SupportInterval; label: string }[] = [
 ]
 
 const HINT = 'text-sm text-text-secondary'
+const GROUP = 'flex flex-col gap-3'
 
 /**
  * The ways to support Feast Planner: a tier, paid monthly or yearly, or a
- * one-time payment of any amount. Choosing one opens Stripe to pay. While
- * one opens, its button says it's waiting, and nothing else can be chosen.
+ * one-time payment of the amount the person chooses. Choosing one opens
+ * Stripe to pay. While one opens, its button says it's waiting, and
+ * nothing else can be chosen.
  */
 export function SupportChoices({
   opening,
   onChoose,
 }: Readonly<SupportChoicesProps>) {
+  const tierHeadingId = useId()
+  const onceHeadingId = useId()
+  const priceId = useId()
   const name = useId()
-  const onceId = useId()
   const [interval, chooseInterval] = useState<SupportInterval>('month')
+  const busy = opening !== undefined
 
   return (
-    <div className='flex flex-col gap-4'>
-      <fieldset className='flex flex-col gap-3'>
-        <legend className='mb-3 font-semibold'>Support it at a tier</legend>
-        <div className='grid grid-cols-2 gap-1 rounded-2xl bg-page p-1 sm:max-w-64'>
+    <>
+      <div role='group' aria-labelledby={tierHeadingId} className={GROUP}>
+        <h3 id={tierHeadingId} className='font-semibold'>
+          Support it at a tier
+        </h3>
+        <fieldset className='grid grid-cols-2 gap-1 rounded-2xl bg-page p-1 sm:max-w-64'>
+          <legend className='sr-only'>How often to pay</legend>
           {INTERVALS.map(({ value, label }) => (
             <label
               key={value}
@@ -46,7 +54,7 @@ export function SupportChoices({
                 name={name}
                 value={value}
                 checked={interval === value}
-                disabled={opening !== undefined}
+                disabled={busy}
                 onChange={() => chooseInterval(value)}
                 className='peer sr-only'
               />
@@ -55,57 +63,58 @@ export function SupportChoices({
               </span>
             </label>
           ))}
-        </div>
+        </fieldset>
         <ul className='flex flex-col gap-2'>
           {SUPPORT_TIERS.map(tier => {
             const choice = { kind: 'tier', tier, interval } as const
+            const tierName = SUPPORT_PRICES[tier].name
+            const tierPriceId = `${priceId}-${tier}`
             return (
               <li
                 key={tier}
                 className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-light p-3'
               >
                 <span>
-                  <span className='font-semibold'>
-                    {SUPPORT_PRICES[tier].name}
-                  </span>{' '}
-                  <span className='text-text-secondary'>
+                  <span className='font-semibold'>{tierName}</span>{' '}
+                  <span id={tierPriceId} className='text-text-secondary'>
                     {priceLabel(tier, interval)}
                   </span>
                 </span>
                 <Button
                   variant='primary'
                   loading={opening === actionKey(choice)}
-                  disabled={opening !== undefined}
+                  disabled={busy}
+                  aria-describedby={tierPriceId}
                   onClick={() => onChoose(choice)}
                 >
-                  {`Choose ${SUPPORT_PRICES[tier].name}`}
+                  {`Choose ${tierName}`}
                 </Button>
               </li>
             )
           })}
         </ul>
-      </fieldset>
+      </div>
       <div
         role='group'
-        aria-labelledby={onceId}
-        className='flex flex-col gap-3 border-t border-border-light pt-4'
+        aria-labelledby={onceHeadingId}
+        className={`${GROUP} border-t border-border-light pt-4`}
       >
-        <h3 id={onceId} className='font-semibold'>
+        <h3 id={onceHeadingId} className='font-semibold'>
           Pay what you want
         </h3>
         <p className={HINT}>
-          {`A one-time payment of any amount from $${PAY_WHAT_YOU_WANT.minimum}, whenever you like.`}
+          {`A one-time payment of the amount you choose, from $${PAY_WHAT_YOU_WANT.minimum} to $${PAY_WHAT_YOU_WANT.maximum}, whenever you like.`}
         </p>
         <Button
           variant='secondary'
           className='self-start'
           loading={opening === 'once'}
-          disabled={opening !== undefined}
+          disabled={busy}
           onClick={() => onChoose({ kind: 'once' })}
         >
           Pay what you want
         </Button>
       </div>
-    </div>
+    </>
   )
 }

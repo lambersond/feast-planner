@@ -13,8 +13,6 @@ import {
 } from '@/server/support/constants'
 import type Stripe from 'stripe'
 
-/* eslint-disable camelcase -- Stripe's names for a price's fields */
-
 // A Stripe account with the products and prices named, and no portal
 // settings, recording what's made
 function stripeWith(
@@ -47,6 +45,7 @@ function stripeWith(
 }
 
 // Each price the catalog has, as Stripe has it
+/* eslint-disable camelcase -- Stripe's names for a price's fields */
 const pricesMade = (): Partial<Stripe.Price>[] =>
   CATALOG.flatMap(({ prices }) =>
     prices.map(price =>
@@ -64,6 +63,7 @@ const pricesMade = (): Partial<Stripe.Price>[] =>
           },
     ),
   )
+/* eslint-enable camelcase */
 
 const run = (stripe: ReturnType<typeof stripeWith>) => {
   const said: string[] = []
@@ -107,7 +107,7 @@ describe('scripts/stripe-catalog', () => {
     expect(CATALOG).toEqual([...tiers, once])
   })
 
-  it('makes each product and price, and the marked portal settings', async () => {
+  it('makes each product and price, taking over an archived price’s lookup key, and the marked portal settings', async () => {
     const stripe = stripeWith()
 
     await run(stripe)
@@ -117,10 +117,12 @@ describe('scripts/stripe-catalog', () => {
       expect.objectContaining({ id: 'support_tasty', name: 'Tasty' }),
     )
     expect(stripe.prices.create).toHaveBeenCalledTimes(7)
+    /* eslint-disable camelcase -- Stripe's names for a price's fields */
     expect(stripe.prices.create).toHaveBeenCalledWith({
       product: 'support_tasty',
       currency: 'usd',
       lookup_key: 'tasty_monthly',
+      transfer_lookup_key: true,
       unit_amount: 300,
       recurring: { interval: 'month' },
     })
@@ -128,6 +130,7 @@ describe('scripts/stripe-catalog', () => {
       product: 'support_once',
       currency: 'usd',
       lookup_key: 'support_once',
+      transfer_lookup_key: true,
       custom_unit_amount: {
         enabled: true,
         minimum: 300,
@@ -135,6 +138,7 @@ describe('scripts/stripe-catalog', () => {
         maximum: 50_000,
       },
     })
+    /* eslint-enable camelcase */
     const [settings] = stripe.billingPortal.configurations.create.mock
       .calls[0] as unknown as [Stripe.BillingPortal.ConfigurationCreateParams]
     expect(settings.metadata).toEqual({ [PORTAL_MARK.key]: PORTAL_MARK.value })
@@ -169,7 +173,8 @@ describe('scripts/stripe-catalog', () => {
   it('says which price differs from the catalog, without changing it', async () => {
     const prices = pricesMade().map(price =>
       price.lookup_key === 'tasty_monthly'
-        ? { ...price, unit_amount: 400 }
+        ? // eslint-disable-next-line camelcase -- Stripe's name for it
+          { ...price, unit_amount: 400 }
         : price,
     )
     const stripe = stripeWith(

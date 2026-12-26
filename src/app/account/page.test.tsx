@@ -86,7 +86,7 @@ beforeEach(() => {
   const replies: Record<string, unknown> = {
     '/api/user/me': ME,
     '/api/account/reminder': { on: false },
-    '/api/account/support': { available: true, canManage: false },
+    '/api/account/support': { available: true },
   }
   globalThis.fetch = jest.fn((url: string) =>
     url in replies

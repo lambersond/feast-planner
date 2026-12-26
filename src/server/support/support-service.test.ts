@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import Stripe from 'stripe'
 import { TIER_PRODUCTS } from './constants'
 import { stripeClient } from './stripe-client'
 import * as repository from './support-repository'
@@ -6,7 +7,6 @@ import { openPortal, startCheckout, supportState } from './support-service'
 import { checkoutFor } from './utils'
 import type { SupporterRow } from './types'
 import type { SupportChoice } from '@/schemas/support-schema'
-import type Stripe from 'stripe'
 
 jest.mock('server-only', () => ({}))
 jest.mock('./support-repository', () => ({
@@ -15,7 +15,11 @@ jest.mock('./support-repository', () => ({
   setTier: jest.fn(),
   forgetCustomer: jest.fn(),
 }))
-jest.mock('./stripe-client', () => ({ stripeClient: jest.fn() }))
+// Keeps isMissing, so Stripe's own errors are told apart as they would be
+jest.mock('./stripe-client', () => ({
+  ...jest.requireActual('./stripe-client'),
+  stripeClient: jest.fn(),
+}))
 
 const repo = jest.mocked(repository)
 const client = jest.mocked(stripeClient)
@@ -52,11 +56,27 @@ const TASTY_SUBSCRIPTION = {
   items: { data: [{ price: { product: TIER_PRODUCTS.tasty } }] },
 }
 
+// What Stripe answers for a customer it doesn't have, as one deleted in its
+// Dashboard
+const noSuchCustomer = () =>
+  new Stripe.errors.StripeInvalidRequestError({
+    type: 'invalid_request_error',
+    code: 'resource_missing',
+    message: 'No such customer: cus_kept',
+  })
+
+// Stripe out of reach, which says nothing of whether it has the customer
+const timedOut = () =>
+  new Stripe.errors.StripeConnectionError({ message: 'Request timed out' })
+
 // Stripe, with only what support uses of it. Each price is named for its
 // lookup key, so the one Checkout gets shows which was looked up
 function fakeStripe() {
   return {
     customers: {
+      retrieve: jest.fn(async (): Promise<{ id: string; deleted?: true }> => ({
+        id: 'cus_kept',
+      })),
       create: jest.fn(async () => ({ id: 'cus_new' })),
       del: jest.fn(async () => ({ id: 'cus_new', deleted: true })),
     },
@@ -68,7 +88,8 @@ function fakeStripe() {
     },
     checkout: {
       sessions: {
-        create: jest.fn(async (): Promise<{ url?: string }> => ({
+        create: jest.fn(async (): Promise<{ id: string; url?: string }> => ({
+          id: 'cs_new',
           url: CHECKOUT_URL,
         })),
         list: jest.fn(async () => ({ data: [] as unknown[] })),
@@ -99,33 +120,29 @@ describe('server/support/support-service', () => {
       {
         when: 'Stripe’s key isn’t set, though the account’s tier still shows',
         stripeSet: false,
-        supporter: {
-          ...NEWCOMER,
-          stripeCustomerId: 'cus_kept',
-          supportTier: 'CHEFS_KISS',
-        },
-        state: { available: false, tier: 'chefs-kiss', canManage: false },
+        supporter: { ...CUSTOMER, supportTier: 'CHEFS_KISS' },
+        state: { available: false, tier: 'chefs-kiss' },
       },
       {
-        when: 'the person has a Stripe customer',
+        when: 'the account has a tier',
         stripeSet: true,
         supporter: { ...CUSTOMER, supportTier: 'TASTY' },
-        state: { available: true, tier: 'tasty', canManage: true },
+        state: { available: true, tier: 'tasty' },
       },
       {
-        when: 'the person has no Stripe customer',
+        when: 'the account has a Stripe customer but no tier, as after paying once',
         stripeSet: true,
-        supporter: NEWCOMER,
-        state: { available: true, canManage: false },
+        supporter: CUSTOMER,
+        state: { available: true },
       },
       {
         when: 'the account isn’t found',
         stripeSet: true,
         supporter: undefined,
-        state: { available: true, canManage: false },
+        state: { available: true },
       },
     ] as const)(
-      'says what can be done when $when',
+      'says whether support is available, and at what tier, when $when',
       async ({ stripeSet, supporter, state }) => {
         if (!stripeSet) client.mockReturnValue(undefined as never)
         repo.supporterFor.mockResolvedValue(supporter)
@@ -165,6 +182,7 @@ describe('server/support/support-service', () => {
         name: 'Alex Smith',
       })
       expect(repo.keepCustomer).toHaveBeenCalledWith(USER, 'cus_new')
+      expect(stripe.customers.retrieve).not.toHaveBeenCalled()
       expect(stripe.customers.del).not.toHaveBeenCalled()
       expect(stripe.checkout.sessions.create).toHaveBeenCalledWith(
         expect.objectContaining({ customer: 'cus_new' }),
@@ -186,14 +204,58 @@ describe('server/support/support-service', () => {
       },
     )
 
-    it('uses the Stripe customer the account has already', async () => {
+    it('uses the Stripe customer the account has already, while Stripe still has it', async () => {
       await startCheckout(USER, TASTY_YEARLY, ORIGIN)
 
+      expect(stripe.customers.retrieve).toHaveBeenCalledWith('cus_kept')
+      expect(repo.forgetCustomer).not.toHaveBeenCalled()
       expect(stripe.customers.create).not.toHaveBeenCalled()
       expect(repo.keepCustomer).not.toHaveBeenCalled()
       expect(stripe.checkout.sessions.create).toHaveBeenCalledWith(
         expect.objectContaining({ customer: 'cus_kept' }),
       )
+    })
+
+    it.each([
+      {
+        what: 'deleted it',
+        answer: async () => ({ id: 'cus_kept', deleted: true as const }),
+      },
+      {
+        what: 'no such customer',
+        answer: async () => {
+          throw noSuchCustomer()
+        },
+      },
+    ])(
+      'forgets the account’s Stripe customer and checks out as a new one when Stripe has $what',
+      async ({ answer }) => {
+        stripe.customers.retrieve.mockImplementation(answer)
+
+        await startCheckout(USER, TASTY_YEARLY, ORIGIN)
+
+        expect(repo.forgetCustomer).toHaveBeenCalledWith('cus_kept')
+        expect(repo.keepCustomer).toHaveBeenCalledWith(USER, 'cus_new')
+        // A new customer is kept only for an account without one
+        expect(repo.forgetCustomer.mock.invocationCallOrder[0]).toBeLessThan(
+          repo.keepCustomer.mock.invocationCallOrder[0],
+        )
+        expect(stripe.checkout.sessions.create).toHaveBeenCalledWith(
+          expect.objectContaining({ customer: 'cus_new' }),
+        )
+      },
+    )
+
+    it('fails, keeping the account’s Stripe customer, when Stripe can’t be asked about it', async () => {
+      const error = timedOut()
+      stripe.customers.retrieve.mockRejectedValue(error)
+
+      await expect(startCheckout(USER, TASTY_YEARLY, ORIGIN)).rejects.toBe(
+        error,
+      )
+      expect(repo.forgetCustomer).not.toHaveBeenCalled()
+      expect(stripe.customers.create).not.toHaveBeenCalled()
+      expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
     })
 
     it('deletes the customer it made when another tab’s was kept first, and uses that one', async () => {
@@ -239,9 +301,10 @@ describe('server/support/support-service', () => {
       expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
     })
 
-    it('ends the customer’s unpaid Checkout for a tier, as in another tab, before starting one', async () => {
+    it('ends the customer’s other unpaid Checkout for a tier, as in another tab, once the new one is made', async () => {
       stripe.checkout.sessions.list.mockResolvedValue({
         data: [
+          { id: 'cs_new', mode: 'subscription' },
           { id: 'cs_other_tab', mode: 'subscription' },
           { id: 'cs_one_time', mode: 'payment' },
         ],
@@ -259,11 +322,26 @@ describe('server/support/support-service', () => {
       expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith(
         'cs_other_tab',
       )
+      // After, so two made at once end each other rather than both staying
+      // open to be paid
       expect(
-        stripe.checkout.sessions.expire.mock.invocationCallOrder[0],
-      ).toBeLessThan(
+        stripe.checkout.sessions.list.mock.invocationCallOrder[0],
+      ).toBeGreaterThan(
         stripe.checkout.sessions.create.mock.invocationCallOrder[0],
       )
+    })
+
+    it('still opens the new Checkout when another tab’s closed before it could be ended', async () => {
+      stripe.checkout.sessions.list.mockResolvedValue({
+        data: [{ id: 'cs_other_tab', mode: 'subscription' }],
+      })
+      stripe.checkout.sessions.expire.mockRejectedValue(
+        new Error('This Checkout Session is not open'),
+      )
+
+      await expect(startCheckout(USER, TASTY_YEARLY, ORIGIN)).resolves.toEqual({
+        url: CHECKOUT_URL,
+      })
     })
 
     it('still takes a one-time payment from someone supporting at a tier', async () => {
@@ -277,7 +355,8 @@ describe('server/support/support-service', () => {
       expect(stripe.checkout.sessions.list).not.toHaveBeenCalled()
     })
 
-    it('is unavailable, and says why in the log, while Stripe has no active price for the choice', async () => {
+    it('is unavailable, and says why in the log, while Stripe has no active price for the choice, before making a customer', async () => {
+      repo.supporterFor.mockResolvedValue(NEWCOMER)
       stripe.prices.list.mockResolvedValue({ data: [] })
 
       await expect(startCheckout(USER, TASTY_YEARLY, ORIGIN)).resolves.toEqual(
@@ -286,6 +365,8 @@ describe('server/support/support-service', () => {
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('"tasty_yearly"'),
       )
+      expect(stripe.customers.create).not.toHaveBeenCalled()
+      expect(repo.keepCustomer).not.toHaveBeenCalled()
       expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
     })
 
@@ -314,7 +395,7 @@ describe('server/support/support-service', () => {
     )
 
     it('is unavailable when Stripe gives no page for the session', async () => {
-      stripe.checkout.sessions.create.mockResolvedValue({})
+      stripe.checkout.sessions.create.mockResolvedValue({ id: 'cs_new' })
 
       await expect(startCheckout(USER, ONE_TIME, ORIGIN)).resolves.toEqual(
         expect.objectContaining({ error: 'SUPPORT_UNAVAILABLE' }),
@@ -340,7 +421,7 @@ describe('server/support/support-service', () => {
       expect(stripe.billingPortal.sessions.create).not.toHaveBeenCalled()
     })
 
-    it('opens the portal with Feast Planner’s marked settings, back to the account page', async () => {
+    it('opens the portal with Feast Planner’s marked settings, back to the account page, saying so', async () => {
       stripe.billingPortal.configurations.list.mockResolvedValue({
         data: [
           { id: 'bpc_other', metadata: { feastPlanner: 'recipes' } },
@@ -354,7 +435,7 @@ describe('server/support/support-service', () => {
       expect(stripe.billingPortal.sessions.create).toHaveBeenCalledWith({
         customer: 'cus_kept',
         // eslint-disable-next-line camelcase -- Stripe's name for it
-        return_url: 'https://feast.example.com/account',
+        return_url: 'https://feast.example.com/account?support=back',
         configuration: 'bpc_support',
       })
     })
@@ -373,6 +454,23 @@ describe('server/support/support-service', () => {
       expect(stripe.billingPortal.sessions.create).toHaveBeenCalledWith(
         expect.not.objectContaining({ configuration: expect.anything() }),
       )
+    })
+
+    it('forgets a Stripe customer Stripe no longer has, leaving nothing to manage', async () => {
+      stripe.billingPortal.sessions.create.mockRejectedValue(noSuchCustomer())
+
+      await expect(openPortal(USER, ORIGIN)).resolves.toEqual(
+        expect.objectContaining({ error: 'NOT_SUPPORTING' }),
+      )
+      expect(repo.forgetCustomer).toHaveBeenCalledWith('cus_kept')
+    })
+
+    it('fails, keeping the Stripe customer, when Stripe can’t open the portal for another reason', async () => {
+      const error = timedOut()
+      stripe.billingPortal.sessions.create.mockRejectedValue(error)
+
+      await expect(openPortal(USER, ORIGIN)).rejects.toBe(error)
+      expect(repo.forgetCustomer).not.toHaveBeenCalled()
     })
   })
 })

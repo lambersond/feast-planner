@@ -55,6 +55,18 @@ export const CHECKOUT_FLOWS = {
 }
 
 /**
+ * The lock a change to a tier takes, with the Stripe customer's id, so
+ * changes to one customer's tier go in turn.
+ */
+export const TIER_LOCK = 7_520_663
+
+/**
+ * How long a change to a tier can take, as it waits on Stripe: Stripe's
+ * own 20 seconds, and the database's turn.
+ */
+export const TIER_CHANGE_MS = 30_000
+
+/**
  * The metadata that marks the Customer Portal settings
  * scripts/stripe-catalog.mjs made, so the portal opens with them.
  */

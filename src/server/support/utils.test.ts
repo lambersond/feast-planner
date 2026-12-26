@@ -1,6 +1,13 @@
 /** @jest-environment node */
 import { CHECKOUT_FLOWS, ONCE, TIER_PRODUCTS } from './constants'
-import { checkoutFor, fromStored, priceKeyFor, tierOf, toStored } from './utils'
+import {
+  accountPage,
+  checkoutFor,
+  fromStored,
+  priceKeyFor,
+  tierOf,
+  toStored,
+} from './utils'
 import type { SupportChoice } from '@/schemas/support-schema'
 import type Stripe from 'stripe'
 
@@ -134,16 +141,22 @@ describe('server/support/utils', () => {
     })
   })
 
+  describe('accountPage', () => {
+    it('is the account page on the site they started from, saying how Stripe sent them back', () => {
+      expect(accountPage('http://localhost:3000', 'back')).toBe(
+        'http://localhost:3000/account?support=back',
+      )
+    })
+  })
+
   describe('checkoutFor', () => {
     // Neither sets payment_method_types, so Stripe offers the ways to pay
-    // turned on in its Dashboard
+    // turned on in its Dashboard. Either goes back to the account page on
+    // the site they started from, saying whether they paid, and for what
     /* eslint-disable camelcase -- Stripe's names for them */
-    const toAccountPage = {
-      success_url: `${ORIGIN}/account?support=thanks`,
-      cancel_url: `${ORIGIN}/account`,
-    }
+    const backWithoutPaying = { cancel_url: `${ORIGIN}/account?support=back` }
 
-    it('starts a subscription to a tier, back to the account page on the site they started from', () => {
+    it('starts a subscription to a tier, back to the account page saying they subscribed', () => {
       expect(
         checkoutFor(
           tier('delicious', 'year'),
@@ -154,19 +167,21 @@ describe('server/support/utils', () => {
       ).toStrictEqual({
         customer: 'cus_test1',
         line_items: [{ price: 'price_test1', quantity: 1 }],
-        ...toAccountPage,
+        success_url: `${ORIGIN}/account?support=subscribed`,
+        ...backWithoutPaying,
         mode: 'subscription',
         integration_identifier: CHECKOUT_FLOWS.tier,
       })
     })
 
-    it('takes a one-time payment with a Pay button, never Donate', () => {
+    it('takes a one-time payment with a Pay button, never Donate, back to the account page saying they paid', () => {
       expect(
         checkoutFor(ONE_TIME, 'cus_test1', 'price_test2', ORIGIN),
       ).toStrictEqual({
         customer: 'cus_test1',
         line_items: [{ price: 'price_test2', quantity: 1 }],
-        ...toAccountPage,
+        success_url: `${ORIGIN}/account?support=paid`,
+        ...backWithoutPaying,
         mode: 'payment',
         submit_type: 'pay',
         integration_identifier: CHECKOUT_FLOWS.once,

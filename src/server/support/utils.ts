@@ -6,7 +6,11 @@ import {
   TIER_PRICE_KEYS,
   TIER_PRODUCTS,
 } from './constants'
-import { SUPPORT_TIERS, type SupportTier } from '@/constants/support'
+import {
+  SUPPORT_TIERS,
+  type SupportReturn,
+  type SupportTier,
+} from '@/constants/support'
 import type { SupportChoice } from '@/schemas/support-schema'
 import type { SupportTier as StoredSupportTier } from '@prisma/client'
 import type Stripe from 'stripe'
@@ -49,9 +53,16 @@ export const priceKeyFor = (choice: SupportChoice) =>
     : ONCE.priceKey
 
 /**
+ * The account page on `origin`, the site someone started from, saying how
+ * Stripe sent them back.
+ */
+export const accountPage = (origin: string, from: SupportReturn) =>
+  `${origin}/account?support=${from}`
+
+/**
  * The Checkout session for what the person chose, for their Stripe
  * customer, at a price. Stripe sends them back to the account page on
- * `origin`, the site they started from: thanked once they've paid.
+ * `origin`, saying whether they paid, and for what.
  */
 export function checkoutFor(
   choice: SupportChoice,
@@ -63,18 +74,19 @@ export function checkoutFor(
   const session = {
     customer,
     line_items: [{ price, quantity: 1 }],
-    success_url: `${origin}/account?support=thanks`,
-    cancel_url: `${origin}/account`,
+    cancel_url: accountPage(origin, 'back'),
   }
   if (choice.kind === 'tier') {
     return {
       ...session,
+      success_url: accountPage(origin, 'subscribed'),
       mode: 'subscription',
       integration_identifier: CHECKOUT_FLOWS.tier,
     }
   }
   return {
     ...session,
+    success_url: accountPage(origin, 'paid'),
     mode: 'payment',
     // Its button says Pay, never Donate: Feast Planner isn't a charity
     submit_type: 'pay',

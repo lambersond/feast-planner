@@ -1,7 +1,9 @@
 /** @jest-environment node */
 import { Prisma, type PrismaClient } from '@prisma/client'
 import { mockDeep, mockReset } from 'jest-mock-extended'
+import { TIER_CHANGE_MS, TIER_LOCK } from './constants'
 import {
+  changeTier,
   forgetCustomer,
   keepCustomer,
   setTier,
@@ -18,6 +20,8 @@ jest.mock('@/lib/prisma', () => ({
 const prisma = prismaClient as unknown as ReturnType<
   typeof mockDeep<PrismaClient>
 >
+// A transaction in the database, told apart from the database itself
+const tx = mockDeep<PrismaClient>()
 
 const CUSTOMER = 'cus_test1'
 
@@ -38,6 +42,7 @@ function ranSql(raw: { mock: { calls: unknown[][] } }, call = 0) {
 
 beforeEach(() => {
   mockReset(prisma)
+  mockReset(tx)
 })
 
 describe('server/support/support-repository', () => {
@@ -88,6 +93,28 @@ describe('server/support/support-repository', () => {
     await expect(keepCustomer(1, CUSTOMER)).resolves.toBe(false)
   })
 
+  it('changes a customer’s tier in a transaction, in turn with other changes to it', async () => {
+    prisma.$transaction.mockImplementation((async (
+      change: (db: typeof tx) => unknown,
+    ) => change(tx)) as never)
+    const change = jest.fn().mockResolvedValue('changed')
+
+    await expect(changeTier(CUSTOMER, change)).resolves.toBe('changed')
+
+    // Long enough to wait its turn and for Stripe
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      timeout: TIER_CHANGE_MS,
+    })
+    expect(ranSql(tx.$executeRaw)).toEqual({
+      sql: 'SELECT pg_advisory_xact_lock(?::int, hashtext(?))',
+      values: [TIER_LOCK, CUSTOMER],
+    })
+    expect(change).toHaveBeenCalledWith(tx)
+    expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      change.mock.invocationCallOrder[0],
+    )
+  })
+
   it('sets the tier of whoever the customer is, as the database’s tier', async () => {
     await setTier(CUSTOMER, 'CHEFS_KISS')
 
@@ -106,6 +133,13 @@ describe('server/support/support-repository', () => {
       'UPDATE "User" SET "supportTier" = NULL WHERE "stripeCustomerId" = ?',
     )
     expect(values).toEqual([CUSTOMER])
+  })
+
+  it('sets the tier in the transaction it’s given', async () => {
+    await setTier(CUSTOMER, 'TASTY', tx)
+
+    expect(ranSql(tx.$executeRaw).values).toEqual(['TASTY', CUSTOMER])
+    expect(prisma.$executeRaw).not.toHaveBeenCalled()
   })
 
   it('forgets a deleted customer and its tier, for whoever it was', async () => {

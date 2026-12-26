@@ -373,8 +373,6 @@ export type SupportState = {
   available: boolean
   /** The tier they support it at, while they have a subscription. */
   tier?: SupportTier
-  /** Whether they have a customer at Stripe, whose portal they can open. */
-  canManage: boolean
 }
 
 /** Where to send the person's browser: a page at Stripe. */

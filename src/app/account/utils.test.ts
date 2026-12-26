@@ -4,9 +4,9 @@ import {
   priceLabel,
   REMINDER_HOURS,
   reminderNote,
+  returnFrom,
   timeZoneGroups,
   toSetting,
-  withoutThanks,
 } from './utils'
 
 describe('app/account/utils', () => {
@@ -119,25 +119,35 @@ describe('app/account/utils', () => {
     })
   })
 
-  describe('withoutThanks', () => {
+  describe('returnFrom', () => {
     it.each([
       [
-        'https://feast.test/account?support=thanks',
+        'subscribed',
+        'https://feast.test/account?support=subscribed',
         'https://feast.test/account',
       ],
       [
-        'https://feast.test/account?from=mail&support=thanks&tab=2#top',
+        'paid',
+        'https://feast.test/account?from=mail&support=paid&tab=2#top',
         'https://feast.test/account?from=mail&tab=2#top',
       ],
-    ])('takes the thanks alone out of %s', (href, cleaned) => {
-      expect(withoutThanks(href)).toBe(cleaned)
-    })
+      [
+        'back',
+        'https://feast.test/account?support=back#support',
+        'https://feast.test/account#support',
+      ],
+    ] as const)(
+      'reads how they came back, %s, taking that alone out of %s',
+      (from, href, cleaned) => {
+        expect(returnFrom(href)).toEqual({ from, href: cleaned })
+      },
+    )
 
-    it('gives nothing for an address without the thanks', () => {
-      expect(withoutThanks('https://feast.test/account')).toBeUndefined()
-      expect(
-        withoutThanks('https://feast.test/account?support=other'),
-      ).toBeUndefined()
+    it.each([
+      'https://feast.test/account',
+      'https://feast.test/account?support=thanks',
+    ])('gives nothing for %s, which doesn’t say', href => {
+      expect(returnFrom(href)).toBeUndefined()
     })
   })
 })

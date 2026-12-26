@@ -1,6 +1,8 @@
 import {
   SUPPORT_PRICES,
+  SUPPORT_RETURNS,
   type SupportInterval,
+  type SupportReturn,
   type SupportTier,
 } from '@/constants/support'
 import type {
@@ -106,13 +108,18 @@ export function actionKey(action: StripeAction) {
   return `${action.tier}-${action.interval}`
 }
 
+const isReturn = (mark: string | null): mark is SupportReturn =>
+  SUPPORT_RETURNS.includes(mark as SupportReturn)
+
 /**
- * The page's address without the mark Checkout sends people back with once
- * they've paid (`?support=thanks`), or nothing when it hasn't one.
+ * How Stripe sent the person back, as the page's address says
+ * (`?support=paid`), with the address without it, or nothing when it
+ * doesn't say.
  */
-export function withoutThanks(href: string) {
+export function returnFrom(href: string) {
   const url = new URL(href)
-  if (url.searchParams.get('support') !== 'thanks') return
+  const from = url.searchParams.get('support')
+  if (!isReturn(from)) return
   url.searchParams.delete('support')
-  return url.href
+  return { from, href: url.href }
 }

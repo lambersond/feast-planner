@@ -1,23 +1,34 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { checkoutPage, fetchSupport, portalPage } from './support-api'
-import { actionKey, withoutThanks } from './utils'
+import { actionKey, returnFrom } from './utils'
 import { errorMessage } from '@/utils/error-message'
 import { loadPage } from '@/utils/page-load'
 import type { StripeAction } from './types'
+import type { SupportReturn } from '@/constants/support'
 import type { SupportState } from '@/schemas/types'
+
+// How often, and how many times, to look again for a new tier, which Stripe
+// tells Feast Planner of a moment after Checkout
+const TIER_CHECK_MS = 2000
+const TIER_CHECKS = 15
 
 /**
  * Whether, and at what tier, the person supports Feast Planner, once it's
  * loaded, or why it couldn't be, and going to Stripe to pay or to manage
- * it. Whether they've just come back from paying, which the address says
- * once and is then taken out of it, so a reload doesn't say it again.
+ * it. Coming back from Stripe, the address says how, once, and is then put
+ * back as it was, so a reload doesn't say it again; the section's heading
+ * (`headingRef`) is then brought into view and focused. Back from
+ * subscribing, it looks again for the new tier until it's there, for a
+ * while.
  */
 export function useSupport() {
   const [support, setSupport] = useState<SupportState>()
   const [loadError, setLoadError] = useState<string>()
-  const [thanked, setThanked] = useState(false)
+  const [returned, setReturned] = useState<SupportReturn>()
   const [opening, setOpening] = useState<string>()
   const [error, setError] = useState<string>()
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const tierChecks = useRef(0)
 
   useEffect(() => {
     let current = true
@@ -34,11 +45,30 @@ export function useSupport() {
   }, [])
 
   useEffect(() => {
-    const cleaned = withoutThanks(globalThis.location.href)
-    if (!cleaned) return
-    setThanked(true)
-    globalThis.history.replaceState(globalThis.history.state, '', cleaned)
+    const back = returnFrom(globalThis.location.href)
+    if (!back) return
+    setReturned(back.from)
+    // With no state of its own, Next.js's router takes the address too
+    // eslint-disable-next-line unicorn/no-null -- as History has it
+    globalThis.history.replaceState(null, '', back.href)
   }, [])
+
+  const loaded = support !== undefined
+  useEffect(() => {
+    if (!returned || !loaded) return
+    headingRef.current?.scrollIntoView({ block: 'start' })
+    headingRef.current?.focus({ preventScroll: true })
+  }, [returned, loaded])
+
+  useEffect(() => {
+    if (returned !== 'subscribed' || !support || support.tier) return
+    if (tierChecks.current >= TIER_CHECKS) return
+    const timer = setTimeout(() => {
+      tierChecks.current += 1
+      fetchSupport().then(setSupport, () => {})
+    }, TIER_CHECK_MS)
+    return () => clearTimeout(timer)
+  }, [returned, support])
 
   // Coming back from Stripe with the browser's back button shows the page
   // as it was left, still waiting for Stripe, so it stops waiting
@@ -61,8 +91,10 @@ export function useSupport() {
     } catch (error_) {
       setOpening(undefined)
       setError(errorMessage(error_, 'Stripe couldn’t be opened. Try again.'))
+      // Stripe may know of a tier the page doesn't show yet
+      fetchSupport().then(setSupport, () => {})
     }
   }
 
-  return { support, loadError, thanked, opening, error, open }
+  return { support, loadError, returned, opening, error, open, headingRef }
 }

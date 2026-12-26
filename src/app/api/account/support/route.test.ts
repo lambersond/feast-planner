@@ -23,11 +23,7 @@ beforeEach(() => signIn(7))
 describe('app/api/account/support', () => {
   describe('GET', () => {
     it('gives whether, and at what tier, the person supports Feast Planner', async () => {
-      const state: SupportState = {
-        available: true,
-        tier: 'delicious',
-        canManage: true,
-      }
+      const state: SupportState = { available: true, tier: 'delicious' }
       service.supportState.mockResolvedValue(state)
 
       const response = await read()

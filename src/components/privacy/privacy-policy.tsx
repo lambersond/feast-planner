@@ -689,6 +689,8 @@ export function PrivacyPolicy() {
           Your reminder of the day’s meals is kept while it’s on. Turning it off
           deletes it, as does deleting your account.
         </p>
+        {/* Accounts are deleted by hand: delete the person's customer in
+            Stripe's Dashboard first, which cancels their subscriptions */}
         <p>
           Your tier is kept while you support Feast Planner, and your customer
           ID at Stripe until your account is deleted. Deleting your account

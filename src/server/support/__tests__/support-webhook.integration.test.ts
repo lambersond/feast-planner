@@ -5,6 +5,7 @@ import { NextRequest } from 'next/server'
 import Stripe from 'stripe'
 import { POST } from '@/app/api/stripe/webhook/route'
 import prismaClient from '@/lib/prisma'
+import { TIER_LOCK } from '@/server/support/constants'
 import { stripeClient } from '@/server/support/stripe-client'
 
 jest.mock('server-only', () => ({}))
@@ -128,28 +129,27 @@ async function deliver(sent: object) {
   return post(payload, await sign(payload))
 }
 
-// The SQL a write ran, with ? for each value, and the values, with the
-// pieces of SQL in it written out
-function ranSql(call = 0) {
-  const [strings, ...values] = prisma.$executeRaw.mock.calls[call] as [
-    TemplateStringsArray,
-    ...unknown[],
-  ]
-  const query = Prisma.sql(strings, ...values)
-  return {
-    sql: query.sql.replaceAll(/\s+/g, ' ').trim(),
-    values: query.values,
-  }
-}
+// The values each raw query was given, in turn, with any piece of SQL among
+// them opened up into its own values. The SQL itself is the repository's,
+// and its tests'
+const written = () =>
+  prisma.$executeRaw.mock.calls.map(
+    ([strings, ...values]) =>
+      Prisma.sql(strings as TemplateStringsArray, ...values).values,
+  )
 
 beforeEach(() => {
   mockReset(prisma)
+  // A change in a transaction runs on the same database, here
+  prisma.$transaction.mockImplementation((async (
+    change: (tx: typeof prisma) => unknown,
+  ) => change(prisma)) as never)
   // Set before Stripe's client is first made, which keeps the key it's
   // made with
   process.env.STRIPE_SECRET_KEY = 'sk_test_fake'
   process.env.STRIPE_WEBHOOK_SECRET = SECRET
-  // The customer has no subscriptions, unless a test says otherwise
-  list = listSubscriptions().mockResolvedValue(listOf([]))
+  // Stripe lists Alex's Delicious subscription now
+  list = listSubscriptions().mockResolvedValue(listOf([DELICIOUS]))
 })
 
 afterEach(() => {
@@ -158,9 +158,7 @@ afterEach(() => {
 })
 
 describe('support, from the events Stripe sends the webhook', () => {
-  it('records the tier Stripe lists for the customer now when their subscription changes', async () => {
-    list.mockResolvedValue(listOf([DELICIOUS]))
-
+  it('records the tier Stripe lists for the customer now, under their lock, when their subscription changes', async () => {
     const response = await deliver(UPGRADED)
 
     expect(response.status).toBe(200)
@@ -168,32 +166,14 @@ describe('support, from the events Stripe sends the webhook', () => {
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({ customer: CUSTOMER }),
     )
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1)
-    expect(ranSql()).toEqual({
-      sql: 'UPDATE "User" SET "supportTier" = ?::"SupportTier" WHERE "stripeCustomerId" = ?',
-      values: ['DELICIOUS', CUSTOMER],
-    })
+    // The customer's lock is taken, then their tier written
+    expect(written()).toEqual([
+      expect.arrayContaining([TIER_LOCK, CUSTOMER]),
+      expect.arrayContaining(['DELICIOUS', CUSTOMER]),
+    ])
   })
 
-  it('empties the tier when the subscription ends and Stripe lists none for the customer', async () => {
-    const ended = event('customer.subscription.deleted', {
-      ...DELICIOUS,
-      status: 'canceled',
-      // eslint-disable-next-line camelcase -- Stripe's names for them
-      ended_at: CHANGED,
-    })
-
-    const response = await deliver(ended)
-
-    expect(response.status).toBe(200)
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1)
-    expect(ranSql()).toEqual({
-      sql: 'UPDATE "User" SET "supportTier" = NULL WHERE "stripeCustomerId" = ?',
-      values: [CUSTOMER],
-    })
-  })
-
-  it('forgets a deleted customer and their tier, without asking Stripe', async () => {
+  it('forgets a deleted customer, without asking Stripe', async () => {
     const deleted = event('customer.deleted', {
       id: CUSTOMER,
       object: 'customer',
@@ -207,11 +187,7 @@ describe('support, from the events Stripe sends the webhook', () => {
 
     expect(response.status).toBe(200)
     expect(list).not.toHaveBeenCalled()
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1)
-    expect(ranSql()).toEqual({
-      sql: 'UPDATE "User" SET "stripeCustomerId" = NULL, "supportTier" = NULL WHERE "stripeCustomerId" = ?',
-      values: [CUSTOMER],
-    })
+    expect(written()).toEqual([expect.arrayContaining([CUSTOMER])])
   })
 
   it('refuses an event changed after Stripe signed it, asking Stripe nothing and writing nothing', async () => {
