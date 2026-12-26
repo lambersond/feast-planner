@@ -5,7 +5,7 @@ import { PantryPage } from '../pantry-page'
 import { resetHouseholdState } from '@/hooks/household-state'
 import { forgetPlanScope } from '@/hooks/plan-scope'
 import { householdState } from '@/utils/household-fixtures'
-import { toDateKey } from '@/utils/meal-schedule'
+import { addDays, shortWeekday, toDateKey } from '@/utils/meal-schedule'
 import type { PlanScopeName } from '@/schemas/household-schema'
 import type { HouseholdState, PantryItem } from '@/schemas/types'
 
@@ -15,6 +15,9 @@ jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
 const TODAY = toDateKey(new Date())
 // The day something already in the pantry was last said to be there
 const SEEN = '2026-12-01'
+// A meal since, which used what's flagged
+const YESTERDAY = addDays(TODAY, -1)
+const SHAKSHUKA = [{ title: 'Shakshuka', day: YESTERDAY }]
 
 const IN_A_HOUSEHOLD = householdState({
   household: {
@@ -53,9 +56,16 @@ const json = (data: unknown, status = 200) =>
 
 const body = (init?: RequestInit) => JSON.parse(String(init?.body ?? '{}'))
 
+// What meals used since it was last said to be there, as the API flags it
+const flagged = (id: number, name: string): PantryItem => ({
+  ...stored(id, name),
+  usedIn: SHAKSHUKA,
+})
+
 // An add, as the API makes it: what's new goes in, from A to Z, and what
-// the pantry has already is named as it has it
-function add(names: string[], seenOn: string) {
+// the pantry has already is named as it has it. It answers without the
+// meals that used each thing, as only loading the pantry says.
+function add(names: string[], seenOn: string, always?: boolean) {
   const added: string[] = []
   const already: string[] = []
   for (const written of names) {
@@ -66,11 +76,24 @@ function add(names: string[], seenOn: string) {
     } else {
       added.push(name)
       nextId += 1
-      items = [...items, stored(nextId, name, seenOn)]
+      items = [...items, { ...stored(nextId, name, seenOn), always }]
     }
   }
   items = items.toSorted((a, b) => a.name.localeCompare(b.name))
-  return json({ items, scope, added, already }, 201)
+  const answered = items.map(item => ({ ...item, usedIn: undefined }))
+  return json({ items: answered, scope, added, already }, 201)
+}
+
+// Still have, which marks things seen today, or Always have
+function change(url: string, sent: Record<string, unknown>) {
+  const id = Number(url.split('/').at(-1))
+  items = items.map(item => {
+    if (Array.isArray(sent.ids) && sent.ids.includes(item.id)) {
+      return { ...item, seenOn: String(sent.today), usedIn: undefined }
+    }
+    return item.id === id ? { ...item, always: Boolean(sent.always) } : item
+  })
+  return json({}, 204)
 }
 
 function answer(url: string, init?: RequestInit) {
@@ -80,8 +103,9 @@ function answer(url: string, init?: RequestInit) {
   }
   if (init?.method === 'POST') {
     const sent = body(init)
-    return add(sent.names, sent.seenOn)
+    return add(sent.names, sent.seenOn, sent.always)
   }
+  if (init?.method === 'PATCH') return change(url, body(init))
   if (init?.method === 'DELETE') {
     const id = Number(url.split('/').at(-1))
     items = items.filter(item => item.id !== id)
@@ -104,6 +128,12 @@ const rows = () =>
 
 const usedUp = (name: string) =>
   screen.getByRole('button', { name: `Used up: ${name}` })
+
+const card = () => screen.getByRole('region', { name: 'Check these' })
+const checkRows = () =>
+  within(card())
+    .getAllByRole('listitem')
+    .map(row => row.firstChild?.textContent)
 
 // How many times the pantry was loaded
 const loads = () =>
@@ -193,6 +223,11 @@ describe('the pantry page', () => {
   )
 
   it('takes out what’s used up at once, and Undo puts it back as it was', async () => {
+    items = [
+      stored(1, 'Cumin'),
+      { ...stored(2, 'Olive oil'), always: true },
+      stored(3, 'Rice'),
+    ]
     const user = userEvent.setup()
     render(<PantryPage />)
 
@@ -210,18 +245,22 @@ describe('the pantry page', () => {
       screen.getByRole('heading', { name: 'In your pantry (2)' }),
     ).toBeVisible()
 
-    // Back with its own day, and focus on it
+    // Back with its own day, still always here, and focus on it
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(
       await screen.findByRole('button', { name: 'Used up: Olive oil' }),
     ).toHaveFocus()
-    expect(rows()).toEqual(['Cumin', 'Olive oil', 'Rice'])
+    expect(rows()).toEqual(['Cumin', 'Olive oil, Always have', 'Rice'])
     expect(
       screen.queryByRole('button', { name: 'Undo' }),
     ).not.toBeInTheDocument()
     expect(changes()).toEqual([
       ['DELETE', '/api/pantry/items/2', undefined],
-      ['POST', '/api/pantry/items', { names: ['Olive oil'], seenOn: SEEN }],
+      [
+        'POST',
+        '/api/pantry/items',
+        { names: ['Olive oil'], seenOn: SEEN, always: true },
+      ],
     ])
 
     // The last row's focus goes to the one before
@@ -315,5 +354,122 @@ describe('the pantry page', () => {
     expect(
       screen.getByRole('textbox', { name: 'Add what you have' }),
     ).toHaveFocus()
+  })
+
+  describe('checking what meals used', () => {
+    beforeEach(() => {
+      items = [
+        stored(1, 'Cumin'),
+        flagged(2, 'Eggs'),
+        flagged(3, 'Onions'),
+        stored(4, 'Rice'),
+      ]
+    })
+
+    it('asks about what meals used since, and Still have all says the pantry still has it all, today', async () => {
+      const user = userEvent.setup()
+      render(<PantryPage />)
+
+      const day = shortWeekday(YESTERDAY)
+      expect(
+        await screen.findByRole('region', { name: 'Check these' }),
+      ).toBeVisible()
+      expect(checkRows()).toEqual([
+        `Eggs: used in Shakshuka on ${day}`,
+        `Onions: used in Shakshuka on ${day}`,
+      ])
+      expect(rows()).toEqual(['Cumin', 'Eggs, Check', 'Onions, Check', 'Rice'])
+
+      await user.click(screen.getByRole('button', { name: 'Still have all 2' }))
+
+      expect(
+        screen.queryByRole('region', { name: 'Check these' }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Pantry' }),
+      ).toHaveFocus()
+      expect(rows()).toEqual(['Cumin', 'Eggs', 'Onions', 'Rice'])
+      expect(changes()).toEqual([
+        ['PATCH', '/api/pantry/items', { ids: [2, 3], today: TODAY }],
+      ])
+    })
+
+    it('takes what’s always here off the card, with focus on the next row, and the row’s menu turns it off again', async () => {
+      const user = userEvent.setup()
+      render(<PantryPage />)
+
+      await user.click(
+        within(
+          await screen.findByRole('region', { name: 'Check these' }),
+        ).getByRole('button', { name: 'Always have: Eggs' }),
+      )
+
+      expect(checkRows()).toEqual([
+        `Onions: used in Shakshuka on ${shortWeekday(YESTERDAY)}`,
+      ])
+      expect(
+        screen.getByRole('button', { name: 'Still have: Onions' }),
+      ).toHaveFocus()
+      expect(rows()).toEqual([
+        'Cumin',
+        'Eggs, Always have',
+        'Onions, Check',
+        'Rice',
+      ])
+
+      await user.click(screen.getByRole('button', { name: 'More for Eggs' }))
+      await user.click(
+        await screen.findByRole('button', { name: 'Turn off Always have' }),
+      )
+
+      expect(rows()).toEqual(['Cumin', 'Eggs', 'Onions, Check', 'Rice'])
+      expect(changes()).toEqual([
+        ['PATCH', '/api/pantry/items/2', { always: true }],
+        ['PATCH', '/api/pantry/items/2', { always: false }],
+      ])
+    })
+
+    it('puts a row back on the card when Still have can’t be saved', async () => {
+      refused = { method: 'PATCH', status: 500 }
+      const user = userEvent.setup()
+      render(<PantryPage />)
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Still have: Eggs' }),
+      )
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'That couldn’t be saved. Try again.',
+      )
+      expect(checkRows()).toHaveLength(2)
+    })
+
+    it('keeps asking once something’s added, or put back with Undo, though the answer doesn’t say what meals used', async () => {
+      const user = userEvent.setup()
+      render(<PantryPage />)
+
+      await user.type(
+        await screen.findByRole('textbox', { name: 'Add what you have' }),
+        'oats{Enter}',
+      )
+      expect(
+        await screen.findByText('Added oats to your pantry.'),
+      ).toBeVisible()
+      expect(checkRows()).toHaveLength(2)
+
+      await user.click(
+        within(card()).getByRole('button', { name: 'Used up: Eggs' }),
+      )
+      expect(checkRows()).toHaveLength(1)
+      expect(
+        screen.getByRole('button', { name: 'Still have: Onions' }),
+      ).toHaveFocus()
+
+      await user.click(screen.getByRole('button', { name: 'Undo' }))
+      expect(
+        await screen.findByRole('button', { name: 'Still have: Eggs' }),
+      ).toBeVisible()
+      expect(checkRows()).toHaveLength(2)
+    })
   })
 })

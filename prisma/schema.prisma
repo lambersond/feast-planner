@@ -338,8 +338,12 @@ model PantryItem {
   householdId Int?
   household   Household? @relation(fields: [householdId], references: [id], onDelete: Cascade)
   name        String
-  // The browser's day when someone last said it's here
+  // The browser's day when someone last said it's here, or the day after
+  // when they said they still have it, as that answers for the day's meals
   seenOn      DateTime   @db.Date
+  // Always kept, as salt or oil is, so meals that use it don't ask whether
+  // it's still here
+  always      Boolean    @default(false)
   createdAt   DateTime   @default(now())
 
   @@index([userId])

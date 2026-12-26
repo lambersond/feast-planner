@@ -21,7 +21,7 @@ const ALEX = 7
 const HOUSEHOLD = 40
 const day = (date: string) => new Date(`${date}T00:00:00.000Z`)
 
-type Row = { id: number; name: string; seenOn: Date }
+type Row = { id: number; name: string; seenOn: Date; always: boolean }
 
 // Alex's household's pantry, as the database keeps it. How names are
 // keyed and merged, and the pantry sorted, is tested with the service.
@@ -36,19 +36,20 @@ beforeEach(() => {
   prisma.$transaction.mockImplementation((async (
     change: (tx: typeof prisma) => unknown,
   ) => change(prisma)) as never)
-  rows = [{ id: 1, name: 'Rice', seenOn: day('2026-12-01') }]
+  rows = [{ id: 1, name: 'Rice', seenOn: day('2026-12-01'), always: false }]
   prisma.pantryItem.findMany.mockImplementation((async () =>
     rows.map(row => ({ ...row }))) as never)
   prisma.pantryItem.createMany.mockImplementation((async ({
     data,
   }: {
-    data: { name: string; seenOn: Date }[]
+    data: { name: string; seenOn: Date; always: boolean }[]
   }) => {
-    for (const { name, seenOn } of data) {
-      rows.push({ id: rows.length + 1, name, seenOn })
+    for (const { name, seenOn, always } of data) {
+      rows.push({ id: rows.length + 1, name, seenOn, always })
     }
     return { count: data.length }
   }) as never)
+  prisma.plannedMeal.findMany.mockResolvedValue([])
 })
 
 describe('pantry routes', () => {
@@ -60,8 +61,44 @@ describe('pantry routes', () => {
 
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual({
-      items: [{ id: 1, name: 'Rice', key: 'rice', seenOn: '2026-12-01' }],
+      items: [
+        {
+          id: 1,
+          name: 'Rice',
+          key: 'rice',
+          seenOn: '2026-12-01',
+          always: false,
+        },
+      ],
       scope: 'household',
+    })
+  })
+
+  it('says which meals cooked since something was seen used it', async () => {
+    prisma.plannedMeal.findMany.mockResolvedValue([
+      {
+        id: 5,
+        date: day('2026-12-22'),
+        cookedOn: day('2026-12-22'),
+        recipe: {
+          title: 'Cumin rice',
+          ingredients: [{ quantity: '1 cup', name: 'rice' }],
+        },
+      },
+    ] as never)
+
+    const response = await GET(
+      new NextRequest('http://localhost/api/pantry?today=2026-12-26'),
+      {},
+    )
+
+    await expect(response.json()).resolves.toMatchObject({
+      items: [
+        {
+          name: 'Rice',
+          usedIn: [{ title: 'Cumin rice', day: '2026-12-22' }],
+        },
+      ],
     })
   })
 
@@ -78,8 +115,20 @@ describe('pantry routes', () => {
     expect(response.status).toBe(201)
     await expect(response.json()).resolves.toEqual({
       items: [
-        { id: 1, name: 'Rice', key: 'rice', seenOn: '2026-12-01' },
-        { id: 2, name: 'Salt', key: 'salt', seenOn: '2026-12-26' },
+        {
+          id: 1,
+          name: 'Rice',
+          key: 'rice',
+          seenOn: '2026-12-01',
+          always: false,
+        },
+        {
+          id: 2,
+          name: 'Salt',
+          key: 'salt',
+          seenOn: '2026-12-26',
+          always: false,
+        },
       ],
       added: ['Salt'],
       already: [],

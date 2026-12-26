@@ -1,5 +1,20 @@
-import { listKey } from '@/server/shopping-list'
+import {
+  listKey,
+  type MealIngredient,
+  shoppingItems,
+} from '@/server/shopping-list'
+import { addDays } from '@/utils/meal-schedule'
 import { tidyItemName } from '@/utils/shopping-item-name'
+import type { PlanMeal } from './types'
+import type { PantryItem, PantryUse } from '@/schemas/types'
+
+// How far back a meal can flag what it used: two weeks before today
+const CHECK_DAYS = 14
+
+// The meals given with each thing they flag, the latest first: enough to
+// say which, as "Used in Shakshuka on Tue" does, without every meal of the
+// two weeks for each of up to 300 things
+const USES_KEPT = 3
 
 /**
  * What adding these names does to a pantry that has these items. Names are
@@ -32,4 +47,80 @@ export function sortNew<T extends { name: string }>(
     else add.push(name)
   }
   return { add, already }
+}
+
+/** The first day whose meals can flag what they used, when it's `today`. */
+export const firstDayChecked = (today: string) => addDays(today, -CHECK_DAYS)
+
+/**
+ * The day a meal counts as had by `today`, if it does: the day it was
+ * cooked, or the day it was planned for once that's passed, even if nobody
+ * marked it cooked, as the meal picker counts meals had. So a meal planned
+ * for today and not marked counts from tomorrow. Only days from `since` on.
+ */
+function dayHad(meal: PlanMeal, since: string, today: string) {
+  const day = meal.cookedOn ?? meal.date
+  const had = meal.cookedOn ? day <= today : day < today
+  return had && day >= since ? day : undefined
+}
+
+// Each recipe once, at the latest day it was had, from uses the latest first
+function latestOfEach(uses: PantryUse[]) {
+  const kept: PantryUse[] = []
+  for (const use of uses) {
+    if (kept.length === USES_KEPT) break
+    if (!kept.some(({ title }) => title === use.title)) kept.push(use)
+  }
+  return kept
+}
+
+/**
+ * The meals had in the two weeks up to `today` that used something in the
+ * pantry on or after the day it was last seen, by that thing's id: the
+ * latest first, each recipe once. A meal uses what the shopping list would
+ * buy for it, by the same key, so "1 yellow onion, diced" uses the onions.
+ * One had on the day something was seen counts, as it may have been cooked
+ * after, which errs towards asking; a Still have is kept as seen the day
+ * after it (stillHaveDay), so it answers that day's meals too. Things
+ * always here are never flagged.
+ * Every day is the browser's, compared as a day, so the server's clock and
+ * time zone never decide.
+ */
+export function usedSince(
+  items: PantryItem[],
+  meals: PlanMeal[],
+  today: string,
+): Map<number, PantryUse[]> {
+  const since = firstDayChecked(today)
+  const had = meals
+    .flatMap(meal => {
+      const day = dayHad(meal, since, today)
+      return day ? [{ meal, day }] : []
+    })
+    .toSorted((a, b) => b.day.localeCompare(a.day))
+
+  // The meals that used each key, as the list combines their ingredients
+  const lines: MealIngredient[] = had.flatMap(({ meal }) =>
+    meal.ingredients.map(ingredient => ({
+      ...ingredient,
+      recipe: meal.title,
+      meal: meal.id,
+    })),
+  )
+  const usedBy = new Map(
+    shoppingItems(lines).map(line => [line.key, new Set(line.meals)]),
+  )
+
+  const flagged = new Map<number, PantryUse[]>()
+  for (const item of items) {
+    const users = usedBy.get(item.key)
+    if (item.always || !users) continue
+    const uses = latestOfEach(
+      had
+        .filter(({ meal, day }) => day >= item.seenOn && users.has(meal.id))
+        .map(({ meal, day }) => ({ title: meal.title, day })),
+    )
+    if (uses.length > 0) flagged.set(item.id, uses)
+  }
+  return flagged
 }

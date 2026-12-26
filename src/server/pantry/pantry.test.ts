@@ -1,8 +1,39 @@
 /** @jest-environment node */
-import { sortNew } from './pantry'
+import { sortNew, usedSince } from './pantry'
+import { listKey } from '@/server/shopping-list'
+import type { PlanMeal } from './types'
+import type { PantryItem } from '@/schemas/types'
 
 // Something in the pantry, as it's stored
 const item = (id: number, name: string) => ({ id, name })
+
+// The browser's day, a Thursday
+const TODAY = '2026-12-24'
+
+// Something in the pantry, keyed as the service keys it, last seen on
+// Sunday
+const pantryItem = (
+  name: string,
+  { seenOn = '2026-12-20', always = false } = {},
+): PantryItem => ({ id: 1, name, key: listKey(name), seenOn, always })
+
+// A meal on the plan, planned for `date`, and cooked on `cookedOn` once it
+// was marked cooked
+const meal = (
+  title: string,
+  date: string,
+  cookedOn?: string,
+  id = 9,
+): PlanMeal => ({
+  id,
+  title,
+  date,
+  ...(cookedOn && { cookedOn }),
+  ingredients: [
+    { quantity: '4', name: 'large eggs' },
+    { quantity: '1', name: 'yellow onion, diced' },
+  ],
+})
 
 describe('server/pantry/pantry', () => {
   describe('sortNew', () => {
@@ -70,6 +101,113 @@ describe('server/pantry/pantry', () => {
 
     it('adds nothing for a name with no key, which could leave nothing off', () => {
       expect(sortNew(['Fresh', '...'], [])).toEqual({ add: [], already: [] })
+    })
+  })
+
+  describe('usedSince', () => {
+    // A meal counts once it's cooked, or once its day has passed without
+    // being marked, on its day: the day it was cooked, or else planned for
+    it.each([
+      [
+        'cooked the day before eggs were seen',
+        meal('Shakshuka', '2026-12-19', '2026-12-19'),
+        undefined,
+      ],
+      [
+        'cooked the day they were seen, perhaps after',
+        meal('Shakshuka', '2026-12-20', '2026-12-20'),
+        '2026-12-20',
+      ],
+      [
+        'cooked after they were seen',
+        meal('Shakshuka', '2026-12-22', '2026-12-22'),
+        '2026-12-22',
+      ],
+      ['cooked today', meal('Shakshuka', TODAY, TODAY), TODAY],
+      [
+        'cooked on a later day than it was planned for',
+        meal('Shakshuka', '2026-12-18', '2026-12-21'),
+        '2026-12-21',
+      ],
+      [
+        'cooked today, ahead of the day it’s planned for',
+        meal('Shakshuka', '2026-12-27', TODAY),
+        TODAY,
+      ],
+      [
+        'planned for a day that’s passed, not marked cooked',
+        meal('Shakshuka', '2026-12-23'),
+        '2026-12-23',
+      ],
+      [
+        'planned for today, not marked cooked yet',
+        meal('Shakshuka', TODAY),
+        undefined,
+      ],
+      ['planned for a day to come', meal('Shakshuka', '2026-12-26'), undefined],
+    ])('flags eggs by a meal %s', (_case, had, day) => {
+      expect(usedSince([pantryItem('Eggs')], [had], TODAY).get(1)).toEqual(
+        day && [{ title: 'Shakshuka', day }],
+      )
+    })
+
+    it.each([
+      ['15 days ago', '2026-12-09', undefined],
+      ['14 days ago', '2026-12-10', '2026-12-10'],
+    ])(
+      'reads meals up to two weeks back, so not one cooked %s',
+      (_case, cooked, day) => {
+        const eggs = pantryItem('Eggs', { seenOn: '2026-12-01' })
+
+        expect(
+          usedSince([eggs], [meal('Shakshuka', cooked, cooked)], TODAY).get(1),
+        ).toEqual(day && [{ title: 'Shakshuka', day }])
+      },
+    )
+
+    // By the key the list would buy it by, as "At home" matches
+    it.each(['Onion', 'Onions', 'Eggs'])(
+      'takes "1 yellow onion, diced" and "4 large eggs" to use %s',
+      name => {
+        const had = meal('Shakshuka', '2026-12-22', '2026-12-22')
+
+        expect(usedSince([pantryItem(name)], [had], TODAY).has(1)).toBe(true)
+      },
+    )
+
+    it('doesn’t flag what the meal didn’t use', () => {
+      const had = meal('Shakshuka', '2026-12-22', '2026-12-22')
+
+      expect(usedSince([pantryItem('Garlic')], [had], TODAY)).toEqual(new Map())
+    })
+
+    it('never flags what’s always here', () => {
+      const eggs = pantryItem('Eggs', { always: true })
+
+      expect(
+        usedSince(
+          [eggs],
+          [meal('Shakshuka', '2026-12-22', '2026-12-22')],
+          TODAY,
+        ),
+      ).toEqual(new Map())
+    })
+
+    it('gives the latest meals first, each recipe once, up to three', () => {
+      const eggs = pantryItem('Eggs', { seenOn: '2026-12-18' })
+      const meals = [
+        meal('Frittata', '2026-12-19', '2026-12-19', 1),
+        meal('Shakshuka', '2026-12-21', '2026-12-21', 2),
+        meal('Shakshuka', '2026-12-23', '2026-12-23', 3),
+        meal('Egg salad', '2026-12-20', undefined, 4),
+        meal('Omelette', '2026-12-22', '2026-12-22', 5),
+      ]
+
+      expect(usedSince([eggs], meals, TODAY).get(1)).toEqual([
+        { title: 'Shakshuka', day: '2026-12-23' },
+        { title: 'Omelette', day: '2026-12-22' },
+        { title: 'Egg salad', day: '2026-12-20' },
+      ])
     })
   })
 })

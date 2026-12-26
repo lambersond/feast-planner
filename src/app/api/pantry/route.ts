@@ -6,10 +6,9 @@ import { pantryService } from '@/server/pantry'
 
 /**
  * The pantry the person uses: their household's when they're in one, as a
- * kitchen has one pantry, so there's none to choose. Pages send the
- * browser's day, as only it knows the person's time zone. Nothing here
- * reads it yet, but telling what meals have used since each thing was seen
- * will, so every page sends it from the start.
+ * kitchen has one pantry, so there's none to choose. Each thing comes with
+ * the meals that used it since it was last seen, from `today`, the
+ * browser's day, as only it knows the person's time zone.
  */
 export const GET = withUser(async (req: NextRequest, _context, user) => {
   const today = dateKeySchema.safeParse(req.nextUrl.searchParams.get('today'))
@@ -22,5 +21,5 @@ export const GET = withUser(async (req: NextRequest, _context, user) => {
   }
 
   const scope = await planScopeFor(user.id)
-  return NextResponse.json(await pantryService.getPantry(scope))
+  return NextResponse.json(await pantryService.getPantry(scope, today.data))
 })

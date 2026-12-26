@@ -1,14 +1,14 @@
 /** @jest-environment node */
 import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
-import { POST } from './route'
+import { PATCH, POST } from './route'
 import { planScopeFor } from '@/server/household/plan-scope'
 import { pantryService } from '@/server/pantry'
 
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 jest.mock('@/server/household/plan-scope', () => ({ planScopeFor: jest.fn() }))
 jest.mock('@/server/pantry', () => ({
-  pantryService: { addItems: jest.fn() },
+  pantryService: { addItems: jest.fn(), stillHave: jest.fn() },
 }))
 
 const service = jest.mocked(pantryService)
@@ -21,15 +21,18 @@ const signIn = (id?: number) =>
   jest.mocked(getToken).mockResolvedValue((id ? { id } : undefined) as never)
 
 // As the pantry page sends it, from Feast Planner itself
-const post = (body: unknown, site = 'same-origin') =>
-  POST(
-    new NextRequest('http://localhost/api/pantry/items', {
-      method: 'POST',
-      body: typeof body === 'string' ? body : JSON.stringify(body),
-      headers: { 'sec-fetch-site': site },
-    }),
-    {},
-  )
+const request = (method: string, body: unknown, site = 'same-origin') =>
+  new NextRequest('http://localhost/api/pantry/items', {
+    method,
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+    headers: { 'sec-fetch-site': site },
+  })
+
+const post = (body: unknown, site?: string) =>
+  POST(request('POST', body, site), {})
+
+const patch = (body: unknown, site?: string) =>
+  PATCH(request('PATCH', body, site), {})
 
 beforeEach(() => {
   signIn(1)
@@ -71,6 +74,25 @@ describe('app/api/pantry/items', () => {
         ME,
         ['rice', 'Extra virgin olive oil'],
         '2026-12-26',
+        undefined,
+      )
+    })
+
+    it('puts back something always here as it was, as Undo does', async () => {
+      service.addItems.mockResolvedValue({
+        items: [],
+        added: ['Salt'],
+        already: [],
+        scope: 'me',
+      })
+
+      await post({ names: ['Salt'], seenOn: '2026-12-01', always: true })
+
+      expect(service.addItems).toHaveBeenCalledWith(
+        ME,
+        ['Salt'],
+        '2026-12-01',
+        true,
       )
     })
 
@@ -127,6 +149,69 @@ describe('app/api/pantry/items', () => {
         error: 'CROSS_SITE',
       })
       expect(service.addItems).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('PATCH', () => {
+    it('requires a signed-in user', async () => {
+      signIn()
+
+      const response = await patch({ ids: [1], today: '2026-12-26' })
+
+      expect(response.status).toBe(401)
+      expect(service.stillHave).not.toHaveBeenCalled()
+    })
+
+    it('marks things in the pantry the person uses seen on the browser’s day', async () => {
+      service.stillHave.mockResolvedValue(2)
+
+      const response = await patch({ ids: [1, 2], today: '2026-12-26' })
+
+      expect(response.status).toBe(204)
+      expect(scopeFor).toHaveBeenCalledWith(1)
+      expect(service.stillHave).toHaveBeenCalledWith(ME, [1, 2], '2026-12-26')
+    })
+
+    it('says when none of them are in the pantry', async () => {
+      service.stillHave.mockResolvedValue(0)
+
+      const response = await patch({ ids: [1], today: '2026-12-26' })
+
+      expect(response.status).toBe(404)
+      await expect(response.json()).resolves.toEqual({
+        error: 'NOT_FOUND',
+        message: 'Those aren’t in your pantry anymore.',
+      })
+    })
+
+    it.each([
+      ['without the day', { ids: [1] }],
+      ['with no things', { ids: [], today: '2026-12-26' }],
+      ['with an id that isn’t one', { ids: ['rice'], today: '2026-12-26' }],
+      ['that isn’t JSON', 'Rice'],
+    ])('turns away a Still have %s', async (_case, body) => {
+      const response = await patch(body)
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toEqual({
+        error: 'INVALID_ITEMS',
+        message:
+          'Say which things you still have, and give today’s date as YYYY-MM-DD.',
+      })
+      expect(service.stillHave).not.toHaveBeenCalled()
+    })
+
+    it('turns away a Still have sent from another site', async () => {
+      const response = await patch(
+        { ids: [1], today: '2026-12-26' },
+        'cross-site',
+      )
+
+      expect(response.status).toBe(403)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'CROSS_SITE',
+      })
+      expect(service.stillHave).not.toHaveBeenCalled()
     })
   })
 })

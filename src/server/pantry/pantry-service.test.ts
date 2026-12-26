@@ -1,6 +1,12 @@
 /** @jest-environment node */
 import { mockDeep, mockReset } from 'jest-mock-extended'
-import { addItems, getPantry, removeItem } from './pantry-service'
+import {
+  addItems,
+  getPantry,
+  removeItem,
+  setAlways,
+  stillHave,
+} from './pantry-service'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
 import prismaClient from '@/lib/prisma'
 import type { PlanScope } from '../household/types'
@@ -25,17 +31,22 @@ const HOME: PlanScope = {
   householdId: HOUSEHOLD,
 }
 const day = (date: string) => new Date(`${date}T00:00:00.000Z`)
+// The browser's day
+const TODAY = '2026-12-26'
 
-type Row = { id: number; name: string; seenOn: Date }
+type Row = { id: number; name: string; seenOn: Date; always: boolean }
 
 // The pantry as stored, which adding and taking out change
 let rows: Row[]
 
-const stored = (name: string, seenOn = '2026-12-01'): Row => ({
-  id: rows.length + 1,
-  name,
-  seenOn: day(seenOn),
-})
+// The last id given to something stored, and to a meal planned
+let lastId: number
+let lastMealId: number
+
+const stored = (name: string, seenOn = '2026-12-01', always = false): Row => {
+  lastId += 1
+  return { id: lastId, name, seenOn: day(seenOn), always }
+}
 
 // So many things, each its own
 const lots = (count: number) =>
@@ -43,6 +54,7 @@ const lots = (count: number) =>
     id: index + 1,
     name: `Spice ${index + 1}`,
     seenOn: day('2026-12-01'),
+    always: false,
   }))
 
 // The lock a change took: its kind, and whose pantry
@@ -55,9 +67,58 @@ const lockTaken = () => {
 const whereOf = (call: unknown[] | undefined) =>
   (call?.[0] as { where: Record<string, unknown> }).where
 
+// A meal on the plan as it's stored, planned for `date`, and cooked on
+// `cookedOn` once it was marked cooked, with what its recipe needs
+const planned = (
+  title: string,
+  ingredients: string[],
+  date: string,
+  cookedOn?: string,
+) => {
+  lastMealId += 1
+  return {
+    id: lastMealId,
+    date: day(date),
+    ...(cookedOn && { cookedOn: day(cookedOn) }),
+    recipe: {
+      title,
+      ingredients: ingredients.map(name => ({ quantity: '1', name })),
+    },
+  }
+}
+
+// The plan's meals the pantry reads, as stored
+const mealsHad = (...meals: ReturnType<typeof planned>[]) =>
+  prisma.plannedMeal.findMany.mockResolvedValue(meals as never)
+
+// Saves the day a Still have gives the first thing stored, as the database
+// would
+const saveSeenOn = () =>
+  prisma.pantryItem.updateMany.mockImplementation((async ({
+    data,
+  }: {
+    data: { seenOn: Date }
+  }) => {
+    rows[0].seenOn = data.seenOn
+    return { count: 1 }
+  }) as never)
+
+// Lets the server's clock be somewhere else in the world than the browser
+const clockAt = (now: string) =>
+  jest.useFakeTimers({
+    now: new Date(now),
+    doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+  })
+
+afterEach(() => {
+  jest.useRealTimers()
+})
+
 beforeEach(() => {
   mockReset(prisma)
   rows = []
+  lastId = 0
+  lastMealId = 0
   prisma.$transaction.mockImplementation((async (
     change: (tx: typeof prisma) => unknown,
   ) => change(prisma)) as never)
@@ -66,48 +127,81 @@ beforeEach(() => {
   prisma.pantryItem.createMany.mockImplementation((async ({
     data,
   }: {
-    data: { name: string; seenOn: Date }[]
+    data: { name: string; seenOn: Date; always: boolean }[]
   }) => {
-    for (const { name, seenOn } of data) {
-      rows.push({ id: rows.length + 1, name, seenOn })
+    for (const { name, seenOn, always } of data) {
+      lastId += 1
+      rows.push({ id: lastId, name, seenOn, always })
     }
     return { count: data.length }
   }) as never)
   prisma.pantryItem.updateMany.mockResolvedValue({ count: 1 })
+  prisma.plannedMeal.findMany.mockResolvedValue([])
 })
 
 describe('server/pantry/pantry-service', () => {
   describe('getPantry', () => {
     it('gives the pantry from A to Z, each thing with the list’s key and its day', async () => {
       rows = [
-        { id: 1, name: 'rice', seenOn: day('2026-12-20') },
-        { id: 2, name: 'Extra virgin olive oil', seenOn: day('2026-12-24') },
-        { id: 3, name: 'Cumin', seenOn: day('2026-12-01') },
+        { id: 1, name: 'rice', seenOn: day('2026-12-20'), always: false },
+        {
+          id: 2,
+          name: 'Extra virgin olive oil',
+          seenOn: day('2026-12-24'),
+          always: true,
+        },
+        { id: 3, name: 'Cumin', seenOn: day('2026-12-01'), always: false },
       ]
 
-      await expect(getPantry(HOME)).resolves.toEqual({
+      await expect(getPantry(HOME, TODAY)).resolves.toEqual({
         items: [
-          { id: 3, name: 'Cumin', key: 'cumin', seenOn: '2026-12-01' },
+          {
+            id: 3,
+            name: 'Cumin',
+            key: 'cumin',
+            seenOn: '2026-12-01',
+            always: false,
+          },
           {
             id: 2,
             name: 'Extra virgin olive oil',
             key: 'olive oil',
             seenOn: '2026-12-24',
+            always: true,
           },
-          { id: 1, name: 'rice', key: 'rice', seenOn: '2026-12-20' },
+          {
+            id: 1,
+            name: 'rice',
+            key: 'rice',
+            seenOn: '2026-12-20',
+            always: false,
+          },
         ],
         scope: 'household',
       })
     })
 
     it('reads the household’s pantry, or the person’s own out of one', async () => {
-      await getPantry(HOME)
-      await getPantry(ME)
+      await getPantry(HOME, TODAY)
+      await getPantry(ME, TODAY)
 
       const [home, mine] = prisma.pantryItem.findMany.mock.calls
       expect(whereOf(home)).toEqual({ householdId: HOUSEHOLD })
       expect(whereOf(mine)).toMatchObject({ userId: USER })
       expect(whereOf(mine).householdId).toBeNull()
+    })
+  })
+
+  describe('getPantry, after meals', () => {
+    it('reads the meals of the two weeks up to the browser’s today', async () => {
+      await getPantry(HOME, TODAY)
+
+      const [{ where }] = prisma.plannedMeal.findMany.mock.calls[0] as [
+        { where: { AND: { OR: unknown[] }[] } },
+      ]
+      expect(where.AND[1].OR[0]).toEqual({
+        cookedOn: { gte: day('2026-12-12'), lte: day(TODAY) },
+      })
     })
   })
 
@@ -124,7 +218,12 @@ describe('server/pantry/pantry-service', () => {
       })
       expect(prisma.pantryItem.createMany).toHaveBeenCalledWith({
         data: [
-          { householdId: HOUSEHOLD, name: 'Rice', seenOn: day('2026-12-26') },
+          {
+            householdId: HOUSEHOLD,
+            name: 'Rice',
+            seenOn: day('2026-12-26'),
+            always: false,
+          },
         ],
       })
     })
@@ -137,7 +236,14 @@ describe('server/pantry/pantry-service', () => {
         userId: USER,
       })
       expect(prisma.pantryItem.createMany).toHaveBeenCalledWith({
-        data: [{ userId: USER, name: 'Rice', seenOn: day('2026-12-26') }],
+        data: [
+          {
+            userId: USER,
+            name: 'Rice',
+            seenOn: day('2026-12-26'),
+            always: false,
+          },
+        ],
       })
     })
 
@@ -194,6 +300,21 @@ describe('server/pantry/pantry-service', () => {
       expect(prisma.pantryItem.updateMany).not.toHaveBeenCalled()
     })
 
+    it('puts back something always here as it was, as Undo does', async () => {
+      await addItems(HOME, ['Salt'], '2026-12-01', true)
+
+      expect(prisma.pantryItem.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            householdId: HOUSEHOLD,
+            name: 'Salt',
+            seenOn: day('2026-12-01'),
+            always: true,
+          },
+        ],
+      })
+    })
+
     it('says when the pantry is full', async () => {
       rows = lots(LIMITS.kept)
 
@@ -238,6 +359,105 @@ describe('server/pantry/pantry-service', () => {
           id: 3,
         },
       )
+    })
+  })
+
+  describe('stillHave', () => {
+    it('marks those things in the pantry seen from the day after the browser’s, in turn with other changes, saying how many', async () => {
+      prisma.pantryItem.updateMany.mockResolvedValue({ count: 2 })
+
+      await expect(stillHave(HOME, [1, 2], TODAY)).resolves.toBe(2)
+
+      expect(lockTaken()).toEqual([7_520_662, HOUSEHOLD])
+      expect(prisma.pantryItem.updateMany).toHaveBeenCalledWith({
+        where: { householdId: HOUSEHOLD, id: { in: [1, 2] } },
+        data: { seenOn: day('2026-12-27') },
+      })
+    })
+
+    it('stops a meal cooked the same day flagging it, as when someone checks after dinner', async () => {
+      rows = [stored('Eggs', '2026-12-20')]
+      saveSeenOn()
+      mealsHad(planned('Shakshuka', ['eggs'], TODAY, TODAY))
+      const before = await getPantry(HOME, TODAY)
+
+      await stillHave(HOME, [1], TODAY)
+      const after = await getPantry(HOME, TODAY)
+
+      expect(before.items[0].usedIn).toEqual([
+        { title: 'Shakshuka', day: TODAY },
+      ])
+      expect(after.items[0]).not.toHaveProperty('usedIn')
+    })
+
+    it('finds none of another kitchen’s', async () => {
+      prisma.pantryItem.updateMany.mockResolvedValue({ count: 0 })
+
+      await expect(stillHave(ME, [1], TODAY)).resolves.toBe(0)
+
+      expect(lockTaken()).toEqual([7_520_661, USER])
+      expect(whereOf(prisma.pantryItem.updateMany.mock.calls[0])).toMatchObject(
+        { userId: USER, id: { in: [1] } },
+      )
+    })
+  })
+
+  describe('setAlways', () => {
+    it('marks something in the pantry always here, in turn with other changes', async () => {
+      await expect(setAlways(HOME, 3, true)).resolves.toBe(true)
+
+      expect(lockTaken()).toEqual([7_520_662, HOUSEHOLD])
+      expect(prisma.pantryItem.updateMany).toHaveBeenCalledWith({
+        where: { householdId: HOUSEHOLD, id: 3 },
+        data: { always: true },
+      })
+    })
+
+    it('says when it isn’t in that pantry, as with another kitchen’s', async () => {
+      prisma.pantryItem.updateMany.mockResolvedValue({ count: 0 })
+
+      await expect(setAlways(ME, 3, false)).resolves.toBe(false)
+
+      expect(lockTaken()).toEqual([7_520_661, USER])
+    })
+  })
+
+  // Only the browser knows the person's day, so the server's clock, in UTC,
+  // never decides what's flagged
+  describe('the day, either side of UTC', () => {
+    it('in Sydney in the morning, keeps a Still have, so a meal cooked the day before isn’t flagged', async () => {
+      clockAt('2026-12-10T23:30:00Z')
+      rows = [stored('Eggs', '2026-12-05')]
+      saveSeenOn()
+      mealsHad(planned('Shakshuka', ['eggs'], '2026-12-10', '2026-12-10'))
+
+      await stillHave(HOME, [1], '2026-12-11')
+      const { items } = await getPantry(HOME, '2026-12-11')
+
+      // The day after the browser's day, not the server's
+      expect(rows[0].seenOn).toEqual(day('2026-12-12'))
+      expect(items[0]).not.toHaveProperty('usedIn')
+    })
+
+    it('in California in the evening, flags what was put away by a meal cooked after, the same day', async () => {
+      clockAt('2026-12-11T02:00:00Z')
+      mealsHad(
+        planned('Shakshuka', ['eggs'], '2026-12-10', '2026-12-10'),
+        // Still to come there, though it's the next day in UTC
+        planned('Rice bowl', ['rice'], '2026-12-10'),
+      )
+
+      await addItems(HOME, ['Eggs', 'Rice'], '2026-12-10')
+      const { items } = await getPantry(HOME, '2026-12-10')
+
+      expect(items).toEqual([
+        expect.objectContaining({
+          name: 'Eggs',
+          seenOn: '2026-12-10',
+          usedIn: [{ title: 'Shakshuka', day: '2026-12-10' }],
+        }),
+        expect.not.objectContaining({ usedIn: expect.anything() }),
+      ])
     })
   })
 })

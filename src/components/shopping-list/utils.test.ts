@@ -3,6 +3,7 @@ import {
   listText,
   listView,
   putBack,
+  toPutAway,
   withAdded,
   withItems,
   withLastPantry,
@@ -441,6 +442,64 @@ describe('components/shopping-list/utils', () => {
       )
       // One that loaded shows as it is now
       expect(withLastPantry(loaded, ready('0', { me, pantry }))).toBe(loaded)
+    })
+  })
+
+  describe('what to put in the pantry after a shop', () => {
+    const ticked = (id: number, name: string) =>
+      item(id, { name, checked: true })
+    // Onions ticked on both lists, and Fresh, which has no key
+    const shopped = [
+      shared(
+        listOf(
+          1,
+          ticked(1, 'Rice'),
+          onions(2, '2', true),
+          item(3, { name: 'Eggs' }),
+          added(4, 'Foil', true),
+          item(5, { name: 'Fresh', key: '', checked: true }),
+        ),
+      ),
+      own(listOf(1, onions(21, '1', true), ticked(22, 'Basil'))),
+    ]
+    const unticked = [theirs(listOf(1, item(1, { name: 'Rice' })))]
+
+    it.each<[string, ListPart[], string[], string[], string[]]>([
+      [
+        'what’s ticked, once a key, as the household’s list names it, A to Z',
+        shopped,
+        [],
+        [],
+        ['Basil', 'Foil', 'Onions', 'Rice'],
+      ],
+      [
+        'what’s ticked but for what the pantry has',
+        shopped,
+        ['rice', 'onions'],
+        [],
+        ['Basil', 'Foil'],
+      ],
+      [
+        'what’s ticked but for what was offered',
+        shopped,
+        [],
+        ['basil', 'foil'],
+        ['Onions', 'Rice'],
+      ],
+      ['nothing, with nothing ticked', unticked, [], [], []],
+      [
+        'nothing named at more length than the pantry keeps',
+        [theirs(listOf(1, ticked(1, 'Chicken thighs'.padEnd(81, 'x'))))],
+        [],
+        [],
+        [],
+      ],
+    ])('lists %s', (_, parts, pantryKeys, offered, names) => {
+      expect(
+        toPutAway(parts, new Set(pantryKeys), new Set(offered)).map(
+          ({ name }) => name,
+        ),
+      ).toEqual(names)
     })
   })
 

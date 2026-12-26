@@ -1,20 +1,24 @@
+import { useRef } from 'react'
 import { ChevronLeft, Package } from 'lucide-react'
 import Link from 'next/link'
 import { AddToPantry } from './add-to-pantry'
+import { CheckThese } from './check-these'
 import { PantryList } from './pantry-list'
 import { usePantry } from './use-pantry'
 import { Alert, LogoLoader } from '@/components/common'
 
 /**
  * The things the person has at home, their household's when they're in
- * one, which their shopping list leaves off: adding them, and taking them
- * out once they're used up.
+ * one, which their shopping list leaves off: checking what meals used,
+ * adding them, and taking them out once they're used up.
  */
 export function PantryContent() {
   const {
+    today,
     loading,
     notLoaded,
     items,
+    checking,
     sharedWith,
     status,
     error,
@@ -22,8 +26,13 @@ export function PantryContent() {
     refs,
     add,
     remove,
+    takeOut,
     undo,
+    stillHave,
+    setAlways,
   } = usePantry()
+  // Where focus goes once the Check these card goes
+  const headingRef = useRef<HTMLHeadingElement>(null)
 
   if (loading) return <LogoLoader />
 
@@ -37,7 +46,13 @@ export function PantryContent() {
           <ChevronLeft aria-hidden className='size-5' />
           Shopping list
         </Link>
-        <h1 className='font-display text-3xl'>Pantry</h1>
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className='font-display text-3xl outline-none'
+        >
+          Pantry
+        </h1>
         <p className='text-text-secondary'>
           Things you have at home. Your shopping list leaves these off, so you
           don’t buy them twice.
@@ -49,6 +64,17 @@ export function PantryContent() {
       </header>
 
       {notLoaded && <Alert tone='error'>{notLoaded}</Alert>}
+
+      {checking.length > 0 && (
+        <CheckThese
+          items={checking}
+          today={today}
+          headingRef={headingRef}
+          onStillHave={stillHave}
+          onUsedUp={takeOut}
+          onAlways={setAlways}
+        />
+      )}
 
       {items && (
         <AddToPantry
@@ -75,7 +101,12 @@ export function PantryContent() {
       )}
 
       {items && items.length > 0 && (
-        <PantryList items={items} listRef={refs.list} onUsedUp={remove} />
+        <PantryList
+          items={items}
+          listRef={refs.list}
+          onUsedUp={remove}
+          onAlways={setAlways}
+        />
       )}
     </div>
   )

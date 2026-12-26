@@ -7,6 +7,7 @@ import {
   groupsByMeal,
   itemLine,
 } from './groups'
+import { PANTRY_LIMITS } from '@/constants'
 import type {
   AtHomeRow,
   Grouping,
@@ -16,6 +17,7 @@ import type {
   ListView,
   LoadedLists,
   PantryChange,
+  PutAwayItem,
   ShownLists,
 } from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
@@ -104,6 +106,36 @@ export const leftOffText = (count: number) =>
  */
 export const boughtMessage = (name: string) =>
   `${name} is on To buy and out of your pantry.`
+
+/**
+ * What's ticked on the lists that's in neither the pantry nor `offered`, to
+ * put in the pantry after a shop: once for each key, named as the
+ * household's list names it, A to Z. Not a thing with a key of '', which
+ * says nothing of what it is, nor one named at more length than the pantry
+ * keeps, as a recipe's can be: the pantry couldn't keep either.
+ */
+export function toPutAway(
+  parts: ListPart[],
+  pantryKeys: Set<string>,
+  offered = new Set<string>(),
+): PutAwayItem[] {
+  const toPut = new Map<string, PutAwayItem>()
+  for (const { checked, key, name } of partItems(parts)) {
+    const left = !pantryKeys.has(key) && !offered.has(key) && !toPut.has(key)
+    const keepable = key && name.length <= PANTRY_LIMITS.length
+    if (checked && keepable && left) toPut.set(key, { key, name })
+  }
+  return [...toPut.values()].toSorted((a, b) =>
+    a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
+  )
+}
+
+/**
+ * What the button that puts what's ticked in the pantry says: "Add 3 to
+ * pantry", or with nothing ticked, "Add to pantry".
+ */
+export const addToPantryLabel = (count: number) =>
+  count > 0 ? `Add ${count} to pantry` : 'Add to pantry'
 
 /**
  * The list as text, for copying, grouped as it's shown or A to Z: what's

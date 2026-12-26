@@ -15,6 +15,13 @@ export const PERSONAL_CACHES = {
 } as const
 
 /**
+ * Where the browser keeps the keys of the things ticked on the shopping
+ * list that Put in pantry has offered, which name what the person bought.
+ * Signing out deletes them, as does someone else signing in on the device.
+ */
+export const PUT_AWAY_OFFERED_KEY = 'feast-planner:put-away-offered'
+
+/**
  * The code of the version of the app before this one, which pages saved
  * under it still need offline. It's the same for everyone, so it stays when
  * someone signs out.

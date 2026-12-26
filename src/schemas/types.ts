@@ -317,9 +317,23 @@ export type PantryItem = {
    * the same key is something the pantry has.
    */
   key: string
-  /** The day someone last said it's here, as their browser had it. */
+  /**
+   * The day someone last said it's here, as their browser had it, or after
+   * a Still have the day after, as that answers for the day's meals too.
+   * Meals had from it on flag it.
+   */
   seenOn: string
+  /** Whether it's always here, as salt is, so meals that use it don't flag it. */
+  always?: boolean
+  /**
+   * The meals that used it since `seenOn`, the latest first, so someone can
+   * say whether it's still here. Only when there are some.
+   */
+  usedIn?: PantryUse[]
 }
+
+/** A meal that used something in the pantry: its recipe, and the day it was had. */
+export type PantryUse = { title: string; day: string }
 
 /** The pantry someone uses: their household's when they're in one. */
 export type PantryState = {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BUY_IT_NAME, FAILED } from './constants'
+import { BUY_IT_NAME, CHECKBOXES, FAILED } from './constants'
 import {
   backInPantry,
   boughtMessage,
@@ -9,13 +9,18 @@ import {
 } from './utils'
 import { isAppOffline } from '@/utils/connectivity-store'
 import { errorMessage } from '@/utils/error-message'
-import { addToPantry, removeFromPantry } from '@/utils/pantry-api'
-import type { AtHomeRow, Bought, BuyItOptions, ListItem } from './types'
+import { addToPantry, removeFromPantry, stillHave } from '@/utils/pantry-api'
+import { asTheyWere, keepUses, seenToday } from '@/utils/pantry-items'
+import type {
+  AtHomeRow,
+  Bought,
+  BuyItOptions,
+  ListItem,
+  OnStillHave,
+} from './types'
 
-// The At home rows' Buy it buttons, and the checkboxes of the rows to buy
-// and checked off
+// The At home rows' Buy it buttons
 const BUY_IT = `button[name="${BUY_IT_NAME}"]`
-const CHECKBOXES = 'li input[type="checkbox"]'
 
 // What a selector finds on the page, in the order it shows
 const allOn = <T extends HTMLElement>(
@@ -36,17 +41,32 @@ const checkboxOf = (page: HTMLElement | null, line: ListItem | undefined) =>
 // Why Buy it couldn't take something out. Offline, the list can still
 // have it, though the pantry can't change.
 const notBought = (error: unknown) =>
-  isAppOffline() ? FAILED.buyItOffline : errorMessage(error, FAILED.buyIt)
+  isAppOffline()
+    ? FAILED.buyItOffline
+    : errorMessage(error, FAILED.pantryChange)
+
+// The Buy it of the row with this key
+const buyItOf = (page: HTMLElement | null, key: string) =>
+  buyItButtons(page).find(({ value }) => value === key)
 
 /**
  * Buy it, which takes what an At home row matched out of the pantry, so it
  * moves to what's to buy at once, and back, saying why, when that can't be
- * saved; and Undo, which puts it back in the pantry as it was. Focus goes
+ * saved; Undo, which puts it back in the pantry as it was; and Still have,
+ * which says the pantry still has what meals used, so the row's note goes
+ * at once, and comes back, saying why, when that can't be saved. Focus goes
  * to the next row's Buy it, or the one before, or after the last to the
- * line that moved; after Undo, to the row's Buy it once it's back. The
- * lists and the pantry load again once each change settles.
+ * line that moved; after Undo, to the row's Buy it once it's back; after
+ * Still have, to the row's Buy it, as the row stays. The lists and the
+ * pantry load again once each change settles.
  */
-export function useBuyIt({ pantry, setLoaded, catchUp, page }: BuyItOptions) {
+export function useBuyIt({
+  pantry,
+  today,
+  setLoaded,
+  catchUp,
+  page,
+}: BuyItOptions) {
   const [bought, setBought] = useState<Bought>()
   const [error, setError] = useState<string>()
   const [undoing, setUndoing] = useState(false)
@@ -98,9 +118,10 @@ export function useBuyIt({ pantry, setLoaded, catchUp, page }: BuyItOptions) {
     setBought({ key: row.key, message: boughtMessage(row.name), taken, saved })
   }
 
-  // Puts back what Buy it last took out, with its own day, once taking it
-  // out is saved, so the two can't arrive the other way round. Its key is
-  // the row's, so one thing puts the row back.
+  // Puts back what Buy it last took out, with its own day and whether it
+  // was always here, once taking it out is saved, so the two can't arrive
+  // the other way round. Its key is the row's, so one thing puts the row
+  // back. The meals that used what's shown, and it, still do.
   const undo =
     bought &&
     (async () => {
@@ -109,19 +130,49 @@ export function useBuyIt({ pantry, setLoaded, catchUp, page }: BuyItOptions) {
       setError(undefined)
       try {
         if ((await bought.saved) && item) {
-          const { items } = await addToPantry([item.name], item.seenOn)
-          focusNext.current = () =>
-            buyItButtons(page.current).find(({ value }) => value === bought.key)
+          const { items } = await addToPantry(
+            [item.name],
+            item.seenOn,
+            item.always,
+          )
+          focusNext.current = () => buyItOf(page.current, bought.key)
           const kept = outOfPantry([...takenOut.current])(items)
-          setLoaded(shown => withPantry(shown, () => kept))
+          setLoaded(shown =>
+            withPantry(shown, before =>
+              keepUses(kept, [...before, ...bought.taken]),
+            ),
+          )
           setBought(current => (current === bought ? undefined : current))
           catchUp()
         }
       } catch (error_) {
-        setError(errorMessage(error_, FAILED.buyIt))
+        setError(errorMessage(error_, FAILED.pantryChange))
       }
       setUndoing(false)
     })
 
-  return { message: bought?.message, error, undoing, buy, undo }
+  // The note goes at once, and back as it was if that can't be saved
+  const stillHere: OnStillHave = async row => {
+    const before =
+      pantry?.items.filter(item => row.pantryIds.includes(item.id)) ?? []
+    focusNext.current = () => buyItOf(page.current, row.key)
+    setError(undefined)
+    setLoaded(shown => withPantry(shown, seenToday(row.pantryIds, today)))
+    try {
+      await stillHave(row.pantryIds, today)
+      catchUp()
+    } catch (error_) {
+      setLoaded(shown => withPantry(shown, asTheyWere(before)))
+      setError(errorMessage(error_, FAILED.pantryChange))
+    }
+  }
+
+  return {
+    message: bought?.message,
+    error,
+    undoing,
+    buy,
+    undo,
+    stillHave: stillHere,
+  }
 }

@@ -1,14 +1,14 @@
 /** @jest-environment node */
 import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
-import { DELETE } from './route'
+import { DELETE, PATCH } from './route'
 import { planScopeFor } from '@/server/household/plan-scope'
 import { pantryService } from '@/server/pantry'
 
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 jest.mock('@/server/household/plan-scope', () => ({ planScopeFor: jest.fn() }))
 jest.mock('@/server/pantry', () => ({
-  pantryService: { removeItem: jest.fn() },
+  pantryService: { removeItem: jest.fn(), setAlways: jest.fn() },
 }))
 
 const service = jest.mocked(pantryService)
@@ -25,6 +25,16 @@ const remove = (id: string, site = 'same-origin') =>
   DELETE(
     new NextRequest(`http://localhost/api/pantry/items/${id}`, {
       method: 'DELETE',
+      headers: { 'sec-fetch-site': site },
+    }),
+    { params: Promise.resolve({ id }) },
+  )
+
+const patch = (id: string, body: unknown, site = 'same-origin') =>
+  PATCH(
+    new NextRequest(`http://localhost/api/pantry/items/${id}`, {
+      method: 'PATCH',
+      body: typeof body === 'string' ? body : JSON.stringify(body),
       headers: { 'sec-fetch-site': site },
     }),
     { params: Promise.resolve({ id }) },
@@ -83,6 +93,74 @@ describe('app/api/pantry/items/[id]', () => {
         error: 'CROSS_SITE',
       })
       expect(service.removeItem).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('PATCH', () => {
+    it('requires a signed-in user', async () => {
+      signIn()
+
+      const response = await patch('4', { always: true })
+
+      expect(response.status).toBe(401)
+      expect(service.setAlways).not.toHaveBeenCalled()
+    })
+
+    it.each([true, false])(
+      'marks something in the pantry the person uses always here: %s',
+      async always => {
+        service.setAlways.mockResolvedValue(true)
+
+        const response = await patch('4', { always })
+
+        expect(response.status).toBe(204)
+        expect(scopeFor).toHaveBeenCalledWith(1)
+        expect(service.setAlways).toHaveBeenCalledWith(HOME, 4, always)
+      },
+    )
+
+    it('says when it isn’t in the pantry', async () => {
+      service.setAlways.mockResolvedValue(false)
+
+      const response = await patch('4', { always: true })
+
+      expect(response.status).toBe(404)
+      await expect(response.json()).resolves.toEqual({
+        error: 'NOT_FOUND',
+        message: 'That isn’t in your pantry anymore.',
+      })
+    })
+
+    it('finds nothing for an id that isn’t one', async () => {
+      const response = await patch('rice', { always: true })
+
+      expect(response.status).toBe(404)
+      expect(service.setAlways).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['without saying', {}],
+      ['with something else', { always: 'yes' }],
+      ['that isn’t JSON', 'always'],
+    ])('turns away a change %s', async (_case, body) => {
+      const response = await patch('4', body)
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toEqual({
+        error: 'INVALID_ITEM',
+        message: 'Say whether it’s always here.',
+      })
+      expect(service.setAlways).not.toHaveBeenCalled()
+    })
+
+    it('turns away a change from another site', async () => {
+      const response = await patch('4', { always: true }, 'cross-site')
+
+      expect(response.status).toBe(403)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'CROSS_SITE',
+      })
+      expect(service.setAlways).not.toHaveBeenCalled()
     })
   })
 })

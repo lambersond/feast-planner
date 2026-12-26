@@ -1,4 +1,4 @@
-import { atHomeDetail, atHomeRows } from './at-home'
+import { atHomeDetail, atHomeRows, usedInNote } from './at-home'
 import type { ListItem } from './types'
 import type { PantryItem, PantryState } from '@/schemas/types'
 
@@ -142,6 +142,31 @@ describe('components/shopping-list/at-home', () => {
       ownAmount: '1 tbsp',
       recipes: 'Shakshuka, Pasta e fagioli',
     })
+  })
+
+  it('puts what meals used first, saying which, then the rest, each A to Z', () => {
+    const used = (id: number, name: string, title: string): PantryItem => ({
+      ...stored(id, name, name.toLowerCase()),
+      usedIn: [{ title, day: '2026-12-22' }],
+    })
+    const rows = atHomeRows(
+      pantryOf(
+        stored(1, 'Eggs', 'eggs'),
+        used(2, 'Onions', 'Pilaf'),
+        used(3, 'Butter', 'Shakshuka'),
+        stored(4, 'Apples', 'apples'),
+      ),
+      ['Apples', 'Butter', 'Eggs', 'Onions'].map((name, at) =>
+        line(at + 10, name, { key: name.toLowerCase() }),
+      ),
+    )
+
+    expect(rows.map(row => [row.name, usedInNote(row, '2026-12-26')])).toEqual([
+      ['Butter', 'Used in Shakshuka on Tue'],
+      ['Onions', 'Used in Pilaf on Tue'],
+      ['Apples', ''],
+      ['Eggs', ''],
+    ])
   })
 
   it('matches every pantry thing of the key, for Buy it to take each out', () => {

@@ -47,9 +47,45 @@ export type AddToPantryProps = {
   onAdd: AddToPantry
 }
 
+/** Takes something out of the pantry. */
+export type OnUsedUp = (item: PantryItem) => void
+
+/** Says these things are still here, today, so meals no longer flag them. */
+export type StillHave = (ids: number[]) => Promise<void>
+
+/** Says whether something is always here, as salt is, or not. */
+export type SetAlways = (id: number, always: boolean) => Promise<void>
+
 export type PantryListProps = {
   /** From A to Z. */
   items: PantryItem[]
   listRef: RefObject<HTMLUListElement | null>
-  onUsedUp: (item: PantryItem) => void
+  onUsedUp: OnUsedUp
+  onAlways: SetAlways
+}
+
+export type PantryRowMenuProps = {
+  item: PantryItem
+  onAlways: SetAlways
+}
+
+export type CheckTheseProps = {
+  /** What meals used since anyone last said it was here, in order. */
+  items: PantryItem[]
+  today: string
+  /** Where focus goes once the card goes. */
+  headingRef: RefObject<HTMLHeadingElement | null>
+  onStillHave: StillHave
+  onUsedUp: OnUsedUp
+  onAlways: SetAlways
+}
+
+/** A row of the Check these card, and its answers. */
+export type CheckRow = {
+  item: PantryItem
+  /** The meals that used it, as "Shakshuka on Tue". */
+  uses: string
+  stillHave: VoidFunction
+  usedUp: VoidFunction
+  always: VoidFunction
 }

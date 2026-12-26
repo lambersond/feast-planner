@@ -18,6 +18,7 @@ import {
 import { useBuyIt } from './use-buy-it'
 import { useListOutbox } from './use-list-outbox'
 import { useLoadedLists } from './use-loaded-lists'
+import { usePutAway } from './use-put-away'
 import { useRemovalFocus } from './use-removal-focus'
 import {
   checkedAs,
@@ -46,7 +47,8 @@ import type { ShoppingList } from '@/schemas/types'
  * checks and removes are kept on the device to send once there's a
  * connection, showing as waiting. Out of a household, it's their own.
  * What the pantry has is left off what's to buy, at home, with Buy it to
- * put it back.
+ * put it back and Still have for what meals used, and what's ticked can be
+ * put in the pantry after a shop.
  */
 export function useShoppingList(grouping: Grouping) {
   const now = useNow()
@@ -81,9 +83,19 @@ export function useShoppingList(grouping: Grouping) {
       : lists && listNotLoaded(lists, inHousehold)
   const buyIt = useBuyIt({
     pantry: lists?.pantry,
+    today,
     setLoaded,
     catchUp,
     page: refs.page,
+  })
+  const putAway = usePutAway({
+    parts,
+    pantry: lists?.pantry,
+    settled: lists !== undefined && lists.failed === undefined,
+    today,
+    catchUp,
+    page: refs.page,
+    doneToggle: refs.doneToggle,
   })
 
   const changeItems = (scope: PlanScopeName, change: ItemsChange) => {
@@ -201,6 +213,7 @@ export function useShoppingList(grouping: Grouping) {
     copied,
     refs,
     buyIt,
+    putAway,
     toggle,
     remove,
     added,

@@ -5,7 +5,7 @@ import { ShoppingListPage } from '../shopping-list-page'
 import { resetHouseholdState } from '@/hooks/household-state'
 import { forgetPlanScope } from '@/hooks/plan-scope'
 import { householdState } from '@/utils/household-fixtures'
-import { addDays, toDateKey } from '@/utils/meal-schedule'
+import { addDays, shortWeekday, toDateKey } from '@/utils/meal-schedule'
 import type { PlanScopeName } from '@/schemas/household-schema'
 import type {
   PantryItem,
@@ -89,13 +89,24 @@ const json = (data: unknown, status = 200) =>
 const body = (init?: RequestInit) => JSON.parse(String(init?.body ?? '{}'))
 
 // The pantry, as the API answers and changes it. What's put back is keyed
-// as it was, as Undo only puts back what was there.
+// as it was, as Undo only puts back what was there. An add answers without
+// the meals that used each thing, as only loading the pantry says.
 function pantryAnswer(url: string, init?: RequestInit) {
   const method = init?.method ?? 'GET'
   if (refused?.method === method) return json({}, refused.status)
   if (method === 'DELETE') {
     const id = Number(url.split('/').at(-1))
     pantry = pantry.filter(item => item.id !== id)
+    return json({}, 204)
+  }
+  // Still have, which marks things seen today
+  if (method === 'PATCH') {
+    const { ids, today } = body(init)
+    pantry = pantry.map(item =>
+      ids.includes(item.id)
+        ? { ...item, seenOn: today, usedIn: undefined }
+        : item,
+    )
     return json({}, 204)
   }
   if (method === 'POST') {
@@ -106,7 +117,8 @@ function pantryAnswer(url: string, init?: RequestInit) {
       return { ...stored(nextId, name, key), seenOn }
     })
     pantry = [...pantry, ...added]
-    return json({ items: pantry, scope: 'household', added: names }, 201)
+    const items = pantry.map(item => ({ ...item, usedIn: undefined }))
+    return json({ items, scope: 'household', added: names }, 201)
   }
   return json({ items: pantry, scope: 'household' })
 }
@@ -190,6 +202,13 @@ describe('the pantry on the shopping list', () => {
   })
 
   it('moves what Buy it takes out of the pantry to To buy, and Undo puts it back as it was', async () => {
+    pantry = [
+      { ...stored(7, 'Eggs', 'egg'), always: true },
+      {
+        ...stored(8, 'Olive oil', 'olive oil'),
+        usedIn: [{ title: 'Minestrone', day: addDays(TODAY, -1) }],
+      },
+    ]
     const user = userEvent.setup()
     render(<ShoppingListPage />)
 
@@ -197,7 +216,8 @@ describe('the pantry on the shopping list', () => {
       await screen.findByRole('button', { name: /^Buy it: Eggs,/ }),
     )
 
-    // Moved straight away, with focus on the next row's Buy it
+    // Moved straight away, with focus on the next row's Buy it, or here,
+    // after the last, the one before
     expect(toBuyRows()).toEqual(['Eggs, 3Shakshuka', 'Rice, 1 cupPilaf'])
     expect(atHomeRows()).toHaveLength(1)
     expect(buyIt('Olive oil')).toHaveFocus()
@@ -212,9 +232,42 @@ describe('the pantry on the shopping list', () => {
     ).toBeVisible()
     expect(buyIt('Eggs')).toHaveFocus()
     expect(toBuyRows()).toEqual(['Rice, 1 cupPilaf'])
+    // What meals used still says so, though Undo's answer doesn't
+    expect(screen.getByText(/^Used in Minestrone on /)).toBeVisible()
     expect(changes()).toEqual([
       ['DELETE', '/api/pantry/items/7', undefined],
-      ['POST', '/api/pantry/items', { names: ['Eggs'], seenOn: SEEN }],
+      [
+        'POST',
+        '/api/pantry/items',
+        { names: ['Eggs'], seenOn: SEEN, always: true },
+      ],
+    ])
+  })
+
+  it('says what meals used, and Still have says the pantry still has it, with focus staying on the row', async () => {
+    const yesterday = addDays(TODAY, -1)
+    pantry = [
+      stored(7, 'Eggs', 'egg'),
+      {
+        ...stored(8, 'Olive oil', 'olive oil'),
+        usedIn: [{ title: 'Minestrone', day: yesterday }],
+      },
+    ]
+    const note = `Used in Minestrone on ${shortWeekday(yesterday)}`
+    const user = userEvent.setup()
+    render(<ShoppingListPage />)
+
+    expect(await screen.findByText(note)).toBeVisible()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Still have: Olive oil' }),
+    )
+
+    // The note goes at once
+    expect(screen.queryByText(note)).toBeNull()
+    expect(buyIt('Olive oil')).toHaveFocus()
+    expect(changes()).toEqual([
+      ['PATCH', '/api/pantry/items', { ids: [8], today: TODAY }],
     ])
   })
 

@@ -1,14 +1,15 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { fromElsewhere } from '@/app/api/responses'
+import { done, fromElsewhere } from '@/app/api/responses'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
-import { addPantryItemsSchema } from '@/schemas/pantry-schema'
+import { addPantryItemsSchema, stillHaveSchema } from '@/schemas/pantry-schema'
 import { planScopeFor } from '@/server/household/plan-scope'
 import { pantryService } from '@/server/pantry'
 
 /**
  * Adds things to the person's pantry, as they named them, seen on the day
- * `seenOn`: today for the browser, since only it knows the time zone.
+ * `seenOn`: today for the browser, since only it knows the time zone. On
+ * Undo, `always` puts back something always here as it was.
  */
 export const POST = withUser(async (req: NextRequest, _context, user) => {
   const elsewhere = fromElsewhere(req)
@@ -23,9 +24,39 @@ export const POST = withUser(async (req: NextRequest, _context, user) => {
     )
   }
 
-  const { names, seenOn } = parsed.data
+  const { names, seenOn, always } = parsed.data
   const scope = await planScopeFor(user.id)
-  const result = await pantryService.addItems(scope, names, seenOn)
+  const result = await pantryService.addItems(scope, names, seenOn, always)
   if ('error' in result) return NextResponse.json(result, { status: 422 })
   return NextResponse.json(result, { status: 201 })
+})
+
+/**
+ * Marks things in the person's pantry as they said `today`, the browser's
+ * day, that they still have them, so meals had up to then, today's
+ * included, no longer flag them. Not found when none of them are in it.
+ */
+export const PATCH = withUser(async (req: NextRequest, _context, user) => {
+  const elsewhere = fromElsewhere(req)
+  if (elsewhere) return elsewhere
+
+  const parsed = stillHaveSchema.safeParse(await readJson(req))
+  if (!parsed.success) {
+    return errorResponse(
+      'INVALID_ITEMS',
+      'Say which things you still have, and give today’s date as YYYY-MM-DD.',
+      400,
+    )
+  }
+
+  const { ids, today } = parsed.data
+  const scope = await planScopeFor(user.id)
+  if ((await pantryService.stillHave(scope, ids, today)) === 0) {
+    return errorResponse(
+      'NOT_FOUND',
+      'Those aren’t in your pantry anymore.',
+      404,
+    )
+  }
+  return done()
 })

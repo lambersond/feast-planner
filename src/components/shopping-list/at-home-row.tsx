@@ -1,4 +1,5 @@
-import { atHomeDetail } from './at-home'
+import { CircleAlert } from 'lucide-react'
+import { atHomeDetail, usedInNote } from './at-home'
 import { BUY_IT_NAME } from './constants'
 import { JustYouTag } from './just-you-tag'
 import { Button } from '@/components/common'
@@ -7,10 +8,18 @@ import type { AtHomeRowProps } from './types'
 // Something the pantry has that the lists need, once for both lists: how
 // much the household's needs, and the person's own beside it, as in "Olive
 // oil, 2 tbsp, Just you: 1 tbsp", the recipes that need it, and Buy it to
-// move it to what's to buy. It has no checkbox, as it isn't to buy. Buy it
-// is named so where focus goes after one's bought can find the next.
-export function AtHomeRow({ row, onBuyIt }: Readonly<AtHomeRowProps>) {
+// move it to what's to buy. When meals used it since the pantry last had it
+// said, it says which, with Still have to say it's still there. It has no
+// checkbox, as it isn't to buy. Buy it is named so where focus goes after
+// one's bought can find the next.
+export function AtHomeRow({
+  row,
+  today,
+  onBuyIt,
+  onStillHave,
+}: Readonly<AtHomeRowProps>) {
   const { amount, justYou, ownAmount, recipes } = atHomeDetail(row)
+  const note = usedInNote(row, today)
 
   return (
     <li className='flex min-h-14 items-center gap-3 py-2'>
@@ -29,17 +38,36 @@ export function AtHomeRow({ row, onBuyIt }: Readonly<AtHomeRowProps>) {
         {recipes && (
           <span className='text-[0.8125rem] text-text-tertiary'>{recipes}</span>
         )}
+        {note && (
+          <span className='mt-0.5 flex items-center gap-1.5 text-[0.8125rem] font-semibold'>
+            <CircleAlert
+              aria-hidden
+              className='size-3.5 shrink-0 text-warning'
+            />
+            {note}
+          </span>
+        )}
       </span>
-      <Button
-        name={BUY_IT_NAME}
-        value={row.key}
-        variant='secondary'
-        aria-label={`Buy it: ${row.name}, move it to To buy and take it out of your pantry`}
-        onClick={event => onBuyIt(row, event.currentTarget)}
-        className='shrink-0'
-      >
-        Buy it
-      </Button>
+      <span className='flex shrink-0 flex-col gap-1.5'>
+        <Button
+          name={BUY_IT_NAME}
+          value={row.key}
+          variant='secondary'
+          aria-label={`Buy it: ${row.name}, move it to To buy and take it out of your pantry`}
+          onClick={event => onBuyIt(row, event.currentTarget)}
+        >
+          Buy it
+        </Button>
+        {note && (
+          <Button
+            variant='ghost'
+            aria-label={`Still have: ${row.name}`}
+            onClick={() => void onStillHave(row)}
+          >
+            Still have
+          </Button>
+        )}
+      </span>
     </li>
   )
 }

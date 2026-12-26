@@ -1,20 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { USED_UP_NAME } from './constants'
-import {
-  addedMessage,
-  putBack,
-  removedMessage,
-  sharedWith,
-  without,
-} from './utils'
+import { useRowFocus } from './use-row-focus'
+import { alwaysAs, putBack, sharedWith, toCheck, without } from './utils'
 import { useHouseholdState } from '@/hooks/household-state'
 import { usePlanToLoad } from '@/hooks/plan-scope'
 import { useNow } from '@/hooks/use-now'
 import { isAppOffline } from '@/utils/connectivity-store'
 import { errorMessage } from '@/utils/error-message'
 import { toDateKey } from '@/utils/meal-schedule'
-import { addToPantry, fetchPantry, removeFromPantry } from '@/utils/pantry-api'
-import type { AddOutcome, ItemsChange, LoadedPantry, Said } from './types'
+import {
+  addToPantry,
+  fetchPantry,
+  removeFromPantry,
+  setAlways as saveAlways,
+  stillHave as saveStillHave,
+} from '@/utils/pantry-api'
+import { asTheyWere, keepUses, seenToday } from '@/utils/pantry-items'
+import { addedMessage, removedMessage } from '@/utils/pantry-messages'
+import type {
+  AddOutcome,
+  ItemsChange,
+  LoadedPantry,
+  Said,
+  SetAlways,
+  StillHave,
+} from './types'
 import type { PantryAdded, PantryItem } from '@/schemas/types'
 
 const NOT_LOADED =
@@ -31,10 +41,12 @@ const CATCH_UP_MS = 2000
  * The pantry the person uses, their household's when they're in one, and
  * the changes made to it: adding things, saying what was added, and taking
  * one out, which goes at once and comes back if that can't be saved, with
- * Undo to put it back as it was. It loads with the browser's day, and again
- * when the tab comes back into view, as after someone else in the household
- * changed it, when the person joins or leaves a household, and quietly once
- * changes settle. Changing it needs a connection.
+ * Undo to put it back as it was; and saying things meals used are still
+ * here, or always are, which shows at once too. It loads with the browser's
+ * day, and again when the tab comes back into view, as after someone else
+ * in the household changed it, when the person joins or leaves a
+ * household, and quietly once changes settle. Changing it needs a
+ * connection.
  */
 export function usePantry() {
   const today = toDateKey(useNow())
@@ -46,8 +58,9 @@ export function usePantry() {
   const [undoing, setUndoing] = useState(false)
   const fieldRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  // Where among the rows focus goes once they show, as after one's taken out
-  const focusAt = useRef<number>(undefined)
+  // Focus goes to that row's Used up, as the next row's once one's taken
+  // out, or the one before after the last, or to adding once none are left
+  const focusAt = useRowFocus(listRef, USED_UP, fieldRef)
   // Counts each change as it starts and once it's settled, so a load that
   // started before doesn't show the pantry as it was before it
   const changes = useRef(0)
@@ -58,17 +71,6 @@ export function usePantry() {
   // Has the pantry load again quietly once changes settle
   const catchUpLater = useRef<VoidFunction>(undefined)
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined)
-
-  // Focus goes to that row's Used up, as the next row's once one's taken
-  // out, or the one before after the last, or to adding once none are left
-  useEffect(() => {
-    const index = focusAt.current
-    if (index === undefined) return
-    focusAt.current = undefined
-    const buttons = listRef.current?.querySelectorAll<HTMLElement>(USED_UP)
-    const row = buttons?.[Math.min(index, buttons.length - 1)]
-    ;(row ?? fieldRef.current)?.focus()
-  })
 
   useEffect(() => {
     let cancelled = false
@@ -145,10 +147,16 @@ export function usePantry() {
     )
   }
 
-  // The pantry as a change returns it, but for what's been taken out here
-  const show = ({ items, scope }: PantryAdded) => {
+  // The pantry as a change returns it, but for what's been taken out here,
+  // with the meals that used what's shown, or `known`, kept, as a change's
+  // answer doesn't say
+  const show = ({ items, scope }: PantryAdded, known: PantryItem[] = []) => {
     const kept = items.filter(item => !takenOut.current.has(item.id))
-    setLoaded({ status: 'ready', pantry: { items: kept, scope } })
+    setLoaded(shown => {
+      const before = shown.status === 'ready' ? shown.pantry.items : []
+      const uses = keepUses(kept, [...before, ...known])
+      return { status: 'ready', pantry: { items: uses, scope } }
+    })
   }
 
   /**
@@ -171,8 +179,7 @@ export function usePantry() {
   }
 
   // Out at once, and back where it was if that can't be saved
-  const remove = (item: PantryItem) => {
-    focusAt.current = pantry?.items.findIndex(other => other.id === item.id)
+  const takeOut = (item: PantryItem) => {
     setError(undefined)
     takenOut.current.add(item.id)
     changeItems(without(item.id))
@@ -192,9 +199,42 @@ export function usePantry() {
     setSaid({ message: removedMessage(item.name), removed: { item, saved } })
   }
 
+  // Used up on a row, with focus on the next row's
+  const remove = (item: PantryItem) => {
+    focusAt.current = pantry?.items.findIndex(other => other.id === item.id)
+    takeOut(item)
+  }
+
+  // A change to things, shown at once, and as they were, saying why, if it
+  // can't be saved
+  const changeAtOnce = async (
+    ids: number[],
+    change: ItemsChange,
+    save: () => Promise<void>,
+  ) => {
+    const before = pantry?.items.filter(item => ids.includes(item.id)) ?? []
+    setError(undefined)
+    changeItems(change)
+    try {
+      await counted(save())
+    } catch (error_) {
+      changeItems(asTheyWere(before))
+      setError(errorMessage(error_, NOT_SAVED))
+    }
+  }
+
+  /** Says things are still here, seen today, so meals no longer flag them. */
+  const stillHave: StillHave = ids =>
+    changeAtOnce(ids, seenToday(ids, today), () => saveStillHave(ids, today))
+
+  /** Says something is always here, as salt is, or not. */
+  const setAlways: SetAlways = (id, always) =>
+    changeAtOnce([id], alwaysAs(id, always), () => saveAlways(id, always))
+
   const removed = said?.removed
-  // Puts back what was last taken out, with its own day, once taking it out
-  // is saved, so the two can't arrive the other way round
+  // Puts back what was last taken out, with its own day and whether it was
+  // always here, once taking it out is saved, so the two can't arrive the
+  // other way round. The meals that used it still do.
   const undo =
     removed &&
     (async () => {
@@ -203,11 +243,13 @@ export function usePantry() {
       const { item } = removed
       try {
         if (await removed.saved) {
-          const result = await counted(addToPantry([item.name], item.seenOn))
+          const result = await counted(
+            addToPantry([item.name], item.seenOn, item.always),
+          )
           focusAt.current = result.items.findIndex(
             other => other.key === item.key,
           )
-          show(result)
+          show(result, [item])
           setSaid(current =>
             current?.removed === removed ? undefined : current,
           )
@@ -219,9 +261,12 @@ export function usePantry() {
     })
 
   return {
+    today,
     loading: loaded.status === 'loading',
     notLoaded: loaded.status === 'error' ? loaded.message : undefined,
     items: pantry?.items,
+    // What meals used since anyone last said it was here
+    checking: pantry ? toCheck(pantry.items) : [],
     sharedWith: pantry && sharedWith(pantry.scope, known),
     status: said?.message ?? '',
     error,
@@ -229,6 +274,9 @@ export function usePantry() {
     refs: { field: fieldRef, list: listRef },
     add,
     remove,
+    takeOut,
     undo,
+    stillHave,
+    setAlways,
   }
 }

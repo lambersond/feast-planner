@@ -39,9 +39,18 @@ describe('app/api/pantry', () => {
       expect(service.getPantry).not.toHaveBeenCalled()
     })
 
-    it('gives the pantry the person uses, with its scope', async () => {
+    it('gives the pantry the person uses, with its scope and what meals used', async () => {
       const pantry = {
-        items: [{ id: 3, name: 'Rice', key: 'rice', seenOn: '2026-12-20' }],
+        items: [
+          {
+            id: 3,
+            name: 'Eggs',
+            key: 'egg',
+            seenOn: '2026-12-20',
+            always: false,
+            usedIn: [{ title: 'Shakshuka', day: '2026-12-22' }],
+          },
+        ],
         scope: 'household' as const,
       }
       service.getPantry.mockResolvedValue(pantry)
@@ -52,7 +61,8 @@ describe('app/api/pantry', () => {
       await expect(response.json()).resolves.toEqual(pantry)
       // A kitchen has one pantry, so there's no scope to ask for
       expect(scopeFor).toHaveBeenCalledWith(1)
-      expect(service.getPantry).toHaveBeenCalledWith(HOME)
+      // With the browser's day, which tells what meals have used since
+      expect(service.getPantry).toHaveBeenCalledWith(HOME, '2026-12-26')
     })
 
     it.each([

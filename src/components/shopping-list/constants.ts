@@ -8,6 +8,12 @@ export const LIST_STYLES =
 export const AT_HOME_ID = 'at-home'
 
 /**
+ * The checkboxes of the rows shown, in the order they're shown, and not the
+ * page's other checkboxes, as the Just for me switch.
+ */
+export const CHECKBOXES = 'li input[type="checkbox"]'
+
+/**
  * The name the At home rows' Buy it buttons carry, so where focus goes after
  * one's bought can find the next.
  */
@@ -30,7 +36,8 @@ export const FAILED = {
   remove: 'That couldn’t be removed. Try again.',
   // While the pantry can't be loaded, the lists show everything
   pantry: 'Your pantry couldn’t be loaded, so nothing is left off.',
-  buyIt: 'That couldn’t be saved. Try again.',
+  // A change to the pantry, as Buy it, Still have or Put in pantry
+  pantryChange: 'That couldn’t be saved. Try again.',
   // Changing the pantry needs a connection, but the list doesn't
   buyItOffline: `${OFFLINE_MESSAGE} You can still add it to the list above.`,
 } as const

@@ -5,9 +5,15 @@ import { AT_HOME_ID } from './constants'
 import type { AtHomeSectionProps } from './types'
 
 // What the lists leave off as the pantry has it, always in sight so it can
-// be checked, with Buy it on each. The header's Check them comes here,
-// clear of the page's sticky bar, and focus with it.
-export function AtHomeSection({ rows, onBuyIt }: Readonly<AtHomeSectionProps>) {
+// be checked, with Buy it on each, and Still have on what meals used. The
+// header's Check them comes here, clear of the page's sticky bar, and
+// focus with it.
+export function AtHomeSection({
+  rows,
+  today,
+  onBuyIt,
+  onStillHave,
+}: Readonly<AtHomeSectionProps>) {
   const headingId = useId()
 
   return (
@@ -29,7 +35,13 @@ export function AtHomeSection({ rows, onBuyIt }: Readonly<AtHomeSectionProps>) {
       </div>
       <ul className='divide-y divide-border-light rounded-2xl border border-dashed border-border-dark px-3.5 sm:px-4'>
         {rows.map(row => (
-          <AtHomeRow key={row.key} row={row} onBuyIt={onBuyIt} />
+          <AtHomeRow
+            key={row.key}
+            row={row}
+            today={today}
+            onBuyIt={onBuyIt}
+            onStillHave={onStillHave}
+          />
         ))}
       </ul>
     </section>

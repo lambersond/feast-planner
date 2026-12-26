@@ -7,7 +7,6 @@ import {
   compareMealTimes,
   dayName,
   daysFrom,
-  fromDateKey,
   isMealOver,
   mealCount,
   mealName,
@@ -18,11 +17,6 @@ import {
 import { withRecipes } from '@/utils/planned-meals'
 import type { PlannedMeal, RecipeSummary } from '@/schemas/types'
 import type { MealTime, UpcomingMeal } from '@/utils/types'
-
-const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' })
-
-/** The day of the week a day falls on, such as "Mon". */
-export const shortWeekday = (date: string) => weekday.format(fromDateKey(date))
 
 /** The day of the month, such as 12 for 2026-10-12. */
 export const dayOfMonth = (date: string) => Number(date.slice(8))

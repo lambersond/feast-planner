@@ -1,4 +1,5 @@
 import { formatAmount } from '@/utils/format-amount'
+import { usesPhrase } from '@/utils/pantry-messages'
 import { itemNameKey } from '@/utils/shopping-item-name'
 import type { AtHomeRow, ListItem } from './types'
 import type { PantryItem, PantryState } from '@/schemas/types'
@@ -25,12 +26,25 @@ const namedOffline = (
     typedOffline.has(itemNameKey(name)),
   )
 
+// The meals that used the pantry's things of a row, when some did
+function usesOf(kept: PantryItem[]) {
+  const uses = kept.flatMap(({ usedIn = [] }) => usedIn)
+  return uses.length > 0 ? { usedIn: uses } : {}
+}
+
+// What meals used first, as it's what to check, then A to Z
+const flaggedFirst = (a: AtHomeRow, b: AtHomeRow) =>
+  Number(b.usedIn !== undefined) - Number(a.usedIn !== undefined) ||
+  a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+
 /**
- * What the lists need that the pantry has, so it's left off what's to buy,
- * A to Z: a line is, when it came from a recipe, isn't checked off, its key
- * is in the pantry, and nobody typed the same thing onto either list, as
- * typing it says it's wanted. One row for each key, however many lines of
- * the lists it is. Without a pantry, nothing is.
+ * What the lists need that the pantry has, so it's left off what's to buy:
+ * a line is, when it came from a recipe, isn't checked off, its key is in
+ * the pantry, and nobody typed the same thing onto either list, as typing
+ * it says it's wanted. One row for each key, however many lines of the
+ * lists it is, with the meals that used it since the pantry last had it
+ * said. Those rows come first, then the rest, each A to Z. Without a
+ * pantry, nothing is.
  */
 export function atHomeRows(
   pantry: PantryState | undefined,
@@ -55,6 +69,7 @@ export function atHomeRows(
       name: item.name,
       lines: [],
       pantryIds: matched.map(({ id }) => id),
+      ...usesOf(matched),
     }
     row.lines.push(item)
     rows.set(item.key, row)
@@ -62,9 +77,7 @@ export function atHomeRows(
 
   return [...rows.values()]
     .filter(row => !namedOffline(row, kept.get(row.key) ?? [], typedOffline))
-    .toSorted((a, b) =>
-      a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
-    )
+    .toSorted(flaggedFirst)
 }
 
 // How much of it lines need, as amounts are shown on a recipe's page, and
@@ -93,3 +106,10 @@ export function atHomeDetail({ lines }: AtHomeRow) {
     recipes: [...new Set(lines.flatMap(line => line.recipes))].join(', '),
   }
 }
+
+/**
+ * What a row says of the meals that used it since the pantry last had it
+ * said, as "Used in Shakshuka on Tue"; nothing when none did.
+ */
+export const usedInNote = ({ usedIn }: AtHomeRow, today: string) =>
+  usedIn ? `Used in ${usesPhrase(usedIn, today)}` : ''

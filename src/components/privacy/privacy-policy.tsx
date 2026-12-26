@@ -68,7 +68,7 @@ export function PrivacyPolicy() {
             plan and the meals you’ve cooked; your shopping list, with the
             things you add to it and what you’ve checked off; and your pantry:
             the names of the things you add, and the day someone last said they
-            had each.
+            had each, and whether you always have it.
           </li>
           <li>
             <b>The recipe pages you send with the extension or the bookmark:</b>{' '}
@@ -732,6 +732,10 @@ export function PrivacyPolicy() {
           On December 26, 2026, Feast Planner began to keep a pantry for you, or
           for your household while you’re in one: the names of the things you
           have at home, and the day someone last said they had each.
+        </p>
+        <p>
+          On December 26, 2026, Feast Planner began to keep whether you always
+          have each thing in your pantry.
         </p>
       </Section>
 

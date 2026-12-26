@@ -638,7 +638,7 @@ describe('components/privacy', () => {
         .getByText(/^What you add\./)
         .closest('li'),
     ).toHaveTextContent(
-      'and your pantry: the names of the things you add, and the day someone last said they had each.',
+      'and your pantry: the names of the things you add, and the day someone last said they had each',
     )
     expect(
       section('Households').getByText(/its pantry is the one you use/),
@@ -656,6 +656,23 @@ describe('components/privacy', () => {
       section('Changes').getByText(/began to keep a pantry/),
     ).toHaveTextContent(
       'On December 26, 2026, Feast Planner began to keep a pantry for you, or for your household while you’re in one: the names of the things you have at home, and the day someone last said they had each.',
+    )
+  })
+
+  it('says the pantry keeps whether you always have each thing, and when that began', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('What Feast Planner keeps')
+        .getByText(/^What you add\./)
+        .closest('li'),
+    ).toHaveTextContent(
+      'and the day someone last said they had each, and whether you always have it.',
+    )
+    expect(
+      section('Changes').getByText(/whether you always have/),
+    ).toHaveTextContent(
+      'On December 26, 2026, Feast Planner began to keep whether you always have each thing in your pantry.',
     )
   })
 
