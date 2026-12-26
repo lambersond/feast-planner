@@ -46,6 +46,7 @@ jest.mock('./household-repository', () => ({
   createHousehold: jest.fn(),
   renameHouseholdOf: jest.fn(),
   addMember: jest.fn(),
+  movePantryIn: jest.fn(),
   removeMember: jest.fn(),
   deleteHousehold: jest.fn(),
   deleteExpired: jest.fn(),
@@ -1208,6 +1209,11 @@ describe('server/household/household-service', () => {
         TX,
       )
       expect(repo.addMember).toHaveBeenCalledWith(HOUSEHOLD, PAT.id, TX)
+      // In turn with other joins, once they're in
+      expect(repo.movePantryIn).toHaveBeenCalledWith(PAT.id, HOUSEHOLD, TX)
+      expect(repo.addMember.mock.invocationCallOrder[0]).toBeLessThan(
+        repo.movePantryIn.mock.invocationCallOrder[0],
+      )
       expect(repo.deleteInvite).toHaveBeenCalledWith(70, TX)
       expect(result).toMatchObject({
         household: {
@@ -1260,6 +1266,7 @@ describe('server/household/household-service', () => {
       await expect(acceptInvitation(PAT.id, 70, NOW)).resolves.toMatchObject({
         error: 'ALREADY_IN_HOUSEHOLD',
       })
+      expect(repo.movePantryIn).not.toHaveBeenCalled()
       expect(repo.deleteInvite).not.toHaveBeenCalled()
       await afterResponse()
       expect(push.notify).not.toHaveBeenCalled()

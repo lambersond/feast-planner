@@ -1,6 +1,17 @@
+import { OFFLINE_MESSAGE } from '@/constants/offline'
+
 // Each list of things to buy, A to Z or in a group
 export const LIST_STYLES =
   'divide-y divide-border-light rounded-2xl bg-card px-3.5 sm:px-4'
+
+/** Where the header's Check them goes: the section of what's at home. */
+export const AT_HOME_ID = 'at-home'
+
+/**
+ * The name the At home rows' Buy it buttons carry, so where focus goes after
+ * one's bought can find the next.
+ */
+export const BUY_IT_NAME = 'buy-it'
 
 /**
  * What's said when the list can't be loaded or changed, where the API
@@ -17,4 +28,9 @@ export const FAILED = {
   check: 'That couldn’t be saved. Try again.',
   add: 'That couldn’t be added. Try again.',
   remove: 'That couldn’t be removed. Try again.',
+  // While the pantry can't be loaded, the lists show everything
+  pantry: 'Your pantry couldn’t be loaded, so nothing is left off.',
+  buyIt: 'That couldn’t be saved. Try again.',
+  // Changing the pantry needs a connection, but the list doesn't
+  buyItOffline: `${OFFLINE_MESSAGE} You can still add it to the list above.`,
 } as const

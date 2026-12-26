@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { householdListScope } from './both-lists'
 import { FAILED } from './constants'
 import { openShoppingLists } from './shopping-list-api'
+import { withLastPantry } from './utils'
 import { notePlanScope } from '@/hooks/plan-scope'
 import { isAppOffline } from '@/utils/connectivity-store'
 import { errorMessage } from '@/utils/error-message'
@@ -40,13 +41,14 @@ export function useLoadedLists(today: string, loadKey: string) {
         if (used) notePlanScope('household', used)
         // Catching up keeps the lists shown when part of them can't be
         // loaded, but not that none could be; and offline, when what loads
-        // is the copy saved before, which is no newer than what shows
+        // is the copy saved before, which is no newer than what shows. When
+        // only the pantry can't be, it keeps the pantry shown.
         const keep = quietly && (lists.failed !== undefined || isAppOffline())
-        setLoaded(shown =>
-          keep && shown.status === 'ready'
-            ? shown
-            : { key: loadKey, status: 'ready', lists },
-        )
+        setLoaded(shown => {
+          if (keep && shown.status === 'ready') return shown
+          const next = quietly ? withLastPantry(lists, shown) : lists
+          return { key: loadKey, status: 'ready', lists: next }
+        })
       } catch (error_) {
         if (cancelled || quietly) return
         setLoaded({

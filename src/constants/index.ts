@@ -83,6 +83,16 @@ export const SHOPPING_ITEM_LIMITS = {
   length: 80,
 } as const
 
+/** How many things a pantry can keep, by name. */
+export const PANTRY_LIMITS = {
+  /** Things kept in one pantry. */
+  kept: 300,
+  /** Things added at once, which fits most receipts. */
+  perAdd: 50,
+  /** The longest one can be, in characters, as on the shopping list. */
+  length: 80,
+} as const
+
 /** How big a household can be, and how its invitations work. */
 export const HOUSEHOLD_LIMITS = {
   /** People in a household, counting invitations waiting for an answer. */

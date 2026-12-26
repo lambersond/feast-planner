@@ -307,3 +307,31 @@ export type ShoppingListState = {
   /** Whether meals were added to the plan or taken off since the list was made. */
   changed: boolean
 }
+
+/** Something in the pantry, as the API returns it. */
+export type PantryItem = {
+  id: number
+  name: string
+  /**
+   * The key the shopping list gives a line with this name, so a line with
+   * the same key is something the pantry has.
+   */
+  key: string
+  /** The day someone last said it's here, as their browser had it. */
+  seenOn: string
+}
+
+/** The pantry someone uses: their household's when they're in one. */
+export type PantryState = {
+  /** From A to Z. */
+  items: PantryItem[]
+  scope: PlanScopeName
+}
+
+/** The pantry after an add, with what the add named. */
+export type PantryAdded = PantryState & {
+  /** The names added, as tidied. */
+  added: string[]
+  /** The pantry's names for the things named that it had already. */
+  already: string[]
+}

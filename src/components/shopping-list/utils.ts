@@ -8,15 +8,19 @@ import {
   itemLine,
 } from './groups'
 import type {
+  AtHomeRow,
   Grouping,
   ItemsChange,
   ListItem,
   ListPart,
   ListView,
   LoadedLists,
+  PantryChange,
+  ShownLists,
 } from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
 import type {
+  PantryItem,
   ShoppingList,
   ShoppingListItem,
   ShoppingListState,
@@ -33,32 +37,46 @@ function groupsIn(items: ListItem[], grouping: Grouping, now: Date) {
 const madeBeforeGrouping = (items: ShoppingListItem[] = []) =>
   items.some(item => !item.custom) && !canGroup(items)
 
+/** Which line of which list it is, as ids count on each list alone. */
+export const lineId = ({ scope, id }: ListItem) => `${scope} ${id}`
+
 /**
  * What the lists show as one, grouped as chosen when they can be: each
  * thing on each list, the household's before the person's own where
- * they're alike.
+ * they're alike. What's `atHome` is left out of what's to buy, the groups
+ * and the count, but still counts as on the lists, so a list of only what
+ * the pantry has isn't said to be empty or to list no ingredients.
  */
 export function listView(
   parts: ListPart[],
   grouping: Grouping,
   now: Date,
+  atHome: AtHomeRow[] = [],
 ): ListView {
   const items = partItems(parts)
+  const home = new Set(
+    atHome.flatMap(row => row.lines.map(line => lineId(line))),
+  )
+  const shown = items.filter(item => !home.has(lineId(item)))
   const meals = plannedMeals(parts)?.meals ?? 0
-  const toBuy = byItem(items.filter(item => !item.checked))
+  const toBuy = byItem(shown.filter(item => !item.checked))
+  const done = byItem(shown.filter(item => item.checked))
   // Lists of only what people added have nothing to group by
   const fromRecipes = items.some(item => !item.custom)
   // Grouped only when every list can be, so nothing's left out of a group
   const groupable =
     fromRecipes &&
     !parts.some(({ state }) => madeBeforeGrouping(state.list?.items))
-  const groups = groupable ? groupsIn(items, grouping, now) : undefined
+  const groups = groupable ? groupsIn(shown, grouping, now) : undefined
   const listed = items.length > 0
+  // Nothing's left to buy, so it's everything checked off or at home
+  const nothingLeft = listed && toBuy.length === 0
 
   return {
     toBuy,
-    done: byItem(items.filter(item => item.checked)),
-    total: items.length,
+    done,
+    atHome,
+    total: shown.length,
     fromRecipes,
     // Nothing planned, and nothing added
     empty: meals === 0 && !listed,
@@ -66,11 +84,31 @@ export function listView(
     madeBeforeGrouping: fromRecipes && grouping !== 'item' && !groupable,
     groups,
     aToZ: listed && !groups,
-    gotEverything: listed && toBuy.length === 0,
+    gotEverything: nothingLeft && done.length > 0,
+    allAtHome: nothingLeft && done.length === 0 && atHome.length > 0,
   }
 }
 
-/** The list as text, for copying, grouped as it's shown or A to Z. */
+/**
+ * What the header says is left off, as "4 things are left off because
+ * they’re in your pantry.", counting each thing once.
+ */
+export const leftOffText = (count: number) =>
+  count === 1
+    ? '1 thing is left off because it’s in your pantry.'
+    : `${count} things are left off because they’re in your pantry.`
+
+/**
+ * What Buy it says it did, as "Olive oil is on To buy and out of your
+ * pantry."
+ */
+export const boughtMessage = (name: string) =>
+  `${name} is on To buy and out of your pantry.`
+
+/**
+ * The list as text, for copying, grouped as it's shown or A to Z: what's
+ * left to buy, so not what's at home.
+ */
 export const listText = ({ groups, toBuy }: ListView) =>
   groups
     ? groupedText(groups)
@@ -155,3 +193,42 @@ export const withMade = (
     planned: made.meals,
     changed: false,
   })
+
+/**
+ * The lists a quiet reload loaded, keeping the pantry shown when only the
+ * pantry couldn't be loaded, so what's left off doesn't all move back to
+ * what's to buy mid-shop for one failed request.
+ */
+export function withLastPantry(
+  lists: ShownLists,
+  shown: LoadedLists,
+): ShownLists {
+  const pantry = shown.status === 'ready' ? shown.lists.pantry : undefined
+  if (!lists.pantryFailed || !pantry) return lists
+  return { ...lists, pantry, pantryFailed: undefined }
+}
+
+/** The lists shown with their pantry's things changed, when it shows. */
+export function withPantry(
+  loaded: LoadedLists,
+  change: PantryChange,
+): LoadedLists {
+  const pantry = loaded.status === 'ready' ? loaded.lists.pantry : undefined
+  if (loaded.status !== 'ready' || !pantry) return loaded
+  const items = change(pantry.items)
+  return { ...loaded, lists: { ...loaded.lists, pantry: { ...pantry, items } } }
+}
+
+/** Takes things out of the pantry. */
+export const outOfPantry =
+  (ids: number[]): PantryChange =>
+  items =>
+    items.filter(item => !ids.includes(item.id))
+
+/** Puts things back in the pantry, unless they're back already. */
+export const backInPantry =
+  (back: PantryItem[]): PantryChange =>
+  items => [
+    ...items,
+    ...back.filter(item => !items.some(other => other.id === item.id)),
+  ]

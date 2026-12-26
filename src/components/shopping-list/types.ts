@@ -1,10 +1,12 @@
 import type { PlanScopeName } from '@/schemas/household-schema'
 import type {
+  PantryItem,
+  PantryState,
   ShoppingList,
   ShoppingListItem,
   ShoppingListState,
 } from '@/schemas/types'
-import type { ReactNode, RefObject } from 'react'
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 
 /** How the list is laid out: each item once, A to Z, or by meal or dish. */
 export type Grouping = 'item' | 'meal' | 'dish'
@@ -59,6 +61,10 @@ export type SavedList = { list: ShoppingList; scope: PlanScopeName }
 export type ShownLists = Partial<Record<PlanScopeName, ShoppingListState>> & {
   /** The one that couldn't be loaded, while the other could. */
   failed?: PlanScopeName
+  /** The pantry the person uses, which the lists leave things off for. */
+  pantry?: PantryState
+  /** The pantry couldn't be loaded, so nothing's left off. */
+  pantryFailed?: true
 }
 
 /** The lists shown, as they load. */
@@ -90,13 +96,33 @@ export type ListHeading = {
 /** A change to the list's items, made to them as they are by then. */
 export type ItemsChange = (items: ShoppingListItem[]) => ShoppingListItem[]
 
+/** A change to the pantry's things, made to them as they are by then. */
+export type PantryChange = (items: PantryItem[]) => PantryItem[]
+
+/**
+ * Something the pantry has that the lists need from recipes, so it's left
+ * off what's to buy: once, however many of the lists need it.
+ */
+export type AtHomeRow = {
+  /** The key the lists and the pantry both give it. */
+  key: string
+  /** As the household's list names it, or the person's own without it. */
+  name: string
+  /** The lines of the lists it is, the household's first. */
+  lines: ListItem[]
+  /** The pantry's things it matched, which Buy it takes out. */
+  pantryIds: number[]
+}
+
 /** What the list shows, worked out from it and how it's grouped. */
 export type ListView = {
-  /** What's left to buy, A to Z. */
+  /** What's left to buy, A to Z, but for what's at home. */
   toBuy: ListItem[]
   /** What's been checked off, A to Z. */
   done: ListItem[]
-  /** How many things are on the lists, checked off or not. */
+  /** What's left off as the pantry has it, A to Z. */
+  atHome: AtHomeRow[]
+  /** How many things are on the lists, checked off or not, but at home. */
   total: number
   /** Whether any of it is from recipes, so there's something to group by. */
   fromRecipes: boolean
@@ -110,8 +136,13 @@ export type ListView = {
   groups?: ListGroup[]
   /** Shown A to Z, with what's checked off tucked away under it. */
   aToZ: boolean
-  /** Everything on the list is checked off. */
+  /**
+   * Everything on the list is checked off or at home, and something's
+   * checked off.
+   */
   gotEverything: boolean
+  /** Nothing's checked off, and everything on the list is at home. */
+  allAtHome: boolean
 }
 
 /**
@@ -171,9 +202,46 @@ export type GroupingChoiceProps = {
 
 export type ListHeaderProps = {
   heading: ListHeading
-  view: Pick<ListView, 'toBuy' | 'done' | 'total'>
+  view: Pick<ListView, 'toBuy' | 'done' | 'total' | 'atHome'>
   copied: boolean
   onCopy: VoidFunction
+}
+
+/** Moves what's at home to what's to buy, from the button that did. */
+export type OnBuyIt = (row: AtHomeRow, button: HTMLButtonElement) => void
+
+/** What Buy it is given of the page. */
+export type BuyItOptions = {
+  /** The pantry shown, whose things Buy it takes out. */
+  pantry?: PantryState
+  setLoaded: Dispatch<SetStateAction<LoadedLists>>
+  /** Has the lists and the pantry load again once changes settle. */
+  catchUp: VoidFunction
+  /** The page, where focus finds the rows. */
+  page: RefObject<HTMLDivElement | null>
+}
+
+/** What Buy it last took out of the pantry, which Undo puts back. */
+export type Bought = {
+  /** The row's key, for focus to find it once it's back. */
+  key: string
+  /** What's said of it. */
+  message: string
+  /** The pantry's things as they were, so they go back with their own day. */
+  taken: PantryItem[]
+  /** Whether taking them out was saved, once it's known. */
+  saved: Promise<boolean>
+}
+
+export type AtHomeSectionProps = {
+  /** A to Z. */
+  rows: AtHomeRow[]
+  onBuyIt: OnBuyIt
+}
+
+export type AtHomeRowProps = {
+  row: AtHomeRow
+  onBuyIt: OnBuyIt
 }
 
 export type ListProgressProps = {

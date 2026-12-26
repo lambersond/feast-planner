@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { AddItems } from './add-items'
+import { AtHomeSection } from './at-home-section'
 import { CheckedOff } from './checked-off'
 import { useChosenGrouping } from './chosen-grouping'
 import { EmptyList } from './empty-list'
@@ -11,13 +12,13 @@ import { ItemList } from './item-list'
 import { ListHeader } from './list-header'
 import { UpdateListAlert } from './update-list-alert'
 import { useShoppingList } from './use-shopping-list'
-import { Alert, LogoLoader } from '@/components/common'
+import { Alert, LogoLoader, UndoAlert } from '@/components/common'
 import type { RowActions } from './types'
 
 /**
  * The household's list and the person's own, as one, with what's left to
- * buy, A to Z or grouped by meal or dish, and what's checked off. Out of a
- * household, it's their own.
+ * buy, A to Z or grouped by meal or dish, what the pantry has, at home,
+ * and what's checked off. Out of a household, it's their own.
  */
 export function ShoppingListContent() {
   const [grouping, chooseGrouping] = useChosenGrouping()
@@ -26,6 +27,7 @@ export function ShoppingListContent() {
     loading,
     lists,
     notLoaded,
+    pantryNotLoaded,
     inHousehold,
     heading,
     view,
@@ -34,6 +36,7 @@ export function ShoppingListContent() {
     error,
     copied,
     refs,
+    buyIt,
     toggle,
     remove,
     added,
@@ -52,6 +55,7 @@ export function ShoppingListContent() {
       <ListHeader heading={heading} view={view} copied={copied} onCopy={copy} />
 
       {notLoaded && <Alert tone='error'>{notLoaded}</Alert>}
+      {pantryNotLoaded && <Alert tone='warning'>{pantryNotLoaded}</Alert>}
 
       {lists && (
         <AddItems
@@ -93,6 +97,11 @@ export function ShoppingListContent() {
       {view.gotEverything && (
         <Alert tone='success'>You’ve got everything on the list.</Alert>
       )}
+      {view.allAtHome && (
+        <Alert tone='success'>
+          Everything this list needs is in your pantry.
+        </Alert>
+      )}
 
       {view.groups?.map(group => (
         <GroupSection key={group.key} group={group} {...rows} />
@@ -101,6 +110,20 @@ export function ShoppingListContent() {
       {view.aToZ && view.toBuy.length > 0 && (
         <ItemList label='To buy' items={view.toBuy} {...rows} />
       )}
+      {/* After what's to buy, in the groups or A to Z, and before what's
+          checked off */}
+      {view.atHome.length > 0 && (
+        <AtHomeSection rows={view.atHome} onBuyIt={buyIt.buy} />
+      )}
+      {/* What Buy it last did, with Undo, and why it or Undo couldn't be
+          done: under the At home section, so it's in sight after Buy it,
+          and stays once the last row's bought */}
+      <UndoAlert
+        message={buyIt.message}
+        undoing={buyIt.undoing}
+        onUndo={buyIt.undo}
+      />
+      {buyIt.error && <Alert tone='error'>{buyIt.error}</Alert>}
       {view.aToZ && view.done.length > 0 && (
         <CheckedOff
           items={view.done}

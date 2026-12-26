@@ -1,0 +1,319 @@
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useSession } from 'next-auth/react'
+import { PantryPage } from '../pantry-page'
+import { resetHouseholdState } from '@/hooks/household-state'
+import { forgetPlanScope } from '@/hooks/plan-scope'
+import { householdState } from '@/utils/household-fixtures'
+import { toDateKey } from '@/utils/meal-schedule'
+import type { PlanScopeName } from '@/schemas/household-schema'
+import type { HouseholdState, PantryItem } from '@/schemas/types'
+
+jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
+jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
+
+const TODAY = toDateKey(new Date())
+// The day something already in the pantry was last said to be there
+const SEEN = '2026-12-01'
+
+const IN_A_HOUSEHOLD = householdState({
+  household: {
+    id: 7,
+    name: 'The Smiths',
+    displayName: 'The Smiths',
+    members: [],
+    invites: [],
+    youOwn: true,
+    full: false,
+  },
+})
+
+// The pantry as the API keeps it, and whose it is. Keys are names in lower
+// case here: the API's own keys are tested with it.
+let items: PantryItem[]
+let scope: PlanScopeName
+let household: HouseholdState
+let nextId: number
+// What the API answers a change with instead, as when it fails
+let refused: { method: string; status: number; message?: string } | undefined
+
+const stored = (id: number, name: string, seenOn = SEEN): PantryItem => ({
+  id,
+  name,
+  key: name.toLowerCase(),
+  seenOn,
+})
+
+const json = (data: unknown, status = 200) =>
+  Promise.resolve({
+    ok: status < 400,
+    status,
+    json: () => Promise.resolve(data),
+  })
+
+const body = (init?: RequestInit) => JSON.parse(String(init?.body ?? '{}'))
+
+// An add, as the API makes it: what's new goes in, from A to Z, and what
+// the pantry has already is named as it has it
+function add(names: string[], seenOn: string) {
+  const added: string[] = []
+  const already: string[] = []
+  for (const written of names) {
+    const name = written[0].toUpperCase() + written.slice(1)
+    const had = items.find(item => item.key === name.toLowerCase())
+    if (had) {
+      already.push(had.name)
+    } else {
+      added.push(name)
+      nextId += 1
+      items = [...items, stored(nextId, name, seenOn)]
+    }
+  }
+  items = items.toSorted((a, b) => a.name.localeCompare(b.name))
+  return json({ items, scope, added, already }, 201)
+}
+
+function answer(url: string, init?: RequestInit) {
+  if (url === '/api/household') return json(household)
+  if (refused && refused.method === init?.method) {
+    return json({ message: refused.message }, refused.status)
+  }
+  if (init?.method === 'POST') {
+    const sent = body(init)
+    return add(sent.names, sent.seenOn)
+  }
+  if (init?.method === 'DELETE') {
+    const id = Number(url.split('/').at(-1))
+    items = items.filter(item => item.id !== id)
+    return json({}, 204)
+  }
+  return json({ items, scope })
+}
+
+// The changes sent, with what each carried
+const changes = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([, init]) => init?.method)
+    .map(([url, init]) => [init?.method, url, init?.body && body(init)])
+
+const rows = () =>
+  within(screen.getByRole('list', { name: /^In your pantry/ }))
+    .getAllByRole('listitem')
+    .map(row => row.firstChild?.textContent)
+
+const usedUp = (name: string) =>
+  screen.getByRole('button', { name: `Used up: ${name}` })
+
+// How many times the pantry was loaded
+const loads = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([url]) => String(url).startsWith('/api/pantry?')).length
+
+beforeEach(() => {
+  resetHouseholdState()
+  forgetPlanScope()
+  jest.mocked(useSession).mockReturnValue({ status: 'authenticated' } as never)
+  items = [stored(1, 'Cumin'), stored(2, 'Olive oil'), stored(3, 'Rice')]
+  scope = 'me'
+  household = householdState()
+  nextId = 100
+  refused = undefined
+  globalThis.fetch = jest.fn(answer) as never
+})
+
+describe('the pantry page', () => {
+  it('adds what’s typed, saying what was added and what was there already', async () => {
+    items = [stored(2, 'Olive oil')]
+    scope = 'household'
+    household = IN_A_HOUSEHOLD
+    const user = userEvent.setup()
+    render(<PantryPage />)
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Pantry' }),
+    ).toBeVisible()
+    expect(await screen.findByText('Shared with The Smiths.')).toBeVisible()
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      `/api/pantry?today=${TODAY}`,
+      expect.anything(),
+    )
+
+    const field = screen.getByRole('textbox', { name: 'Add what you have' })
+    await user.type(field, 'rice, olive oil, cumin{Enter}')
+
+    expect(
+      await screen.findByText(
+        'Added rice and cumin to your pantry. Olive oil was already there.',
+      ),
+    ).toBeVisible()
+    expect(rows()).toEqual(['Cumin', 'Olive oil', 'Rice'])
+    expect(changes()).toEqual([
+      [
+        'POST',
+        '/api/pantry/items',
+        { names: ['rice', 'olive oil', 'cumin'], seenOn: TODAY },
+      ],
+    ])
+    // Ready for the next
+    expect(field).toHaveValue('')
+    expect(field).toHaveFocus()
+  })
+
+  it.each([
+    [
+      'in the API’s words',
+      422,
+      'Your pantry has room for 1 more. Add fewer, or take some out.',
+      'Your pantry has room for 1 more. Add fewer, or take some out.',
+    ],
+    [
+      'where it doesn’t say',
+      500,
+      undefined,
+      'That couldn’t be saved. Try again.',
+    ],
+  ])(
+    'says why an add failed, %s, keeping what’s written',
+    async (_, status, message, said) => {
+      refused = { method: 'POST', status, message }
+      const user = userEvent.setup()
+      render(<PantryPage />)
+
+      const field = await screen.findByRole('textbox', {
+        name: 'Add what you have',
+      })
+      await user.type(field, 'oats, flour{Enter}')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(said)
+      expect(field).toHaveValue('oats, flour')
+      expect(rows()).toEqual(['Cumin', 'Olive oil', 'Rice'])
+    },
+  )
+
+  it('takes out what’s used up at once, and Undo puts it back as it was', async () => {
+    const user = userEvent.setup()
+    render(<PantryPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Used up: Olive oil' }),
+    )
+
+    // Gone straight away, with focus on the next row
+    expect(rows()).toEqual(['Cumin', 'Rice'])
+    expect(usedUp('Rice')).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Took olive oil out of your pantry.',
+    )
+    expect(
+      screen.getByRole('heading', { name: 'In your pantry (2)' }),
+    ).toBeVisible()
+
+    // Back with its own day, and focus on it
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(
+      await screen.findByRole('button', { name: 'Used up: Olive oil' }),
+    ).toHaveFocus()
+    expect(rows()).toEqual(['Cumin', 'Olive oil', 'Rice'])
+    expect(
+      screen.queryByRole('button', { name: 'Undo' }),
+    ).not.toBeInTheDocument()
+    expect(changes()).toEqual([
+      ['DELETE', '/api/pantry/items/2', undefined],
+      ['POST', '/api/pantry/items', { names: ['Olive oil'], seenOn: SEEN }],
+    ])
+
+    // The last row's focus goes to the one before
+    await user.click(usedUp('Rice'))
+    expect(usedUp('Olive oil')).toHaveFocus()
+  })
+
+  it('keeps out what’s taken out while an add is being saved', async () => {
+    let answerAdd: VoidFunction | undefined
+    globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return answer(url, init)
+      // The pantry as the add left it, before Rice is taken out
+      const added = answer(url, init)
+      return new Promise(resolve => {
+        answerAdd = () => resolve(added)
+      })
+    }) as never
+    const user = userEvent.setup()
+    render(<PantryPage />)
+
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Add what you have' }),
+      'oats{Enter}',
+    )
+    await user.click(usedUp('Rice'))
+    await act(async () => answerAdd?.())
+
+    expect(await screen.findByText('Added oats to your pantry.')).toBeVisible()
+    expect(rows()).toEqual(['Cumin', 'Oats', 'Olive oil'])
+  })
+
+  it('loads the pantry again once a change is saved, at the latest as the page is hidden, for the copy saved of it, which the list shows offline, to have it', async () => {
+    const user = userEvent.setup()
+    render(<PantryPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Used up: Rice' }),
+    )
+    // Once taking it out is saved
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)))
+    expect(loads()).toBe(1)
+    jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+
+    try {
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+
+      expect(loads()).toBe(2)
+    } finally {
+      jest.restoreAllMocks()
+    }
+  })
+
+  it('puts a row back when taking it out can’t be saved', async () => {
+    refused = { method: 'DELETE', status: 500 }
+    const user = userEvent.setup()
+    render(<PantryPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Used up: Rice' }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That couldn’t be saved. Try again.',
+    )
+    expect(rows()).toEqual(['Cumin', 'Olive oil', 'Rice'])
+    expect(
+      screen.queryByRole('button', { name: 'Undo' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('says how to start once nothing’s left, with focus on adding', async () => {
+    items = [stored(1, 'Cumin')]
+    const user = userEvent.setup()
+    render(<PantryPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Used up: Cumin' }),
+    )
+
+    expect(
+      screen.getByRole('heading', { name: 'Nothing here yet.' }),
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        'Add what you have at home, and your shopping list will leave it off.',
+      ),
+    ).toBeVisible()
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('textbox', { name: 'Add what you have' }),
+    ).toHaveFocus()
+  })
+})

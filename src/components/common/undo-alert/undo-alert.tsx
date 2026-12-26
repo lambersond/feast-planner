@@ -1,5 +1,6 @@
 import { Undo2 } from 'lucide-react'
-import { Alert, Button } from '@/components/common'
+import { Alert } from '../alert'
+import { Button } from '../button'
 import type { UndoAlertProps } from './types'
 
 /**

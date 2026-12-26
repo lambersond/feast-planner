@@ -1,0 +1,132 @@
+/** @jest-environment node */
+import { NextRequest } from 'next/server'
+import { getToken } from 'next-auth/jwt'
+import { POST } from './route'
+import { planScopeFor } from '@/server/household/plan-scope'
+import { pantryService } from '@/server/pantry'
+
+jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
+jest.mock('@/server/household/plan-scope', () => ({ planScopeFor: jest.fn() }))
+jest.mock('@/server/pantry', () => ({
+  pantryService: { addItems: jest.fn() },
+}))
+
+const service = jest.mocked(pantryService)
+const scopeFor = jest.mocked(planScopeFor)
+
+// The pantry someone out of a household uses: their own
+const ME = { name: 'me', userId: 1 } as const
+// getToken resolves to null when nobody is signed in
+const signIn = (id?: number) =>
+  jest.mocked(getToken).mockResolvedValue((id ? { id } : undefined) as never)
+
+// As the pantry page sends it, from Feast Planner itself
+const post = (body: unknown, site = 'same-origin') =>
+  POST(
+    new NextRequest('http://localhost/api/pantry/items', {
+      method: 'POST',
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+      headers: { 'sec-fetch-site': site },
+    }),
+    {},
+  )
+
+beforeEach(() => {
+  signIn(1)
+  scopeFor.mockResolvedValue(ME)
+})
+
+describe('app/api/pantry/items', () => {
+  describe('POST', () => {
+    it('requires a signed-in user', async () => {
+      signIn()
+
+      const response = await post({ names: ['Rice'], seenOn: '2026-12-26' })
+
+      expect(response.status).toBe(401)
+      expect(service.addItems).not.toHaveBeenCalled()
+    })
+
+    it('adds to the pantry the person uses, saying what it added and what was there', async () => {
+      const added = {
+        items: [
+          { id: 1, name: 'Olive oil', key: 'olive oil', seenOn: '2026-12-26' },
+          { id: 2, name: 'Rice', key: 'rice', seenOn: '2026-12-26' },
+        ],
+        added: ['Rice'],
+        already: ['Olive oil'],
+        scope: 'me' as const,
+      }
+      service.addItems.mockResolvedValue(added)
+
+      const response = await post({
+        names: [' rice ', 'Extra virgin olive oil'],
+        seenOn: '2026-12-26',
+      })
+
+      expect(response.status).toBe(201)
+      await expect(response.json()).resolves.toEqual(added)
+      expect(scopeFor).toHaveBeenCalledWith(1)
+      expect(service.addItems).toHaveBeenCalledWith(
+        ME,
+        ['rice', 'Extra virgin olive oil'],
+        '2026-12-26',
+      )
+    })
+
+    it('says when the pantry hasn’t room for them', async () => {
+      const full = {
+        error: 'PANTRY_FULL' as const,
+        message:
+          'Your pantry has room for 10 more. Add fewer, or take some out.',
+        room: 10,
+      }
+      service.addItems.mockResolvedValue(full)
+
+      const response = await post({ names: ['Rice'], seenOn: '2026-12-26' })
+
+      expect(response.status).toBe(422)
+      await expect(response.json()).resolves.toEqual(full)
+    })
+
+    it.each([
+      ['without the day', { names: ['Rice'] }],
+      ['with nothing to add', { names: [], seenOn: '2026-12-26' }],
+      ['with a blank name', { names: ['  '], seenOn: '2026-12-26' }],
+      [
+        'with a name too long',
+        { names: ['a'.repeat(81)], seenOn: '2026-12-26' },
+      ],
+      [
+        'with more than 50 at once',
+        {
+          names: Array.from({ length: 51 }, () => 'Rice'),
+          seenOn: '2026-12-26',
+        },
+      ],
+      ['that isn’t JSON', 'Rice, cumin'],
+    ])('turns away an add %s', async (_case, body) => {
+      const response = await post(body)
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toEqual({
+        error: 'INVALID_ITEMS',
+        message: 'Write what to add, up to 80 characters each.',
+      })
+      expect(service.addItems).not.toHaveBeenCalled()
+    })
+
+    it('turns away an add sent from another site', async () => {
+      const response = await post(
+        { names: ['Rice'], seenOn: '2026-12-26' },
+        'cross-site',
+      )
+
+      expect(response.status).toBe(403)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'CROSS_SITE',
+      })
+      expect(service.addItems).not.toHaveBeenCalled()
+    })
+  })
+})

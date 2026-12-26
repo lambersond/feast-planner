@@ -69,19 +69,28 @@ function callOf(url: string, init?: RequestInit) {
   return `${method} ${scope}`
 }
 
+// The pantry the lists load with, which has nothing
+const PANTRY = '/api/pantry'
+
 function answer(url: string, init?: RequestInit) {
   if (url === '/api/household') {
     return household
       ? reply({ body: household })
       : Promise.reject(new TypeError('Failed to fetch'))
   }
+  if (url.startsWith(PANTRY)) {
+    return reply({ body: { items: [], scope: 'household' } })
+  }
   return reply(replies[callOf(url, init)] ?? { status: 204 })
 }
 
+// The lists' calls, without the household's and the pantry's
 const calls = () =>
   jest
     .mocked(globalThis.fetch)
-    .mock.calls.filter(([url]) => url !== '/api/household')
+    .mock.calls.filter(
+      ([url]) => url !== '/api/household' && !String(url).startsWith(PANTRY),
+    )
     .map(([url, init]) => callOf(String(url), init))
 
 beforeEach(async () => {

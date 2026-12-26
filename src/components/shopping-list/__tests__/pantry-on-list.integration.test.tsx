@@ -1,0 +1,312 @@
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useSession } from 'next-auth/react'
+import { ShoppingListPage } from '../shopping-list-page'
+import { resetHouseholdState } from '@/hooks/household-state'
+import { forgetPlanScope } from '@/hooks/plan-scope'
+import { householdState } from '@/utils/household-fixtures'
+import { addDays, toDateKey } from '@/utils/meal-schedule'
+import type { PlanScopeName } from '@/schemas/household-schema'
+import type {
+  PantryItem,
+  ShoppingListItem,
+  ShoppingListState,
+} from '@/schemas/types'
+
+jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
+jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
+
+const TODAY = toDateKey(new Date())
+const TOMORROW = addDays(TODAY, 1)
+// The day something in the pantry was last said to be there
+const SEEN = '2026-12-01'
+
+const IN_A_HOUSEHOLD = householdState({
+  household: {
+    id: 7,
+    name: 'The Smiths',
+    displayName: 'The Smiths',
+    members: [],
+    invites: [],
+    youOwn: true,
+    full: false,
+  },
+})
+
+// What a dish planned for tomorrow's dinner needs, with the server's key
+const needed = (
+  id: number,
+  name: string,
+  key: string,
+  amount: string,
+  dish: string,
+): ShoppingListItem => ({
+  id,
+  key,
+  name,
+  amount,
+  recipes: [dish],
+  checked: false,
+  custom: false,
+  uses: {
+    meals: [
+      { date: TOMORROW, slot: 'dinner' as const, amount, dishes: [dish] },
+    ],
+    dishes: [{ recipeId: id, title: dish, amount, meals: 1 }],
+  },
+})
+
+const EGGS = needed(1, 'Eggs', 'egg', '3', 'Shakshuka')
+const RICE = needed(3, 'Rice', 'rice', '1 cup', 'Pilaf')
+
+const stateOf = (...items: ShoppingListItem[]): ShoppingListState => ({
+  list: { firstDay: TODAY, lastDay: TOMORROW, meals: 1, items },
+  planned: 1,
+  changed: false,
+})
+
+const stored = (id: number, name: string, key: string): PantryItem => ({
+  id,
+  name,
+  key,
+  seenOn: SEEN,
+})
+
+// The lists and the pantry as the API keeps them
+let lists: Record<PlanScopeName, ShoppingListState>
+let pantry: PantryItem[]
+let nextId: number
+// What the API answers the pantry with instead, as when it fails
+let refused: { method: string; status: number } | undefined
+
+const json = (data: unknown, status = 200) =>
+  Promise.resolve({
+    ok: status < 400,
+    status,
+    json: () => Promise.resolve(data),
+  })
+
+const body = (init?: RequestInit) => JSON.parse(String(init?.body ?? '{}'))
+
+// The pantry, as the API answers and changes it. What's put back is keyed
+// as it was, as Undo only puts back what was there.
+function pantryAnswer(url: string, init?: RequestInit) {
+  const method = init?.method ?? 'GET'
+  if (refused?.method === method) return json({}, refused.status)
+  if (method === 'DELETE') {
+    const id = Number(url.split('/').at(-1))
+    pantry = pantry.filter(item => item.id !== id)
+    return json({}, 204)
+  }
+  if (method === 'POST') {
+    const { names, seenOn } = body(init)
+    const added = names.map((name: string) => {
+      nextId += 1
+      const key = name === 'Eggs' ? 'egg' : 'olive oil'
+      return { ...stored(nextId, name, key), seenOn }
+    })
+    pantry = [...pantry, ...added]
+    return json({ items: pantry, scope: 'household', added: names }, 201)
+  }
+  return json({ items: pantry, scope: 'household' })
+}
+
+function answer(url: string, init?: RequestInit) {
+  if (url === '/api/household') return json(IN_A_HOUSEHOLD)
+  if (url.startsWith('/api/pantry')) return pantryAnswer(url, init)
+  const { searchParams } = new URL(url, 'http://localhost')
+  const scope = searchParams.get('scope') === 'me' ? 'me' : 'household'
+  return json({ ...lists[scope], scope })
+}
+
+// The changes sent to the pantry, with what each carried
+const changes = () =>
+  jest
+    .mocked(globalThis.fetch)
+    .mock.calls.filter(([, init]) => init?.method)
+    .map(([url, init]) => [init?.method, url, init?.body && body(init)])
+
+const texts = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole('listitem')
+    .map(row => row.textContent)
+
+const toBuyRows = () => texts(screen.getByRole('list', { name: 'To buy' }))
+const atHome = () => screen.getByRole('region', { name: /^At home/ })
+const atHomeRows = () => texts(atHome())
+const buyIt = (name: string) =>
+  screen.getByRole('button', {
+    name: `Buy it: ${name}, move it to To buy and take it out of your pantry`,
+  })
+
+beforeEach(() => {
+  localStorage.clear()
+  resetHouseholdState()
+  forgetPlanScope()
+  jest.mocked(useSession).mockReturnValue({ status: 'authenticated' } as never)
+  lists = {
+    household: stateOf(
+      EGGS,
+      needed(2, 'Olive oil', 'olive oil', '2 tbsp', 'Shakshuka'),
+      RICE,
+    ),
+    me: stateOf(needed(21, 'Olive oil', 'olive oil', '1 tbsp', 'Minestrone')),
+  }
+  pantry = [stored(7, 'Eggs', 'egg'), stored(8, 'Olive oil', 'olive oil')]
+  nextId = 100
+  refused = undefined
+  globalThis.fetch = jest.fn(answer) as never
+})
+
+describe('the pantry on the shopping list', () => {
+  it('leaves off what the pantry has, once for both lists, under At home', async () => {
+    render(<ShoppingListPage />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'At home (2)' }),
+    ).toBeVisible()
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      `/api/pantry?today=${TODAY}`,
+      expect.anything(),
+    )
+    expect(toBuyRows()).toEqual(['Rice, 1 cupPilaf'])
+    expect(atHomeRows()).toEqual([
+      'Eggs, 3ShakshukaBuy it',
+      'Olive oil, 2 tbsp, Just you: 1 tbspShakshuka, MinestroneBuy it',
+    ])
+    // Only what's to buy is counted
+    expect(screen.getByText('0 of 1 checked off')).toBeVisible()
+    expect(
+      screen.getByText('2 things are left off because they’re in your pantry.'),
+    ).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Check them' })).toHaveAttribute(
+      'href',
+      `#${atHome().id}`,
+    )
+    expect(screen.getByRole('link', { name: 'Your pantry' })).toHaveAttribute(
+      'href',
+      '/pantry',
+    )
+  })
+
+  it('moves what Buy it takes out of the pantry to To buy, and Undo puts it back as it was', async () => {
+    const user = userEvent.setup()
+    render(<ShoppingListPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: /^Buy it: Eggs,/ }),
+    )
+
+    // Moved straight away, with focus on the next row's Buy it
+    expect(toBuyRows()).toEqual(['Eggs, 3Shakshuka', 'Rice, 1 cupPilaf'])
+    expect(atHomeRows()).toHaveLength(1)
+    expect(buyIt('Olive oil')).toHaveFocus()
+    expect(
+      await screen.findByText('Eggs is on To buy and out of your pantry.'),
+    ).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'At home (2)' }),
+    ).toBeVisible()
+    expect(buyIt('Eggs')).toHaveFocus()
+    expect(toBuyRows()).toEqual(['Rice, 1 cupPilaf'])
+    expect(changes()).toEqual([
+      ['DELETE', '/api/pantry/items/7', undefined],
+      ['POST', '/api/pantry/items', { names: ['Eggs'], seenOn: SEEN }],
+    ])
+  })
+
+  it('keeps out what Buy it takes out while Undo is being saved', async () => {
+    let answerUndo: VoidFunction | undefined
+    globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return answer(url, init)
+      // The pantry as Undo left it, before Olive oil is taken out
+      const putBack = answer(url, init)
+      return new Promise(resolve => {
+        answerUndo = () => resolve(putBack)
+      })
+    }) as never
+    const user = userEvent.setup()
+    render(<ShoppingListPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: /^Buy it: Eggs,/ }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await user.click(buyIt('Olive oil'))
+    await act(async () => answerUndo?.())
+
+    expect(atHomeRows()).toEqual(['Eggs, 3ShakshukaBuy it'])
+    expect(toBuyRows()).toEqual([
+      'Olive oil, 2 tbspShakshuka',
+      'Olive oil, 1 tbsp, Just youMinestrone',
+      'Rice, 1 cupPilaf',
+    ])
+  })
+
+  it('says when everything’s in the pantry, and moves focus to the line on To buy once the last is bought', async () => {
+    lists = { household: stateOf(EGGS), me: stateOf() }
+    const user = userEvent.setup()
+    render(<ShoppingListPage />)
+
+    expect(
+      await screen.findByText('Everything this list needs is in your pantry.'),
+    ).toBeVisible()
+    await user.click(buyIt('Eggs'))
+
+    expect(screen.getByRole('checkbox', { name: /^Eggs/ })).toHaveFocus()
+    expect(screen.queryByRole('region', { name: /^At home/ })).toBeNull()
+    expect(
+      screen.queryByText('Everything this list needs is in your pantry.'),
+    ).toBeNull()
+  })
+
+  it.each([
+    ['when it can’t be saved', true, 'That couldn’t be saved. Try again.'],
+    [
+      'offline, where the list can still have it',
+      false,
+      'You’re offline. Try again once you’re connected. You can still add it to the list above.',
+    ],
+  ])(
+    'puts what Buy it took out back, saying why, %s',
+    async (_, online, said) => {
+      const user = userEvent.setup()
+      render(<ShoppingListPage />)
+      await screen.findByRole('heading', { name: 'At home (2)' })
+      refused = { method: 'DELETE', status: 500 }
+      jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+
+      try {
+        await user.click(buyIt('Eggs'))
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(said)
+        expect(atHomeRows()).toHaveLength(2)
+        expect(toBuyRows()).toEqual(['Rice, 1 cupPilaf'])
+        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+      } finally {
+        jest.restoreAllMocks()
+      }
+    },
+  )
+
+  it('leaves nothing off when the pantry can’t be loaded, saying so', async () => {
+    refused = { method: 'GET', status: 500 }
+    render(<ShoppingListPage />)
+
+    expect(
+      await screen.findByText(
+        'Your pantry couldn’t be loaded, so nothing is left off.',
+      ),
+    ).toBeVisible()
+    expect(toBuyRows()).toEqual([
+      'Eggs, 3Shakshuka',
+      'Olive oil, 2 tbspShakshuka',
+      'Olive oil, 1 tbsp, Just youMinestrone',
+      'Rice, 1 cupPilaf',
+    ])
+    expect(screen.queryByRole('region', { name: /^At home/ })).toBeNull()
+  })
+})

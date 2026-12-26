@@ -25,6 +25,8 @@ model User {
   plannedMeals PlannedMeal[]
   aiPageReads  AiPageRead[]
   shoppingList ShoppingList?
+  // Their own pantry, which they use while they're in no household
+  pantryItems  PantryItem[]
   recipeDrafts RecipeDraft[]
   recipeImages RecipeImage[]
   household    HouseholdMember?
@@ -326,6 +328,24 @@ model ShoppingListItem {
   @@index([listId])
 }
 
+// Something a household, or a person out of one, has at home, by name, so
+// the shopping list leaves it off. Exactly one of userId and householdId is
+// set, as the migration checks.
+model PantryItem {
+  id          Int        @id @default(autoincrement())
+  userId      Int?
+  user        User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  householdId Int?
+  household   Household? @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  name        String
+  // The browser's day when someone last said it's here
+  seenOn      DateTime   @db.Date
+  createdAt   DateTime   @default(now())
+
+  @@index([userId])
+  @@index([householdId])
+}
+
 // The people someone cooks and shops with. Only its members see anything
 // about it. It goes when its last member leaves, with its invitations.
 model Household {
@@ -338,6 +358,8 @@ model Household {
   // The household's own meal plan and shopping list, beside each member's
   plannedMeals PlannedMeal[]
   shoppingList ShoppingList?
+  // What it has at home, which its members share
+  pantryItems  PantryItem[]
   planNotices  PlanNotice[]
   createdAt    DateTime              @default(now())
   updatedAt    DateTime              @updatedAt

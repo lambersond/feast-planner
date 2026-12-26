@@ -1,5 +1,6 @@
 import { FAILED } from './constants'
 import { planScopeOf } from '@/utils/meal-plan-api'
+import { fetchPantry } from '@/utils/pantry-api'
 import { sendChange } from '@/utils/shopping-list-outbox/send'
 import { sendAs } from '@/utils/shopping-list-outbox/utils'
 import type { PlanShoppingList, SavedList, ShownLists } from './types'
@@ -83,14 +84,12 @@ async function openLoaded(
   return opened(loaded.value, from, onMade)
 }
 
-/**
- * The household's list and the person's own, from `from` on, loaded
- * together and each opened as the first visit does. The household's comes
- * back as their own when they're in none, so that's the one list. When one
- * can't be loaded or made, the other shows, saying which couldn't; when
- * neither can, it fails. `onMade` is told when one was made.
- */
-export async function openShoppingLists(
+// The household's list and the person's own, from `from` on, loaded
+// together and each opened as the first visit does. The household's comes
+// back as their own when they're in none, so that's the one list. When one
+// can't be loaded or made, the other shows, saying which couldn't; when
+// neither can, it fails. `onMade` is told when one was made.
+async function openLists(
   from: string,
   onMade?: VoidFunction,
 ): Promise<ShownLists> {
@@ -113,6 +112,32 @@ export async function openShoppingLists(
   return mine.status === 'fulfilled'
     ? { household: shared.value, me: mine.value }
     : { household: shared.value, failed: 'me' }
+}
+
+// The pantry the lists leave things off for, or that it couldn't be loaded
+const loadPantry = (
+  today: string,
+): Promise<Pick<ShownLists, 'pantry' | 'pantryFailed'>> =>
+  fetchPantry(today).then(
+    pantry => ({ pantry }),
+    () => ({ pantryFailed: true }),
+  )
+
+/**
+ * The household's list and the person's own, from `from` on, as
+ * `openLists` has them, with the pantry they leave things off for, loaded
+ * at the same time, so they load again together. When the pantry can't be
+ * loaded, the lists still show, saying it couldn't.
+ */
+export async function openShoppingLists(
+  from: string,
+  onMade?: VoidFunction,
+): Promise<ShownLists> {
+  const [lists, pantry] = await Promise.all([
+    openLists(from, onMade),
+    loadPantry(from),
+  ])
+  return { ...lists, ...pantry }
 }
 
 /**

@@ -34,15 +34,16 @@ export function readMessage(
 }
 
 // The data the pages kept for offline use show: the person's recipes, their
-// plan, with what was had and cooked, the shopping list, the household, and
-// who's signed in. Nothing else of the API is kept, such as imports, shares
-// or notifications.
+// plan, with what was had and cooked, the shopping list, the pantry it
+// leaves things off for, the household, and who's signed in. Nothing else
+// of the API is kept, such as imports, shares or notifications.
 const DATA_PATHS = new Set([
   '/api/user',
   '/api/meal-plan',
   '/api/meal-plan/history',
   '/api/meal-plan/cooked',
   '/api/shopping-list',
+  '/api/pantry',
   '/api/household',
   '/api/auth/session',
 ])
@@ -74,9 +75,9 @@ export const isPhoto = (url: URL) => url.pathname === '/_next/image'
 export const isAppCode = (url: URL) => url.pathname.startsWith('/_next/static/')
 
 /**
- * The address data is kept under. The app asks for the plan, what was had
- * and the shopping list as of the day it's asked on, which moves on, so
- * those are kept without the day: offline on a later day still finds the
+ * The address data is kept under. The app asks for the plan, what was had,
+ * the shopping list and the pantry as of the day it's asked on, which moves
+ * on, so those are kept without the day: offline on a later day still finds the
  * last copy of the same plan's. So are this week's days before today, up
  * to yesterday, by the week's first day. The plan's other days, and the
  * meals cooked before the latest, are kept by their days, as they're those
@@ -95,7 +96,8 @@ export function dataCacheKey(address: string, today: string) {
       else if (query.get('to') === addDays(today, -1)) forgetDays('to')
       break
     }
-    case '/api/meal-plan/history': {
+    case '/api/meal-plan/history':
+    case '/api/pantry': {
       forgetDays('today')
       break
     }

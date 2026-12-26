@@ -187,7 +187,7 @@ describe('components/privacy', () => {
 
     const keeps = section('What Feast Planner keeps')
     expect(keeps.getByText(/^Your household,/).closest('li')).toHaveTextContent(
-      'its name, who’s in it and who owns it, and the invitations it has sent, with the email address, who sent it and when; and its meal plan, the meals it’s cooked and its shopping list.',
+      'its name, who’s in it and who owns it, and the invitations it has sent, with the email address, who sent it and when; and its meal plan, the meals it’s cooked, its shopping list and its pantry.',
     )
     expect(
       keeps.getByText(/^When you sent each invitation,/).closest('li'),
@@ -596,7 +596,7 @@ describe('components/privacy', () => {
         /^So you can use Feast Planner offline/,
       ),
     ).toHaveTextContent(
-      'So you can use Feast Planner offline, it also keeps copies of what you see on your device: your account’s details, such as your name and email address, your recipes, your meal plan, your shopping list, your household’s details and the photos you’ve seen, and the recipes planned for the week ahead, with their photos, even those you haven’t opened. Changes to your shopping list made offline are kept there too, until they’re sent. They stay on that device. Signing out deletes them, and someone else who signs in on the device never sees them, as they’re deleted first.',
+      'So you can use Feast Planner offline, it also keeps copies of what you see on your device: your account’s details, such as your name and email address, your recipes, your meal plan, your shopping list, your pantry, your household’s details and the photos you’ve seen, and the recipes planned for the week ahead, with their photos, even those you haven’t opened. Changes to your shopping list made offline are kept there too, until they’re sent. They stay on that device. Signing out deletes them, and someone else who signs in on the device never sees them, as they’re deleted first.',
     )
     expect(
       section('Changes').getByText(/began to keep copies of what you see/),
@@ -605,10 +605,9 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, that nothing goes to any AI when writing a recipe with your own assistant', () => {
+  it('says that nothing goes to any AI when writing a recipe with your own assistant, and when that began', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('December 16, 2026')
     const assistant = section('Writing recipes with your own AI assistant')
     expect(
       assistant.getByText(
@@ -626,7 +625,37 @@ describe('components/privacy', () => {
     expect(
       section('Changes').getByText(/writing recipes with your own AI/),
     ).toHaveTextContent(
-      `On ${POLICY_DATE}, this page began to cover writing recipes with your own AI assistant.`,
+      'On December 16, 2026, this page began to cover writing recipes with your own AI assistant.',
+    )
+  })
+
+  it('says, on the day it changed, what the pantry keeps, whose it is in a household, and when it’s deleted', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('December 26, 2026')
+    expect(
+      section('What Feast Planner keeps')
+        .getByText(/^What you add\./)
+        .closest('li'),
+    ).toHaveTextContent(
+      'and your pantry: the names of the things you add, and the day someone last said they had each.',
+    )
+    expect(
+      section('Households').getByText(/its pantry is the one you use/),
+    ).toHaveTextContent(
+      'While you’re in a household, its pantry is the one you use. When you make a household, or join one whose pantry is empty, your pantry moves into it and stays with the household if you leave. Otherwise your own pantry is kept, and used again if you leave.',
+    )
+    const deleting = section('Keeping and deleting')
+    expect(deleting.getByText(/^What you add is kept/)).toHaveTextContent(
+      'Things in your pantry are kept until you or someone in your household takes them out.',
+    )
+    expect(deleting.getByText(/Leaving a household/)).toHaveTextContent(
+      'A household’s pantry is deleted with the household.',
+    )
+    expect(
+      section('Changes').getByText(/began to keep a pantry/),
+    ).toHaveTextContent(
+      'On December 26, 2026, Feast Planner began to keep a pantry for you, or for your household while you’re in one: the names of the things you have at home, and the day someone last said they had each.',
     )
   })
 

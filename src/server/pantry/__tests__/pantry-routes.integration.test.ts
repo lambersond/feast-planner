@@ -1,0 +1,89 @@
+/** @jest-environment node */
+import { mockDeep, mockReset } from 'jest-mock-extended'
+import { NextRequest } from 'next/server'
+import { getToken } from 'next-auth/jwt'
+import { POST } from '@/app/api/pantry/items/route'
+import { GET } from '@/app/api/pantry/route'
+import prismaClient from '@/lib/prisma'
+import type { PrismaClient } from '@prisma/client'
+
+jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
+jest.mock('@/lib/prisma', () => ({
+  __esModule: true,
+  default: mockDeep<PrismaClient>(),
+}))
+
+const prisma = prismaClient as unknown as ReturnType<
+  typeof mockDeep<PrismaClient>
+>
+
+const ALEX = 7
+const HOUSEHOLD = 40
+const day = (date: string) => new Date(`${date}T00:00:00.000Z`)
+
+type Row = { id: number; name: string; seenOn: Date }
+
+// Alex's household's pantry, as the database keeps it. How names are
+// keyed and merged, and the pantry sorted, is tested with the service.
+let rows: Row[]
+
+beforeEach(() => {
+  mockReset(prisma)
+  jest.mocked(getToken).mockResolvedValue({ id: ALEX } as never)
+  prisma.householdMember.findUnique.mockResolvedValue({
+    householdId: HOUSEHOLD,
+  } as never)
+  prisma.$transaction.mockImplementation((async (
+    change: (tx: typeof prisma) => unknown,
+  ) => change(prisma)) as never)
+  rows = [{ id: 1, name: 'Rice', seenOn: day('2026-12-01') }]
+  prisma.pantryItem.findMany.mockImplementation((async () =>
+    rows.map(row => ({ ...row }))) as never)
+  prisma.pantryItem.createMany.mockImplementation((async ({
+    data,
+  }: {
+    data: { name: string; seenOn: Date }[]
+  }) => {
+    for (const { name, seenOn } of data) {
+      rows.push({ id: rows.length + 1, name, seenOn })
+    }
+    return { count: data.length }
+  }) as never)
+})
+
+describe('pantry routes', () => {
+  it('reads the household’s pantry, each thing with the key the list matches it by', async () => {
+    const response = await GET(
+      new NextRequest('http://localhost/api/pantry?today=2026-12-26'),
+      {},
+    )
+
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({
+      items: [{ id: 1, name: 'Rice', key: 'rice', seenOn: '2026-12-01' }],
+      scope: 'household',
+    })
+  })
+
+  it('adds to it, saying what was added', async () => {
+    const response = await POST(
+      new NextRequest('http://localhost/api/pantry/items', {
+        method: 'POST',
+        body: JSON.stringify({ names: ['Salt'], seenOn: '2026-12-26' }),
+        headers: { 'sec-fetch-site': 'same-origin' },
+      }),
+      {},
+    )
+
+    expect(response.status).toBe(201)
+    await expect(response.json()).resolves.toEqual({
+      items: [
+        { id: 1, name: 'Rice', key: 'rice', seenOn: '2026-12-01' },
+        { id: 2, name: 'Salt', key: 'salt', seenOn: '2026-12-26' },
+      ],
+      added: ['Salt'],
+      already: [],
+      scope: 'household',
+    })
+  })
+})

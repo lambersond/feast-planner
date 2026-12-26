@@ -65,8 +65,10 @@ export function PrivacyPolicy() {
             from a site, who shared each one that’s a copy someone shared with
             you, and the photos you add to them; the recipes you save; drafts of
             recipes the extension added that are missing something; your meal
-            plan and the meals you’ve cooked; and your shopping list, with the
-            things you add to it and what you’ve checked off.
+            plan and the meals you’ve cooked; your shopping list, with the
+            things you add to it and what you’ve checked off; and your pantry:
+            the names of the things you add, and the day someone last said they
+            had each.
           </li>
           <li>
             <b>The recipe pages you send with the extension or the bookmark:</b>{' '}
@@ -96,7 +98,7 @@ export function PrivacyPolicy() {
             <b>Your household,</b> if you make or join one: its name, who’s in
             it and who owns it, and the invitations it has sent, with the email
             address, who sent it and when; and its meal plan, the meals it’s
-            cooked and its shopping list.
+            cooked, its shopping list and its pantry.
           </li>
           <li>
             <b>Notices about your household’s meal plan,</b> when another member
@@ -403,6 +405,12 @@ export function PrivacyPolicy() {
             cooked meals and shopping list stay yours: nobody else sees them.
           </li>
           <li>
+            While you’re in a household, its pantry is the one you use. When you
+            make a household, or join one whose pantry is empty, your pantry
+            moves into it and stays with the household if you leave. Otherwise
+            your own pantry is kept, and used again if you leave.
+          </li>
+          <li>
             When you leave a household, or are taken out of it, your recipes go
             with you. The household stops seeing them, and upcoming meals made
             with them come off its plan, while the meals it’s cooked with them
@@ -544,12 +552,12 @@ export function PrivacyPolicy() {
           So you can use Feast Planner offline, it also keeps copies of what you
           see on your device: your account’s details, such as your name and
           email address, your recipes, your meal plan, your shopping list, your
-          household’s details and the photos you’ve seen, and the recipes
-          planned for the week ahead, with their photos, even those you haven’t
-          opened. Changes to your shopping list made offline are kept there too,
-          until they’re sent. They stay on that device. Signing out deletes
-          them, and someone else who signs in on the device never sees them, as
-          they’re deleted first.
+          pantry, your household’s details and the photos you’ve seen, and the
+          recipes planned for the week ahead, with their photos, even those you
+          haven’t opened. Changes to your shopping list made offline are kept
+          there too, until they’re sent. They stay on that device. Signing out
+          deletes them, and someone else who signs in on the device never sees
+          them, as they’re deleted first.
         </p>
         <p>
           Installing Feast Planner as an app is done by your browser, and sends
@@ -606,10 +614,11 @@ export function PrivacyPolicy() {
           ingredients and steps, and takes it off every plan it’s on, your
           household’s included. Things you add to your shopping list are kept
           until you remove them, or, once checked off, until your next shop.
-          Removing or replacing a recipe’s photo, or deleting the recipe,
-          deletes the photo within two days, and usually straight away. To
-          delete your account and everything in it, including your photos, email{' '}
-          <Email />.
+          Things in your pantry are kept until you or someone in your household
+          takes them out. Removing or replacing a recipe’s photo, or deleting
+          the recipe, deletes the photo within two days, and usually straight
+          away. To delete your account and everything in it, including your
+          photos, email <Email />.
         </p>
         <p>
           Notices about your household’s meal plan are kept for you: your newest
@@ -622,7 +631,8 @@ export function PrivacyPolicy() {
         <p>
           Leaving a household takes you out of it, and its owner can take anyone
           else out. When the last person leaves, the household is deleted, with
-          its invitations, meal plan, cooked meals and shopping list.
+          its invitations, meal plan, cooked meals and shopping list. A
+          household’s pantry is deleted with the household.
         </p>
         <p>
           The links you make to share a copy of a recipe are deleted, with the
@@ -715,7 +725,13 @@ export function PrivacyPolicy() {
           list made offline once you’re connected again.
         </p>
         <p>
-          {`On ${POLICY_DATE}, this page began to cover writing recipes with your own AI assistant.`}
+          On December 16, 2026, this page began to cover writing recipes with
+          your own AI assistant.
+        </p>
+        <p>
+          On December 26, 2026, Feast Planner began to keep a pantry for you, or
+          for your household while you’re in one: the names of the things you
+          have at home, and the day someone last said they had each.
         </p>
       </Section>
 

@@ -1,16 +1,7 @@
 import { SHOPPING_ITEM_LIMITS as LIMITS } from '@/constants'
+import { thingsPhrase } from '@/utils/item-names'
 import { tidyItemName } from '@/utils/shopping-item-name'
 import type { ShoppingList, ShoppingListItem } from '@/schemas/types'
-
-// Past a few, how many reads better than every name
-const FEW = 3
-
-// Such as "Milk, Eggs and Bread", or "4 things"
-function thingsPhrase(names: string[]) {
-  if (names.length > FEW) return `${names.length} things`
-  if (names.length === 1) return names[0]
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
-}
 
 const sameName = (a: string, b: string) =>
   a.toLocaleLowerCase('en') === b.toLocaleLowerCase('en')
