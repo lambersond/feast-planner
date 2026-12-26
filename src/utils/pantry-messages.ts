@@ -1,7 +1,15 @@
 import { thingsPhrase } from './item-names'
 import { listOf } from './list-of'
-import { dateLabel, daysBetween, shortWeekday } from './meal-schedule'
-import type { PantryUse } from '@/schemas/types'
+import {
+  dateLabel,
+  dayName,
+  daysBetween,
+  fromDateKey,
+  shortDate,
+  shortWeekday,
+} from './meal-schedule'
+import { expiryState, storedDay } from './pantry-items'
+import type { PantryItem, PantryUse } from '@/schemas/types'
 
 // What's said of changes to the pantry, on the pantry page and on the
 // shopping list after a shop, so both say it alike
@@ -69,3 +77,64 @@ const dayHad = (day: string, today: string) =>
  */
 export const usesPhrase = (uses: PantryUse[], today: string) =>
   listOf(uses.map(({ title, day }) => `${title} on ${dayHad(day, today)}`))
+
+// How many days either side of today a day is named without its year.
+// About six months, so no two days that near share a month and day.
+const NO_YEAR_DAYS = 182
+
+// A day as "Jan 3", or "Jan 3, 2028" when it's further from `today`
+function onDay(day: string, today: string) {
+  return Math.abs(daysBetween(today, day)) <= NO_YEAR_DAYS
+    ? shortDate(day)
+    : `${shortDate(day)}, ${day.slice(0, 4)}`
+}
+
+// "Stored today", "Stored yesterday" or "Stored on Dec 20"
+function storedText(day: string, today: string) {
+  const daysAgo = daysBetween(day, today)
+  if (daysAgo === 0) return 'Stored today'
+  if (daysAgo === 1) return 'Stored yesterday'
+  return `Stored on ${onDay(day, today)}`
+}
+
+// "Expires today", "Expires tomorrow" or "Expires on Monday", when it's
+// soon to expire
+function soonText(day: string, today: string) {
+  const daysOff = daysBetween(today, day)
+  if (daysOff === 0) return 'Expires today'
+  if (daysOff === 1) return 'Expires tomorrow'
+  return `Expires on ${dayName(day, fromDateKey(today))}`
+}
+
+// "Expired yesterday" or "Expired on Dec 24", once it has
+const expiredText = (day: string, today: string) =>
+  daysBetween(day, today) === 1
+    ? 'Expired yesterday'
+    : `Expired on ${onDay(day, today)}`
+
+/**
+ * When something expires, on `today`: "Expires on Jan 3" when it's further
+ * off, as "Expires tomorrow" when it's soon to, or as "Expired yesterday"
+ * or "Expired on Dec 24" once it has, for the pantry and the shopping list
+ * to say alike.
+ */
+export function expiryPhrase(expiresOn: string, today: string) {
+  const state = expiryState(expiresOn, today)
+  if (state === 'past') return expiredText(expiresOn, today)
+  if (state === 'soon') return soonText(expiresOn, today)
+  return `Expires on ${onDay(expiresOn, today)}`
+}
+
+/**
+ * The one date a pantry row shows: when it expires, if it has an expiry
+ * date (expiryPhrase), or else when it was stored, as "Stored today" or
+ * "Stored on Dec 20". Nothing when the day it was stored isn't known.
+ */
+export function datesLine(
+  item: Pick<PantryItem, 'storedOn' | 'expiresOn'>,
+  today: string,
+) {
+  if (!item.storedOn) return ''
+  if (item.expiresOn) return expiryPhrase(item.expiresOn, today)
+  return storedText(storedDay(item, today), today)
+}

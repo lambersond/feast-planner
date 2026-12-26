@@ -1,9 +1,17 @@
-import { EllipsisVertical, Pin, PinOff } from 'lucide-react'
+import { CalendarDays, EllipsisVertical, Pin, PinOff } from 'lucide-react'
 import { Menu, Popover, usePopover } from '@/components/common'
 import type { PantryRowMenuProps } from './types'
 
-function RowActions({ item, onAlways }: Readonly<PantryRowMenuProps>) {
+function RowActions({ item, onAlways, onDates }: Readonly<PantryRowMenuProps>) {
   const { setOpen } = usePopover()
+
+  // The panel waits for the menu to close and give focus back to its
+  // button, so it takes focus from there, and gives it back there when it
+  // closes
+  const editDates = () => {
+    setOpen(false)
+    setTimeout(() => onDates(item))
+  }
 
   // The menu closes first, and focus goes back to its button, as the row
   // stays
@@ -16,6 +24,12 @@ function RowActions({ item, onAlways }: Readonly<PantryRowMenuProps>) {
   return (
     <Menu
       options={[
+        {
+          label: 'Edit dates',
+          icon: <CalendarDays className='size-4' />,
+          onClick: editDates,
+          className: 'min-h-11',
+        },
         item.always
           ? {
               label: 'Turn off Always have',
@@ -35,9 +49,10 @@ function RowActions({ item, onAlways }: Readonly<PantryRowMenuProps>) {
 }
 
 /**
- * A pantry row's More menu: Always have, for salt, oil and the like, so
- * meals don't flag them, and turning it off again. Its button is as big as
- * a finger needs each way.
+ * A pantry row's More menu: Edit dates, for the day it was stored and the
+ * day it expires; and Always have, for salt, oil and the like, so meals
+ * don't flag them, and turning it off again. Its button is as big as a
+ * finger needs each way.
  */
 export function PantryRowMenu(props: Readonly<PantryRowMenuProps>) {
   return (

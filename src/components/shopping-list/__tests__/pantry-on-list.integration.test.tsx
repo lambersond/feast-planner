@@ -18,6 +18,7 @@ jest.mock('next/navigation', () => ({ redirect: jest.fn() }))
 
 const TODAY = toDateKey(new Date())
 const TOMORROW = addDays(TODAY, 1)
+const YESTERDAY = addDays(TODAY, -1)
 // The day something in the pantry was last said to be there
 const SEEN = '2026-12-01'
 
@@ -171,7 +172,11 @@ beforeEach(() => {
 })
 
 describe('the pantry on the shopping list', () => {
-  it('leaves off what the pantry has, once for both lists, under At home', async () => {
+  it('leaves off what the pantry has, once for both lists, under At home, what’s past its expiry date first, saying so', async () => {
+    pantry = [
+      stored(7, 'Eggs', 'egg'),
+      { ...stored(8, 'Olive oil', 'olive oil'), expiresOn: YESTERDAY },
+    ]
     render(<ShoppingListPage />)
 
     expect(
@@ -183,8 +188,8 @@ describe('the pantry on the shopping list', () => {
     )
     expect(toBuyRows()).toEqual(['Rice, 1 cupPilaf'])
     expect(atHomeRows()).toEqual([
+      'Olive oil, 2 tbsp, Just you: 1 tbspShakshuka, MinestroneExpired yesterdayBuy it',
       'Eggs, 3ShakshukaBuy it',
-      'Olive oil, 2 tbsp, Just you: 1 tbspShakshuka, MinestroneBuy it',
     ])
     // Only what's to buy is counted
     expect(screen.getByText('0 of 1 checked off')).toBeVisible()
@@ -202,8 +207,10 @@ describe('the pantry on the shopping list', () => {
   })
 
   it('moves what Buy it takes out of the pantry to To buy, and Undo puts it back as it was', async () => {
+    // An expiry date well off, so the rows keep their order
+    const expiresOn = addDays(TODAY, 30)
     pantry = [
-      { ...stored(7, 'Eggs', 'egg'), always: true },
+      { ...stored(7, 'Eggs', 'egg'), always: true, storedOn: SEEN, expiresOn },
       {
         ...stored(8, 'Olive oil', 'olive oil'),
         usedIn: [{ title: 'Minestrone', day: addDays(TODAY, -1) }],
@@ -242,7 +249,13 @@ describe('the pantry on the shopping list', () => {
       [
         'POST',
         '/api/pantry/items',
-        { names: ['Eggs'], seenOn: SEEN, always: true },
+        {
+          names: ['Eggs'],
+          seenOn: SEEN,
+          always: true,
+          storedOn: SEEN,
+          expiresOn,
+        },
       ],
     ])
   })

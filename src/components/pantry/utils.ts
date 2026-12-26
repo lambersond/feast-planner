@@ -2,7 +2,12 @@ import { PANTRY_LIMITS } from '@/constants'
 import { backInPantry, byName } from '@/utils/pantry-items'
 import type { TickRow } from '@/components/common'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { Household, PantryItem, ReceiptItem } from '@/schemas/types'
+import type {
+  Household,
+  PantryDates,
+  PantryItem,
+  ReceiptItem,
+} from '@/schemas/types'
 import type { PantryItemsChange } from '@/utils/types'
 
 // The note on a row of a receipt's review that AI wasn't sure of
@@ -52,6 +57,17 @@ export const alwaysAs =
       item.id === id
         ? { ...item, always, usedIn: always ? undefined : item.usedIn }
         : item,
+    )
+
+/**
+ * Gives something all its dates, as set: with no expiry date when `dates`
+ * has none.
+ */
+export const datesAs =
+  (id: number, { storedOn, expiresOn }: PantryDates): PantryItemsChange =>
+  items =>
+    items.map(item =>
+      item.id === id ? { ...item, storedOn, expiresOn } : item,
     )
 
 /**

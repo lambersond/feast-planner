@@ -1,13 +1,22 @@
 import { z } from 'zod'
 import { dateKeySchema } from './meal-plan-schema'
 import { photosSchema } from './photo-schema'
-import { MAX_ID, PANTRY_LIMITS as LIMITS } from '@/constants'
+import { DAY_RANGE, MAX_ID, PANTRY_LIMITS as LIMITS } from '@/constants'
+
+/**
+ * A whole day the app takes, such as the day something expires on, which
+ * can be years ahead. A date alone takes the year 0001.
+ */
+export const appDaySchema = dateKeySchema.refine(
+  day => day >= DAY_RANGE.first && day <= DAY_RANGE.last,
+)
 
 /**
  * Things to add to the pantry, as people write them, and `seenOn`, the day
  * someone said they have them: today for the browser, or on Undo the day
- * the item put back had. `always` is for Undo too, to put back something
- * that was always here as it was.
+ * the item put back had. `always`, `storedOn` and `expiresOn` are for Undo
+ * too, to put back what it takes back as it was. They're kept only for new
+ * things.
  */
 export const addPantryItemsSchema = z.object({
   names: z
@@ -16,6 +25,8 @@ export const addPantryItemsSchema = z.object({
     .max(LIMITS.perAdd),
   seenOn: dateKeySchema,
   always: z.boolean().optional(),
+  storedOn: dateKeySchema.optional(),
+  expiresOn: appDaySchema.optional(),
 })
 
 /**
@@ -27,8 +38,22 @@ export const stillHaveSchema = z.object({
   today: dateKeySchema,
 })
 
-/** Whether something in the pantry is always here, as salt is. */
-export const pantryItemSchema = z.object({ always: z.boolean() })
+// All of something's dates in the pantry: the day it was stored, and the
+// day it expires. No `expiresOn` means it has none, so the browser never
+// sends null
+const pantryDatesSchema = z.object({
+  storedOn: dateKeySchema,
+  expiresOn: appDaySchema.optional(),
+})
+
+/**
+ * A change to something in the pantry: whether it's always here, as salt
+ * is, or its dates.
+ */
+export const pantryItemSchema = z.union([
+  z.object({ always: z.boolean() }),
+  pantryDatesSchema,
+])
 
 /**
  * Photos of a shop receipt for AI to read, top to bottom, with the same

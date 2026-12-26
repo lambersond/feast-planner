@@ -3,6 +3,7 @@ import { generateText } from 'ai'
 import { mockDeep, mockReset } from 'jest-mock-extended'
 import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
+import { PATCH as changeItem } from '@/app/api/pantry/items/[id]/route'
 import { POST } from '@/app/api/pantry/items/route'
 import { POST as readReceipt } from '@/app/api/pantry/receipt/route'
 import { GET } from '@/app/api/pantry/route'
@@ -28,7 +29,13 @@ const ALEX = 7
 const HOUSEHOLD = 40
 const day = (date: string) => new Date(`${date}T00:00:00.000Z`)
 
-type Row = { id: number; name: string; seenOn: Date; always: boolean }
+type Row = {
+  id: number
+  name: string
+  seenOn: Date
+  always: boolean
+  storedOn: Date
+}
 
 // Alex's household's pantry, as the database keeps it. How names are
 // keyed and merged, and the pantry sorted, is tested with the service.
@@ -43,16 +50,24 @@ beforeEach(() => {
   prisma.$transaction.mockImplementation((async (
     change: (tx: typeof prisma) => unknown,
   ) => change(prisma)) as never)
-  rows = [{ id: 1, name: 'Rice', seenOn: day('2026-12-01'), always: false }]
+  rows = [
+    {
+      id: 1,
+      name: 'Rice',
+      seenOn: day('2026-12-01'),
+      always: false,
+      storedOn: day('2026-11-30'),
+    },
+  ]
   prisma.pantryItem.findMany.mockImplementation((async () =>
     rows.map(row => ({ ...row }))) as never)
   prisma.pantryItem.createMany.mockImplementation((async ({
     data,
   }: {
-    data: { name: string; seenOn: Date; always: boolean }[]
+    data: Omit<Row, 'id'>[]
   }) => {
-    for (const { name, seenOn, always } of data) {
-      rows.push({ id: rows.length + 1, name, seenOn, always })
+    for (const { name, seenOn, always, storedOn } of data) {
+      rows.push({ id: rows.length + 1, name, seenOn, always, storedOn })
     }
     return { count: data.length }
   }) as never)
@@ -79,6 +94,7 @@ describe('pantry routes', () => {
           key: 'rice',
           seenOn: '2026-12-01',
           always: false,
+          storedOn: '2026-11-30',
         },
       ],
       scope: 'household',
@@ -132,6 +148,7 @@ describe('pantry routes', () => {
           key: 'rice',
           seenOn: '2026-12-01',
           always: false,
+          storedOn: '2026-11-30',
         },
         {
           id: 2,
@@ -139,11 +156,35 @@ describe('pantry routes', () => {
           key: 'salt',
           seenOn: '2026-12-26',
           always: false,
+          storedOn: '2026-12-26',
         },
       ],
       added: ['Salt'],
       already: [],
       scope: 'household',
+    })
+  })
+
+  it('sets the dates of something in it, in one write', async () => {
+    prisma.pantryItem.updateMany.mockResolvedValue({ count: 1 })
+
+    const response = await changeItem(
+      new NextRequest('http://localhost/api/pantry/items/1', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          storedOn: '2026-11-30',
+          expiresOn: '2027-01-03',
+        }),
+        headers: { 'sec-fetch-site': 'same-origin' },
+      }),
+      { params: Promise.resolve({ id: '1' }) },
+    )
+
+    expect(response.status).toBe(204)
+    expect(prisma.pantryItem.updateMany).toHaveBeenCalledTimes(1)
+    expect(prisma.pantryItem.updateMany).toHaveBeenCalledWith({
+      where: { householdId: HOUSEHOLD, id: 1 },
+      data: { storedOn: day('2026-11-30'), expiresOn: day('2027-01-03') },
     })
   })
 

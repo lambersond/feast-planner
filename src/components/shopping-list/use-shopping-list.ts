@@ -78,7 +78,7 @@ export function useShoppingList(grouping: Grouping) {
   // With the changes waiting on the device to sync
   const shown = lists && withWaiting(lists, outbox.waiting)
   const parts = shown ? listParts(shown, inHousehold) : []
-  const atHome = atHomeRows(shown?.pantry, partItems(parts))
+  const atHome = atHomeRows(shown?.pantry, partItems(parts), today)
   const view = listView(parts, grouping, now, atHome)
   const notLoaded =
     current?.status === 'error'

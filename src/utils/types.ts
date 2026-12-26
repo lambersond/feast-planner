@@ -190,3 +190,9 @@ export type SwipeSide = 'before' | 'after'
  * they are by then.
  */
 export type PantryItemsChange = (items: PantryItem[]) => PantryItem[]
+
+/**
+ * How near something in the pantry is to its expiry date: past it, or
+ * soon, within a few days.
+ */
+export type ExpiryState = 'past' | 'soon'

@@ -1,4 +1,9 @@
-import type { PantryAdded, PantryState } from '@/schemas/types'
+import type {
+  PantryAdded,
+  PantryDates,
+  PantryPutBack,
+  PantryState,
+} from '@/schemas/types'
 
 /** What's said when a change to the pantry fails and the API doesn't say why. */
 export const PANTRY_NOT_SAVED = 'That couldn’t be saved. Try again.'
@@ -32,21 +37,24 @@ export async function fetchPantry(today: string): Promise<PantryState> {
 
 /**
  * Adds things to the pantry, as the person named them, seen on the day
- * `seenOn`: today, or on Undo the day the thing put back had, and whether
- * it was always here, as salt is. Returns the pantry, with what was added
+ * `seenOn`: today, or on Undo the day the thing put back had. Undo passes
+ * the thing as `putBack`, to put it back as it was: always here, as salt
+ * is, or not, and with its dates. Returns the pantry, with what was added
  * and what it had already. Without a connection, it rejects, as changing
  * the pantry needs one.
  */
 export async function addToPantry(
   names: string[],
   seenOn: string,
-  always?: boolean,
+  { always, storedOn, expiresOn }: PantryPutBack = {},
 ): Promise<PantryAdded> {
+  // Named one by one, so a whole thing passed sends nothing else
+  const body = { names, seenOn, always, storedOn, expiresOn }
   const response = await fetch('/api/pantry/items', {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ names, seenOn, always }),
+    body: JSON.stringify(body),
   }).catch(() => {})
 
   if (!response?.ok) throw await failure(response, PANTRY_NOT_SAVED)
@@ -92,3 +100,10 @@ export const stillHave = (ids: number[], today: string) =>
  */
 export const setAlways = (id: number, always: boolean) =>
   patchPantry(`/api/pantry/items/${id}`, { always })
+
+/**
+ * Sets the days something in the pantry was stored and expires on, or no
+ * expiry date without `expiresOn`. Named one by one, as for addToPantry.
+ */
+export const setDates = (id: number, { storedOn, expiresOn }: PantryDates) =>
+  patchPantry(`/api/pantry/items/${id}`, { storedOn, expiresOn })

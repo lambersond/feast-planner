@@ -637,9 +637,7 @@ describe('components/privacy', () => {
       section('What Feast Planner keeps')
         .getByText(/^What you add\./)
         .closest('li'),
-    ).toHaveTextContent(
-      'and your pantry: the names of the things you add, and the day someone last said they had each',
-    )
+    ).toHaveTextContent('and your pantry: the names of the things you add')
     expect(
       section('Households').getByText(/its pantry is the one you use/),
     ).toHaveTextContent(
@@ -667,7 +665,7 @@ describe('components/privacy', () => {
         .getByText(/^What you add\./)
         .closest('li'),
     ).toHaveTextContent(
-      'and the day someone last said they had each, and whether you always have it.',
+      'the day someone last said they had each, and whether you always have it.',
     )
     expect(
       section('Changes').getByText(/whether you always have/),
@@ -676,10 +674,27 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, where receipt photos go, what they show, what’s kept, and when AI reads are deleted', () => {
+  it('says, on the day it changed, the days the pantry keeps for each thing', () => {
     render(<PrivacyPolicy />)
 
     expect(POLICY_DATE).toBe('December 26, 2026')
+    expect(
+      section('What Feast Planner keeps')
+        .getByText(/^What you add\./)
+        .closest('li'),
+    ).toHaveTextContent(
+      'and your pantry: the names of the things you add, the day each was stored, the day it expires if someone sets one, the day someone last said they had each, and whether you always have it.',
+    )
+    expect(
+      section('Changes').getByText(/the day each thing in your pantry/),
+    ).toHaveTextContent(
+      'On December 26, 2026, Feast Planner began to keep the day each thing in your pantry was stored, and the day it expires if someone sets one.',
+    )
+  })
+
+  it('says where receipt photos go, what they show, what’s kept, and when AI reads are deleted', () => {
+    render(<PrivacyPolicy />)
+
     const receipts = section('Reading receipts')
     expect(
       receipts.getByText(/^When you add things to your pantry/),
@@ -780,7 +795,6 @@ describe('components/privacy', () => {
   it('says what supporting Feast Planner keeps, that Stripe takes the payments, what deleting does, and when that began', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('December 26, 2026')
     expect(
       section('What Feast Planner keeps')
         .getByText(/^Your support,/)

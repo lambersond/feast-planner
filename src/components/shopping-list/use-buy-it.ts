@@ -125,7 +125,7 @@ export function useBuyIt({
     setBought({ key: row.key, message: boughtMessage(row.name), taken, saved })
   }
 
-  // Puts back what Buy it last took out, with its own day and whether it
+  // Puts back what Buy it last took out, with its own days and whether it
   // was always here, once taking it out is saved, so the two can't arrive
   // the other way round. Its key is the row's, so one thing puts the row
   // back. The meals that used what's shown, and it, still do.
@@ -138,7 +138,7 @@ export function useBuyIt({
       try {
         if ((await bought.saved) && item) {
           const { items } = await countChange(
-            addToPantry([item.name], item.seenOn, item.always),
+            addToPantry([item.name], item.seenOn, item),
           )
           focusNext.current = () => buyItOf(page.current, bought.key)
           setLoaded(shown =>

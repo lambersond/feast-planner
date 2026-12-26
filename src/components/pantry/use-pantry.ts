@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { USED_UP_NAME } from './constants'
-import { alwaysAs, putBack, sharedWith, toCheck } from './utils'
+import { alwaysAs, datesAs, putBack, sharedWith, toCheck } from './utils'
 import { PANTRY_LIMITS } from '@/constants'
 import { useHouseholdState } from '@/hooks/household-state'
 import { usePlanToLoad } from '@/hooks/plan-scope'
@@ -17,6 +17,7 @@ import {
   PANTRY_NOT_SAVED as NOT_SAVED,
   removeFromPantry,
   setAlways as saveAlways,
+  setDates as saveDates,
   stillHave as saveStillHave,
 } from '@/utils/pantry-api'
 import {
@@ -31,6 +32,7 @@ import type {
   LoadedPantry,
   Said,
   SetAlways,
+  SetDates,
   StillHave,
 } from './types'
 import type { PantryAdded, PantryItem } from '@/schemas/types'
@@ -46,8 +48,9 @@ const CATCH_UP_MS = 2000
  * The pantry the person uses, their household's when they're in one, and
  * the changes made to it: adding things, saying what was added, and taking
  * one out, which goes at once and comes back if that can't be saved, with
- * Undo to put it back as it was; and saying things meals used are still
- * here, or always are, which shows at once too. What an add did, and why it
+ * Undo to put it back as it was; saying things meals used are still here,
+ * or always are, which shows at once too; and setting something's dates,
+ * which shows once they're saved. What an add did, and why it
  * couldn't be done, is said apart from what was taken out, with Undo, and
  * why a change to what's there couldn't be made. It loads with the browser's
  * day, and again when the tab comes back into view, as after someone else
@@ -258,8 +261,24 @@ export function usePantry() {
   const setAlways: SetAlways = (id, always) =>
     changeAtOnce([id], alwaysAs(id, always), () => saveAlways(id, always))
 
+  /**
+   * Sets something's dates, shown once they're saved. Answers how it went,
+   * with why it couldn't be done for the dates panel to say, as the panel
+   * keeps the dates picked.
+   */
+  const setDates: SetDates = async (id, dates) => {
+    clearErrors()
+    try {
+      await counted(saveDates(id, dates))
+      changeItems(datesAs(id, dates))
+      return { ok: true }
+    } catch (error_) {
+      return { ok: false, message: errorMessage(error_, NOT_SAVED) }
+    }
+  }
+
   const removed = said?.removed
-  // Puts back what was last taken out, with its own day and whether it was
+  // Puts back what was last taken out, with its own days and whether it was
   // always here, once taking it out is saved, so the two can't arrive the
   // other way round. The meals that used it still do.
   const undo =
@@ -271,7 +290,7 @@ export function usePantry() {
       try {
         if (await removed.saved) {
           const result = await counted(
-            addToPantry([item.name], item.seenOn, item.always),
+            addToPantry([item.name], item.seenOn, item),
           )
           focusAt.current = result.items.findIndex(
             other => other.key === item.key,
@@ -311,5 +330,6 @@ export function usePantry() {
     undo,
     stillHave,
     setAlways,
+    setDates,
   }
 }

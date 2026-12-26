@@ -364,6 +364,14 @@ model PantryItem {
   // Always kept, as salt or oil is, so meals that use it don't ask whether
   // it's still here
   always      Boolean    @default(false)
+  // The browser's day it went into the pantry, which the person can change,
+  // never after their today. Adding it again keeps it, unless its expiry date
+  // had passed: then it starts again that day, with no expiry date. The
+  // default is only for adds from old code while a deploy is under way: new
+  // code always sets it
+  storedOn    DateTime   @default(dbgenerated("CURRENT_DATE")) @db.Date
+  // The day it expires, as the person set it, if they did
+  expiresOn   DateTime?  @db.Date
   createdAt   DateTime   @default(now())
 
   @@index([userId])

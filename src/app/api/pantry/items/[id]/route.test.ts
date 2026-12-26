@@ -8,7 +8,11 @@ import { pantryService } from '@/server/pantry'
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 jest.mock('@/server/household/plan-scope', () => ({ planScopeFor: jest.fn() }))
 jest.mock('@/server/pantry', () => ({
-  pantryService: { removeItem: jest.fn(), setAlways: jest.fn() },
+  pantryService: {
+    removeItem: jest.fn(),
+    setAlways: jest.fn(),
+    setDates: jest.fn(),
+  },
 }))
 
 const service = jest.mocked(pantryService)
@@ -119,17 +123,52 @@ describe('app/api/pantry/items/[id]', () => {
       },
     )
 
-    it('says when it isn’t in the pantry', async () => {
-      service.setAlways.mockResolvedValue(false)
+    it.each([
+      [
+        'with an expiry date',
+        { storedOn: '2026-12-20', expiresOn: '2027-01-03' },
+      ],
+      ['with none', { storedOn: '2026-12-20' }],
+    ])(
+      'sets the dates of something in the pantry the person uses, %s',
+      async (_case, dates) => {
+        service.setDates.mockResolvedValue(true)
 
-      const response = await patch('4', { always: true })
+        const response = await patch('4', dates)
 
-      expect(response.status).toBe(404)
-      await expect(response.json()).resolves.toEqual({
-        error: 'NOT_FOUND',
-        message: 'That isn’t in your pantry anymore.',
+        expect(response.status).toBe(204)
+        expect(service.setDates).toHaveBeenCalledWith(HOME, 4, dates)
+        expect(service.setAlways).not.toHaveBeenCalled()
+      },
+    )
+
+    it('turns away dates stored on a day no browser has yet', async () => {
+      const response = await patch('4', { storedOn: '2099-01-01' })
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({
+        error: 'INVALID_DATE',
       })
+      expect(service.setDates).not.toHaveBeenCalled()
     })
+
+    it.each([
+      ['always here', { always: true }, 'setAlways'],
+      ['dates', { storedOn: '2026-12-20' }, 'setDates'],
+    ] as const)(
+      'says when it isn’t in the pantry, for %s',
+      async (_case, body, change) => {
+        service[change].mockResolvedValue(false)
+
+        const response = await patch('4', body)
+
+        expect(response.status).toBe(404)
+        await expect(response.json()).resolves.toEqual({
+          error: 'NOT_FOUND',
+          message: 'That isn’t in your pantry anymore.',
+        })
+      },
+    )
 
     it('finds nothing for an id that isn’t one', async () => {
       const response = await patch('rice', { always: true })
@@ -148,9 +187,11 @@ describe('app/api/pantry/items/[id]', () => {
       expect(response.status).toBe(400)
       await expect(response.json()).resolves.toEqual({
         error: 'INVALID_ITEM',
-        message: 'Say whether it’s always here.',
+        message:
+          'Say whether it’s always here, or give its dates as YYYY-MM-DD.',
       })
       expect(service.setAlways).not.toHaveBeenCalled()
+      expect(service.setDates).not.toHaveBeenCalled()
     })
 
     it('turns away a change from another site', async () => {

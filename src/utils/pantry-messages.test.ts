@@ -1,4 +1,9 @@
-import { addedMessage, removedMessage, usesPhrase } from './pantry-messages'
+import {
+  addedMessage,
+  datesLine,
+  removedMessage,
+  usesPhrase,
+} from './pantry-messages'
 
 describe('utils/pantry-messages', () => {
   it.each<[string[], string[], string]>([
@@ -63,5 +68,36 @@ describe('utils/pantry-messages', () => {
     [[{ title: 'Pilaf', day: '2026-12-19' }], 'Pilaf on Sat, Dec 19'],
   ])('says the meals %j used it as "%s"', (uses, said) => {
     expect(usesPhrase(uses, '2026-12-26')).toBe(said)
+  })
+
+  // Today is Saturday, December 26, 2026. An expiry date's words are
+  // expiryPhrase's, which the shopping list says too
+  it.each([
+    [{ storedOn: '2026-12-26' }, 'Stored today'],
+    // As from someone a time zone ahead (storedDay)
+    [{ storedOn: '2026-12-27' }, 'Stored today'],
+    [{ storedOn: '2026-12-25' }, 'Stored yesterday'],
+    [{ storedOn: '2026-12-20' }, 'Stored on Dec 20'],
+    [{ storedOn: '2025-12-20' }, 'Stored on Dec 20, 2025'],
+    [{ storedOn: '2026-12-20', expiresOn: '2026-12-26' }, 'Expires today'],
+    [{ storedOn: '2026-12-20', expiresOn: '2026-12-27' }, 'Expires tomorrow'],
+    [{ storedOn: '2026-12-20', expiresOn: '2026-12-28' }, 'Expires on Monday'],
+    [{ storedOn: '2026-12-20', expiresOn: '2026-12-30' }, 'Expires on Dec 30'],
+    // Near enough to need no year, though it's in another
+    [{ storedOn: '2026-12-20', expiresOn: '2027-01-03' }, 'Expires on Jan 3'],
+    [
+      { storedOn: '2026-12-20', expiresOn: '2028-01-03' },
+      'Expires on Jan 3, 2028',
+    ],
+    [{ storedOn: '2026-12-20', expiresOn: '2026-12-25' }, 'Expired yesterday'],
+    [{ storedOn: '2026-12-20', expiresOn: '2026-12-24' }, 'Expired on Dec 24'],
+    [
+      { storedOn: '2025-12-20', expiresOn: '2025-12-24' },
+      'Expired on Dec 24, 2025',
+    ],
+    // From a copy saved before dates came
+    [{}, ''],
+  ])('says the dates of %j as "%s"', (item, said) => {
+    expect(datesLine(item, '2026-12-26')).toBe(said)
   })
 })

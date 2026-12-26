@@ -14,9 +14,9 @@ const NO_KEYS = new Set<string>()
 
 // Adds the names seen `today`, in turns, as the pantry takes only so many
 // at once and a big shop can tick more, each turn once the one before is
-// saved. Adding what's there already only marks it seen, so trying again
-// after a turn fails adds the rest. Gives what was added and what was
-// there already.
+// saved. Adding what's there already marks it seen, and starts it again
+// if its expiry date had passed, so trying again after a turn fails adds
+// the rest. Gives what was added and what was there already.
 async function addInTurns(names: string[], today: string) {
   const added: string[] = []
   const already: string[] = []

@@ -67,8 +67,9 @@ export function PrivacyPolicy() {
             recipes the extension added that are missing something; your meal
             plan and the meals you’ve cooked; your shopping list, with the
             things you add to it and what you’ve checked off; and your pantry:
-            the names of the things you add, and the day someone last said they
-            had each, and whether you always have it.
+            the names of the things you add, the day each was stored, the day it
+            expires if someone sets one, the day someone last said they had
+            each, and whether you always have it.
           </li>
           <li>
             <b>The recipe pages you send with the extension or the bookmark:</b>{' '}
@@ -799,6 +800,10 @@ export function PrivacyPolicy() {
           On December 26, 2026, Feast Planner began to take the payments you
           choose to make to support it, through Stripe, and to keep your
           customer ID at Stripe and the tier you support it at.
+        </p>
+        <p>
+          On December 26, 2026, Feast Planner began to keep the day each thing
+          in your pantry was stored, and the day it expires if someone sets one.
         </p>
       </Section>
 
