@@ -223,7 +223,7 @@ export function usePantry() {
     }
   }
 
-  /** Says things are still here, seen today, so meals no longer flag them. */
+  /** Says things are still here, so the meals that flagged them no longer do. */
   const stillHave: StillHave = ids =>
     changeAtOnce(ids, seenToday(ids, today), () => saveStillHave(ids, today))
 

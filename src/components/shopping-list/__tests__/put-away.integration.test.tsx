@@ -333,7 +333,9 @@ describe('putting what was bought in the pantry', () => {
     ).toBeVisible()
     const sent = putInPantry().map(added => added.names)
     expect(sent.map(turn => turn.length)).toEqual([50, 1])
-    expect(sent.flat().toSorted()).toEqual(names.toSorted())
+    expect(sent.flat().toSorted((a, b) => a.localeCompare(b))).toEqual(
+      names.toSorted((a, b) => a.localeCompare(b)),
+    )
   })
 
   it('offers nothing while the pantry is empty', async () => {

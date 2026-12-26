@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { sortNew, usedSince } from './pantry'
+import { sortNew, usedSince, usedToday } from './pantry'
 import { listKey } from '@/server/shopping-list'
 import type { PlanMeal } from './types'
 import type { PantryItem } from '@/schemas/types'
@@ -209,5 +209,44 @@ describe('server/pantry/pantry', () => {
         { title: 'Egg salad', day: '2026-12-20' },
       ])
     })
+  })
+
+  describe('usedToday', () => {
+    // Only what a meal had today used is kept seen from tomorrow, so meals
+    // planned for today and not marked still flag the rest tomorrow
+    it.each([
+      ['tomorrow', 'cooked today', {}, meal('Shakshuka', TODAY, TODAY)],
+      [
+        'today',
+        'cooked before today, which flagged them',
+        {},
+        meal('Shakshuka', '2026-12-22', '2026-12-22'),
+      ],
+      [
+        'today',
+        'planned for today, not marked cooked',
+        {},
+        meal('Shakshuka', TODAY),
+      ],
+      [
+        'today',
+        'cooked today, when they’re always here',
+        { always: true },
+        meal('Shakshuka', TODAY, TODAY),
+      ],
+      [
+        'tomorrow',
+        'cooked today, when an earlier Still have keeps them seen tomorrow',
+        { seenOn: '2026-12-25' },
+        meal('Shakshuka', TODAY, TODAY),
+      ],
+    ])(
+      'has a Still have keep eggs seen from %s after a meal %s',
+      (keptFrom, _case, eggs, had) => {
+        expect(usedToday([pantryItem('Eggs', eggs)], [had], TODAY).has(1)).toBe(
+          keptFrom === 'tomorrow',
+        )
+      },
+    )
   })
 })

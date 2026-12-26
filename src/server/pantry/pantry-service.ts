@@ -1,6 +1,6 @@
 import 'server-only'
 import { fromStoredDate, toStoredDate } from '../calendar-day'
-import { firstDayChecked, sortNew, usedSince } from './pantry'
+import { firstDayChecked, sortNew, usedSince, usedToday } from './pantry'
 import * as repository from './pantry-repository'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
 import { listKey } from '@/server/shopping-list'
@@ -146,15 +146,40 @@ export function removeItem(scope: PlanScope, id: number) {
 
 /**
  * Marks these things in the pantry as someone said on the day `today`, the
- * browser's, that they still have them, so meals had up to then, today's
- * included, no longer flag them: they're kept as seen from the day after.
- * Gives how many of them are in the pantry. In turn with other changes to
- * it.
+ * browser's, that they still have them, so the meals that flagged them no
+ * longer do. One that a meal had today used is kept as seen from tomorrow,
+ * so that meal stops flagging it, and the rest as seen today, so a meal
+ * planned for today and not marked cooked still flags them tomorrow
+ * (stillHaveDay). None is kept as seen earlier than it was, so a Still
+ * have sent from a page left open can't undo a later one. Gives how many
+ * of them are in the pantry, whether their day moved or not. In turn with
+ * other changes to it.
  */
 export function stillHave(scope: PlanScope, ids: number[], today: string) {
-  return repository.changePantry(scope, db =>
-    repository.setSeenOn(scope, ids, toStoredDate(stillHaveDay(today)), db),
-  )
+  return repository.changePantry(scope, async db => {
+    const rows = await repository.findItemsById(scope, ids, db)
+    // None of them is here, so there's nothing to keep and no meal to read
+    if (rows.length === 0) return 0
+    // Only meals cooked today, as `since` is today too
+    const day = toStoredDate(today)
+    const meals = await repository.findMealsHad(scope, day, day, db)
+    const used = usedToday(
+      rows.map(row => toPantryItem(row)),
+      meals.map(meal => toPlanMeal(meal)),
+      today,
+    )
+
+    // What's kept as seen today, then from tomorrow: two writes at most
+    for (const usedNow of [false, true]) {
+      const kept = rows
+        .map(({ id }) => id)
+        .filter(id => used.has(id) === usedNow)
+      if (kept.length === 0) continue
+      const seenOn = toStoredDate(stillHaveDay(today, usedNow))
+      await repository.markSeen(scope, kept, seenOn, db)
+    }
+    return rows.length
+  })
 }
 
 /**

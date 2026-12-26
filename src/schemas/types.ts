@@ -318,9 +318,9 @@ export type PantryItem = {
    */
   key: string
   /**
-   * The day someone last said it's here, as their browser had it, or after
-   * a Still have the day after, as that answers for the day's meals too.
-   * Meals had from it on flag it.
+   * The day someone last said it's here, as their browser had it. A Still
+   * have keeps the day after instead when a meal cooked that day used it,
+   * so that meal stops flagging it. Meals had from it on flag it.
    */
   seenOn: string
   /** Whether it's always here, as salt is, so meals that use it don't flag it. */

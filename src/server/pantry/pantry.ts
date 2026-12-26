@@ -80,9 +80,9 @@ function latestOfEach(uses: PantryUse[]) {
  * latest first, each recipe once. A meal uses what the shopping list would
  * buy for it, by the same key, so "1 yellow onion, diced" uses the onions.
  * One had on the day something was seen counts, as it may have been cooked
- * after, which errs towards asking; a Still have is kept as seen the day
- * after it (stillHaveDay), so it answers that day's meals too. Things
- * always here are never flagged.
+ * after, which errs towards asking. So a Still have keeps what a meal had
+ * that day used as seen from the day after (usedToday), or that meal could
+ * never stop flagging it. Things always here are never flagged.
  * Every day is the browser's, compared as a day, so the server's clock and
  * time zone never decide.
  */
@@ -123,4 +123,21 @@ export function usedSince(
     if (uses.length > 0) flagged.set(item.id, uses)
   }
   return flagged
+}
+
+/**
+ * The things, by id, that meals had on `today` used: meals marked cooked
+ * today, as one planned for today and not marked counts from tomorrow.
+ * Found by usedSince, so the two can't disagree. A Still have keeps these
+ * as seen from tomorrow (stillHaveDay), so those meals stop flagging them,
+ * and the rest as seen today, so today's meals not marked yet still flag
+ * them tomorrow.
+ */
+export function usedToday(
+  items: PantryItem[],
+  meals: PlanMeal[],
+  today: string,
+): Set<number> {
+  const seenToday = items.map(item => ({ ...item, seenOn: today }))
+  return new Set(usedSince(seenToday, meals, today).keys())
 }

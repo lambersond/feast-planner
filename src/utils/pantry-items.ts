@@ -1,4 +1,4 @@
-import { addDays } from './meal-schedule'
+import { addDays, dayFrom } from './meal-schedule'
 import type { PantryItem } from '@/schemas/types'
 
 // Changes to the pantry's things as a page shows them, the same on the
@@ -27,24 +27,35 @@ export function keepUses(items: PantryItem[], known: PantryItem[]) {
 
 /**
  * The day kept as when something was last seen once someone says, on
- * `today`, that they still have it: the day after, so no meal had today
- * flags it, whether it was cooked before they said or after. An add is
- * kept as seen today instead, as a meal cooked the day something was put
- * away may have used it, which errs towards asking.
+ * `today`, that they still have it: today, so a meal planned for today and
+ * not marked cooked still flags it tomorrow, or the day after when a meal
+ * marked cooked today, before they said, used it, so that meal stops
+ * flagging it. One marked cooked after they said still flags it, unless an
+ * earlier one had it kept from the day after. An add is kept as seen today,
+ * as a meal cooked the day something was put away may have used it, which
+ * errs towards asking.
  */
-export const stillHaveDay = (today: string) => addDays(today, 1)
+export const stillHaveDay = (today: string, usedToday: boolean) =>
+  usedToday ? addDays(today, 1) : today
+
+// Whether the page shows a meal had on `today` that used it
+const usedOn = (today: string, { usedIn }: PantryItem) =>
+  usedIn?.some(({ day }) => day === today) ?? false
 
 /**
  * Marks things as someone said `today` they still have them, as the server
- * keeps them, so no meal had by then flags them.
+ * keeps them, from the meals the page shows, so none of those flags them.
+ * Nothing moves to an earlier day than it has, as on the server, so a page
+ * left open can't undo a later Still have.
  */
 export const seenToday =
   (ids: number[], today: string) => (items: PantryItem[]) =>
-    items.map(item =>
-      ids.includes(item.id)
-        ? { ...item, seenOn: stillHaveDay(today), usedIn: undefined }
-        : item,
-    )
+    items.map(item => {
+      if (!ids.includes(item.id)) return item
+      const day = stillHaveDay(today, usedOn(today, item))
+      // The day it was seen when that's later
+      return { ...item, seenOn: dayFrom(item.seenOn, day), usedIn: undefined }
+    })
 
 /**
  * Puts things back as they were, where they're still there, as when a

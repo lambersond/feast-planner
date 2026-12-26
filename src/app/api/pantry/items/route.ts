@@ -33,8 +33,11 @@ export const POST = withUser(async (req: NextRequest, _context, user) => {
 
 /**
  * Marks things in the person's pantry as they said `today`, the browser's
- * day, that they still have them, so meals had up to then, today's
- * included, no longer flag them. Not found when none of them are in it.
+ * day, that they still have them, so the meals that flagged them no longer
+ * do, while a meal planned for today and not marked cooked still flags
+ * them tomorrow, unless a meal cooked today used them. Not found when none
+ * of them are in it. One already kept as seen later is in it, and keeps
+ * that day.
  */
 export const PATCH = withUser(async (req: NextRequest, _context, user) => {
   const elsewhere = fromElsewhere(req)

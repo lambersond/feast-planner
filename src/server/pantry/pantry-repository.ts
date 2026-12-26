@@ -53,6 +53,14 @@ export function findItems(scope: PlanScope, db: Db = prisma) {
   })
 }
 
+/** The things in the pantry with these ids, of those it has. */
+export function findItemsById(scope: PlanScope, ids: number[], db: Db) {
+  return db.pantryItem.findMany({
+    where: { ...ownedBy(scope), id: { in: ids } },
+    select: itemFields,
+  })
+}
+
 /**
  * Adds things to the pantry by name, seen on the day `seenOn`, and always
  * here or not.
@@ -72,7 +80,8 @@ export async function addItems(
 /**
  * Marks things in the pantry as seen on the day `seenOn`. One seen on a
  * later day keeps that day, as when Undo puts back, with its old day,
- * something someone added again meanwhile.
+ * something someone added again meanwhile, or a page left open sends a
+ * Still have after a later one.
  */
 export async function markSeen(
   scope: PlanScope,
@@ -84,23 +93,6 @@ export async function markSeen(
     where: { ...ownedBy(scope), id: { in: ids }, seenOn: { lt: seenOn } },
     data: { seenOn },
   })
-}
-
-/**
- * Sets the day these things in the pantry were last seen, as when someone
- * says they still have them. Gives how many of them are in the pantry.
- */
-export async function setSeenOn(
-  scope: PlanScope,
-  ids: number[],
-  seenOn: Date,
-  db: Db,
-) {
-  const { count } = await db.pantryItem.updateMany({
-    where: { ...ownedBy(scope), id: { in: ids } },
-    data: { seenOn },
-  })
-  return count
 }
 
 /**
@@ -166,8 +158,13 @@ const plansReadBy = (scope: PlanScope) =>
  * one query. The latest planned first, so when there are more, the oldest
  * are the ones left out.
  */
-export function findMealsHad(scope: PlanScope, since: Date, today: Date) {
-  return prisma.plannedMeal.findMany({
+export function findMealsHad(
+  scope: PlanScope,
+  since: Date,
+  today: Date,
+  db: Db = prisma,
+) {
+  return db.plannedMeal.findMany({
     where: {
       AND: [
         { OR: plansReadBy(scope) },
