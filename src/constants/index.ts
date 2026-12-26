@@ -50,8 +50,18 @@ export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner'] as const
 
 export type MealSlot = (typeof MEAL_SLOTS)[number]
 
-/** How many pages AI may read for one person in a day, to keep its cost down. */
+/**
+ * How many pages, photos and receipts AI may read for one person in a day,
+ * to keep its cost down.
+ */
 export const AI_READS_PER_DAY = 20
+
+/**
+ * How many pages, photos and receipts AI may read for everyone together in
+ * a day. At that, AI reading pauses for everyone, so a flood of new
+ * accounts can't run up a big bill.
+ */
+export const AI_READS_SITE_PER_DAY = 1000
 
 /**
  * How many photos people can add to recipes, and how big they can be.
@@ -140,9 +150,9 @@ export const MAX_DRAFTS = 50
 export const PAGE_LIMITS = { html: 1_000_000, text: 100_000 } as const
 
 /**
- * How many photos of a recipe can be read at once, and how big they can be
- * in bytes. Browsers shrink them first, and all of them together stay under
- * the 4.5 MB a request to Vercel can carry, once in base64.
+ * How many photos of a recipe or a receipt can be read at once, and how big
+ * they can be in bytes. Browsers shrink them first, and all of them together
+ * stay under the 4.5 MB a request to Vercel can carry, once in base64.
  */
 export const PHOTO_LIMITS = {
   count: 4,

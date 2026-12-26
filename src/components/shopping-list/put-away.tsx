@@ -1,6 +1,5 @@
 import { useId } from 'react'
 import { Plus } from 'lucide-react'
-import { addToPantryLabel } from './utils'
 import {
   Alert,
   Button,
@@ -8,6 +7,7 @@ import {
   ModalFooter,
   TickList,
 } from '@/components/common'
+import { addToPantryLabel } from '@/utils/pantry-messages'
 import type { PutAwayProps } from './types'
 
 /**

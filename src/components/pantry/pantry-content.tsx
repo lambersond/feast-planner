@@ -1,16 +1,18 @@
 import { useRef } from 'react'
-import { ChevronLeft, Package } from 'lucide-react'
+import { ChevronLeft, Package, Receipt } from 'lucide-react'
 import Link from 'next/link'
 import { AddToPantry } from './add-to-pantry'
 import { CheckThese } from './check-these'
 import { PantryList } from './pantry-list'
+import { ReceiptImport, useReceiptPanel } from './receipt'
 import { usePantry } from './use-pantry'
-import { Alert, LogoLoader } from '@/components/common'
+import { Alert, Button, LogoLoader } from '@/components/common'
 
 /**
  * The things the person has at home, their household's when they're in
  * one, which their shopping list leaves off: checking what meals used,
- * adding them, and taking them out once they're used up.
+ * adding them, typed or from a receipt, and taking them out once they're
+ * used up.
  */
 export function PantryContent() {
   const {
@@ -33,6 +35,7 @@ export function PantryContent() {
   } = usePantry()
   // Where focus goes once the Check these card goes
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const receipt = useReceiptPanel(refs.field)
 
   if (loading) return <LogoLoader />
 
@@ -77,14 +80,24 @@ export function PantryContent() {
       )}
 
       {items && (
-        <AddToPantry
-          fieldRef={refs.field}
-          status={status}
-          error={error}
-          undoing={undoing}
-          onUndo={undo}
-          onAdd={add}
-        />
+        <>
+          <AddToPantry
+            fieldRef={refs.field}
+            status={status}
+            error={error}
+            undoing={undoing}
+            onUndo={undo}
+            onAdd={add}
+          />
+          <Button
+            ref={receipt.buttonRef}
+            variant='secondary'
+            icon={Receipt}
+            onClick={receipt.show}
+          >
+            Add from a receipt
+          </Button>
+        </>
       )}
 
       {items?.length === 0 && (
@@ -106,6 +119,16 @@ export function PantryContent() {
           listRef={refs.list}
           onUsedUp={remove}
           onAlways={setAlways}
+        />
+      )}
+
+      {/* Only while it's open, so closing it throws its photos and ticks
+          away, and a read on its way with them */}
+      {receipt.open && (
+        <ReceiptImport
+          onAdd={add}
+          onClose={receipt.close}
+          onTypeThemIn={receipt.typeThemIn}
         />
       )}
     </div>

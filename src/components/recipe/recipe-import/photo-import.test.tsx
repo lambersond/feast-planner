@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PhotoImport } from './photo-import'
-import { PHOTO_DATA_LIMITS } from '@/schemas/recipe-schema'
-import { PhotoError, shrinkPhoto } from '@/utils/shrink-photo'
+import { PHOTO_DATA_LIMITS } from '@/schemas/photo-schema'
+import { shrinkPhoto } from '@/utils/shrink-photo'
 
 // Browsers shrink photos with a canvas, which jsdom doesn't have
 jest.mock('@/utils/shrink-photo', () => ({
@@ -120,47 +120,6 @@ describe('components/recipe/recipe-import/photo-import', () => {
       '/9j/photo-1',
       '/9j/photo-3',
     ])
-  })
-
-  it('takes up to four photos', async () => {
-    renderPhotos()
-
-    await choose(...['1', '2', '3', '4', '5'].map(name => photo(name)))
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Add up to 4 photos.')
-    expect(screen.queryByRole('img')).not.toBeInTheDocument()
-
-    await choose(...['1', '2', '3', '4'].map(name => photo(name)))
-    expect(screen.getAllByRole('img')).toHaveLength(4)
-    // With no room left, there's nothing more to add
-    expect(
-      screen.queryByRole('button', { name: 'Add a photo' }),
-    ).not.toBeInTheDocument()
-  })
-
-  it('opens the camera on phones and tablets', () => {
-    renderPhotos()
-
-    expect(screen.getByRole('button', { name: 'Take a photo' })).toHaveClass(
-      'not-pointer-coarse:hidden',
-    )
-    expect(screen.getByLabelText('Take a photo of the recipe')).toHaveAttribute(
-      'capture',
-      'environment',
-    )
-  })
-
-  it('says when a photo can’t be opened', async () => {
-    jest
-      .mocked(shrinkPhoto)
-      .mockRejectedValue(new PhotoError('That photo couldn’t be opened.'))
-    renderPhotos()
-
-    await choose(photo('heic'))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'That photo couldn’t be opened.',
-    )
   })
 
   it('says why the photos couldn’t be read, and offers to fill it in', async () => {

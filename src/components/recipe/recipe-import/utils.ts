@@ -1,8 +1,6 @@
-import { PHOTO_DATA_LIMITS } from '@/schemas/recipe-schema'
 import { findLink } from '@/utils/find-link'
 import { hasSeveralLines } from '@/utils/recipe-lines'
 import type { BrowserWay, Failure } from './types'
-import type { ShrunkPhoto } from '@/utils/types'
 
 // When the hosting platform cut a slow import off, it answers 504 with a
 // page of its own rather than Feast Planner's JSON. Any other answer that
@@ -46,18 +44,6 @@ export function stillReadingHint(way: BrowserWay) {
       : 'the Feast Planner extension or the Save to Feast Planner bookmark'
   return `Still reading. If this site is slow, ${ways} can read it straight from your browser.`
 }
-
-export const photosPhrase = (count: number) =>
-  count === 1 ? 'photo' : `${count} photos`
-
-/** Such as "2 photos ready to read", for screen readers. */
-export const photosReady = (count: number) =>
-  `${count} ${count === 1 ? 'photo' : 'photos'} ready to read`
-
-/** Whether photos are too big for the server to read together. */
-export const tooBigToRead = (photos: ShrunkPhoto[]) =>
-  photos.reduce((total, photo) => total + photo.data.length, 0) >
-  PHOTO_DATA_LIMITS.total
 
 // How much a paste has to be for the paste box to read it at once
 const MIN_PASTED_CHARACTERS = 40

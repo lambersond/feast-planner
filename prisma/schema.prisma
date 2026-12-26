@@ -269,7 +269,9 @@ model RecipeImage {
   @@index([createdAt])
 }
 
-// Each time AI read a page for someone, to keep them to a daily number
+// Each time AI read a page, photos or a receipt for someone, to keep them,
+// and everyone together, to a daily number. The daily cleanup deletes them
+// once they're a day old
 model AiPageRead {
   id        Int      @id @default(autoincrement())
   userId    Int
@@ -277,6 +279,9 @@ model AiPageRead {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+  // Everyone's reads in the last day, for the limit across the whole site,
+  // and the old ones the cleanup deletes
+  @@index([createdAt])
 }
 
 // The shopping list someone made from their meal plan. Each person has one,

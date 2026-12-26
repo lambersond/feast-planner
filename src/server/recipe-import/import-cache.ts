@@ -168,14 +168,3 @@ export async function addImportUrls(found: CachedImport, urls: string[]) {
     select: { id: true },
   })
 }
-
-/** How many pages AI has read for this person since `since`. */
-export function countAiReads(userId: number, since: Date) {
-  return prisma.aiPageRead.count({
-    where: { userId, createdAt: { gte: since } },
-  })
-}
-
-export async function recordAiRead(userId: number) {
-  await prisma.aiPageRead.create({ data: { userId } })
-}

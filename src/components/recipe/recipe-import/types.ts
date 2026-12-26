@@ -74,8 +74,6 @@ export type WriteYourselfProps = {
   onWrite: VoidFunction
 }
 
-export type Photo = ShrunkPhoto & { id: number }
-
 export type PhotoImportProps = {
   /** With the photos it was read from, to offer as the recipe's photo. */
   onImported: (result: ImportedRecipe, photosRead: ShrunkPhoto[]) => void
@@ -84,12 +82,6 @@ export type PhotoImportProps = {
   disabled?: boolean
   /** Called as photos start and stop being read. */
   onReading?: (reading: boolean) => void
-}
-
-export type PhotoListProps = {
-  photos: Photo[]
-  disabled: boolean
-  onRemove: (id: number) => void
 }
 
 /** Whether text was just copied, or the browser wouldn't let it be. */

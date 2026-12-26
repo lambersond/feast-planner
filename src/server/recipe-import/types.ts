@@ -44,12 +44,6 @@ export type TextRecipe = {
   title?: string
 }
 
-/** A photo of a recipe, as JPEG, PNG or WebP data in base64. */
-export type RecipePhoto = {
-  type: 'image/jpeg' | 'image/png' | 'image/webp'
-  data: string
-}
-
 /** What AI read from a page, in the shape the importer's markup reader uses. */
 export type AiRecipe = Pick<
   ExtractedRecipe,

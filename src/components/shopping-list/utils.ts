@@ -131,13 +131,6 @@ export function toPutAway(
 }
 
 /**
- * What the button that puts what's ticked in the pantry says: "Add 3 to
- * pantry", or with nothing ticked, "Add to pantry".
- */
-export const addToPantryLabel = (count: number) =>
-  count > 0 ? `Add ${count} to pantry` : 'Add to pantry'
-
-/**
  * The list as text, for copying, grouped as it's shown or A to Z: what's
  * left to buy, so not what's at home.
  */

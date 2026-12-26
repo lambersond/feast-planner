@@ -1,6 +1,6 @@
 import type { MealSlot } from '@/constants'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { RecipePhoto } from '@/schemas/recipe-schema'
+import type { PhotoData } from '@/schemas/photo-schema'
 import type {
   AddLabelsCounts,
   PlannedMeal,
@@ -118,7 +118,7 @@ export type ParsedIngredient = {
 }
 
 /** A photo made smaller, in base64, with a preview to show. */
-export type ShrunkPhoto = RecipePhoto & { preview: string }
+export type ShrunkPhoto = PhotoData & { preview: string }
 
 /** A recipe page as the bookmarklet read it in someone's browser. */
 export type CapturedPage = { url: string; html: string; text?: string }

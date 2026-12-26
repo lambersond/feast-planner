@@ -1,8 +1,10 @@
 /** @jest-environment node */
+import { generateText } from 'ai'
 import { mockDeep, mockReset } from 'jest-mock-extended'
 import { NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { POST } from '@/app/api/pantry/items/route'
+import { POST as readReceipt } from '@/app/api/pantry/receipt/route'
 import { GET } from '@/app/api/pantry/route'
 import prismaClient from '@/lib/prisma'
 import type { PrismaClient } from '@prisma/client'
@@ -11,6 +13,11 @@ jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }))
 jest.mock('@/lib/prisma', () => ({
   __esModule: true,
   default: mockDeep<PrismaClient>(),
+}))
+// The real SDK is an ES module and would call the AI Gateway
+jest.mock('ai', () => ({
+  generateText: jest.fn(),
+  Output: { object: jest.fn(options => ({ name: 'object', ...options })) },
 }))
 
 const prisma = prismaClient as unknown as ReturnType<
@@ -50,6 +57,10 @@ beforeEach(() => {
     return { count: data.length }
   }) as never)
   prisma.plannedMeal.findMany.mockResolvedValue([])
+})
+
+afterEach(() => {
+  delete process.env.RECIPE_PHOTO_MODEL
 })
 
 describe('pantry routes', () => {
@@ -133,6 +144,46 @@ describe('pantry routes', () => {
       added: ['Salt'],
       already: [],
       scope: 'household',
+    })
+  })
+
+  it('reads the food on a receipt, counting the read for the person', async () => {
+    process.env.RECIPE_PHOTO_MODEL = 'anthropic/claude-sonnet-5.5'
+    prisma.aiPageRead.count.mockResolvedValue(0)
+    jest.mocked(generateText).mockResolvedValue({
+      output: {
+        isReceipt: true,
+        items: [
+          { name: 'GV whole milk', unsure: false },
+          { name: 'Leeks', unsure: true },
+          { name: 'Total $24.99', unsure: false },
+        ],
+      },
+    } as never)
+
+    const response = await readReceipt(
+      new NextRequest('http://localhost/api/pantry/receipt', {
+        method: 'POST',
+        body: JSON.stringify({
+          photos: [{ type: 'image/jpeg', data: '/9j/4AAQSkZJRg' }],
+        }),
+        headers: { 'sec-fetch-site': 'same-origin' },
+      }),
+      {},
+    )
+
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({
+      items: [
+        { name: 'GV whole milk', unsure: false },
+        { name: 'Leeks', unsure: true },
+      ],
+      more: false,
+    })
+    expect(prisma.aiPageRead.create).toHaveBeenCalledTimes(1)
+    expect(prisma.aiPageRead.create).toHaveBeenCalledWith({
+      data: { userId: ALEX },
+      select: { id: true },
     })
   })
 })

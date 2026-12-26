@@ -46,6 +46,13 @@ export function addedMessage(added: string[], already: string[]) {
   return said.join(' ')
 }
 
+/**
+ * What the button that puts what's ticked in the pantry says: "Add 3 to
+ * pantry", or with nothing ticked, "Add to pantry".
+ */
+export const addToPantryLabel = (count: number) =>
+  count > 0 ? `Add ${count} to pantry` : 'Add to pantry'
+
 /** What to say once something's taken out, as "Took rice out of your pantry." */
 export const removedMessage = (name: string) =>
   `Took ${midSentence(name)} out of your pantry.`

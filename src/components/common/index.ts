@@ -16,4 +16,10 @@ export { UndoAlert } from './undo-alert'
 export { Select } from './select'
 export { TagInput } from './tag-input'
 export { TickList, type TickRow } from './tick-list'
+export {
+  PhotoPicker,
+  photosPhrase,
+  postPhotos,
+  usePhotoPicker,
+} from './photo-picker'
 export { GoogleIcon, MoreVertIcon } from './icons'

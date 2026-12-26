@@ -349,3 +349,19 @@ export type PantryAdded = PantryState & {
   /** The pantry's names for the things named that it had already. */
   already: string[]
 }
+
+/** Food or drink AI read on a receipt, to tick to add to the pantry. */
+export type ReceiptItem = {
+  /** Its everyday name, as a recipe says it, such as "Whole milk". */
+  name: string
+  /** Whether AI wasn't sure what the line is: it could be something else. */
+  unsure: boolean
+}
+
+/** The food and drink AI read on a receipt. */
+export type ReceiptRead = {
+  /** Each once, up to as many as one add takes. */
+  items: ReceiptItem[]
+  /** Whether the receipt had more than those, which are left out. */
+  more: boolean
+}

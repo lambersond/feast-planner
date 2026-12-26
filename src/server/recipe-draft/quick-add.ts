@@ -15,7 +15,7 @@ const NO_RECIPE = 'No recipe found on this page.'
 // Why the recipe wasn't read, for the extension's popup, which shows on the
 // recipe's own site and so names Feast Planner
 const AI_PROBLEMS: Record<AiProblemCode, string> = {
-  AI_LIMIT: `Feast Planner can read up to ${AI_READS_PER_DAY} pages a day with AI for you, and today's are used up. Try again tomorrow, or add it by hand in Feast Planner.`,
+  AI_LIMIT: `Feast Planner can read up to ${AI_READS_PER_DAY} pages, photos and receipts a day with AI for you, and today's are used up. Try again tomorrow, or add it by hand in Feast Planner.`,
   AI_UNAVAILABLE:
     'Feast Planner can’t read this page right now: reading recipes with AI isn’t working. Try again later, or add it by hand.',
   AI_FAILED: 'Feast Planner couldn’t read this page just now. Try again.',

@@ -1,3 +1,5 @@
+import type { ReceiptRead } from '@/schemas/types'
+
 /**
  * An add that would leave more in the pantry than it can keep, with how
  * many more things it has room for.
@@ -20,3 +22,15 @@ export type PlanMeal = {
   cookedOn?: string
   ingredients: { quantity: string; name: string }[]
 }
+
+/**
+ * Why a receipt wasn't read: the photos show no receipt, or no food on it,
+ * or the day's limit, AI not being turned on or available, or anything else,
+ * such as taking too long.
+ */
+export type ReceiptErrorCode =
+  'NOT_A_RECEIPT' | 'NO_FOOD' | 'AI_LIMIT' | 'AI_UNAVAILABLE' | 'AI_FAILED'
+
+/** The food and drink on a receipt, or why it wasn't read. */
+export type ReceiptResult =
+  ReceiptRead | { error: ReceiptErrorCode; message: string }

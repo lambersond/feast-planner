@@ -1,6 +1,14 @@
+import 'server-only'
+
 // AI Gateway answers these when the account can't use the model: no key or
-// a wrong one, no credits, or a model its plan doesn't include
+// a wrong one, no credits, a model its plan doesn't include, or a routing
+// rule that turns the request away
 const NO_ACCESS = new Set([401, 402, 403])
+
+// What AI Gateway throws when no AI company that serves the model can take
+// the request as it's asked, such as one that only goes to companies that
+// don't train on it, as receipts are. Its 424 says not to try again.
+const NO_PROVIDER = 'GatewayFailedDependencyError'
 
 // What a failed AI call threw, and what that wrapped: retries keep each
 // attempt's error, and gateway errors keep the provider's response
@@ -23,8 +31,9 @@ const isUnauthenticated = (name: unknown, message: unknown) =>
 
 /**
  * Whether AI Gateway turned the call away because of how it's set up, not
- * for the moment: the account can't use the model, or there's no such
- * model. Trying again won't help until the model or the account changes.
+ * for the moment: the account can't use the model, there's no such model,
+ * or no AI company serves it as the call asks. Trying again won't help
+ * until the model or the account changes.
  */
 export function isAiAccessError(error: unknown) {
   return [...causesOf(error)].some(each => {
@@ -36,6 +45,7 @@ export function isAiAccessError(error: unknown) {
     return (
       (typeof statusCode === 'number' && NO_ACCESS.has(statusCode)) ||
       name === 'GatewayModelNotFoundError' ||
+      name === NO_PROVIDER ||
       isUnauthenticated(name, message)
     )
   })

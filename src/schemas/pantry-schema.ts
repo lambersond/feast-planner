@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { dateKeySchema } from './meal-plan-schema'
+import { photosSchema } from './photo-schema'
 import { MAX_ID, PANTRY_LIMITS as LIMITS } from '@/constants'
 
 /**
@@ -28,3 +29,9 @@ export const stillHaveSchema = z.object({
 
 /** Whether something in the pantry is always here, as salt is. */
 export const pantryItemSchema = z.object({ always: z.boolean() })
+
+/**
+ * Photos of a shop receipt for AI to read, top to bottom, with the same
+ * rules as photos of a recipe.
+ */
+export const receiptPhotosSchema = photosSchema('Add a photo of the receipt.')

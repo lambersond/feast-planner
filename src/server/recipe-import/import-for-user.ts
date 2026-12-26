@@ -1,26 +1,31 @@
 import 'server-only'
-import { isAiAccessError } from './ai-errors'
 import { readRecipeFromPhotos, readRecipeWithAi } from './ai-reader'
-import {
-  addImportUrls,
-  countAiReads,
-  findImport,
-  recordAiRead,
-  saveImport,
-} from './import-cache'
+import { addImportUrls, findImport, saveImport } from './import-cache'
 import { importRecipe, photoImport } from './import-recipe'
 import { fitText, pageText } from './page-text'
 import { isPinterestUrl } from './pinterest'
 import { AI_READS_PER_DAY } from '@/constants'
+import { aiModel, isAiAccessError, photoModel, startAiRead } from '@/server/ai'
 import type {
+  AiRead,
   BrowserPage,
   ImportCache,
   ImportResult,
   ReadWithAi,
-  RecipePhoto,
 } from './types'
+import type { PhotoData } from '@/schemas/photo-schema'
 
-const DAY_MS = 86_400_000
+// What AI says when it can't read for now: AI Gateway turned the model away,
+// or AI reading is paused for everyone
+const UNAVAILABLE: AiRead = {
+  warning: "AI reading isn't available right now.",
+  reason: 'AI_UNAVAILABLE',
+}
+const PHOTOS_UNAVAILABLE: ImportResult = {
+  ok: false,
+  error: 'AI_UNAVAILABLE',
+  message: "Reading recipes from photos isn't available right now.",
+}
 
 /**
  * The pages read before, for this person. What the server reads is kept
@@ -62,42 +67,25 @@ function cacheFor(
 }
 
 /**
- * The AI Gateway model that reads pages without recipe markup, such as
- * `anthropic/claude-haiku-5.5`. Leaving it unset turns AI reading off.
- */
-function aiModel() {
-  return process.env.RECIPE_AI_MODEL?.trim() || undefined
-}
-
-/**
- * The AI Gateway model that reads recipe photos, which has to read images.
- * Handwriting and cookbook pages are harder to read than a page's text, so
- * it can be a stronger model than pages get, such as
- * `anthropic/claude-sonnet-5.5`. Unset, photos use the page model.
- */
-function photoModel() {
-  return process.env.RECIPE_PHOTO_MODEL?.trim() || aiModel()
-}
-
-/**
- * Reads pages with AI for someone, within their daily limit. When AI doesn't
- * read one, its warning says why and its reason which problem it was.
+ * Reads pages with AI for someone, within their daily limit and everyone's.
+ * When AI doesn't read one, its warning says why and its reason which
+ * problem it was.
  */
 function aiReaderFor(userId: number): ReadWithAi | undefined {
   const model = aiModel()
   if (!model) return
 
   return async (text, pageUrl) => {
-    const since = new Date(Date.now() - DAY_MS)
-    if ((await countAiReads(userId, since)) >= AI_READS_PER_DAY) {
+    // Counted before reading, so pages without a recipe count too
+    const start = await startAiRead(userId)
+    if (start === 'limit') {
       return {
-        warning: `AI reads up to ${AI_READS_PER_DAY} pages a day for each person, and you've reached that today.`,
+        warning: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you've reached that today.`,
         reason: 'AI_LIMIT',
       }
     }
+    if (start === 'paused') return UNAVAILABLE
 
-    // Counted before reading, so pages without a recipe count too
-    await recordAiRead(userId)
     try {
       const recipe = await readRecipeWithAi(text, pageUrl, model)
       return recipe ? { recipe } : {}
@@ -107,10 +95,7 @@ function aiReaderFor(userId: number): ReadWithAi | undefined {
           'AI Gateway turned away reading a page: check RECIPE_AI_MODEL and the AI Gateway account',
           error,
         )
-        return {
-          warning: "AI reading isn't available right now.",
-          reason: 'AI_UNAVAILABLE',
-        }
+        return UNAVAILABLE
       }
       console.error('Reading a recipe with AI failed', error)
       return {
@@ -158,12 +143,12 @@ export function importPageFor(userId: number, page: BrowserPage) {
 
 /**
  * Reads a recipe from photos of it, such as a cookbook page, with AI. The
- * photos are only read, never kept. They count towards the same daily limit
- * as pages AI reads.
+ * photos are only read, never kept. They count towards the same daily
+ * limits as pages and receipts AI reads.
  */
 export async function importPhotosFor(
   userId: number,
-  photos: RecipePhoto[],
+  photos: PhotoData[],
 ): Promise<ImportResult> {
   const model = photoModel()
   if (!model) {
@@ -174,17 +159,17 @@ export async function importPhotosFor(
     }
   }
 
-  const since = new Date(Date.now() - DAY_MS)
-  if ((await countAiReads(userId, since)) >= AI_READS_PER_DAY) {
+  // Counted before reading, so photos without a recipe count too
+  const start = await startAiRead(userId)
+  if (start === 'limit') {
     return {
       ok: false,
       error: 'AI_LIMIT',
-      message: `AI reads up to ${AI_READS_PER_DAY} pages and photos a day for each person, and you've reached that today. Try again tomorrow, or fill the recipe in by hand.`,
+      message: `AI reads up to ${AI_READS_PER_DAY} pages, photos and receipts a day for each person, and you've reached that today. Try again tomorrow, or fill the recipe in by hand.`,
     }
   }
+  if (start === 'paused') return PHOTOS_UNAVAILABLE
 
-  // Counted before reading, so photos without a recipe count too
-  await recordAiRead(userId)
   try {
     const recipe = await readRecipeFromPhotos(photos, model)
     if (recipe) return photoImport(recipe)
@@ -201,11 +186,7 @@ export async function importPhotosFor(
         'AI Gateway turned away reading photos: check RECIPE_PHOTO_MODEL (or RECIPE_AI_MODEL) and the AI Gateway account',
         error,
       )
-      return {
-        ok: false,
-        error: 'AI_UNAVAILABLE',
-        message: "Reading recipes from photos isn't available right now.",
-      }
+      return PHOTOS_UNAVAILABLE
     }
     console.error('Reading a recipe from photos failed', error)
     return {

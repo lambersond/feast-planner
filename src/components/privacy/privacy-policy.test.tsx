@@ -19,6 +19,7 @@ describe('components/privacy', () => {
       'what-it-keeps',
       'other-sites',
       'photos',
+      'receipts',
       'assistant',
       'your-photos',
       'extension',
@@ -629,10 +630,9 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, what the pantry keeps, whose it is in a household, and when it’s deleted', () => {
+  it('says what the pantry keeps, whose it is in a household, when it’s deleted, and when that began', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('December 26, 2026')
     expect(
       section('What Feast Planner keeps')
         .getByText(/^What you add\./)
@@ -673,6 +673,60 @@ describe('components/privacy', () => {
       section('Changes').getByText(/whether you always have/),
     ).toHaveTextContent(
       'On December 26, 2026, Feast Planner began to keep whether you always have each thing in your pantry.',
+    )
+  })
+
+  it('says, on the day it changed, where receipt photos go, what they show, what’s kept, and when AI reads are deleted', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('December 26, 2026')
+    const receipts = section('Reading receipts')
+    expect(
+      receipts.getByText(/^When you add things to your pantry/),
+    ).toHaveTextContent(
+      'When you add things to your pantry from a receipt, your browser makes the photo smaller and sends it to Feast Planner’s server. The server sends it to an AI model, through Vercel AI Gateway, to read the food on it.',
+    )
+    // A receipt can carry personal details, so the photos section's
+    // "Nothing about you is sent with it." isn't said here
+    expect(receipts.getByText(/^A receipt can show/)).toHaveTextContent(
+      'A receipt can show the store, the date and time, the last digits of a card, a loyalty number or a name. The AI model gets the whole photo, but is asked for the food names only. You can leave the top and bottom of the receipt out of the photo.',
+    )
+    expect(receipts.queryByText(/Nothing about you/)).not.toBeInTheDocument()
+    expect(receipts.getByText(/^Feast Planner asks Vercel/)).toHaveTextContent(
+      'Feast Planner asks Vercel to send receipt photos only to AI companies that have agreed not to train on them. How long the AI company keeps the photo is up to its own terms and privacy policy.',
+    )
+    expect(
+      receipts.getByText(/^Feast Planner doesn’t keep the photo/),
+    ).toHaveTextContent(
+      'Feast Planner doesn’t keep the photo. It asks the AI for food names only, drops anything that looks like a price, a long number or a web address, and adds to your pantry only the names you tick.',
+    )
+
+    const keeps = section('What Feast Planner keeps')
+    expect(
+      keeps.getByText(/^When AI read a page, photo or receipt/).closest('li'),
+    ).toHaveTextContent(
+      'When AI read a page, photo or receipt for you, to keep to the daily limits. These times are deleted within two days.',
+    )
+    expect(keeps.getByText(/^It’s used only to run/)).toHaveTextContent(
+      'read recipes from the pages and photos you give it, read the receipts you add to your pantry,',
+    )
+    // Receipt photos aren't kept
+    const whoElse = section('Who else handles it')
+    expect(whoElse.getByText(/hosts Feast Planner/)).toHaveTextContent(
+      'which hosts Feast Planner and keeps the photos you add to recipes,',
+    )
+    expect(whoElse.getByText(/through Vercel AI Gateway/)).toHaveTextContent(
+      'which get a page’s address and text, or the photos of recipes and receipts you add, as above.',
+    )
+    expect(
+      section('Keeping and deleting').getByText(/^What you add is kept/),
+    ).toHaveTextContent(
+      'The times AI read something for you are deleted within two days.',
+    )
+    expect(
+      section('Changes').getByText(/began to send the receipt photos/),
+    ).toHaveTextContent(
+      'On December 26, 2026, Feast Planner began to send the receipt photos you add to an AI model, through Vercel AI Gateway, to read the food on them. It doesn’t keep the photos.',
     )
   })
 

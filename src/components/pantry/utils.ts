@@ -1,6 +1,11 @@
+import { PANTRY_LIMITS } from '@/constants'
 import type { ItemsChange } from './types'
+import type { TickRow } from '@/components/common'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { Household, PantryItem } from '@/schemas/types'
+import type { Household, PantryItem, ReceiptItem } from '@/schemas/types'
+
+// The note on a row of a receipt's review that AI wasn't sure of
+const UNSURE = 'Not sure what this is. Tick it if it’s right.'
 
 /**
  * Who else uses the pantry, "Shared with The Smiths.", when it's the
@@ -57,3 +62,40 @@ export const alwaysAs =
         ? { ...item, always, usedIn: always ? undefined : item.usedIn }
         : item,
     )
+
+/**
+ * What the review of a receipt says first: how many things were read off
+ * it, and what to tick, as "Found 14 things. Tick what you’ll still have
+ * after this week’s meals." When the receipt had more than one add takes,
+ * which the review leaves off, it says to type the rest in.
+ */
+export function foundMessage(count: number, more: boolean) {
+  const things = count === 1 ? '1 thing' : `${count} things`
+  const said = [
+    `Found ${things}. Tick what you’ll still have after this week’s meals.`,
+  ]
+  if (more) {
+    said.push(
+      `The receipt had more than ${PANTRY_LIMITS.perAdd}. Type the rest in.`,
+    )
+  }
+  return said.join(' ')
+}
+
+/**
+ * What the button that reads a receipt says: "Read receipt", or for a long
+ * one in parts, "Read receipt from 2 photos".
+ */
+export const readReceiptLabel = (photos: number) =>
+  photos > 1 ? `Read receipt from ${photos} photos` : 'Read receipt'
+
+/**
+ * The review's rows for what was read off a receipt, in the receipt's
+ * order, with a note on the ones AI wasn't sure of.
+ */
+export const receiptRows = (items: ReceiptItem[]): TickRow[] =>
+  items.map(({ name, unsure }, index) => ({
+    id: String(index),
+    label: name,
+    note: unsure ? UNSURE : undefined,
+  }))

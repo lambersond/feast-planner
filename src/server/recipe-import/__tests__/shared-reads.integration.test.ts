@@ -62,6 +62,10 @@ beforeEach(() => {
   rows = []
   process.env.RECIPE_AI_MODEL = 'anthropic/claude-haiku-5.5'
   jest.mocked(readRecipeWithAi).mockResolvedValue(AI_CHILI)
+  // Each AI read is counted in a transaction, under both limits here
+  prisma.$transaction.mockImplementation((async (
+    start: (tx: typeof prisma) => unknown,
+  ) => start(prisma)) as never)
   prisma.aiPageRead.count.mockResolvedValue(0)
 
   prisma.recipeImport.findFirst.mockImplementation((async ({
