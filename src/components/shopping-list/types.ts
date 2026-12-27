@@ -155,12 +155,6 @@ export type ListView = {
   allAtHome: boolean
 }
 
-/**
- * What's been heard since dictation started: each part said before a pause,
- * and what's being said now, which can still change.
- */
-export type Heard = { final: string[]; interim: string }
-
 /** Checks an item off its list, or back on, saving it. */
 export type OnToggle = (item: ListItem) => Promise<void>
 

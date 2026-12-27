@@ -13,8 +13,8 @@ import type { PantryItem } from '@/schemas/types'
 /**
  * The things the person has at home, their household's when they're in
  * one, which their shopping list leaves off: checking what meals used,
- * adding them, typed or from a receipt, their dates, and taking them out
- * once they're used up.
+ * adding them, typed, said or from a receipt, their dates, and taking them
+ * out once they're used up.
  */
 export function PantryContent() {
   const {
@@ -31,6 +31,7 @@ export function PantryContent() {
     undoing,
     refs,
     add,
+    clearAddStatus,
     save,
     remove,
     takeOut,
@@ -94,6 +95,7 @@ export function PantryContent() {
             status={status}
             error={addError}
             onAdd={add}
+            onDictate={clearAddStatus}
           />
           <Button
             ref={receipt.buttonRef}

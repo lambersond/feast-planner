@@ -542,11 +542,12 @@ export function PrivacyPolicy() {
         </List>
       </Section>
 
-      <Section id='voice' title='Adding to your shopping list by voice'>
+      <Section id='voice' title='Adding things by voice'>
         <List>
           <li>
-            The microphone button beside “Add to the list” uses your browser’s
-            own speech recognition. It listens only after you tap it, and stops
+            The microphone buttons beside “Add to the list” on your shopping
+            list and “Add what you have” in your pantry use your browser’s own
+            speech recognition. Each listens only after you tap it, and stops
             when you tap it again, stop talking, or leave the page.
           </li>
           <li>
@@ -804,6 +805,10 @@ export function PrivacyPolicy() {
         <p>
           On December 26, 2026, Feast Planner began to keep the day each thing
           in your pantry was stored, and the day it expires if someone sets one.
+        </p>
+        <p>
+          On December 26, 2026, this page began to cover adding things to your
+          pantry by voice.
         </p>
       </Section>
 

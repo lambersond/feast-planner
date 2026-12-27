@@ -17,10 +17,11 @@ const startListening = () => {
   if (refuses) throw new Error('InvalidStateError')
 }
 
-// A browser's speech recognition, which the test speaks into
+// Every recognition made, the last of which the test speaks into
+const made: FakeRecognition[] = []
+
+// A browser's speech recognition
 class FakeRecognition extends EventTarget {
-  static latest: FakeRecognition
-  static made = 0
   lang = ''
   interimResults = false
   continuous = false
@@ -35,8 +36,7 @@ class FakeRecognition extends EventTarget {
 
   constructor() {
     super()
-    FakeRecognition.latest = this
-    FakeRecognition.made += 1
+    made.push(this)
   }
 
   // Every result so far, as [what was said, whether it's final], in a list
@@ -81,7 +81,7 @@ function Microphone() {
 }
 
 const speech = globalThis as Speech
-const recognition = () => FakeRecognition.latest
+const recognition = () => made.at(-1) as FakeRecognition
 
 function listen() {
   const onHeard = jest.fn()
@@ -92,7 +92,7 @@ function listen() {
 
 beforeEach(() => {
   jest.useFakeTimers()
-  FakeRecognition.made = 0
+  made.length = 0
   speech.SpeechRecognition = FakeRecognition
 })
 
@@ -104,7 +104,7 @@ afterEach(() => {
   document.documentElement.lang = ''
 })
 
-describe('components/shopping-list/use-dictation', () => {
+describe('components/common/dictation/use-dictation', () => {
   it('can’t dictate where the browser can’t recognise speech', () => {
     delete speech.SpeechRecognition
     const { result } = renderHook(() => useDictation())
@@ -178,7 +178,7 @@ describe('components/shopping-list/use-dictation', () => {
     })
     expect(result.current.listening).toBe(false)
     wait()
-    expect(FakeRecognition.made).toBe(2)
+    expect(made).toHaveLength(2)
   })
 
   it('keeps what was still being said when the browser ends at a pause', () => {
@@ -261,7 +261,7 @@ describe('components/shopping-list/use-dictation', () => {
     expect(result.current.error).toBeUndefined()
     expect(onHeard).toHaveBeenLastCalledWith({ final: ['milk'], interim: '' })
     wait()
-    expect(FakeRecognition.made).toBe(2)
+    expect(made).toHaveLength(2)
   })
 
   it('stops when it hears nothing at all', () => {
@@ -271,7 +271,7 @@ describe('components/shopping-list/use-dictation', () => {
     wait()
 
     expect(result.current.listening).toBe(false)
-    expect(FakeRecognition.made).toBe(1)
+    expect(made).toHaveLength(1)
   })
 
   it('stops between one thing and the next when asked', () => {
@@ -283,7 +283,7 @@ describe('components/shopping-list/use-dictation', () => {
     wait()
 
     expect(result.current.listening).toBe(false)
-    expect(FakeRecognition.made).toBe(1)
+    expect(made).toHaveLength(1)
     expect(onHeard).toHaveBeenLastCalledWith({ final: ['milk'], interim: '' })
   })
 
@@ -340,7 +340,7 @@ describe('components/shopping-list/use-dictation', () => {
     expect(result.current.error).toMatch(message)
     expect(result.current.listening).toBe(false)
     wait()
-    expect(FakeRecognition.made).toBe(1)
+    expect(made).toHaveLength(1)
   })
 
   it('forgets what went wrong when it starts again, or is told to', () => {
@@ -396,7 +396,7 @@ describe('components/shopping-list/use-dictation', () => {
     wait()
 
     expect(result.current.listening).toBe(false)
-    expect(FakeRecognition.made).toBe(1)
+    expect(made).toHaveLength(1)
     visibility.mockRestore()
   })
 
@@ -416,7 +416,7 @@ describe('components/shopping-list/use-dictation', () => {
     unmount()
     wait()
 
-    expect(FakeRecognition.made).toBe(1)
+    expect(made).toHaveLength(1)
   })
 
   it('listens once at a time', () => {

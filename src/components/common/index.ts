@@ -24,3 +24,4 @@ export {
   usePhotoPicker,
 } from './photo-picker'
 export { GoogleIcon, MoreVertIcon } from './icons'
+export { DictateButton, useDictatedField } from './dictation'

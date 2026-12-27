@@ -1,11 +1,11 @@
 'use client'
 
 import { useId } from 'react'
-import { Mic, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { JustForMeSwitch } from './just-for-me-switch'
 import { ToAdd } from './to-add'
 import { useAddItems } from './use-add-items'
-import { Alert, Button, Input } from '@/components/common'
+import { Alert, Button, DictateButton, Input } from '@/components/common'
 import type { AddItemsProps } from './types'
 
 /**
@@ -53,12 +53,9 @@ export function AddItems(props: Readonly<AddItemsProps>) {
           className='h-11'
         />
         {supported && (
-          <Button
+          <DictateButton
             ref={refs.microphone}
-            variant={listening ? 'primary' : 'secondary'}
-            icon={Mic}
-            aria-label='Dictate'
-            aria-pressed={listening}
+            listening={listening}
             disabled={saving}
             onClick={dictate}
           />
