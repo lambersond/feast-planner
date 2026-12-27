@@ -129,7 +129,7 @@ function namedSections<R extends FormRow>(isEmpty: (row: R) => boolean) {
       const end = rows.findIndex(
         (next, at) => at > index && next.sectionKey !== key,
       )
-      const section = rows.slice(index, end === -1 ? undefined : end)
+      const section = rows.slice(index, end === -1 ? rows.length : end)
       if (section.every(sectionRow => isEmpty(sectionRow))) continue
       context.addIssue({
         code: 'custom',

@@ -138,7 +138,7 @@ export function afterSending(current: string, sent: string, kept: string) {
   if (current === sent) return kept
   if (!current.startsWith(sent)) return current
   const since = current.slice(sent.length).replace(/^[\s,;]+/, '')
-  return [kept.replace(/[\s,;]+$/, ''), since].filter(Boolean).join(', ')
+  return [trimEndOf(kept, /[\s,;]/), since].filter(Boolean).join(', ')
 }
 
 /**
