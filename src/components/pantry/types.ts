@@ -44,6 +44,8 @@ export type AddToPantryProps = {
   /** Why the last add couldn't be made. */
   error?: string
   onAdd: AddToPantry
+  /** As dictation starts, for what the last add said, and why, to go. */
+  onDictate: VoidFunction
 }
 
 /** Takes something out of the pantry. */

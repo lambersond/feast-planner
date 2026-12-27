@@ -143,9 +143,9 @@ describe('components/privacy', () => {
   it('says dictation is the browser’s, which hears the voice, not Feast Planner', () => {
     render(<PrivacyPolicy />)
 
-    const voice = section('Adding to your shopping list by voice')
+    const voice = section('Adding things by voice')
     expect(
-      voice.getByText(/uses your browser’s own speech recognition/),
+      voice.getByText(/use your browser’s own speech recognition/),
     ).toBeInTheDocument()
     // By the speech service the browser uses, which on a phone is the
     // phone's, whoever made the browser
@@ -674,10 +674,9 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, the days the pantry keeps for each thing', () => {
+  it('says the days the pantry keeps for each thing, and when that began', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('December 26, 2026')
     expect(
       section('What Feast Planner keeps')
         .getByText(/^What you add\./)
@@ -689,6 +688,22 @@ describe('components/privacy', () => {
       section('Changes').getByText(/the day each thing in your pantry/),
     ).toHaveTextContent(
       'On December 26, 2026, Feast Planner began to keep the day each thing in your pantry was stored, and the day it expires if someone sets one.',
+    )
+  })
+
+  it('says, on the day it changed, that the pantry’s add field can be dictated into too', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('December 26, 2026')
+    expect(
+      section('Adding things by voice').getByText(/^The microphone buttons/),
+    ).toHaveTextContent(
+      'The microphone buttons beside “Add to the list” on your shopping list and “Add what you have” in your pantry use your browser’s own speech recognition.',
+    )
+    expect(
+      section('Changes').getByText(/adding things to your pantry by voice/),
+    ).toHaveTextContent(
+      'On December 26, 2026, this page began to cover adding things to your pantry by voice.',
     )
   })
 

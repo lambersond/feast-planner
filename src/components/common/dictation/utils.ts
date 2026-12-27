@@ -1,4 +1,4 @@
-import { withSpokenBreaks } from '@/utils/item-names'
+import { trimEndOf, withSpokenBreaks } from '@/utils/item-names'
 import type { Heard } from './types'
 
 /**
@@ -10,8 +10,8 @@ import type { Heard } from './types'
  */
 export function withHeard(written: string, { final, interim }: Heard) {
   const heard = [...final, interim]
-    .map(part => withSpokenBreaks(part).replace(/[.!?]+$/, ''))
+    .map(part => trimEndOf(withSpokenBreaks(part), /[.!?]/))
     .filter(Boolean)
   if (heard.length === 0) return written
-  return [written.replace(/[\s,;]+$/, ''), ...heard].filter(Boolean).join(', ')
+  return [trimEndOf(written, /[\s,;]/), ...heard].filter(Boolean).join(', ')
 }

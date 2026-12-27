@@ -1,24 +1,21 @@
 import {
   type ChangeEvent,
-  type FormEvent,
+  type SubmitEvent,
   useEffect,
   useRef,
   useState,
 } from 'react'
 import { addedMessage, LEFT_OVER, waitingToAdd } from './add-messages'
-import { withHeard } from './added-items'
 import { FAILED } from './constants'
 import { useJustForMe } from './just-for-me'
 import { addShoppingItems } from './shopping-list-api'
-import { useDictation } from './use-dictation'
 import { useListOutbox } from './use-list-outbox'
+import { useDictatedField } from '@/components/common'
 import { notePlanScope } from '@/hooks/plan-scope'
 import { errorMessage } from '@/utils/error-message'
 import { afterSending, namesFromText, namesPastLimit } from '@/utils/item-names'
 import type { AddItemsProps, SavedList } from './types'
 import type { PlanScopeName } from '@/schemas/household-schema'
-
-const LISTENING = 'Listening… pause or say “next” between things'
 
 /**
  * What's written to add to the list, typed or said, and adding it: the
@@ -37,32 +34,27 @@ export function useAddItems({
 }: AddItemsProps) {
   const [justForMe, chooseJustForMe] = useJustForMe()
   const scope: PlanScopeName = inHousehold && !justForMe ? 'household' : 'me'
-  const microphone = useRef<HTMLButtonElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const preview = useRef<HTMLUListElement>(null)
-  const dictation = useDictation()
   const outbox = useListOutbox()
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [status, setStatus] = useState('')
-  // What was written before dictation started, for it to go after
-  const written = useRef('')
-  // Which dictation the field follows. Typing or adding stops it following.
-  const following = useRef(0)
-  // Whether some of what's written was said, for where focus goes after
-  const said = useRef(false)
-  // Where focus goes once an add is done and the form can take it
-  const refocus = useRef<'microphone' | 'field'>(undefined)
+  const dictation = useDictatedField({
+    text,
+    setText,
+    saving,
+    fieldRef,
+    onStart: () => {
+      setError(undefined)
+      setStatus('')
+    },
+    status,
+    error,
+  })
   // Where in the things to add one was just taken out
   const droppedAt = useRef<number>(undefined)
-
-  useEffect(() => {
-    if (saving || !refocus.current) return
-    const button = refocus.current === 'microphone' && microphone.current
-    ;(button || fieldRef.current)?.focus()
-    refocus.current = undefined
-  })
 
   // Once one of the things to add is taken out, focus moves to the next, or
   // the one before, or to adding once there's only one. Not to the field,
@@ -78,48 +70,20 @@ export function useAddItems({
   const names = namesFromText(text)
   const rest = namesPastLimit(text)
 
-  // Stops dictation writing into the field, as once it's been changed
-  const stopFollowing = () => {
-    following.current += 1
-    if (dictation.listening) dictation.stop()
-  }
-
-  const dictate = () => {
-    if (dictation.listening) {
-      dictation.stop()
-      return
-    }
-    setError(undefined)
-    setStatus('')
-    following.current += 1
-    const session = following.current
-    written.current = text
-    dictation.start(heard => {
-      if (following.current !== session) return
-      const next = withHeard(written.current, heard)
-      if (next !== written.current) said.current = true
-      setText(next)
-    })
-  }
-
   // Takes one of the things to add out of the field, which then has the rest
   // as they'll be added, and what's left for the next add after them
   const drop = (index: number) => {
-    stopFollowing()
-    setText([...names.filter((_, at) => at !== index), ...rest].join(', '))
+    const kept = [...names.filter((_, at) => at !== index), ...rest].join(', ')
+    dictation.changed(kept)
+    setText(kept)
     droppedAt.current = index
     setError(undefined)
-    dictation.clearError()
   }
 
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
-    stopFollowing()
-    // Writing more while an add is sent keeps focus where it is
-    if (saving) refocus.current = undefined
+    dictation.changed(event.target.value)
     setText(event.target.value)
-    if (!event.target.value) said.current = false
     setError(undefined)
-    dictation.clearError()
   }
 
   // Shows the list an add returns, saying what it added
@@ -133,19 +97,15 @@ export function useAddItems({
     return message
   }
 
-  const add = async (event: FormEvent<HTMLFormElement>) => {
+  const add = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (names.length === 0 || saving) return
 
-    stopFollowing()
+    dictation.adding()
     const sent = text
     setSaving(true)
     setError(undefined)
     setStatus('')
-    dictation.clearError()
-    // After saying things, back to the microphone, without opening a phone's
-    // keyboard; after typing, back to the field to keep adding
-    refocus.current = said.current ? 'microphone' : 'field'
     try {
       const saved = await outbox.save(
         { kind: 'add', scope, names, from: today },
@@ -155,7 +115,7 @@ export function useAddItems({
         ? shownAdded(saved)
         : waitingToAdd(names, inHousehold && scope === 'me')
       setText(current => afterSending(current, sent, rest.join(', ')))
-      said.current = false
+      dictation.added()
       setStatus(rest.length > 0 ? `${message} ${LEFT_OVER}` : message)
     } catch (error_) {
       setText(current => afterSending(current, sent, sent))
@@ -171,12 +131,12 @@ export function useAddItems({
     names,
     rest,
     saving,
-    error: error ?? dictation.error,
-    status: dictation.listening ? LISTENING : status,
+    error: dictation.error,
+    status: dictation.status,
     supported: dictation.supported,
     listening: dictation.listening,
-    refs: { microphone, addButton, preview },
-    dictate,
+    refs: { microphone: dictation.microphone, addButton, preview },
+    dictate: dictation.dictate,
     drop,
     onChange,
     add,

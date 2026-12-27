@@ -1,6 +1,6 @@
-import { withHeard } from './added-items'
+import { withHeard } from './utils'
 
-describe('components/shopping-list/added-items', () => {
+describe('components/common/dictation/utils', () => {
   describe('what dictation writes into the field', () => {
     it.each([
       ['', { final: ['milk'], interim: '' }, 'milk'],

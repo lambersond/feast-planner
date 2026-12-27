@@ -208,6 +208,13 @@ export function usePantry() {
     return outcome
   }
 
+  // What the last add said under the add field, and why it couldn't be
+  // done, go, as once dictation starts there. What was taken out stays.
+  const clearAddStatus = () => {
+    setAddError(undefined)
+    setSaid(current => (current?.removed ? current : undefined))
+  }
+
   // Out at once, and back where it was if that can't be saved
   const takeOut = (item: PantryItem) => {
     clearErrors()
@@ -324,6 +331,7 @@ export function usePantry() {
     undoing,
     refs: { field: fieldRef, list: listRef },
     add,
+    clearAddStatus,
     save,
     remove,
     takeOut,

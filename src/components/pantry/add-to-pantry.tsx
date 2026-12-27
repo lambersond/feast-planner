@@ -1,30 +1,34 @@
 import { useId } from 'react'
 import { Plus } from 'lucide-react'
 import { useAddToPantry } from './use-add-to-pantry'
-import { Alert, Button, Input } from '@/components/common'
+import { Alert, Button, DictateButton, Input } from '@/components/common'
 import type { AddToPantryProps } from './types'
 
 /**
- * Adds things to the pantry, typed, one or several at once, and says what
- * the last add did, or why it couldn't be done.
+ * Adds things to the pantry, typed or said, one or several at once, and says
+ * what the last add did, or why it couldn't be done.
  */
-export function AddToPantry({
-  fieldRef,
-  status,
-  error,
-  onAdd,
-}: Readonly<AddToPantryProps>) {
+export function AddToPantry(props: Readonly<AddToPantryProps>) {
   const fieldId = useId()
-  const { text, names, saving, onChange, add } = useAddToPantry({
-    fieldRef,
-    onAdd,
-  })
+  const {
+    text,
+    names,
+    saving,
+    status,
+    error,
+    supported,
+    listening,
+    microphone,
+    dictate,
+    onChange,
+    add,
+  } = useAddToPantry(props)
 
   return (
     <div className='flex flex-col gap-2'>
       <form onSubmit={add} noValidate className='flex items-end gap-2'>
         <Input
-          ref={fieldRef}
+          ref={props.fieldRef}
           name={fieldId}
           label='Add what you have'
           type='text'
@@ -38,6 +42,14 @@ export function AddToPantry({
           containerClassName='min-w-0 flex-1'
           className='h-11'
         />
+        {supported && (
+          <DictateButton
+            ref={microphone}
+            listening={listening}
+            disabled={saving}
+            onClick={dictate}
+          />
+        )}
         <Button
           type='submit'
           icon={Plus}

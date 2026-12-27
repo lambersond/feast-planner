@@ -41,7 +41,7 @@ const FEW = 3
 // back from it. A pattern for a run of them at the end would try again from
 // each one of a run that isn't at the end, which takes seconds over a long
 // one, as of full stops pasted in.
-function trimEndOf(text: string, mark: RegExp) {
+export function trimEndOf(text: string, mark: RegExp) {
   let end = text.length
   while (end > 0 && mark.test(text.charAt(end - 1))) end -= 1
   return text.slice(0, end)

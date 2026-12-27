@@ -176,6 +176,39 @@ const loads = () =>
     .mocked(globalThis.fetch)
     .mock.calls.filter(([url]) => String(url).startsWith('/api/pantry?')).length
 
+// Each speech recognition made, the last of which is listening
+const recognitions: FakeRecognition[] = []
+
+// A browser's speech recognition, which the test speaks into. How it's
+// listened to is tested with dictation itself.
+class FakeRecognition extends EventTarget {
+  start = jest.fn()
+  stop = jest.fn(() => this.dispatchEvent(new Event('end')))
+  abort = jest.fn()
+
+  constructor() {
+    super()
+    recognitions.push(this)
+  }
+
+  // What's being said, which can still change
+  hear(transcript: string) {
+    const results = [Object.assign([{ transcript }], { isFinal: false })]
+    act(() => {
+      this.dispatchEvent(Object.assign(new Event('result'), { results }))
+    })
+  }
+
+  fail(error: string) {
+    act(() => {
+      this.dispatchEvent(Object.assign(new Event('error'), { error }))
+      this.dispatchEvent(new Event('end'))
+    })
+  }
+}
+
+const speech = globalThis as { SpeechRecognition?: unknown }
+
 beforeEach(() => {
   resetHouseholdState()
   forgetPlanScope()
@@ -186,6 +219,10 @@ beforeEach(() => {
   nextId = 100
   refused = undefined
   globalThis.fetch = jest.fn(answer) as never
+})
+
+afterEach(() => {
+  delete speech.SpeechRecognition
 })
 
 describe('the pantry page', () => {
@@ -206,6 +243,10 @@ describe('the pantry page', () => {
     )
 
     const field = screen.getByRole('textbox', { name: 'Add what you have' })
+    // This browser can't recognise speech, so there's no microphone
+    expect(
+      screen.queryByRole('button', { name: 'Dictate' }),
+    ).not.toBeInTheDocument()
     await user.type(field, 'rice, olive oil, cumin{Enter}')
 
     expect(
@@ -292,6 +333,65 @@ describe('the pantry page', () => {
         { names: names.slice(0, 50), seenOn: TODAY },
       ],
     ])
+  })
+
+  it('adds what’s said after what’s written, then goes back to the microphone', async () => {
+    speech.SpeechRecognition = FakeRecognition
+    const user = userEvent.setup()
+    render(<PantryPage />)
+    const field = await screen.findByRole('textbox', {
+      name: 'Add what you have',
+    })
+    const microphone = screen.getByRole('button', { name: 'Dictate' })
+    await user.type(field, 'oats{Enter}')
+    const said = await screen.findByText('Added oats to your pantry.')
+    await user.type(field, 'flour, ')
+
+    await user.click(microphone)
+
+    expect(microphone).toHaveAttribute('aria-pressed', 'true')
+    expect(said).toHaveTextContent(
+      'Listening… pause or say “next” between things',
+    )
+    recognitions.at(-1)?.hear('Sugar next honey.')
+    expect(field).toHaveValue('flour, Sugar, honey')
+
+    // Once it stops, what the last add said has gone, as on the shopping list
+    await user.click(microphone)
+    expect(microphone).toHaveAttribute('aria-pressed', 'false')
+    expect(said).toBeEmptyDOMElement()
+
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+
+    expect(
+      await screen.findByText('Added flour, sugar and honey to your pantry.'),
+    ).toBeVisible()
+    expect(changes().at(-1)).toEqual([
+      'POST',
+      '/api/pantry/items',
+      { names: ['flour', 'Sugar', 'honey'], seenOn: TODAY },
+    ])
+    expect(field).toHaveValue('')
+    // Not the field, which would open a phone's keyboard
+    expect(microphone).toHaveFocus()
+  })
+
+  it('says what went wrong with dictation, until something’s typed', async () => {
+    speech.SpeechRecognition = FakeRecognition
+    const user = userEvent.setup()
+    render(<PantryPage />)
+    const field = await screen.findByRole('textbox', {
+      name: 'Add what you have',
+    })
+    await user.click(screen.getByRole('button', { name: 'Dictate' }))
+
+    recognitions.at(-1)?.fail('not-allowed')
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Feast Planner can’t use the microphone.',
+    )
+    await user.type(field, 'r')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('takes out what’s used up at once, and Undo puts it back as it was', async () => {
