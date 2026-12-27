@@ -1,4 +1,8 @@
-import type { SupportInterval, SupportTier } from '@/constants/support'
+import type {
+  PortalReturn,
+  SupportInterval,
+  SupportTier,
+} from '@/constants/support'
 import type { SupportTier as StoredSupportTier } from '@prisma/client'
 
 /**
@@ -71,3 +75,13 @@ export const TIER_CHANGE_MS = 30_000
  * scripts/stripe-catalog.mjs made, so the portal opens with them.
  */
 export const PORTAL_MARK = { key: 'feastPlanner', value: 'support' }
+
+/**
+ * Where on the site Stripe's Customer Portal sends someone back to, by the
+ * page they opened it from. The account page opens its support drawer from
+ * `?open=support`.
+ */
+export const PORTAL_RETURN_PATHS: Record<PortalReturn, string> = {
+  account: '/account?open=support',
+  support: '/support',
+}

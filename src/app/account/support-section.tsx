@@ -1,101 +1,105 @@
-'use client'
-
 import { useId } from 'react'
-import { CARD } from './styles'
-import { SupportChoices } from './support-choices'
-import { useSupport } from './use-support'
-import { tierNote } from './utils'
+import { ArrowRight, ExternalLink, Heart } from 'lucide-react'
+import Link from 'next/link'
 import { Alert, Button, CircularLoader } from '@/components/common'
-import { SUPPORT_PRICES } from '@/constants/support'
+import { MANAGE_HINT } from '@/components/support/constants'
+import { SUPPORT_PRICES, type SupportTier } from '@/constants/support'
+import type { AccountSupport } from './types'
 
-const HINT = 'text-sm text-text-secondary'
-
-/**
- * How the person supports Feast Planner, which is up to them: nothing in it
- * needs paying for. It shows their tier, with the way to manage it at
- * Stripe, or the ways to support it, and thanks them when they come back
- * from paying. Stripe takes every payment.
- */
-export function SupportSection() {
-  const headingId = useId()
-  const {
-    support,
-    loadError,
-    returned,
-    checkingTier,
-    opening,
-    error,
-    open,
-    headingRef,
-  } = useSupport()
-  const paid = returned === 'subscribed' || returned === 'paid'
-  const note =
-    returned === 'subscribed' ? tierNote(support, checkingTier) : undefined
-
-  const body = () => {
-    if (loadError) return <Alert tone='error'>{loadError}</Alert>
-    if (!support) {
-      return <CircularLoader size='sm' label='Loading your support' />
-    }
-    return (
-      <>
-        {support.tier ? (
-          <>
-            <p>
-              You support Feast Planner at{' '}
-              <b>{SUPPORT_PRICES[support.tier].name}</b>. Thank you!
-            </p>
-            <div className='flex flex-col gap-2'>
-              <Button
-                variant='secondary'
-                className='self-start'
-                loading={opening === 'portal'}
-                disabled={opening !== undefined}
-                onClick={() => open('portal')}
-              >
-                Manage your support
-              </Button>
-              <p className={HINT}>
-                Change or cancel your tier, change your card, or see your
-                invoices, at Stripe.
-              </p>
-            </div>
-          </>
-        ) : (
-          <SupportChoices opening={opening} onChoose={open} />
-        )}
-        <p className={HINT}>
-          Stripe takes the payment. Feast Planner never sees your card.
-        </p>
-        {error && <Alert tone='error'>{error}</Alert>}
-      </>
-    )
-  }
-
-  // The page shows it only once Stripe's keys are set, which the server
-  // says again, as when they're taken away
-  if (support?.available === false) return
+/** A supporter's tier, with thanks, and the way to manage it at Stripe. */
+function Supporter({
+  tier,
+  opening,
+  manage,
+}: Readonly<
+  Pick<AccountSupport, 'opening' | 'manage'> & { tier: SupportTier }
+>) {
+  const hintId = useId()
 
   return (
-    <section aria-labelledby={headingId} className={CARD}>
-      <h2
-        id={headingId}
-        ref={headingRef}
-        tabIndex={-1}
-        className='scroll-mt-20 text-xl font-bold outline-none'
-      >
-        Support Feast Planner
-      </h2>
-      <p className='text-text-secondary'>
-        Everything in Feast Planner is free. If you use it, find it useful and
-        can afford to, you can support it.
+    <>
+      <div className='flex items-center gap-3.5'>
+        <span className='grid size-12 shrink-0 place-items-center rounded-full bg-page text-primary'>
+          <Heart aria-hidden className='size-5' />
+        </span>
+        {/* One sentence on three lines; the full stop is for screen readers */}
+        <p className='flex min-w-0 flex-col'>
+          <span className='text-sm text-text-secondary'>
+            You support Feast Planner at
+          </span>{' '}
+          <strong className='text-[1.375rem] leading-tight font-extrabold'>
+            {SUPPORT_PRICES[tier].name}
+          </strong>
+          <span className='sr-only'>.</span>{' '}
+          <span className='mt-0.5 text-[0.9375rem]'>Thank you!</span>
+        </p>
+      </div>
+      <div className='flex flex-col gap-2 border-t border-border-light pt-4'>
+        <Button
+          variant='secondary'
+          className='self-start'
+          loading={opening === 'portal'}
+          disabled={opening !== undefined}
+          aria-describedby={hintId}
+          onClick={manage}
+        >
+          Manage your support
+          <ExternalLink aria-hidden className='size-4' />
+        </Button>
+        <p id={hintId} className='text-sm text-text-secondary'>
+          {MANAGE_HINT}
+        </p>
+      </div>
+    </>
+  )
+}
+
+/** For someone who doesn't support it: the way to the support page. */
+function NotSupporting() {
+  return (
+    <>
+      <p>
+        Everything in Feast Planner is free. If it helps you, you can support
+        it.
       </p>
-      {paid && (
-        <Alert tone='success' title='Thank you for supporting Feast Planner!'>
-          {note}
-        </Alert>
+      {/* Drawn up close to the line it follows */}
+      <Link
+        href='/support'
+        className='-mt-2.5 inline-flex min-h-11 items-center gap-1.5 self-start rounded-lg font-bold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary'
+      >
+        See ways to support
+        <ArrowRight aria-hidden className='size-4' />
+      </Link>
+    </>
+  )
+}
+
+/**
+ * The support drawer: a supporter's tier, with the way to manage it at
+ * Stripe, or the way to the support page, as nothing in Feast Planner needs
+ * paying for. Why Stripe couldn't be opened stays said, even when the
+ * support found after it isn't the same.
+ */
+export function SupportSection({
+  support,
+  loadError,
+  opening,
+  failure,
+  manage,
+}: Readonly<AccountSupport>) {
+  if (loadError) return <Alert tone='error'>{loadError}</Alert>
+  if (!support) {
+    return <CircularLoader size='sm' label='Loading your support' />
+  }
+
+  return (
+    <>
+      {support.tier ? (
+        <Supporter tier={support.tier} opening={opening} manage={manage} />
+      ) : (
+        <NotSupporting />
       )}
-      {body()}
-    </section>
+      {failure && <Alert tone='error'>{failure.message}</Alert>}
+    </>
   )
 }

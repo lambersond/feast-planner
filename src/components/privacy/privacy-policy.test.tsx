@@ -778,7 +778,7 @@ describe('components/privacy', () => {
     )
     expect(
       notifications.getByRole('link', { name: 'Account' }),
-    ).toHaveAttribute('href', '/account')
+    ).toHaveAttribute('href', '/account?open=device')
     expect(
       section('Keeping and deleting').getByText(/Your reminder of the day’s/),
     ).toHaveTextContent(

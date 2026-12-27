@@ -1,17 +1,18 @@
-import {
-  SUPPORT_PRICES,
-  SUPPORT_RETURNS,
-  type SupportInterval,
-  type SupportReturn,
-  type SupportTier,
-} from '@/constants/support'
+import { OPEN_PARAM, SETTING_GROUPS, SETTING_LABELS } from './constants'
+import { SUPPORT_PRICES } from '@/constants/support'
 import type {
   Choice,
   DevicePush,
+  MeResponse,
+  RowValue,
+  SettingGroup,
+  SettingKey,
   ShownReminder,
-  StripeAction,
   TimeZoneGroup,
 } from './types'
+import type { InstallState } from '@/components/install-app/types'
+import type { PushState } from '@/components/push'
+import type { LoadedHousehold } from '@/hooks/types'
 import type { MealReminderSetting } from '@/schemas/meal-reminder-schema'
 import type { HouseholdMember, SupportState } from '@/schemas/types'
 
@@ -94,44 +95,122 @@ export function reminderNote(push: DevicePush) {
   return 'Notifications aren’t on for this device, so the reminder won’t come here.'
 }
 
-/** A tier's price, such as "$3 a month". */
-export const priceLabel = (tier: SupportTier, interval: SupportInterval) =>
-  `$${SUPPORT_PRICES[tier][interval]} a ${interval}`
+// Such as "1 person" or "3 people"
+const counted = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`
 
-/**
- * What's being opened at Stripe, as one word, such as "tasty-month",
- * "once" or "portal", so the button that opened it can say it's waiting.
- */
-export function actionKey(action: StripeAction) {
-  if (action === 'portal') return action
-  if (action.kind === 'once') return action.kind
-  return `${action.tier}-${action.interval}`
+const isSettingKey = (key: string | null): key is SettingKey =>
+  key !== null && Object.hasOwn(SETTING_LABELS, key)
+
+/** The setting an address's search (`?open=reminder`) opens, if any. */
+export function settingIn(search: string) {
+  const key = new URLSearchParams(search).get(OPEN_PARAM)
+  return isSettingKey(key) ? key : undefined
 }
 
 /**
- * What the thanks for subscribing says of the new tier while the page
- * hasn't heard of it: that it's coming, while the page still looks for it,
- * or else how to see it. Nothing once it shows, or when the page can't.
+ * A page's address, from its path on, opening `open` in its drawer, or
+ * none, and keeping all else it says.
  */
-export function tierNote(support: SupportState | undefined, checking: boolean) {
-  if (!support?.available || support.tier) return
-  return checking
-    ? 'Your tier will show here in a moment.'
-    : 'Your tier can take a few minutes to show here. Refresh the page to see it.'
-}
-
-const isReturn = (mark: string | null): mark is SupportReturn =>
-  SUPPORT_RETURNS.includes(mark as SupportReturn)
-
-/**
- * How Stripe sent the person back, as the page's address says
- * (`?support=paid`), with the address without it, or nothing when it
- * doesn't say.
- */
-export function returnFrom(href: string) {
+export function addressWith(href: string, open?: SettingKey) {
   const url = new URL(href)
-  const from = url.searchParams.get('support')
-  if (!isReturn(from)) return
-  url.searchParams.delete('support')
-  return { from, href: url.href }
+  if (open) url.searchParams.set(OPEN_PARAM, open)
+  else url.searchParams.delete(OPEN_PARAM)
+  return `${url.pathname}${url.search}${url.hash}`
 }
+
+/**
+ * The settings the page leaves out: this device's notifications without a
+ * key to send them with, and support until it can be paid.
+ */
+export function hiddenSettings({
+  push,
+  support,
+}: {
+  push: boolean
+  support: boolean
+}) {
+  const hidden: SettingKey[] = []
+  if (!push) hidden.push('device')
+  if (!support) hidden.push('support')
+  return hidden
+}
+
+/**
+ * The setting open in its drawer: the one the address says, unless the page
+ * leaves it out, as a link or a reload can ask for.
+ */
+export const shownSetting = (
+  open: SettingKey | undefined,
+  hidden: readonly SettingKey[],
+) => (open && !hidden.includes(open) ? open : undefined)
+
+/** The groups of settings, in order, without those the page leaves out. */
+export const visibleGroups = (hidden: readonly SettingKey[]): SettingGroup[] =>
+  SETTING_GROUPS.map(group => ({
+    ...group,
+    keys: group.keys.filter(key => !hidden.includes(key)),
+  }))
+
+/**
+ * The household's row: its name and how many are in it, or for someone in
+ * none, their invitations. Nothing until it's loaded.
+ */
+export function householdValue(loaded: LoadedHousehold): RowValue | undefined {
+  if (loaded.status !== 'ready') return
+  const { household, invitations } = loaded.state
+  if (household) {
+    return {
+      value: household.displayName,
+      detail: counted(household.members.length, 'person', 'people'),
+    }
+  }
+  if (invitations.length === 0) return { value: 'None' }
+  return { value: counted(invitations.length, 'invitation', 'invitations') }
+}
+
+/** The reminder's row: on at its hour, or off. Nothing until it's loaded. */
+export function reminderValue(shown?: ShownReminder): RowValue | undefined {
+  if (!shown) return
+  return { value: shown.on ? `On · ${hourLabel(shown.hour)}` : 'Off' }
+}
+
+const DEVICE_VALUES: Record<PushState, string | undefined> = {
+  on: 'On',
+  off: 'Off',
+  'add-to-home-screen': 'Off',
+  blocked: 'Blocked',
+  unsupported: 'Not available',
+  checking: undefined,
+}
+
+/** This device's notifications' row. Nothing while that's worked out. */
+export function deviceValue(state: PushState): RowValue | undefined {
+  const value = DEVICE_VALUES[state]
+  return value ? { value } : undefined
+}
+
+const INSTALL_VALUES: Record<InstallState, string | undefined> = {
+  'installed-here': 'Installed',
+  'just-installed': 'Installed',
+  'can-prompt': 'Not installed',
+  // Neither can tell whether it's installed
+  ios: undefined,
+  manual: undefined,
+}
+
+/** The app's row: whether it's installed here, when the page can tell. */
+export function installValue(state: InstallState): RowValue | undefined {
+  const value = INSTALL_VALUES[state]
+  return value ? { value } : undefined
+}
+
+/** Support's row: the person's tier, while they have one. */
+export function supportValue(support?: SupportState): RowValue | undefined {
+  if (!support?.tier) return
+  return { value: SUPPORT_PRICES[support.tier].name }
+}
+
+/** Such as "14 recipes created · 32 saved". */
+export const recipeCounts = ({ createdRecipes, savedRecipes }: MeResponse) =>
+  `${counted(createdRecipes, 'recipe', 'recipes')} created · ${savedRecipes} saved`

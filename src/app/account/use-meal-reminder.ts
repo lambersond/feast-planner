@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fetchReminder, saveReminder } from './reminder-api'
 import { deviceTimeZone, toSetting } from './utils'
 import { errorMessage } from '@/utils/error-message'
-import type { ShownReminder } from './types'
+import type { MealReminderState, ShownReminder } from './types'
 
 // When a reminder comes until it's set: early, before most people's day
 const DEFAULT_HOUR = 7
@@ -14,7 +14,7 @@ const DEFAULT_HOUR = 7
  * when that fails. A change while one saves is saved after it. Off, it
  * shows the hour it would come and this device's time zone.
  */
-export function useMealReminder() {
+export function useMealReminder(): MealReminderState {
   const [shown, setShown] = useState<ShownReminder>()
   const [loadError, setLoadError] = useState<string>()
   const [said, setSaid] = useState('')

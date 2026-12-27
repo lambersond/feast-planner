@@ -1,13 +1,8 @@
-'use client'
-
-import { useId } from 'react'
 import Link from 'next/link'
-import { CARD } from './styles'
 import { firstName, invitationsPhrase } from './utils'
 import { Alert, buttonStyles, CircularLoader } from '@/components/common'
 import { MemberPicture } from '@/components/household/member-picture'
-import { useHouseholdState } from '@/hooks/household-state'
-import type { LoadedHousehold } from '@/hooks/types'
+import type { HouseholdSectionProps } from './types'
 import type { Household, Invitation } from '@/schemas/types'
 
 function Tag({ children }: Readonly<{ children: string }>) {
@@ -22,10 +17,8 @@ function Tag({ children }: Readonly<{ children: string }>) {
 function InHousehold({ household }: Readonly<{ household: Household }>) {
   return (
     <>
-      <p className='font-display text-2xl wrap-anywhere'>
-        {household.displayName}
-      </p>
-      <ul aria-label='Members' className='grid gap-3 sm:grid-cols-2'>
+      <p className='text-lg font-bold wrap-anywhere'>{household.displayName}</p>
+      <ul aria-label='Members' className='flex flex-col gap-3'>
         {household.members.map(member => (
           <li key={member.userId} className='flex min-w-0 items-center gap-3'>
             <MemberPicture member={member} />
@@ -70,8 +63,12 @@ function NoHousehold({ invitations }: Readonly<{ invitations: Invitation[] }>) {
   )
 }
 
-/** The household as loaded: while it loads, why it couldn't, or what it is. */
-function LoadedSummary({ loaded }: Readonly<{ loaded: LoadedHousehold }>) {
+/**
+ * The household the person is in, as loaded from what the bell and the
+ * household page share: while it loads, why it couldn't, or what it is, or
+ * how to make or join one.
+ */
+export function HouseholdSection({ loaded }: Readonly<HouseholdSectionProps>) {
   if (loaded.status === 'loading') {
     return <CircularLoader size='sm' label='Loading your household' />
   }
@@ -82,22 +79,4 @@ function LoadedSummary({ loaded }: Readonly<{ loaded: LoadedHousehold }>) {
   const { household, invitations } = loaded.state
   if (household) return <InHousehold household={household} />
   return <NoHousehold invitations={invitations} />
-}
-
-/**
- * The household the person is in, from what the bell and the household page
- * share, or how to make or join one.
- */
-export function HouseholdSection() {
-  const headingId = useId()
-  const loaded = useHouseholdState()
-
-  return (
-    <section aria-labelledby={headingId} className={CARD}>
-      <h2 id={headingId} className='text-xl font-bold'>
-        Household
-      </h2>
-      <LoadedSummary loaded={loaded} />
-    </section>
-  )
 }

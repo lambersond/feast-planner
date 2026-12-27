@@ -1,12 +1,14 @@
 import {
   CHECKOUT_FLOWS,
   ONCE,
+  PORTAL_RETURN_PATHS,
   STORED_TIERS,
   SUPPORTING_STATUSES,
   TIER_PRICE_KEYS,
   TIER_PRODUCTS,
 } from './constants'
 import {
+  type PortalReturn,
   SUPPORT_TIERS,
   type SupportReturn,
   type SupportTier,
@@ -53,15 +55,22 @@ export const priceKeyFor = (choice: SupportChoice) =>
     : ONCE.priceKey
 
 /**
- * The account page on `origin`, the site someone started from, saying how
- * Stripe sent them back.
+ * The support page on `origin`, the site someone started from, saying how
+ * Stripe sent them back, when they paid.
  */
-export const accountPage = (origin: string, from: SupportReturn) =>
-  `${origin}/account?support=${from}`
+export const supportPage = (origin: string, from?: SupportReturn) =>
+  from ? `${origin}/support?support=${from}` : `${origin}/support`
+
+/**
+ * The page on `origin` that Stripe's Customer Portal sends someone back
+ * to: the one they opened it from.
+ */
+export const portalReturn = (origin: string, to: PortalReturn) =>
+  `${origin}${PORTAL_RETURN_PATHS[to]}`
 
 /**
  * The Checkout session for what the person chose, for their Stripe
- * customer, at a price. Stripe sends them back to the account page on
+ * customer, at a price. Stripe sends them back to the support page on
  * `origin`, saying whether they paid, and for what.
  */
 export function checkoutFor(
@@ -74,19 +83,19 @@ export function checkoutFor(
   const session = {
     customer,
     line_items: [{ price, quantity: 1 }],
-    cancel_url: accountPage(origin, 'back'),
+    cancel_url: supportPage(origin),
   }
   if (choice.kind === 'tier') {
     return {
       ...session,
-      success_url: accountPage(origin, 'subscribed'),
+      success_url: supportPage(origin, 'subscribed'),
       mode: 'subscription',
       integration_identifier: CHECKOUT_FLOWS.tier,
     }
   }
   return {
     ...session,
-    success_url: accountPage(origin, 'paid'),
+    success_url: supportPage(origin, 'paid'),
     mode: 'payment',
     // Its button says Pay, never Donate: Feast Planner isn't a charity
     submit_type: 'pay',

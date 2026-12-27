@@ -1,18 +1,8 @@
-import { createRef } from 'react'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { NotificationsSection } from './notifications-section'
-import {
-  type PushState,
-  usePushSettings,
-  vapidPublicKey,
-} from '@/components/push'
-
-jest.mock('@/components/push', () => ({
-  ...jest.requireActual('@/components/push'),
-  usePushSettings: jest.fn(),
-  vapidPublicKey: jest.fn(),
-}))
+import { MealReminderSetting } from './meal-reminder-setting'
+import { useMealReminder } from './use-meal-reminder'
+import type { DevicePush } from './types'
 
 const REMIND = { name: 'Remind me of today’s meals' }
 const HOUR = { name: 'Hour' }
@@ -32,18 +22,6 @@ const saves = () =>
     .mock.calls.filter(([, init]) => init?.method === 'PUT')
     .map(([, init]) => JSON.parse(String(init?.body)))
 
-function pushIs(state: PushState) {
-  jest.mocked(vapidPublicKey).mockReturnValue('BPublicVapidKey')
-  jest.mocked(usePushSettings).mockReturnValue({
-    state,
-    busy: false,
-    button: createRef(),
-    text: createRef(),
-    turnOn: jest.fn(),
-    turnOff: jest.fn(),
-  })
-}
-
 // This device's time zone, as the browser says it
 function deviceIn(timeZone: string) {
   const options = new Intl.DateTimeFormat().resolvedOptions()
@@ -52,8 +30,23 @@ function deviceIn(timeZone: string) {
     .mockReturnValue({ ...options, timeZone })
 }
 
-async function renderSection() {
-  render(<NotificationsSection />)
+// As the account page draws it, with the reminder's state, and this
+// device's notifications on unless a test says otherwise
+function Reminder({
+  push = 'on',
+  onTurnOn,
+}: Readonly<{ push?: DevicePush; onTurnOn?: VoidFunction }>) {
+  return (
+    <MealReminderSetting
+      reminder={useMealReminder()}
+      push={push}
+      onTurnOn={onTurnOn}
+    />
+  )
+}
+
+async function renderSection(push?: DevicePush, onTurnOn?: VoidFunction) {
+  render(<Reminder push={push} onTurnOn={onTurnOn} />)
   return screen.findByRole('switch', REMIND)
 }
 
@@ -62,7 +55,6 @@ beforeEach(() => {
   globalThis.fetch = jest.fn(async (_url: string, init?: RequestInit) =>
     init?.method === 'PUT' ? reply(204) : reply(200, stored),
   ) as never
-  jest.mocked(vapidPublicKey).mockReturnValue(undefined as never)
   deviceIn('America/Chicago')
 })
 
@@ -70,13 +62,10 @@ afterEach(() => {
   jest.restoreAllMocks()
 })
 
-describe('app/account/notifications-section', () => {
+describe('app/account/meal-reminder-setting', () => {
   it('offers the reminder, off until it’s turned on, saying when it comes', async () => {
     const remind = await renderSection()
 
-    expect(
-      screen.getByRole('region', { name: 'Notifications' }),
-    ).toBeInTheDocument()
     expect(remind).not.toBeChecked()
     expect(remind).toHaveAccessibleDescription(
       'Once a day, only on days with meals planned by then. Notifications need to be on for this device.',
@@ -180,7 +169,7 @@ describe('app/account/notifications-section', () => {
   it('says so when the reminder can’t be loaded', async () => {
     jest.mocked(fetch).mockResolvedValue(reply(500))
 
-    render(<NotificationsSection />)
+    render(<Reminder />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Your reminder couldn’t be loaded. Refresh the page to try again.',
@@ -188,38 +177,32 @@ describe('app/account/notifications-section', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 
-  it('says, while it’s on, that it won’t come to a device without notifications, beside the way to turn them on', async () => {
+  it('says, while it’s on, that it won’t come to a device without notifications, with the way to turn them on', async () => {
     stored = { on: true, hour: 7, timeZone: 'America/Chicago' }
-    pushIs('off')
+    const onTurnOn = jest.fn()
 
-    await renderSection()
+    await renderSection('off', onTurnOn)
 
     expect(screen.getByText(OFF_HERE)).toBeInTheDocument()
-    const device = within(screen.getByRole('group', { name: 'This device' }))
-    expect(
-      device.getByRole('button', { name: 'Turn on notifications' }),
-    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Turn them on' }))
+    expect(onTurnOn).toHaveBeenCalledTimes(1)
   })
 
   it('says nothing more once notifications are on for the device', async () => {
     stored = { on: true, hour: 7, timeZone: 'America/Chicago' }
-    pushIs('on')
 
-    await renderSection()
+    await renderSection('on', jest.fn())
 
     expect(screen.queryByText(OFF_HERE)).not.toBeInTheDocument()
     expect(
-      within(screen.getByRole('group', { name: 'This device' })).getByRole(
-        'button',
-        { name: 'Turn off' },
-      ),
-    ).toBeInTheDocument()
+      screen.queryByRole('button', { name: 'Turn them on' }),
+    ).not.toBeInTheDocument()
   })
 
-  it('says the reminder can’t be sent when the app can’t send notifications', async () => {
+  it('says the reminder can’t be sent when the app can’t send notifications, with no way to turn them on', async () => {
     stored = { on: true, hour: 7, timeZone: 'America/Chicago' }
 
-    await renderSection()
+    await renderSection('unavailable')
 
     expect(
       screen.getByText(
@@ -227,7 +210,7 @@ describe('app/account/notifications-section', () => {
       ),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole('group', { name: 'This device' }),
+      screen.queryByRole('button', { name: 'Turn them on' }),
     ).not.toBeInTheDocument()
   })
 })

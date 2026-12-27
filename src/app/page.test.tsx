@@ -40,11 +40,6 @@ describe('app/page', () => {
       ])
       // The old page was about picking restaurants at random
       expect(screen.queryByText(/restaurants/)).not.toBeInTheDocument()
-      expect(
-        screen.getByText(
-          `Copyright © Feast Planner ${new Date().getFullYear()}.`,
-        ),
-      ).toBeInTheDocument()
     })
 
     it('signs in with Google, from the top or the bottom', async () => {
@@ -77,19 +72,11 @@ describe('app/page', () => {
       }
     })
 
-    it('leads to the privacy policy and the about page', () => {
+    it('leads to the privacy policy', () => {
       render(<Home />)
 
       expect(
         screen.getByRole('link', { name: 'privacy policy' }),
-      ).toHaveAttribute('href', '/privacy')
-      const footer = within(screen.getByRole('navigation', { name: 'Footer' }))
-      expect(footer.getByRole('link', { name: 'About' })).toHaveAttribute(
-        'href',
-        '/about',
-      )
-      expect(
-        footer.getByRole('link', { name: 'Privacy policy' }),
       ).toHaveAttribute('href', '/privacy')
     })
   })

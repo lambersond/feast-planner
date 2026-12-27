@@ -3,8 +3,9 @@ import { PORTAL_MARK } from './constants'
 import { isMissing, stripeClient } from './stripe-client'
 import * as repository from './support-repository'
 import { syncTier } from './tier-sync'
-import { accountPage, checkoutFor, fromStored, priceKeyFor } from './utils'
+import { checkoutFor, fromStored, portalReturn, priceKeyFor } from './utils'
 import type { SupporterRow, SupportFailure } from './types'
+import type { PortalReturn } from '@/constants/support'
 import type { SupportChoice } from '@/schemas/support-schema'
 import type { StripePage, SupportState } from '@/schemas/types'
 import type Stripe from 'stripe'
@@ -81,11 +82,12 @@ export async function startCheckout(
 /**
  * Stripe's Customer Portal for the person, where they change or cancel
  * their tier, change their card and see their invoices. It sends them back
- * to `origin` after.
+ * after to the page on `origin` they opened it from, `returnTo`.
  */
 export async function openPortal(
   userId: number,
   origin: string,
+  returnTo: PortalReturn,
 ): Promise<StripePage | SupportFailure> {
   const stripe = stripeClient()
   if (!stripe) return UNAVAILABLE
@@ -98,7 +100,7 @@ export async function openPortal(
     const session = await stripe.billingPortal.sessions.create({
       customer,
       // eslint-disable-next-line camelcase -- Stripe's name for it
-      return_url: accountPage(origin, 'back'),
+      return_url: portalReturn(origin, returnTo),
       configuration,
     })
     return { url: session.url }

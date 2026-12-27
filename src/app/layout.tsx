@@ -4,7 +4,9 @@ import { Providers } from './providers'
 import { OfflineBanner } from '@/components/offline-banner'
 import { ResponsiveAppBar, TabBar } from '@/components/responsive-app-bar'
 import { SaveAnywhereFab } from '@/components/save-anywhere'
+import { SiteFooter } from '@/components/site-footer'
 import { SHARE_LOGO, SITE_URL } from '@/constants'
+import { supportConfigured } from '@/server/support'
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 
@@ -62,6 +64,9 @@ export default function RootLayout({
           <main className='mx-auto flex w-full max-w-6xl flex-col items-center px-4 pb-16 sm:px-6 lg:px-8 print:p-0'>
             {children}
           </main>
+          {/* Support is linked once Stripe's keys are set, read when the site
+              is built */}
+          <SiteFooter supportLink={supportConfigured()} />
           <TabBar />
           <SaveAnywhereFab />
         </Providers>

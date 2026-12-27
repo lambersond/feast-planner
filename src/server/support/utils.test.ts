@@ -1,10 +1,11 @@
 /** @jest-environment node */
 import { CHECKOUT_FLOWS, ONCE, TIER_PRODUCTS } from './constants'
 import {
-  accountPage,
   checkoutFor,
   fromStored,
+  portalReturn,
   priceKeyFor,
+  supportPage,
   tierOf,
   toStored,
 } from './utils'
@@ -141,22 +142,38 @@ describe('server/support/utils', () => {
     })
   })
 
-  describe('accountPage', () => {
-    it('is the account page on the site they started from, saying how Stripe sent them back', () => {
-      expect(accountPage('http://localhost:3000', 'back')).toBe(
-        'http://localhost:3000/account?support=back',
-      )
+  describe('supportPage', () => {
+    it.each([
+      ['saying how Stripe sent them back', 'paid', '/support?support=paid'],
+      ['saying nothing when they didn’t pay', undefined, '/support'],
+    ] as const)(
+      'is the support page on the site they started from, %s',
+      (_, from, path) => {
+        expect(supportPage('http://localhost:3000', from)).toBe(
+          `http://localhost:3000${path}`,
+        )
+      },
+    )
+  })
+
+  describe('portalReturn', () => {
+    // The account page opens its support drawer from ?open=support
+    it.each([
+      ['account', '/account?open=support'],
+      ['support', '/support'],
+    ] as const)('is the %s page on the site they started from', (to, path) => {
+      expect(portalReturn(ORIGIN, to)).toBe(`${ORIGIN}${path}`)
     })
   })
 
   describe('checkoutFor', () => {
     // Neither sets payment_method_types, so Stripe offers the ways to pay
-    // turned on in its Dashboard. Either goes back to the account page on
+    // turned on in its Dashboard. Either goes back to the support page on
     // the site they started from, saying whether they paid, and for what
     /* eslint-disable camelcase -- Stripe's names for them */
-    const backWithoutPaying = { cancel_url: `${ORIGIN}/account?support=back` }
+    const backWithoutPaying = { cancel_url: `${ORIGIN}/support` }
 
-    it('starts a subscription to a tier, back to the account page saying they subscribed', () => {
+    it('starts a subscription to a tier, back to the support page saying they subscribed', () => {
       expect(
         checkoutFor(
           tier('delicious', 'year'),
@@ -167,20 +184,20 @@ describe('server/support/utils', () => {
       ).toStrictEqual({
         customer: 'cus_test1',
         line_items: [{ price: 'price_test1', quantity: 1 }],
-        success_url: `${ORIGIN}/account?support=subscribed`,
+        success_url: `${ORIGIN}/support?support=subscribed`,
         ...backWithoutPaying,
         mode: 'subscription',
         integration_identifier: CHECKOUT_FLOWS.tier,
       })
     })
 
-    it('takes a one-time payment with a Pay button, never Donate, back to the account page saying they paid', () => {
+    it('takes a one-time payment with a Pay button, never Donate, back to the support page saying they paid', () => {
       expect(
         checkoutFor(ONE_TIME, 'cus_test1', 'price_test2', ORIGIN),
       ).toStrictEqual({
         customer: 'cus_test1',
         line_items: [{ price: 'price_test2', quantity: 1 }],
-        success_url: `${ORIGIN}/account?support=paid`,
+        success_url: `${ORIGIN}/support?support=paid`,
         ...backWithoutPaying,
         mode: 'payment',
         submit_type: 'pay',
