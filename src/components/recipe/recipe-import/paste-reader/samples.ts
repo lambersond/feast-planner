@@ -506,13 +506,6 @@ export const LONG_JSON_STEP = JSON.stringify({
   ],
 })
 
-/** Our JSON, with a method of one 90,000 character paragraph. */
-export const JSON_PARAGRAPH = JSON.stringify({
-  title: 'Bread',
-  ingredients: ['2 cups flour'],
-  steps: 'Stir the sauce and taste it often. '.repeat(2600).slice(0, 90_000),
-})
-
 /** Only chat. */
 export const CHAT_ONLY =
   'Sure, I can help with that. Tell me about the recipe you have in mind.'
@@ -538,50 +531,73 @@ ${numbered(201, n => `- ${n} g spice number ${n}`)}
 Steps:
 1. Mix everything together in a large bowl.`
 
+const stirStep = (n: number) => `${n}. Stir the dough for ${n} seconds.`
+
 /** 101 steps. */
 export const MANY_STEPS = `Ingredients:
 - 2 cups flour
 - 1 cup water
 
 Steps:
-${numbered(101, n => `${n}. Stir the dough for ${n} seconds.`)}`
+${numbered(101, stirStep)}`
 
-// The worst cases for the reader's time
+// The worst cases for the reader's time, at any size, as its time is read
+// at the most that's read and at a quarter of that
 
-/** 100,000 characters of the start of bold that never ends. */
-export const BOLD_RUN = '**a '.repeat(25_000)
+/** The start of bold that never ends, `count` times: 4 characters each. */
+export const boldRun = (count: number) => '**a '.repeat(count)
 
-/** The prompt's first line, 3,000 times. */
-export const PROMPT_FIRST_RUN = `${PROMPT_FIRST}\n`.repeat(3000)
+/** The prompt's first line, `count` times. */
+export const promptFirstRun = (count: number) =>
+  `${PROMPT_FIRST}\n`.repeat(count)
 
-/** 50,000 short lines under an ingredients title. */
-export const SHORT_LINES = `Ingredients:\n- 1 cup flour\n${'A\n'.repeat(49_980)}`
+/** `count` short lines under an ingredients title. */
+export const shortLines = (count: number) =>
+  `Ingredients:\n- 1 cup flour\n${'A\n'.repeat(count)}`
 
-/** A list's title, 14,000 times. */
-export const LIST_TITLES = 'Steps:\n'.repeat(14_000)
+/** A list's title, `count` times. */
+export const listTitles = (count: number) => 'Steps:\n'.repeat(count)
 
-/** Steps of 3,999 characters, just short of long, without numbers. */
-export const UNNUMBERED_LINES = `Ingredients:
+/** Steps of `length` characters without numbers: 3,999 is just short of long. */
+export const unnumberedLines = (length: number) => {
+  const step = `Stir ${'**a** '.repeat(Math.ceil(length / 6))}`.slice(0, length)
+  return `Ingredients:
 - 1 cup flour
 
 Steps:
-${Array.from({ length: 24 }, () => `Stir ${'**a** '.repeat(666)}`.slice(0, 3999)).join('\n')}`
+${Array.from({ length: 24 }, () => step).join('\n')}`
+}
 
-/** A link followed by 99,000 closing brackets that close nothing. */
-export const LINK_BRACKETS = `https://soup.example.com/${')'.repeat(99_000)}`
+/** A link followed by `count` closing brackets that close nothing. */
+export const linkBrackets = (count: number) =>
+  `https://soup.example.com/${')'.repeat(count)}`
 
-/** One paragraph of 90,000 characters. */
-export const LONG_PARAGRAPH = 'Stir the sauce and taste it often. '
-  .repeat(2600)
-  .slice(0, 90_000)
+/** One paragraph of `length` characters. */
+export const longParagraph = (length: number) =>
+  'Stir the sauce and taste it often. '
+    .repeat(Math.ceil(length / 35))
+    .slice(0, length)
+
+/** Our JSON, with a method of one paragraph of `length` characters. */
+export const jsonParagraph = (length: number) =>
+  JSON.stringify({
+    title: 'Bread',
+    ingredients: ['2 cups flour'],
+    steps: longParagraph(length),
+  })
 
 /**
- * Steps of 3,900 characters, full of Markdown's marks. 25 of them, not the
- * spec's 30: 30 would pass the 100,000 character cap and never be read.
+ * Steps of `length` characters, full of Markdown's marks. 25 of them, not
+ * the spec's 30: 30 of 3,900 would pass the 100,000 character cap and never
+ * be read.
  */
-export const LONG_LINES = `Ingredients:
+export const longLines = (length: number) => {
+  const marks = '**a *b _c __d '.repeat(Math.ceil(length / 14))
+  const step = (n: number) => `${n}. ${marks}`.slice(0, length)
+  return `Ingredients:
 - 1 cup flour
 - 1 cup water
 
 Steps:
-${numbered(25, n => `${n}. ${'**a *b _c __d '.repeat(300)}`.slice(0, 3900))}`
+${numbered(25, step)}`
+}

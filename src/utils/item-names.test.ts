@@ -254,5 +254,18 @@ describe('utils/item-names', () => {
         expect(afterSending(current, sent, kept)).toBe(field)
       },
     )
+
+    it('keeps what was sent with a long run of commas and spaces in it, as pasted in, straight away', () => {
+      // As when an add fails: a pattern for a run at the end of what stays
+      // took seconds over one that isn't. The time it takes itself, as in
+      // the long run of punctuation above.
+      const sent = `Milk${' ,;'.repeat(40_000)}eggs,; `
+      const start = process.cpuUsage()
+      const field = afterSending(`${sent}bread`, sent, sent)
+      const { user, system } = process.cpuUsage(start)
+
+      expect(field).toBe(`Milk${' ,;'.repeat(40_000)}eggs, bread`)
+      expect((user + system) / 1000).toBeLessThan(1000)
+    })
   })
 })

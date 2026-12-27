@@ -1,41 +1,42 @@
 import { readPastedRecipe, servingsOf, tagsOf } from './read-pasted-recipe'
 import { RECIPE_PROMPT } from './recipe-prompt'
 import {
-  BOLD_RUN,
+  boldRun,
   CHAT_LINE_TITLE,
   CHAT_ONLY,
   CHATGPT_MARKDOWN,
   FLATTENED,
   GEMINI_MARKDOWN,
   INGREDIENTS_ONLY,
-  JSON_PARAGRAPH,
-  LINK_BRACKETS,
-  LIST_TITLES,
+  jsonParagraph,
+  linkBrackets,
+  listTitles,
   LONG_JSON_STEP,
-  LONG_LINES,
+  longLines,
   LONG_METHOD_LINE,
-  LONG_PARAGRAPH,
+  longParagraph,
   MANY_INGREDIENTS,
   MANY_STEPS,
   NO_TITLES,
   OUR_FORMAT_SELECTION_COPY,
   OUR_FORMAT_WITH_CHAT,
   OUR_JSON,
-  PROMPT_FIRST_RUN,
+  promptFirstRun,
   PROMPT_THEN_QUESTION,
   RECAP_THEN_QUESTIONS,
   ROLLS_AND_FROSTING,
   SCHEMA_ORG_FENCE,
   SELECTION_COPY,
-  SHORT_LINES,
+  shortLines,
   SOFT_BREAK_COPY,
   STEPS_ONLY,
   TRUNCATED_PROMPT_CHAT,
   JOINED_PROMPT_CHAT,
   TWO_VERSIONS,
-  UNNUMBERED_LINES,
+  unnumberedLines,
   WHOLE_CHAT,
 } from './samples'
+import { PAGE_LIMITS } from '@/constants'
 import type { PasteReading, RecipeReading } from './types'
 
 const TOAST = `Ingredients:
@@ -51,6 +52,28 @@ function recipeReading(reading: PasteReading): RecipeReading {
     throw new Error(`Expected a recipe, got ${JSON.stringify(reading)}`)
   }
   return reading
+}
+
+// How many times longer the reader may take on a text than on a quarter of
+// it: twice the 4 times of a time in step with its size, and half the 16
+// times of one that grows with its square
+const MAX_GROWTH = 8
+// A time shorter than this, which is mostly noise, counts as this
+const LEAST_TIME_MS = 10
+const READS = 3
+
+// The least time the reader takes over a few reads of the text: its own
+// time, which test files running alongside it don't add to, as they do to
+// the clock's, and without a pause to collect garbage, which one read can have
+function readingTime(text: string) {
+  let least = Infinity
+  for (let read = 0; read < READS; read++) {
+    const start = process.cpuUsage()
+    readPastedRecipe(text)
+    const { user, system } = process.cpuUsage(start)
+    least = Math.min(least, (user + system) / 1000)
+  }
+  return least
 }
 
 // How many ingredients each section has, in order: [['For the soup', 7]]
@@ -554,24 +577,35 @@ describe('readPastedRecipe', () => {
     })
   })
 
+  // Each worst case at the most that's read, and at a quarter of that. A
+  // reader whose time is in step with the size takes 4 times as long on the
+  // whole. A pattern that backtracks, or a loop over the lines for each
+  // line, takes 16 times as long or more. That tells them apart on any
+  // machine, with coverage or not, as a time on the clock can't
   it.each([
-    ['bold that never ends', BOLD_RUN],
-    ['one long paragraph', LONG_PARAGRAPH],
-    ['long lines full of marks', LONG_LINES],
-    ['a link closed by many brackets', LINK_BRACKETS],
-    ['the prompt’s first line over and over', PROMPT_FIRST_RUN],
-    ['short lines', SHORT_LINES],
-    ['a list’s title over and over', LIST_TITLES],
-    ['steps just short of long', UNNUMBERED_LINES],
-    ['JSON with one long paragraph', JSON_PARAGRAPH],
-  ])('reads %s in under a second', (_name, text) => {
-    // The time the reader itself takes, which test files running alongside
-    // it don't add to, as they do to the time on the clock
-    const start = process.cpuUsage()
-    readPastedRecipe(text)
-    const { user, system } = process.cpuUsage(start)
+    ['bold that never ends', boldRun, 25_000],
+    ['one long paragraph', longParagraph, 90_000],
+    ['long lines full of marks', longLines, 3900],
+    ['a link closed by many brackets', linkBrackets, 99_000],
+    ['the prompt’s first line over and over', promptFirstRun, 3000],
+    ['short lines', shortLines, 49_980],
+    ['a list’s title over and over', listTitles, 14_000],
+    ['steps just short of long', unnumberedLines, 3999],
+    ['JSON with one long paragraph', jsonParagraph, 90_000],
+  ])('reads %s in time in step with its size', (_name, sample, size) => {
+    const text = sample(size)
+    // Read, not turned away as too long
+    expect(text.length).toBeLessThanOrEqual(PAGE_LIMITS.text)
 
-    expect((user + system) / 1000).toBeLessThan(1000)
+    // One read of the whole first, not timed, which readies the reader's
+    // code for both. Without it, the whole's reads can still be readying it,
+    // as the prompt's first line's were, at twice the time
+    readPastedRecipe(text)
+    const quarter = readingTime(sample(Math.floor(size / 4)))
+    const whole = readingTime(text)
+    const growth = whole / Math.max(quarter, LEAST_TIME_MS)
+
+    expect(growth).toBeLessThan(MAX_GROWTH)
   })
 })
 
