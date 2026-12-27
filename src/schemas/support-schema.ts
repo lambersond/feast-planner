@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { SUPPORT_INTERVALS, SUPPORT_TIERS } from '@/constants/support'
+import {
+  PORTAL_RETURNS,
+  SUPPORT_INTERVALS,
+  SUPPORT_TIERS,
+} from '@/constants/support'
 
 /**
  * How someone chose to support Feast Planner: a tier, paid each month or
@@ -15,3 +19,11 @@ export const supportChoiceSchema = z.discriminatedUnion('kind', [
 ])
 
 export type SupportChoice = z.infer<typeof supportChoiceSchema>
+
+/** Opening Stripe's Customer Portal: which page it sends them back to. */
+export const portalRequestSchema = z.object({
+  // Old clients, which only opened it from the account page, send nothing
+  returnTo: z.enum(PORTAL_RETURNS).default('account'),
+})
+
+export type PortalRequest = z.infer<typeof portalRequestSchema>

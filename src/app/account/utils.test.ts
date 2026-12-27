@@ -1,14 +1,50 @@
 import {
-  actionKey,
+  addressWith,
+  deviceValue,
+  hiddenSettings,
+  householdValue,
+  installValue,
   knownTimeZones,
-  priceLabel,
+  recipeCounts,
   REMINDER_HOURS,
   reminderNote,
-  returnFrom,
-  tierNote,
+  reminderValue,
+  settingIn,
+  shownSetting,
+  supportValue,
   timeZoneGroups,
   toSetting,
+  visibleGroups,
 } from './utils'
+import { householdState } from '@/utils/household-fixtures'
+import type { Household, HouseholdMember, Invitation } from '@/schemas/types'
+
+const member = (userId: number): HouseholdMember => ({
+  userId,
+  name: `Member ${userId}`,
+  image: '',
+  owner: userId === 1,
+  you: userId === 1,
+  joinedAt: '2026-10-01T12:00:00.000Z',
+})
+
+const household = (members: number): Household => ({
+  id: 3,
+  name: 'The Testers',
+  displayName: 'The Testers',
+  members: Array.from({ length: members }, (_, index) => member(index + 1)),
+  invites: [],
+  youOwn: true,
+  full: false,
+})
+
+const invitations = (count: number): Invitation[] =>
+  Array.from({ length: count }, (_, index) => ({
+    id: index + 1,
+    from: 'Jo',
+    household: '',
+    expiresAt: '2026-11-01T12:00:00.000Z',
+  }))
 
 describe('app/account/utils', () => {
   describe('REMINDER_HOURS', () => {
@@ -98,94 +134,179 @@ describe('app/account/utils', () => {
     )
   })
 
-  describe('priceLabel', () => {
+  describe('settingIn', () => {
     it.each([
-      ['tasty', 'month', '$3 a month'],
-      ['delicious', 'year', '$50 a year'],
-    ] as const)('says %s’s price each %s as %s', (tier, interval, label) => {
-      expect(priceLabel(tier, interval)).toBe(label)
+      ['?open=reminder', 'reminder'],
+      ['?from=mail&open=support', 'support'],
+      ['?open=privacy', undefined],
+      ['?open=constructor', undefined],
+      ['', undefined],
+    ])('reads the setting %s opens: %s', (search, key) => {
+      expect(settingIn(search)).toBe(key)
     })
   })
 
-  describe('actionKey', () => {
+  describe('addressWith', () => {
+    it('opens a setting, keeping the rest of the address', () => {
+      expect(
+        addressWith('https://feast.test/account?from=mail#top', 'device'),
+      ).toBe('/account?from=mail&open=device#top')
+    })
+
+    it('takes the setting out, keeping the rest of the address', () => {
+      expect(
+        addressWith('https://feast.test/account?open=save&from=mail#top'),
+      ).toBe('/account?from=mail#top')
+      expect(addressWith('https://feast.test/account?open=save')).toBe(
+        '/account',
+      )
+    })
+  })
+
+  describe('hiddenSettings', () => {
     it.each([
-      {
-        action: { kind: 'tier', tier: 'tasty', interval: 'month' },
-        key: 'tasty-month',
+      [true, true, []],
+      [false, true, ['device']],
+      [true, false, ['support']],
+      [false, false, ['device', 'support']],
+    ])(
+      'with notifications %s and support %s, leaves out %j',
+      (push, support, hidden) => {
+        expect(hiddenSettings({ push, support })).toEqual(hidden)
       },
-      { action: { kind: 'once' }, key: 'once' },
-      { action: 'portal', key: 'portal' },
-    ] as const)('names what’s opening at Stripe $key', ({ action, key }) => {
-      expect(actionKey(action)).toBe(key)
+    )
+  })
+
+  describe('shownSetting', () => {
+    it.each([
+      ['reminder', [], 'reminder'],
+      ['device', ['device'], undefined],
+      ['support', ['device'], 'support'],
+      [undefined, [], undefined],
+    ] as const)('shows %s, leaving out %j, as %s', (open, hidden, shown) => {
+      expect(shownSetting(open, hidden)).toBe(shown)
     })
   })
 
-  describe('tierNote', () => {
-    const moment = 'Your tier will show here in a moment.'
-    const refresh =
-      'Your tier can take a few minutes to show here. Refresh the page to see it.'
+  describe('visibleGroups', () => {
+    it('keeps each group, in order, without the settings left out', () => {
+      expect(
+        visibleGroups(['device', 'support']).map(({ name, keys }) => [
+          name,
+          keys,
+        ]),
+      ).toEqual([
+        ['Household', ['household']],
+        ['Notifications', ['reminder']],
+        ['This device', ['install', 'save']],
+        ['More', []],
+      ])
+    })
+  })
+
+  describe('householdValue', () => {
+    const ready = (state: Parameters<typeof householdState>[0]) =>
+      ({ status: 'ready', state: householdState(state) }) as const
 
     it.each([
-      ['nothing', 'hasn’t loaded', undefined, false, undefined],
-      ['nothing', 'isn’t available', { available: false }, true, undefined],
       [
-        'nothing',
-        'is at a tier',
-        { available: true, tier: 'tasty' },
-        true,
+        'the household and how many are in it',
+        ready({ household: household(1) }),
+        { value: 'The Testers', detail: '1 person' },
+      ],
+      [
+        'the household and how many are in it',
+        ready({ household: household(3) }),
+        { value: 'The Testers', detail: '3 people' },
+      ],
+      [
+        'the invitations to someone in none',
+        ready({ invitations: invitations(1) }),
+        { value: '1 invitation' },
+      ],
+      [
+        'the invitations to someone in none',
+        ready({ invitations: invitations(2) }),
+        { value: '2 invitations' },
+      ],
+      ['none for someone in none', ready({}), { value: 'None' }],
+      ['nothing while it loads', { status: 'loading' } as const, undefined],
+      [
+        'nothing when it couldn’t load',
+        { status: 'error', message: 'Down' } as const,
         undefined,
       ],
-      [
-        'it’s coming',
-        'has none while it’s looked for',
-        { available: true },
-        true,
-        moment,
-      ],
-      [
-        'to refresh',
-        'has none once it’s no longer looked for',
-        { available: true },
-        false,
-        refresh,
-      ],
-    ] as const)(
-      'says %s of a new tier when their support %s',
-      (_says, _when, support, checking, note) => {
-        expect(tierNote(support, checking)).toBe(note)
-      },
-    )
+    ])('says %s (%#)', (_says, loaded, value) => {
+      expect(householdValue(loaded)).toEqual(value)
+    })
   })
 
-  describe('returnFrom', () => {
+  describe('reminderValue', () => {
+    it('says it’s on at its hour, or off, and nothing until it’s loaded', () => {
+      const when = { hour: 20, timeZone: 'America/Chicago' }
+
+      expect(reminderValue({ on: true, ...when })).toEqual({
+        value: 'On · 8 PM',
+      })
+      expect(reminderValue({ on: false, ...when })).toEqual({ value: 'Off' })
+      expect(reminderValue()).toBeUndefined()
+    })
+  })
+
+  describe('deviceValue', () => {
     it.each([
-      [
-        'subscribed',
-        'https://feast.test/account?support=subscribed',
-        'https://feast.test/account',
-      ],
-      [
-        'paid',
-        'https://feast.test/account?from=mail&support=paid&tab=2#top',
-        'https://feast.test/account?from=mail&tab=2#top',
-      ],
-      [
-        'back',
-        'https://feast.test/account?support=back#support',
-        'https://feast.test/account#support',
-      ],
-    ] as const)(
-      'reads how they came back, %s, taking that alone out of %s',
-      (from, href, cleaned) => {
-        expect(returnFrom(href)).toEqual({ from, href: cleaned })
+      ['on', 'On'],
+      ['off', 'Off'],
+      ['add-to-home-screen', 'Off'],
+      ['blocked', 'Blocked'],
+      ['unsupported', 'Not available'],
+    ] as const)('says notifications that are %s as %s', (state, value) => {
+      expect(deviceValue(state)).toEqual({ value })
+    })
+
+    it('says nothing while it’s worked out', () => {
+      expect(deviceValue('checking')).toBeUndefined()
+    })
+  })
+
+  describe('installValue', () => {
+    it.each([
+      ['installed-here', { value: 'Installed' }],
+      ['just-installed', { value: 'Installed' }],
+      ['can-prompt', { value: 'Not installed' }],
+      ['ios', undefined],
+      ['manual', undefined],
+    ] as const)('says %s as %j', (state, value) => {
+      expect(installValue(state)).toEqual(value)
+    })
+  })
+
+  describe('supportValue', () => {
+    it('names a supporter’s tier, and nothing for anyone else', () => {
+      expect(supportValue({ available: true, tier: 'chefs-kiss' })).toEqual({
+        value: 'Chef’s kiss',
+      })
+      expect(supportValue({ available: true })).toBeUndefined()
+      expect(supportValue()).toBeUndefined()
+    })
+  })
+
+  describe('recipeCounts', () => {
+    it.each([
+      [1, 0, '1 recipe created · 0 saved'],
+      [14, 32, '14 recipes created · 32 saved'],
+    ])(
+      'counts %i made and %i saved as %s',
+      (createdRecipes, savedRecipes, counts) => {
+        expect(
+          recipeCounts({
+            name: 'Sam',
+            image: '',
+            createdRecipes,
+            savedRecipes,
+          }),
+        ).toBe(counts)
       },
     )
-
-    it.each([
-      'https://feast.test/account',
-      'https://feast.test/account?support=thanks',
-    ])('gives nothing for %s, which doesn’t say', href => {
-      expect(returnFrom(href)).toBeUndefined()
-    })
   })
 })

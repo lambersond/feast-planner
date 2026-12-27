@@ -2,12 +2,11 @@
 
 import { type ReactNode, useId } from 'react'
 import { Download } from 'lucide-react'
-import { CARD } from './styles'
 import { useInstallFocus } from './use-install-focus'
 import { useOnAndroid } from './use-on-android'
 import { Button } from '@/components/common'
 import { HomeScreenSteps } from '@/components/install-app/home-screen-steps'
-import { useInstallState } from '@/components/install-app/install-state'
+import type { InstallAppSectionProps } from './types'
 import type { InstallState } from '@/components/install-app/types'
 
 const TEXT = 'text-text-secondary'
@@ -47,14 +46,13 @@ function FromTheMenu({ android }: Readonly<{ android: boolean }>) {
 }
 
 /**
- * Feast Planner as an app on this device: a button that shows the
- * browser's dialog to install it, when the browser has one, and otherwise
- * how to install it from the browser's menu, or Safari's on an iPhone.
+ * Feast Planner as an app on this device, as `state` has it: a button that
+ * shows the browser's dialog to install it, when the browser has one, and
+ * otherwise how to install it from the browser's menu, or Safari's on an
+ * iPhone.
  */
-export function InstallAppSection() {
-  const headingId = useId()
+export function InstallAppSection({ state }: Readonly<InstallAppSectionProps>) {
   const textId = useId()
-  const state = useInstallState()
   const android = useOnAndroid()
   const { takeFocus, install } = useInstallFocus()
 
@@ -97,18 +95,13 @@ export function InstallAppSection() {
   }
 
   return (
-    <section aria-labelledby={headingId} className={CARD}>
-      <h2 id={headingId} className='text-xl font-bold'>
-        Feast Planner app
-      </h2>
-      <div
-        key={state}
-        ref={takeFocus}
-        tabIndex={-1}
-        className='flex flex-col gap-4 focus:outline-none'
-      >
-        {says[state]}
-      </div>
-    </section>
+    <div
+      key={state}
+      ref={takeFocus}
+      tabIndex={-1}
+      className='flex flex-col gap-4 focus:outline-none'
+    >
+      {says[state]}
+    </div>
   )
 }

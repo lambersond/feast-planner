@@ -1,8 +1,8 @@
 /**
- * The ways to support Feast Planner, shared by the account page and the
- * server. Nothing in Feast Planner is locked behind them. Amounts are whole
- * US dollars. scripts/stripe-catalog.mjs makes the same prices at Stripe,
- * and its test keeps the two the same.
+ * The ways to support Feast Planner, shared by the support page, the
+ * account page and the server. Nothing in Feast Planner is locked behind
+ * them. Amounts are whole US dollars. scripts/stripe-catalog.mjs makes the
+ * same prices at Stripe, and its test keeps the two the same.
  */
 
 /** The tiers someone can support Feast Planner at, cheapest first. */
@@ -26,13 +26,21 @@ export const SUPPORT_PRICES: Record<
 }
 
 /**
- * How Stripe sends someone back to the account page, in its address as
- * `?support=`: having subscribed to a tier, having paid once, or having
- * gone back without paying, or from managing their support.
+ * How Stripe Checkout sends someone back to the support page, in its
+ * address as `?support=`: having subscribed to a tier, or having paid once.
+ * Going back without paying comes back to it with neither.
  */
-export const SUPPORT_RETURNS = ['subscribed', 'paid', 'back'] as const
+export const SUPPORT_RETURNS = ['subscribed', 'paid'] as const
 
 export type SupportReturn = (typeof SUPPORT_RETURNS)[number]
+
+/**
+ * Which page Stripe's Customer Portal sends someone back to: the one they
+ * opened it from.
+ */
+export const PORTAL_RETURNS = ['account', 'support'] as const
+
+export type PortalReturn = (typeof PORTAL_RETURNS)[number]
 
 /**
  * A one-time payment of any amount: the least it can be, the amount it

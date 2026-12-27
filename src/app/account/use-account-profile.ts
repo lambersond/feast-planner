@@ -14,9 +14,9 @@ export function useAccountProfile() {
           'Content-Type': 'application/json',
         },
       })
-      const body = await response.json()
-
-      setData(body)
+      // Nothing to show when it fails, rather than its error as counts
+      if (!response.ok) return
+      setData(await response.json())
     }
     void fetchData()
   }, [])

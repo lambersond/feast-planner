@@ -1,7 +1,6 @@
 'use client'
 
 import { useId, useMemo } from 'react'
-import { useMealReminder } from './use-meal-reminder'
 import {
   knownTimeZones,
   REMINDER_HOURS,
@@ -15,19 +14,22 @@ const HINT = 'text-sm text-text-secondary'
 
 /**
  * Whether the person gets a notification of the day's meals each day, and
- * at what hour in which time zone, saved as soon as it's changed, and back
- * as it was when that fails. While it's on, says so when it won't reach
- * this device, as `push` has it. The switch stays usable while it saves,
- * so focus stays on it.
+ * at what hour in which time zone, from useMealReminder, which saves it as
+ * soon as it's changed, and puts it back as it was when that fails. While
+ * it's on, says so when it won't reach this device, as `push` has it, with
+ * the way to turn notifications on, from `onTurnOn`. The switch stays
+ * usable while it saves, so focus stays on it.
  */
 export function MealReminderSetting({
+  reminder,
   push,
+  onTurnOn,
 }: Readonly<MealReminderSettingProps>) {
   const switchId = useId()
   const hintId = useId()
   const hourId = useId()
   const zoneId = useId()
-  const { shown, loadError, said, error, change } = useMealReminder()
+  const { shown, loadError, said, error, change } = reminder
   const shownZone = shown?.timeZone
   const groups = useMemo(
     () => timeZoneGroups(knownTimeZones(shownZone ? [shownZone] : [])),
@@ -60,7 +62,7 @@ export function MealReminderSetting({
         </p>
       </div>
       {shown.on && (
-        <div className='grid gap-3 sm:grid-cols-2'>
+        <div className='flex flex-col gap-3'>
           <Select
             name={hourId}
             label='Hour'
@@ -93,7 +95,20 @@ export function MealReminderSetting({
           </Select>
         </div>
       )}
-      {note && <p className='text-sm font-semibold'>{note}</p>}
+      {note && (
+        <div className='flex flex-wrap items-center gap-x-3 rounded-xl bg-page px-3.5 py-1.5'>
+          <p className='flex-[1_1_16rem] py-1.5 text-sm'>{note}</p>
+          {onTurnOn && (
+            <button
+              type='button'
+              onClick={onTurnOn}
+              className='min-h-11 rounded font-bold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+            >
+              Turn them on
+            </button>
+          )}
+        </div>
+      )}
       {/* Always there, so what's said in it is announced */}
       <p role='status' className={HINT}>
         {said}

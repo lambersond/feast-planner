@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { keepFocusInside } from './utils'
 
-// Open modals, newest last, so Escape only closes the one on top
+// Open modals and drawers, newest last, so Escape only closes the one on top
 const openModals: string[] = []
 
 /**
- * Keeps focus and the keyboard in an open modal: focus moves into the panel
- * the returned ref is on, Tab stays inside it, and Escape closes it.
+ * Keeps focus and the keyboard in an open modal or drawer: focus moves into
+ * the panel the returned ref is on, Tab stays inside it, and Escape closes it.
  */
 export function useModalFocus(id: string, onClose: VoidFunction) {
   const panelRef = useRef<HTMLDivElement>(null)

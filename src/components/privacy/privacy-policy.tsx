@@ -489,7 +489,7 @@ export function PrivacyPolicy() {
           <li>
             Feast Planner sends notifications only to a device you turn them on
             for, on the{' '}
-            <Link href='/account' className={LINK}>
+            <Link href='/account?open=device' className={LINK}>
               Account
             </Link>{' '}
             or{' '}

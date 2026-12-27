@@ -2,7 +2,6 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { HowItWorks } from './how-it-works'
 import { SignInButton } from './sign-in-button'
-import { WelcomeFooter } from './welcome-footer'
 
 // What Feast Planner is, for someone who isn't signed in
 export function Welcome() {
@@ -54,8 +53,6 @@ export function Welcome() {
         </div>
         <SignInButton />
       </section>
-
-      <WelcomeFooter />
     </div>
   )
 }

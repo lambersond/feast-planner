@@ -4,7 +4,7 @@ import { useId } from 'react'
 import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { IconButton } from '../button'
-import { useModalFocus } from './use-modal-focus'
+import { useModalFocus } from '../modal-focus/use-modal-focus'
 import type { ModalProps } from './types'
 
 export function Modal({ isOpen, ...props }: Readonly<ModalProps>) {

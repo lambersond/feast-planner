@@ -2,7 +2,10 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
 import { InstallAppSection } from './install-app-section'
-import { listenForInstall } from '@/components/install-app/install-state'
+import {
+  listenForInstall,
+  useInstallState,
+} from '@/components/install-app/install-state'
 
 // Chrome on a Samsung Galaxy phone
 const ANDROID =
@@ -10,7 +13,6 @@ const ANDROID =
 const IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 
-const HEADING = { name: 'Feast Planner app' }
 const INSTALL = { name: 'Install app' }
 
 const SAMSUNG =
@@ -60,19 +62,19 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'standalone')
 })
 
-const section = () => screen.getByRole('region', HEADING)
+// As the account page draws it, from the install state the app shares
+function Installing() {
+  return <InstallAppSection state={useInstallState()} />
+}
 
-// What the section says, under its heading
-const said = () => section().textContent?.replace(HEADING.name, '').trim()
+// What the drawer's body says
+const said = () => document.body.textContent?.trim()
 
 describe('app/account/install-app-section', () => {
   it('offers to install it with the browser’s own dialog, when it has one', async () => {
-    render(<InstallAppSection />)
+    render(<Installing />)
     const event = offerInstall()
 
-    expect(
-      within(section()).getByRole('heading', { ...HEADING, level: 2 }),
-    ).toBeInTheDocument()
     const button = screen.getByRole('button', INSTALL)
     expect(button).toHaveAccessibleDescription(
       'Install Feast Planner on this device to open it from your Home screen, like any app.',
@@ -87,7 +89,7 @@ describe('app/account/install-app-section', () => {
 
   it('says it’s installed once the person accepts, with where to find it on Android', async () => {
     onDevice(ANDROID)
-    render(<InstallAppSection />)
+    render(<Installing />)
     const event = offerInstall()
     await userEvent.click(screen.getByRole('button', INSTALL))
 
@@ -104,7 +106,7 @@ describe('app/account/install-app-section', () => {
   })
 
   it('says only that it’s installed on a computer', async () => {
-    render(<InstallAppSection />)
+    render(<Installing />)
     const event = offerInstall()
     await userEvent.click(screen.getByRole('button', INSTALL))
 
@@ -116,7 +118,7 @@ describe('app/account/install-app-section', () => {
   })
 
   it('keeps the button, saying nothing more, when the person closes the dialog', async () => {
-    render(<InstallAppSection />)
+    render(<Installing />)
     const event = offerInstall()
     await userEvent.click(screen.getByRole('button', INSTALL))
 
@@ -132,7 +134,7 @@ describe('app/account/install-app-section', () => {
   it('leaves focus where the person moved it while the dialog was shown', async () => {
     render(
       <>
-        <InstallAppSection />
+        <Installing />
         <input aria-label='Elsewhere' />
       </>,
     )
@@ -148,7 +150,7 @@ describe('app/account/install-app-section', () => {
 
   it('says so when it’s installed from the browser’s own offer, leaving focus be', () => {
     onDevice(ANDROID)
-    render(<InstallAppSection />)
+    render(<Installing />)
     offerInstall()
 
     act(() => {
@@ -166,7 +168,7 @@ describe('app/account/install-app-section', () => {
     })
     onDevice(IPHONE)
 
-    render(<InstallAppSection />)
+    render(<Installing />)
 
     expect(said()).toBe('You’re using the Feast Planner app.')
   })
@@ -174,7 +176,7 @@ describe('app/account/install-app-section', () => {
   it('says how to add it from Safari on an iPhone, as for notifications', () => {
     onDevice(IPHONE)
 
-    render(<InstallAppSection />)
+    render(<Installing />)
 
     expect(
       screen.getByText(
@@ -190,21 +192,21 @@ describe('app/account/install-app-section', () => {
   it('says how to install it from Chrome’s menu on Android, and where it goes on a Samsung', () => {
     onDevice(ANDROID)
 
-    render(<InstallAppSection />)
+    render(<Installing />)
 
     expect(said()).toBe(`${FROM_CHROMES_MENU}${SAMSUNG}`)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('says how to install it from the browser on a computer, without the phone’s steps', () => {
-    render(<InstallAppSection />)
+    render(<Installing />)
 
     expect(said()).toBe(FROM_A_COMPUTERS_BROWSER)
   })
 
   it('says how to install it from the menu once there’s no dialog left to show', async () => {
     onDevice(ANDROID)
-    render(<InstallAppSection />)
+    render(<Installing />)
     const event = offerInstall()
     await userEvent.click(screen.getByRole('button', INSTALL))
     await event.answer('dismissed')
@@ -221,9 +223,8 @@ describe('app/account/install-app-section', () => {
     onDevice(ANDROID)
     offerInstall()
 
-    const html = renderToString(<InstallAppSection />)
+    const html = renderToString(<Installing />)
 
-    expect(html).toContain('Feast Planner app')
     expect(html).toContain('use the install icon in the address bar')
     expect(html).not.toContain('Install app')
   })

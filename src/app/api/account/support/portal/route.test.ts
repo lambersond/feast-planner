@@ -16,12 +16,14 @@ const signIn = (id?: number) =>
 
 const PORTAL = { url: 'https://billing.stripe.com/p/session/test_fake' }
 
-// As the Account page sends it, from Feast Planner itself
-const open = (site = 'same-origin') =>
+// As a page sends it, from Feast Planner itself, saying where to come back
+// to, unless `body` says otherwise
+const open = (site = 'same-origin', body = '{"returnTo":"support"}') =>
   POST(
     new NextRequest('http://localhost/api/account/support/portal', {
       method: 'POST',
       headers: { 'sec-fetch-site': site },
+      body,
     }),
     {} as never,
   )
@@ -33,12 +35,42 @@ beforeEach(() => {
 
 describe('app/api/account/support/portal', () => {
   describe('POST', () => {
-    it('gives Stripe’s Customer Portal, coming back to Feast Planner', async () => {
+    it('gives Stripe’s Customer Portal, coming back to the page it was opened from', async () => {
       const response = await open()
 
       expect(response.status).toBe(200)
       await expect(response.json()).resolves.toEqual(PORTAL)
-      expect(service.openPortal).toHaveBeenCalledWith(7, 'http://localhost')
+      expect(service.openPortal).toHaveBeenCalledWith(
+        7,
+        'http://localhost',
+        'support',
+      )
+    })
+
+    // As an old app sends it, from the account page before the support page
+    it.each([
+      ['saying nothing of where', '{}'],
+      ['with nothing in it', ''],
+    ])('comes back to the account page from a request %s', async (_, body) => {
+      const response = await open('same-origin', body)
+
+      expect(response.status).toBe(200)
+      expect(service.openPortal).toHaveBeenCalledWith(
+        7,
+        'http://localhost',
+        'account',
+      )
+    })
+
+    it('turns away a page it can’t come back to', async () => {
+      const response = await open('same-origin', '{"returnTo":"elsewhere"}')
+
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toEqual({
+        error: 'INVALID_RETURN',
+        message: 'Say which page to come back to.',
+      })
+      expect(service.openPortal).not.toHaveBeenCalled()
     })
 
     it('says there’s nothing to manage for someone who doesn’t support Feast Planner', async () => {

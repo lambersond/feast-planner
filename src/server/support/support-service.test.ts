@@ -399,7 +399,7 @@ describe('server/support/support-service', () => {
     it('is unavailable while Stripe’s key isn’t set', async () => {
       client.mockReturnValue(undefined as never)
 
-      await expect(openPortal(USER, ORIGIN)).resolves.toEqual(
+      await expect(openPortal(USER, ORIGIN, 'account')).resolves.toEqual(
         expect.objectContaining({ error: 'SUPPORT_UNAVAILABLE' }),
       )
     })
@@ -407,30 +407,36 @@ describe('server/support/support-service', () => {
     it('has nothing to manage for someone without a Stripe customer', async () => {
       repo.supporterFor.mockResolvedValue(NEWCOMER)
 
-      await expect(openPortal(USER, ORIGIN)).resolves.toEqual(
+      await expect(openPortal(USER, ORIGIN, 'account')).resolves.toEqual(
         expect.objectContaining({ error: 'NOT_SUPPORTING' }),
       )
       expect(stripe.billingPortal.sessions.create).not.toHaveBeenCalled()
     })
 
-    it('opens the portal with Feast Planner’s marked settings, back to the account page, saying so', async () => {
-      stripe.billingPortal.configurations.list.mockResolvedValue({
-        data: [
-          { id: 'bpc_other', metadata: { feastPlanner: 'recipes' } },
-          { id: 'bpc_support', metadata: { feastPlanner: 'support' } },
-        ],
-      })
+    it.each([
+      ['the account page’s support drawer', 'account', '/account?open=support'],
+      ['the support page', 'support', '/support'],
+    ] as const)(
+      'opens the portal with Feast Planner’s marked settings, back to %s it was opened from',
+      async (_, returnTo, path) => {
+        stripe.billingPortal.configurations.list.mockResolvedValue({
+          data: [
+            { id: 'bpc_other', metadata: { feastPlanner: 'recipes' } },
+            { id: 'bpc_support', metadata: { feastPlanner: 'support' } },
+          ],
+        })
 
-      await expect(openPortal(USER, ORIGIN)).resolves.toEqual({
-        url: PORTAL_URL,
-      })
-      expect(stripe.billingPortal.sessions.create).toHaveBeenCalledWith({
-        customer: 'cus_kept',
-        // eslint-disable-next-line camelcase -- Stripe's name for it
-        return_url: 'https://feast.example.com/account?support=back',
-        configuration: 'bpc_support',
-      })
-    })
+        await expect(openPortal(USER, ORIGIN, returnTo)).resolves.toEqual({
+          url: PORTAL_URL,
+        })
+        expect(stripe.billingPortal.sessions.create).toHaveBeenCalledWith({
+          customer: 'cus_kept',
+          // eslint-disable-next-line camelcase -- Stripe's name for it
+          return_url: `https://feast.example.com${path}`,
+          configuration: 'bpc_support',
+        })
+      },
+    )
 
     it('leaves the settings to Stripe’s Dashboard when none are marked', async () => {
       stripe.billingPortal.configurations.list.mockResolvedValue({
@@ -441,7 +447,7 @@ describe('server/support/support-service', () => {
         ],
       })
 
-      await openPortal(USER, ORIGIN)
+      await openPortal(USER, ORIGIN, 'account')
 
       expect(stripe.billingPortal.sessions.create).toHaveBeenCalledWith(
         expect.not.objectContaining({ configuration: expect.anything() }),
@@ -455,7 +461,7 @@ describe('server/support/support-service', () => {
         deleted: true,
       })
 
-      await expect(openPortal(USER, ORIGIN)).resolves.toEqual(
+      await expect(openPortal(USER, ORIGIN, 'account')).resolves.toEqual(
         expect.objectContaining({ error: 'NOT_SUPPORTING' }),
       )
       expect(stripe.customers.retrieve).toHaveBeenCalledWith('cus_kept')
@@ -466,7 +472,7 @@ describe('server/support/support-service', () => {
       const error = noSuchCustomer()
       stripe.billingPortal.sessions.create.mockRejectedValue(error)
 
-      await expect(openPortal(USER, ORIGIN)).rejects.toBe(error)
+      await expect(openPortal(USER, ORIGIN, 'account')).rejects.toBe(error)
       expect(stripe.customers.retrieve).toHaveBeenCalledWith('cus_kept')
       expect(repo.forgetCustomer).not.toHaveBeenCalled()
     })
@@ -476,7 +482,7 @@ describe('server/support/support-service', () => {
       stripe.billingPortal.sessions.create.mockRejectedValue(error)
       stripe.customers.retrieve.mockRejectedValue(timedOut())
 
-      await expect(openPortal(USER, ORIGIN)).rejects.toBe(error)
+      await expect(openPortal(USER, ORIGIN, 'account')).rejects.toBe(error)
       expect(repo.forgetCustomer).not.toHaveBeenCalled()
     })
 
@@ -484,7 +490,7 @@ describe('server/support/support-service', () => {
       const error = timedOut()
       stripe.billingPortal.sessions.create.mockRejectedValue(error)
 
-      await expect(openPortal(USER, ORIGIN)).rejects.toBe(error)
+      await expect(openPortal(USER, ORIGIN, 'account')).rejects.toBe(error)
       expect(stripe.customers.retrieve).not.toHaveBeenCalled()
       expect(repo.forgetCustomer).not.toHaveBeenCalled()
     })
