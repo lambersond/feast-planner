@@ -459,6 +459,25 @@ describe('the pantry page', () => {
     expect(usedUp('Olive oil')).toHaveFocus()
   })
 
+  // As the API keys a pantry's "Pepper" as black pepper
+  it('puts focus on what Undo put back, though another thing has its key', async () => {
+    items = [
+      stored(1, 'Black pepper'),
+      { ...stored(2, 'Pepper'), key: 'black pepper' },
+    ]
+    const user = userEvent.setup()
+    render(<PantryPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Used up: Pepper' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+
+    expect(
+      await screen.findByRole('button', { name: 'Used up: Pepper' }),
+    ).toHaveFocus()
+  })
+
   it('keeps out what’s taken out while an add is being saved', async () => {
     let answerAdd: VoidFunction | undefined
     globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {

@@ -1,9 +1,16 @@
 import 'server-only'
 import { fromStoredDate, toStoredDate } from '../calendar-day'
-import { firstDayChecked, sortNew, usedSince, usedToday } from './pantry'
+import {
+  firstDayChecked,
+  pantryKey,
+  pantryMatch,
+  sortNew,
+  usedSince,
+  usedToday,
+} from './pantry'
 import * as repository from './pantry-repository'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
-import { listKey } from '@/server/shopping-list'
+import { listKey, matchKey } from '@/server/shopping-list'
 import { byName, stillHaveDay } from '@/utils/pantry-items'
 import type { NewPantryRows, PantryFailure, PlanMeal } from './types'
 import type { PlanScope } from '../household/types'
@@ -24,24 +31,28 @@ function full(room: number): PantryFailure {
   return { error: 'PANTRY_FULL', message, room }
 }
 
-// The key is made from the name on every read, as the list makes its own,
-// so the two pair however the word lists change
-const toPantryItem = ({
+// The key and match are made from the name on every read, as the list
+// makes its own, so the two pair however the word lists change
+function toPantryItem({
   id,
   name,
   seenOn,
   always,
   storedOn,
   expiresOn,
-}: repository.PantryRow): PantryItem => ({
-  id,
-  name,
-  key: listKey(name),
-  seenOn: fromStoredDate(seenOn),
-  always,
-  storedOn: fromStoredDate(storedOn),
-  ...(expiresOn && { expiresOn: fromStoredDate(expiresOn) }),
-})
+}: repository.PantryRow): PantryItem {
+  const key = pantryKey(name)
+  return {
+    id,
+    name,
+    key,
+    match: matchKey(key),
+    seenOn: fromStoredDate(seenOn),
+    always,
+    storedOn: fromStoredDate(storedOn),
+    ...(expiresOn && { expiresOn: fromStoredDate(expiresOn) }),
+  }
+}
 
 // From A to Z, as the pantry page lists it
 const toState = (
@@ -67,13 +78,13 @@ const toPlanMeal = ({
 })
 
 /**
- * The pantry, from A to Z, each thing with the key the list would give it.
- * A thing that meals had since it was last seen used comes with those
- * meals, so someone can say whether it's still here. `today` is the
- * browser's, as only it knows the person's time zone: meals are read on
- * the pantry's plan, and in a household on the person's own too, from two
- * weeks before it, but only when something could be flagged: not for an
- * empty pantry, or one where everything is always here.
+ * The pantry, from A to Z, each thing with its key and the match it pairs
+ * with the list's lines by. A thing that meals had since it was last seen
+ * used comes with those meals, so someone can say whether it's still here.
+ * `today` is the browser's, as only it knows the person's time zone: meals
+ * are read on the pantry's plan, and in a household on the person's own
+ * too, from two weeks before it, but only when something could be flagged:
+ * not for an empty pantry, or one where everything is always here.
  */
 export async function getPantry(
   scope: PlanScope,
@@ -116,12 +127,12 @@ const newRows = (day: Date, putBack: PantryPutBack): NewPantryRows => ({
  * the day `seenOn`: today for the browser, as only it knows the time zone.
  * Each is tidied, and added once, with no expiry date. Undo sends
  * `putBack` to put back something it takes back as it was: always here or
- * not, with its own dates. One the pantry has already, by the list's key,
- * is marked seen that day instead, and keeps its own `always` and dates,
- * unless its expiry date had passed: then it starts again, stored that day
- * with no expiry date, except on Undo. Adds nothing when the new ones
- * would leave more in the pantry than it keeps, and says how many more it
- * has room for.
+ * not, with its own dates. One the pantry has already, paired as At home
+ * pairs it, or by the list's key on Undo, is marked seen that day instead,
+ * and keeps its own `always` and dates, unless its expiry date had passed:
+ * then it starts again, stored that day with no expiry date, except on
+ * Undo. Adds nothing when the new ones would leave more in the pantry than
+ * it keeps, and says how many more it has room for.
  */
 export function addItems(
   scope: PlanScope,
@@ -131,7 +142,15 @@ export function addItems(
 ): Promise<PantryAdded | PantryFailure> {
   return repository.changePantry(scope, async db => {
     const items = await repository.findItems(scope, db)
-    const { add, already } = sortNew(names, items)
+    // Undo puts back the very thing it took out, so it pairs by the list's
+    // key, as an add did before matches came: with Salt in the pantry,
+    // undoing taking out Kosher salt puts it back, rather than marking the
+    // salt seen, and with Black pepper, Pepper
+    const { add, already } = sortNew(
+      names,
+      items,
+      putBack.storedOn ? listKey : pantryMatch,
+    )
     const room = Math.max(0, LIMITS.kept - items.length)
     if (add.length > room) return full(room)
 

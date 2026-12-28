@@ -221,11 +221,14 @@ describe('server/shopping-list/shopping-list-service', () => {
       )
     })
 
-    it('returns the list, with the key each thing pairs by', async () => {
+    it('returns the list, with the key and match each thing pairs by', async () => {
       prisma.shoppingList.findUnique.mockResolvedValue(
         storedList(
           [1, 2],
-          [{ key: 'flour', name: 'Flour', amount: '3 cups', checked: true }],
+          [
+            { key: 'flour', name: 'Flour', amount: '3 cups', checked: true },
+            { key: 'kosher salt', name: 'Kosher salt', amount: '1 tsp' },
+          ],
         ),
       )
       plannedIds(1, 2)
@@ -243,11 +246,23 @@ describe('server/shopping-list/shopping-list-service', () => {
             {
               id: 1,
               key: 'flour',
+              match: 'flour',
               name: 'Flour',
               amount: '3 cups',
               recipes: [],
               checked: true,
               // And it has no uses
+              uses: { meals: [], dishes: [] },
+              custom: false,
+            },
+            {
+              id: 2,
+              key: 'kosher salt',
+              match: 'salt',
+              name: 'Kosher salt',
+              amount: '1 tsp',
+              recipes: [],
+              checked: false,
               uses: { meals: [], dishes: [] },
               custom: false,
             },
@@ -281,6 +296,7 @@ describe('server/shopping-list/shopping-list-service', () => {
         {
           id: 2,
           key: 'paper towel',
+          match: 'paper towel',
           name: 'Paper towels',
           amount: '',
           recipes: [],
@@ -945,6 +961,7 @@ describe('server/shopping-list/shopping-list-service', () => {
           {
             id: 1,
             key: 'milk',
+            match: 'milk',
             name: 'Milk',
             amount: '',
             recipes: [],

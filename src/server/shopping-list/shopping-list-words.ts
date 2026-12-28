@@ -268,6 +268,74 @@ export const SAME_AS: ReadonlyMap<string, string> = new Map(
   }),
 )
 
+// The words below only pair the list's lines with the pantry's things. The
+// list keeps them in its keys, as it adds amounts up by key and keeps these
+// apart: kosher salt is about half as salty by volume.
+
+// Kinds of salt, which are salt to have at home. Garlic, celery and onion
+// salt aren't kinds, so they keep their names.
+export const SALT_KINDS = [
+  'coarse',
+  'fine',
+  'flaky',
+  'iodized',
+  'kosher',
+  'sea',
+  'table',
+]
+
+// Words a key starts with, as keys write them, that don't make it another
+// thing to have at home: boneless chicken breasts are chicken breasts. Never
+// "cooked", as 2 cups of cooked rice isn't 2 cups of rice, nor "dried", as
+// dried herbs are stronger, nor "canned" or "frozen", as canned tomatoes and
+// frozen spinach won't do where a recipe wants fresh ones.
+export const QUALIFIERS = [
+  'bone in',
+  'skin on',
+  'boneless',
+  'skinless',
+  'extra lean',
+  'lean',
+  'low sodium',
+  'reduced sodium',
+  'full fat',
+  'plain',
+  'long grain',
+  'sharp',
+  'baby',
+  // Recipe lines lose these already, unless measured in packages, but the
+  // pantry's names keep them, as "Shredded cheddar" does
+  'shredded',
+  'grated',
+]
+
+// Keys a qualifier starts that are another thing all the same, as keys
+// write them, and keys that start with one and more words, as "baby corn
+// cob": baby corn by its other names too; the baby onions, tomatoes,
+// broccoli, mozzarella, clams and chickens that are pearl onions, cherry
+// tomatoes, broccolini, bocconcini, canned clams and poussins; meat bought
+// cooked and shredded, hash browns, the cereal and dried coconut; and
+// plain chocolate, which is dark chocolate in the UK.
+export const KEEP_WHOLE = [
+  'baby corn',
+  'baby sweetcorn',
+  'baby sweet corn',
+  'baby onion',
+  'baby tomato',
+  'baby broccoli',
+  'baby mozzarella',
+  'baby clam',
+  'baby chicken',
+  'shredded chicken',
+  'shredded pork',
+  'shredded beef',
+  'shredded potato',
+  'shredded wheat',
+  'shredded coconut',
+  'grated coconut',
+  'plain chocolate',
+]
+
 // What to buy when a recipe names the variant, since it does for every recipe
 export const PREFERRED = new Map(
   Object.entries({

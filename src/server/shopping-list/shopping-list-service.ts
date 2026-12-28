@@ -1,7 +1,7 @@
 import 'server-only'
 import { firstDayToCome, fromStoredDate, toStoredDate } from '../calendar-day'
 import { seenBy } from '../recipe/recipe-access'
-import { listKey, shoppingItems } from './shopping-list'
+import { listKey, matchKey, shoppingItems } from './shopping-list'
 import * as repository from './shopping-list-repository'
 import { type MealSlot, SHOPPING_ITEM_LIMITS as LIMITS } from '@/constants'
 import { type ItemUses, readItemUses } from '@/schemas/shopping-list-schema'
@@ -149,18 +149,23 @@ function toShoppingList(row: repository.ShoppingListRow): ShoppingList {
     meals: row.meals || row.mealIds.length,
     // The meals and position only matter to the server. The key is made
     // from the name, for what was added too, so the same thing pairs across
-    // lists however each was written
+    // lists however each was written, and the match from the key, which
+    // pairs it with the pantry
     items: row.items.map(
-      ({ id, name, amount, recipes, checked, uses, custom }) => ({
-        id,
-        key: listKey(name),
-        name,
-        amount,
-        recipes,
-        checked,
-        uses: readItemUses(uses),
-        custom,
-      }),
+      ({ id, name, amount, recipes, checked, uses, custom }) => {
+        const key = listKey(name)
+        return {
+          id,
+          key,
+          match: matchKey(key),
+          name,
+          amount,
+          recipes,
+          checked,
+          uses: readItemUses(uses),
+          custom,
+        }
+      },
     ),
   }
 }

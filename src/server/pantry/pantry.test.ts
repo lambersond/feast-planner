@@ -1,6 +1,5 @@
 /** @jest-environment node */
-import { sortNew, usedSince, usedToday } from './pantry'
-import { listKey } from '@/server/shopping-list'
+import { pantryKey, pantryMatch, sortNew, usedSince, usedToday } from './pantry'
 import type { PlanMeal } from './types'
 import type { PantryItem } from '@/schemas/types'
 
@@ -15,7 +14,14 @@ const TODAY = '2026-12-24'
 const pantryItem = (
   name: string,
   { seenOn = '2026-12-20', always = false } = {},
-): PantryItem => ({ id: 1, name, key: listKey(name), seenOn, always })
+): PantryItem => ({
+  id: 1,
+  name,
+  key: pantryKey(name),
+  match: pantryMatch(name),
+  seenOn,
+  always,
+})
 
 // A meal on the plan, planned for `date`, and cooked on `cookedOn` once it
 // was marked cooked
@@ -36,15 +42,32 @@ const meal = (
 })
 
 describe('server/pantry/pantry', () => {
+  describe('pantryKey', () => {
+    // The list's key, but a pantry's "Pepper" is black pepper, where the
+    // list's "2 peppers, sliced" are bell peppers
+    it.each([
+      ['Pepper', 'black pepper'],
+      ['Peppers', 'pepper'],
+      ['Red pepper', 'red pepper'],
+      ['Kosher salt', 'kosher salt'],
+    ])('keys %s as %s', (name, key) => {
+      expect(pantryKey(name)).toBe(key)
+    })
+  })
+
   describe('sortNew', () => {
-    // The list's own name rules, so a name the pantry has leaves the same
-    // thing off the list however it's written
+    // As At home pairs things, so a name the pantry has leaves the same
+    // thing off the list however it's written. "Pepper" is black pepper,
+    // and "grated" goes as the list drops it from "1 cup grated parmesan".
     it.each([
       ['Milk', 'Whole milk'],
       ['Olive oil', 'Extra virgin olive oil'],
       ['Green onions', 'Scallions'],
       ['Butter', 'Unsalted butter'],
       ['Onions', 'Yellow onion'],
+      ['Salt', 'Kosher salt'],
+      ['Pepper', 'Black pepper'],
+      ['Grated parmesan', 'Parmesan'],
     ])('takes %s in the pantry to cover %s', (had, named) => {
       const kept = item(1, had)
 
@@ -65,16 +88,11 @@ describe('server/pantry/pantry', () => {
       })
     })
 
-    // Misses that are safe, as the thing stays on the list, until a pantry
-    // item can have other names. The list reads a recipe's "1/2 tsp pepper"
-    // as black pepper, and drops "grated" from "1 cup grated parmesan"
-    it.each([
-      ['Pepper', 'Black pepper'],
-      ['Grated parmesan', 'Parmesan'],
-      ['Salt and pepper', 'Salt'],
-    ])('doesn’t yet take %s to cover %s', (had, named) => {
-      expect(sortNew([named], [item(1, had)])).toEqual({
-        add: [named],
+    // A miss that's safe, as the thing stays on the list, until a pantry
+    // item can have other names
+    it('doesn’t yet take Salt and pepper to cover Salt', () => {
+      expect(sortNew(['Salt'], [item(1, 'Salt and pepper')])).toEqual({
+        add: ['Salt'],
         already: [],
       })
     })
@@ -174,6 +192,36 @@ describe('server/pantry/pantry', () => {
         expect(usedSince([pantryItem(name)], [had], TODAY).has(1)).toBe(true)
       },
     )
+
+    // As At home pairs them, so the kosher salt one meal used and the salt
+    // another did are both the salt the pantry has
+    it('takes the meals that used kinds of salt to use the salt', () => {
+      const meals: PlanMeal[] = [
+        {
+          ...meal('Fajitas', '2026-12-22', '2026-12-22', 1),
+          ingredients: [{ quantity: '1 tsp', name: 'kosher salt' }],
+        },
+        {
+          ...meal('Pilaf', '2026-12-23', '2026-12-23', 2),
+          ingredients: [{ quantity: '1/2 tsp', name: 'salt' }],
+        },
+      ]
+
+      expect(usedSince([pantryItem('Salt')], meals, TODAY).get(1)).toEqual([
+        { title: 'Pilaf', day: '2026-12-23' },
+        { title: 'Fajitas', day: '2026-12-22' },
+      ])
+    })
+
+    // But a meal's bell peppers aren't the pantry's pepper
+    it('doesn’t take "2 peppers, sliced" to use Pepper', () => {
+      const had: PlanMeal = {
+        ...meal('Fajitas', '2026-12-22', '2026-12-22'),
+        ingredients: [{ quantity: '2', name: 'peppers, sliced' }],
+      }
+
+      expect(usedSince([pantryItem('Pepper')], [had], TODAY)).toEqual(new Map())
+    })
 
     it('doesn’t flag what the meal didn’t use', () => {
       const had = meal('Shakshuka', '2026-12-22', '2026-12-22')

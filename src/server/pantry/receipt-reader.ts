@@ -1,8 +1,8 @@
 import 'server-only'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
+import { pantryMatch } from './pantry'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
-import { listKey } from '@/server/shopping-list'
 import { tidyItemName } from '@/utils/shopping-item-name'
 import type { PhotoData } from '@/schemas/photo-schema'
 import type { ReceiptItem, ReceiptRead } from '@/schemas/types'
@@ -113,33 +113,34 @@ const cut = (name: string) =>
   name.slice(0, LIMITS.length).replace(HALF_A_CHARACTER, '').trimEnd()
 
 /**
- * The food and drink AI read on a receipt, each once by the key the pantry
- * merges by, so "Whole milk" and "Milk" are one, keeping one AI was sure of
- * over one it wasn't. Names that can't be food, or that the pantry would
- * never add because they have no key, are left out, and only the first that
- * fit in one add are kept, with `more` saying there were others. Undefined
- * when the photos show no receipt.
+ * The food and drink AI read on a receipt, each once by what the pantry
+ * pairs an add by, so "Whole milk" and "Milk" are one, as are "Kosher salt"
+ * and "Salt", keeping one AI was sure of over one it wasn't. Names that
+ * can't be food, or that the pantry would never add because they have no
+ * key, are left out, and only the first that fit in one add are kept, with
+ * `more` saying there were others. Undefined when the photos show no
+ * receipt.
  */
 export function toReceiptItems(
   output: z.infer<typeof receiptSchema>,
 ): ReceiptRead | undefined {
   if (!output.isReceipt) return
 
-  const byKey = new Map<string, ReceiptItem>()
+  const byMatch = new Map<string, ReceiptItem>()
   for (const item of output.items) {
     const visible = visibleName(item.name)
     if (!couldBeFood(visible)) continue
     const name = cut(visible)
-    const key = listKey(name)
-    if (!key) continue
-    const kept = byKey.get(key)
+    const match = pantryMatch(name)
+    if (!match) continue
+    const kept = byMatch.get(match)
     // Map keeps the first one's place when its value is replaced
     if (!kept || (kept.unsure && !item.unsure)) {
-      byKey.set(key, { name, unsure: item.unsure })
+      byMatch.set(match, { name, unsure: item.unsure })
     }
   }
 
-  const items = [...byKey.values()]
+  const items = [...byMatch.values()]
   return {
     items: items.slice(0, LIMITS.perAdd),
     more: items.length > LIMITS.perAdd,

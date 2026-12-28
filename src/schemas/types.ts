@@ -280,6 +280,14 @@ export type ShoppingListItem = {
    * list.
    */
   key: string
+  /**
+   * What it pairs by with the pantry's things, as At home and Put in pantry
+   * pair them: its key, but kinds of salt are salt, and words such as
+   * "boneless" or "baby" at the start go, so "Kosher salt" pairs with Salt.
+   * Missing only from a copy made before matches came, as an older tab's or
+   * the offline copy's, which pairs by key (matchOf).
+   */
+  match?: string
   name: string
   /** How much the meals need altogether, such as "3 cups". */
   amount: string
@@ -314,10 +322,16 @@ export type PantryItem = {
   id: number
   name: string
   /**
-   * The key the shopping list gives a line with this name, so a line with
-   * the same key is something the pantry has.
+   * The key the shopping list gives a line with this name, but "Pepper" on
+   * its own is black pepper, as pantries name it.
    */
   key: string
+  /**
+   * What it pairs by with the lists' lines, as their `match` does, so a
+   * line with the same match is something the pantry has. Missing only from
+   * a copy made before matches came, which pairs by key (matchOf).
+   */
+  match?: string
   /**
    * The day someone last said it's here, as their browser had it. A Still
    * have keeps the day after instead when a meal cooked that day used it,

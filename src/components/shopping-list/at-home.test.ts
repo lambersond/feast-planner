@@ -2,7 +2,9 @@ import { atHomeDetail, atHomeRows, expiryNote, usedInNote } from './at-home'
 import type { ListItem } from './types'
 import type { PantryItem, PantryState } from '@/schemas/types'
 
-// Something in the pantry, with the key the API gives it
+// Something in the pantry, with the key the API gives it. Without a match,
+// as from a copy made before matches came, it pairs by key, as do the
+// lines below.
 const stored = (id: number, name: string, key: string): PantryItem => ({
   id,
   name,
@@ -48,6 +50,14 @@ const typedOffline = (name: string) =>
 
 const EGGS = stored(1, 'Eggs', 'egg')
 const LARGE_EGGS = line(2, 'Large eggs')
+
+// Kinds of salt, with the match the server gives each: salt
+const SALT = { ...stored(8, 'Salt', 'salt'), match: 'salt' }
+const SALT_LINE = line(9, 'Salt', { key: 'salt', match: 'salt' })
+const KOSHER_SALT = line(10, 'Kosher salt', {
+  key: 'kosher salt',
+  match: 'salt',
+})
 
 // Saturday, December 26, 2026
 const TODAY = '2026-12-26'
@@ -110,6 +120,24 @@ describe('components/shopping-list/at-home', () => {
       [LARGE_EGGS, typedOffline('Free range eggs')],
       true,
     ],
+    [
+      'a line whose match the pantry has, as Kosher salt with Salt',
+      pantryOf(SALT),
+      [KOSHER_SALT],
+      true,
+    ],
+    [
+      'a line something of the same match was typed beside',
+      pantryOf(SALT),
+      [KOSHER_SALT, typed(11, 'Salt', { key: 'salt', match: 'salt' })],
+      false,
+    ],
+    [
+      'a line typed offline as another line of the row names it',
+      pantryOf(SALT),
+      [SALT_LINE, KOSHER_SALT, typedOffline('Kosher salt')],
+      false,
+    ],
   ])('says whether it leaves off %s', (_, pantry, items, leftOff) => {
     expect(atHomeRows(pantry, items, TODAY).length > 0).toBe(leftOff)
   })
@@ -145,6 +173,29 @@ describe('components/shopping-list/at-home', () => {
       justYou: true,
       ownAmount: '1 tbsp',
       recipes: 'Shakshuka, Pasta e fagioli',
+    })
+  })
+
+  it('makes one row of the lines of one match, showing each amount', () => {
+    const rows = atHomeRows(
+      pantryOf(SALT),
+      [
+        { ...SALT_LINE, amount: '1 tsp' },
+        { ...KOSHER_SALT, amount: '2 tsp', recipes: ['Pilaf'] },
+      ],
+      TODAY,
+    )
+
+    expect(
+      rows.map(({ key, name, lines }) => [
+        key,
+        name,
+        lines.map(({ id }) => id),
+      ]),
+    ).toEqual([['salt', 'Salt', [9, 10]]])
+    expect(atHomeDetail(rows[0])).toMatchObject({
+      amount: '1 tsp + 2 tsp',
+      recipes: 'Shakshuka, Pilaf',
     })
   })
 
@@ -216,6 +267,27 @@ describe('components/shopping-list/at-home', () => {
     )
 
     expect(row.pantryIds).toEqual([1, 7])
+  })
+
+  it('says each recipe that used the things of a row once, at its latest day, the latest first', () => {
+    const [row] = atHomeRows(
+      pantryOf(
+        { ...EGGS, usedIn: [{ title: 'Shakshuka', day: '2026-12-22' }] },
+        {
+          ...stored(7, 'Egg', 'egg'),
+          usedIn: [
+            { title: 'Frittata', day: '2026-12-24' },
+            { title: 'Shakshuka', day: '2026-12-21' },
+          ],
+        },
+      ),
+      [LARGE_EGGS],
+      TODAY,
+    )
+
+    expect(usedInNote(row, TODAY)).toBe(
+      'Used in Frittata on Thu and Shakshuka on Tue',
+    )
   })
 
   it.each([

@@ -468,6 +468,17 @@ describe('components/shopping-list/utils', () => {
       own(listOf(1, onions(21, '1', true), ticked(22, 'Basil'))),
     ]
     const unticked = [theirs(listOf(1, item(1, { name: 'Rice' })))]
+    // Kinds of salt, which pair with the pantry by the match the server
+    // gives them
+    const salts = [
+      theirs(
+        listOf(
+          1,
+          item(1, { name: 'Kosher salt', match: 'salt', checked: true }),
+          item(2, { name: 'Salt', match: 'salt', checked: true }),
+        ),
+      ),
+    ]
 
     it.each<[string, ListPart[], string[], string[], string[]]>([
       [
@@ -491,6 +502,21 @@ describe('components/shopping-list/utils', () => {
         ['basil', 'foil'],
         ['Onions', 'Rice'],
       ],
+      ['what’s ticked once a match', salts, [], [], ['Kosher salt']],
+      [
+        'what’s ticked but for what the pantry pairs it with by match',
+        salts,
+        ['salt'],
+        [],
+        [],
+      ],
+      [
+        'nothing named “Pepper” on its own, as a recipe’s bell pepper is, which the pantry would keep as black pepper',
+        [theirs(listOf(1, ticked(1, 'Pepper'), ticked(2, 'Black pepper')))],
+        [],
+        [],
+        ['Black pepper'],
+      ],
       ['nothing, with nothing ticked', unticked, [], [], []],
       [
         'nothing named at more length than the pantry keeps',
@@ -499,9 +525,9 @@ describe('components/shopping-list/utils', () => {
         [],
         [],
       ],
-    ])('lists %s', (_, parts, pantryKeys, offered, names) => {
+    ])('lists %s', (_, parts, pantryMatches, offered, names) => {
       expect(
-        toPutAway(parts, new Set(pantryKeys), new Set(offered)).map(
+        toPutAway(parts, new Set(pantryMatches), new Set(offered)).map(
           ({ name }) => name,
         ),
       ).toEqual(names)

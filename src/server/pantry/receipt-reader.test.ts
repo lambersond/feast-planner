@@ -221,8 +221,18 @@ describe('server/pantry/receipt-reader', () => {
       ],
       [
         'keeps one of each thing the pantry would merge, one it’s sure of first',
-        read([unsure('Milk'), sure('Eggs'), sure('Whole milk'), sure('milk')]),
-        { items: [sure('Whole milk'), sure('Eggs')], more: false },
+        read([
+          unsure('Milk'),
+          sure('Eggs'),
+          sure('Whole milk'),
+          sure('milk'),
+          sure('Kosher salt'),
+          sure('Salt'),
+        ]),
+        {
+          items: [sure('Whole milk'), sure('Eggs'), sure('Kosher salt')],
+          more: false,
+        },
       ],
       [
         'keeps as many as one add takes, saying there were more',

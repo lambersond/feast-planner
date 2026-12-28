@@ -8,6 +8,7 @@ import {
   itemLine,
 } from './groups'
 import { PANTRY_LIMITS } from '@/constants'
+import { isPepperAlone, matchOf } from '@/utils/item-match'
 import { byName } from '@/utils/pantry-items'
 import type {
   AtHomeRow,
@@ -109,21 +110,31 @@ export const boughtMessage = (name: string) =>
 
 /**
  * What's ticked on the lists that's in neither the pantry nor `offered`, to
- * put in the pantry after a shop: once for each key, named as the
- * household's list names it, A to Z. Not a thing with a key of '', which
- * says nothing of what it is, nor one named at more length than the pantry
- * keeps, as a recipe's can be: the pantry couldn't keep either.
+ * put in the pantry after a shop, both by match, as At home pairs them: so
+ * not "Kosher salt" when the pantry has Salt. Once for each match, named as
+ * the household's list names it, A to Z. Not a thing with a match of '',
+ * which says nothing of what it is, nor one named at more length than the
+ * pantry keeps, as a recipe's can be: the pantry couldn't keep either. Nor
+ * "Pepper" on its own, as a recipe's "1 pepper" is named, which the pantry
+ * would keep as black pepper.
  */
 export function toPutAway(
   parts: ListPart[],
-  pantryKeys: Set<string>,
+  pantryMatches: Set<string>,
   offered = new Set<string>(),
 ): PutAwayItem[] {
   const toPut = new Map<string, PutAwayItem>()
-  for (const { checked, key, name } of partItems(parts)) {
-    const left = !pantryKeys.has(key) && !offered.has(key) && !toPut.has(key)
-    const keepable = key && name.length <= PANTRY_LIMITS.length
-    if (checked && keepable && left) toPut.set(key, { key, name })
+  for (const item of partItems(parts)) {
+    const match = matchOf(item)
+    const left =
+      !pantryMatches.has(match) && !offered.has(match) && !toPut.has(match)
+    const keepable =
+      match &&
+      item.name.length <= PANTRY_LIMITS.length &&
+      !isPepperAlone(item.name)
+    if (item.checked && keepable && left) {
+      toPut.set(match, { key: match, name: item.name })
+    }
   }
   return [...toPut.values()].toSorted(byName)
 }

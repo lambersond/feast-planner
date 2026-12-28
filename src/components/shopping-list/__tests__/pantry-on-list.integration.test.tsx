@@ -73,9 +73,10 @@ const stored = (id: number, name: string, key: string): PantryItem => ({
   seenOn: SEEN,
 })
 
-// The lists and the pantry as the API keeps them
+// The lists and the pantry as the API keeps them, and what was taken out
 let lists: Record<PlanScopeName, ShoppingListState>
 let pantry: PantryItem[]
+let takenOut: PantryItem[]
 let nextId: number
 // What the API answers the pantry with instead, as when it fails
 let refused: { method: string; status: number } | undefined
@@ -97,6 +98,7 @@ function pantryAnswer(url: string, init?: RequestInit) {
   if (refused?.method === method) return json({}, refused.status)
   if (method === 'DELETE') {
     const id = Number(url.split('/').at(-1))
+    takenOut = [...takenOut, ...pantry.filter(item => item.id === id)]
     pantry = pantry.filter(item => item.id !== id)
     return json({}, 204)
   }
@@ -114,8 +116,8 @@ function pantryAnswer(url: string, init?: RequestInit) {
     const { names, seenOn } = body(init)
     const added = names.map((name: string) => {
       nextId += 1
-      const key = name === 'Eggs' ? 'egg' : 'olive oil'
-      return { ...stored(nextId, name, key), seenOn }
+      const { key, match } = takenOut.find(item => item.name === name) ?? {}
+      return { ...stored(nextId, name, key ?? ''), match, seenOn }
     })
     pantry = [...pantry, ...added]
     const items = pantry.map(item => ({ ...item, usedIn: undefined }))
@@ -166,6 +168,7 @@ beforeEach(() => {
     me: stateOf(needed(21, 'Olive oil', 'olive oil', '1 tbsp', 'Minestrone')),
   }
   pantry = [stored(7, 'Eggs', 'egg'), stored(8, 'Olive oil', 'olive oil')]
+  takenOut = []
   nextId = 100
   refused = undefined
   globalThis.fetch = jest.fn(answer) as never
@@ -256,6 +259,48 @@ describe('the pantry on the shopping list', () => {
           storedOn: SEEN,
           expiresOn,
         },
+      ],
+    ])
+  })
+
+  // As a pantry from before matches came can have both
+  it('takes out every thing of the row with Buy it, and Undo puts each back as it was', async () => {
+    const salt = { storedOn: SEEN, match: 'salt' }
+    lists = {
+      household: stateOf({
+        ...needed(4, 'Kosher salt', 'kosher salt', '1 tsp', 'Pilaf'),
+        match: 'salt',
+      }),
+      me: stateOf(),
+    }
+    pantry = [
+      { ...stored(7, 'Kosher salt', 'kosher salt'), ...salt },
+      { ...stored(8, 'Salt', 'salt'), ...salt, always: true },
+    ]
+    const user = userEvent.setup()
+    render(<ShoppingListPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: /^Buy it: Kosher salt,/ }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'At home (1)' }),
+    ).toBeVisible()
+    expect(buyIt('Kosher salt')).toHaveFocus()
+    expect(changes()).toEqual([
+      ['DELETE', '/api/pantry/items/7', undefined],
+      ['DELETE', '/api/pantry/items/8', undefined],
+      [
+        'POST',
+        '/api/pantry/items',
+        { names: ['Kosher salt'], seenOn: SEEN, storedOn: SEEN },
+      ],
+      [
+        'POST',
+        '/api/pantry/items',
+        { names: ['Salt'], seenOn: SEEN, always: true, storedOn: SEEN },
       ],
     ])
   })
