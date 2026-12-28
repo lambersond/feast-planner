@@ -23,13 +23,13 @@ import type { PhotoData } from '@/schemas/photo-schema'
 // What AI says when it can't read for now: AI Gateway turned the model away,
 // or AI reading is paused for everyone
 const UNAVAILABLE: AiRead = {
-  warning: "AI reading isn't available right now.",
+  warning: 'AI reading isn’t available right now.',
   reason: 'AI_UNAVAILABLE',
 }
 const PHOTOS_UNAVAILABLE: ImportResult = {
   ok: false,
   error: 'AI_UNAVAILABLE',
-  message: "Reading recipes from photos isn't available right now.",
+  message: 'Reading recipes from photos isn’t available right now.',
 }
 
 /**
@@ -104,7 +104,7 @@ function aiReaderFor(userId: number): ReadWithAi | undefined {
       }
       console.error('Reading a recipe with AI failed', error)
       return {
-        warning: "AI couldn't read this page just now.",
+        warning: 'AI couldn’t read this page just now.',
         reason: 'AI_FAILED',
       }
     }
@@ -160,7 +160,7 @@ export async function importPhotosFor(
     return {
       ok: false,
       error: 'AI_UNAVAILABLE',
-      message: "Reading recipes from photos isn't turned on yet.",
+      message: 'Reading recipes from photos isn’t turned on yet.',
     }
   }
 
@@ -182,7 +182,7 @@ export async function importPhotosFor(
       ok: false,
       error: 'NOT_A_RECIPE',
       message:
-        "We couldn't find a recipe in that photo. Try a closer, sharper shot of the whole recipe.",
+        'We couldn’t find a recipe in that photo. Try a closer, sharper shot of the whole recipe.',
     }
   } catch (error) {
     // Trying again won't help until the model or the account changes
@@ -197,7 +197,7 @@ export async function importPhotosFor(
     return {
       ok: false,
       error: 'AI_FAILED',
-      message: "Feast Planner couldn't read the photo just now. Try again.",
+      message: 'Feast Planner couldn’t read the photo just now. Try again.',
     }
   }
 }

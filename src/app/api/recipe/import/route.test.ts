@@ -56,7 +56,7 @@ describe('POST /api/recipe/import', () => {
     jest.mocked(importRecipeFor).mockResolvedValue({
       ok: false,
       error: 'HTTP_ERROR',
-      message: "That page wasn't found on soup.example.com (HTTP 404).",
+      message: 'That page wasn’t found on soup.example.com (HTTP 404).',
       browserMayReach: false,
     })
 
@@ -65,7 +65,7 @@ describe('POST /api/recipe/import', () => {
     expect(response.status).toBe(422)
     await expect(response.json()).resolves.toEqual({
       error: 'HTTP_ERROR',
-      message: "That page wasn't found on soup.example.com (HTTP 404).",
+      message: 'That page wasn’t found on soup.example.com (HTTP 404).',
       browserMayReach: false,
     })
   })

@@ -246,7 +246,7 @@ describe('server/recipe-import/fetch-page', () => {
     it('explains HTTP errors', async () => {
       await expect(fetchPage(url('/nope'))).rejects.toMatchObject({
         code: 'HTTP_ERROR',
-        message: "That page wasn't found on localhost (HTTP 404).",
+        message: 'That page wasn’t found on localhost (HTTP 404).',
       })
     })
 
@@ -306,7 +306,7 @@ describe('server/recipe-import/fetch-page', () => {
       await expect(fetchPage(url('/pay'))).rejects.toMatchObject({
         code: 'REFUSED',
         message:
-          "localhost blocked the import (HTTP 402). Some sites don't allow it.",
+          'localhost blocked the import (HTTP 402). Some sites don’t allow it.',
       })
     })
   })

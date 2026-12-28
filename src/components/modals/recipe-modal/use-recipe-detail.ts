@@ -20,7 +20,7 @@ export function useRecipeDetail(recipe?: RecipeSummary | RecipeDetail) {
         if (!cancelled) setDetail(body)
       })
       .catch(() => {
-        if (!cancelled) setError("This recipe couldn't be loaded.")
+        if (!cancelled) setError('This recipe couldn’t be loaded.')
       })
 
     return () => {

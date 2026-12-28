@@ -216,7 +216,7 @@ describe('components/recipe/save-from-browser', () => {
     render(<SaveFromBrowser />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      "Feast Planner couldn't be reached. Check your connection.",
+      'Feast Planner couldn’t be reached. Check your connection.',
     )
   })
 })

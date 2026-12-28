@@ -38,7 +38,7 @@ Ingredients:
 End of recipe`
 
 const NO_STEPS_NOTE =
-  'Feast Planner couldn\'t find the steps. Please send the whole recipe again, with numbered steps under "Steps:".'
+  'Feast Planner couldn’t find the steps. Please send the whole recipe again, with numbered steps under "Steps:".'
 
 describe('components/recipe/recipe-import/paste-panel', () => {
   it('reads what comes into the empty box all at once, and opens the review', () => {
@@ -109,7 +109,7 @@ describe('components/recipe/recipe-import/paste-panel', () => {
     expect(alert).toHaveTextContent('No steps found.')
     expect(alert).toHaveTextContent('Ask your assistant for the method.')
     expect(alert).toHaveTextContent(
-      "If you didn't start with our prompt, paste it into that chat first.",
+      'If you didn’t start with our prompt, paste it into that chat first.',
     )
     expect(button('Copy recipe prompt')).toBeInTheDocument()
     expect(box()).toHaveValue(INGREDIENTS_ONLY)
@@ -207,7 +207,7 @@ describe('components/recipe/recipe-import/paste-panel', () => {
     await user.click(button('Copy a message for your assistant'))
 
     await expect(navigator.clipboard.readText()).resolves.toBe(
-      'Please add an amount for: Fresh cilantro. If there\'s no set amount, write "to taste", "as needed" or "a pinch". Then send the whole recipe again.',
+      'Please add an amount for: Fresh cilantro. If there’s no set amount, write "to taste", "as needed" or "a pinch". Then send the whole recipe again.',
     )
     expect(box()).toHaveValue('')
   })

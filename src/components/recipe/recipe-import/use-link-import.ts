@@ -107,7 +107,7 @@ export function useLinkImport(
       fail({
         message: failureMessage(
           error,
-          "Feast Planner couldn't be reached. Check your connection.",
+          'Feast Planner couldn’t be reached. Check your connection.',
         ),
       })
     }

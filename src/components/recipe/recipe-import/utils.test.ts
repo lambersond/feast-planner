@@ -7,7 +7,7 @@ describe('components/recipe/recipe-import/utils', () => {
   describe('importFailure', () => {
     it('explains an answer without a message', () => {
       expect(importFailure(422, { error: 'HTTP_ERROR' }, LINK)).toEqual({
-        message: "That link couldn't be imported.",
+        message: 'That link couldn’t be imported.',
         browserLink: undefined,
       })
     })

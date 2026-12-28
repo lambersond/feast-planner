@@ -13,7 +13,7 @@ import type {
 
 /** Said with "Copy recipe prompt", where a problem offers it. */
 export const PROMPT_HINT =
-  "If you didn't start with our prompt, paste it into that chat first."
+  'If you didn’t start with our prompt, paste it into that chat first.'
 
 // What a note to the assistant adds when its answer was in our format
 const IN_FORMAT = ' in the Feast Planner format from my first message'
@@ -32,13 +32,13 @@ type Problem = {
 
 const PROBLEMS: Record<PasteProblemCode, Problem> = {
   'too-long': {
-    title: "That's too much to read at once.",
-    body: "Copy just your assistant's answer with the recipe in it, and paste it again.",
+    title: 'That’s too much to read at once.',
+    body: 'Copy just your assistant’s answer with the recipe in it, and paste it again.',
     prompt: false,
   },
   'chat-link': {
-    title: "That's a link to the chat, not the recipe.",
-    body: "Open the chat, copy your assistant's answer with the recipe in it, and paste that here.",
+    title: 'That’s a link to the chat, not the recipe.',
+    body: 'Open the chat, copy your assistant’s answer with the recipe in it, and paste that here.',
     prompt: false,
   },
   'still-asking': {
@@ -47,7 +47,7 @@ const PROBLEMS: Record<PasteProblemCode, Problem> = {
     prompt: true,
   },
   'pasted-prompt': {
-    title: "That's the prompt, not a recipe yet.",
+    title: 'That’s the prompt, not a recipe yet.',
     body: 'Paste it into a chat with ChatGPT, Claude, Gemini or another assistant and answer its questions. Then copy its answer and paste it here.',
     prompt: false,
   },
@@ -58,30 +58,30 @@ const PROBLEMS: Record<PasteProblemCode, Problem> = {
     prompt: false,
   },
   'no-recipe': {
-    title: "This doesn't look like a recipe.",
-    body: "Copy your assistant's answer that has the ingredients and steps. If it hasn't written the recipe out yet, ask it to.",
+    title: 'This doesn’t look like a recipe.',
+    body: 'Copy your assistant’s answer that has the ingredients and steps. If it hasn’t written the recipe out yet, ask it to.',
     note: 'Please write out the whole recipe now{F}, with the ingredients and the steps.',
     prompt: true,
   },
   'no-ingredients': {
     title: 'No ingredients found.',
     body: 'Ask your assistant to list the ingredients, each with an amount.',
-    note: 'Feast Planner couldn\'t find the ingredients. Please send the whole recipe again{F}, with each ingredient and its amount on its own line under "Ingredients:".',
+    note: 'Feast Planner couldn’t find the ingredients. Please send the whole recipe again{F}, with each ingredient and its amount on its own line under "Ingredients:".',
     prompt: true,
   },
   'no-steps': {
     title: 'No steps found.',
     body: 'Ask your assistant for the method.',
-    note: 'Feast Planner couldn\'t find the steps. Please send the whole recipe again{F}, with numbered steps under "Steps:".',
+    note: 'Feast Planner couldn’t find the steps. Please send the whole recipe again{F}, with numbered steps under "Steps:".',
     prompt: true,
   },
   'too-many-ingredients': {
-    title: "That's more than 200 ingredients.",
+    title: 'That’s more than 200 ingredients.',
     body: 'Paste one recipe at a time.',
     prompt: false,
   },
   'too-many-steps': {
-    title: "That's more than 100 steps.",
+    title: 'That’s more than 100 steps.',
     body: 'Paste one recipe at a time.',
     prompt: false,
   },
@@ -130,7 +130,7 @@ export function missingAmountsWords(
     title: 'Some ingredients have no amount',
     body: `${namesList(names)} ${verb} an amount, like “1 tsp”, “a pinch” or “to taste”.`,
     note: withFormat(
-      `Please add an amount for: ${names.join(', ')}. If there's no set amount, write "to taste", "as needed" or "a pinch". Then send the whole recipe again{F}.`,
+      `Please add an amount for: ${names.join(', ')}. If there’s no set amount, write "to taste", "as needed" or "a pinch". Then send the whole recipe again{F}.`,
       usedFormat,
     ),
   }

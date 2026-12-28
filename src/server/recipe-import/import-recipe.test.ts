@@ -461,7 +461,7 @@ describe('server/recipe-import/import-recipe', () => {
       recipe: { title: 'Tomato Soup pin' },
     })
     expect(result.ok && result.warnings[0]).toMatch(
-      /^This pin links to soup\.example\.com, but that page couldn't be read/,
+      /^This pin links to soup\.example\.com, but that page couldn’t be read/,
     )
     // The pin itself never has the recipe, so nothing reads it for one
     expect(readWithAi).not.toHaveBeenCalled()
@@ -500,8 +500,8 @@ describe('server/recipe-import/import-recipe', () => {
       })
 
       expect(result.ok && result.warnings).toEqual([
-        `This pin links to soup.example.com, but that page couldn't be read. ${failure.message}`,
-        "Open the recipe's own page and save it from there, with the Feast Planner extension or the Save to Feast Planner bookmark.",
+        `This pin links to soup.example.com, but that page couldn’t be read. ${failure.message}`,
+        'Open the recipe’s own page and save it from there, with the Feast Planner extension or the Save to Feast Planner bookmark.',
         "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
       ])
     },
@@ -512,13 +512,13 @@ describe('server/recipe-import/import-recipe', () => {
       fetchPage: pinLeadsTo(
         new PageFetchError(
           'HTTP_ERROR',
-          "That page wasn't found on soup.example.com (HTTP 404).",
+          'That page wasn’t found on soup.example.com (HTTP 404).',
         ),
       ),
     })
 
     expect(result.ok && result.warnings).toEqual([
-      "This pin links to soup.example.com, but that page couldn't be read. That page wasn't found on soup.example.com (HTTP 404).",
+      'This pin links to soup.example.com, but that page couldn’t be read. That page wasn’t found on soup.example.com (HTTP 404).',
       "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
     ])
   })

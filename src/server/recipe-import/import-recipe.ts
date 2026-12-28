@@ -349,19 +349,19 @@ export async function importRecipe(
           }
           const site = siteOf(pinTarget)
           warnings.push(
-            `This pin links to ${site}, but that page couldn't be read. ${error.message}`,
+            `This pin links to ${site}, but that page couldn’t be read. ${error.message}`,
           )
           // A browser may still read it, from the recipe page itself. Worded
           // for someone already using the extension, too.
           if (error.browserMayReach) {
             warnings.push(
-              "Open the recipe's own page and save it from there, with the Feast Planner extension or the Save to Feast Planner bookmark.",
+              'Open the recipe’s own page and save it from there, with the Feast Planner extension or the Save to Feast Planner bookmark.',
             )
           }
         }
       } else {
         warnings.push(
-          "This pin doesn't link to a recipe page we could read. Paste the original recipe's link to get its ingredients and steps.",
+          'This pin doesn’t link to a recipe page we could read. Paste the original recipe’s link to get its ingredients and steps.',
         )
       }
     }
