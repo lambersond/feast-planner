@@ -1,17 +1,15 @@
 'use client'
 
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useId,
-  useRef,
-  useState,
-} from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import clsx from 'clsx'
+import {
+  panelId,
+  SegmentedTabs,
+  tabId,
+} from '@/components/common/segmented-tabs'
 import { WIDE_SCREEN } from '@/constants'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTabSwipe } from '@/hooks/use-tab-swipe'
-import { tabForKey } from '@/utils/tab-keys'
 import type { RecipeTabsProps, Tab } from './types'
 import type { SwipeSide } from '@/utils/types'
 
@@ -44,7 +42,6 @@ export function RecipeTabs({
   // What shows is up to the styles, so a wide screen never sees the tabs.
   const wide = useMediaQuery(WIDE_SCREEN)
   const [tab, setTab] = useState<Tab>('ingredients')
-  const tabs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
   const labels: Record<Tab, ReactNode> = {
     ingredients: `Ingredients (${ingredientCount})`,
     steps: <>Steps ({stepCount})</>,
@@ -65,50 +62,19 @@ export function RecipeTabs({
     return side ? [BESIDE, SIDES[side]] : 'max-md:hidden'
   }
 
-  // Arrow keys, Home and End move between the tabs, as tabs do
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const next = tabForKey(TABS, tab, event.key)
-    if (!next) return
-    event.preventDefault()
-    setTab(next)
-    tabs.current[next]?.focus()
-  }
-
   return (
     <div className='flex flex-col gap-4 md:flex-row md:flex-wrap md:items-start md:gap-x-16 md:gap-y-12'>
       {/* Pinned under the app bar, and under what the page pins there,
           as tall as its --pinned-height says, such as a meal's dish tabs */}
       <div className='sticky top-[calc(3.5rem+var(--pinned-height,0rem))] z-10 -mx-4 bg-page px-4 py-2.5 sm:top-[calc(4rem+var(--pinned-height,0rem))] sm:-mx-6 sm:px-6 md:hidden'>
-        <div
-          role='tablist'
-          aria-label='Recipe'
-          className='grid grid-cols-2 gap-1 rounded-2xl bg-card p-1'
-        >
-          {TABS.map(name => (
-            <button
-              key={name}
-              ref={button => {
-                tabs.current[name] = button
-              }}
-              id={`${id}-${name}-tab`}
-              type='button'
-              role='tab'
-              aria-selected={tab === name}
-              aria-controls={`${id}-${name}`}
-              tabIndex={tab === name ? 0 : -1}
-              onClick={() => setTab(name)}
-              onKeyDown={onKeyDown}
-              className={clsx(
-                'min-h-11 cursor-pointer rounded-xl font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                tab === name
-                  ? 'bg-text-primary text-page'
-                  : 'text-text-secondary hover:text-text-primary',
-              )}
-            >
-              {labels[name]}
-            </button>
-          ))}
-        </div>
+        <SegmentedTabs
+          label='Recipe'
+          id={id}
+          tabs={TABS}
+          labels={labels}
+          chosen={tab}
+          onChoose={setTab}
+        />
       </div>
       {/* On phones, the panels slide under a finger, up to the screen's
           sides, and the browser keeps scrolling up and down and zooming.
@@ -124,9 +90,9 @@ export function RecipeTabs({
           {TABS.map(name => (
             <div
               key={name}
-              id={`${id}-${name}`}
+              id={panelId(id, name)}
               role={wide ? undefined : 'tabpanel'}
-              aria-labelledby={wide ? undefined : `${id}-${name}-tab`}
+              aria-labelledby={wide ? undefined : tabId(id, name)}
               className={clsx(
                 shownAs(name),
                 name === 'ingredients'
