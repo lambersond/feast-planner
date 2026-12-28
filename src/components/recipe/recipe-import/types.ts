@@ -6,13 +6,14 @@ import type {
   ProblemReading,
   RecipeReading,
 } from './paste-reader/types'
+import type { RecipeWarning } from '../utils/types'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 import type { ShrunkPhoto } from '@/utils/types'
 import type { ReactNode, Ref } from 'react'
 
 export type ImportedRecipe = {
   recipe: RecipeInput
-  warnings: string[]
+  warnings: RecipeWarning[]
   /** False when the page had no recipe details, only a title and photo. */
   found: boolean
   /**

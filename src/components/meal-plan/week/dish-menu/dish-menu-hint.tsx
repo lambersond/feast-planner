@@ -1,8 +1,6 @@
 import { Pointer } from 'lucide-react'
+import { TOUCH } from '@/constants'
 import { useMediaQuery } from '@/hooks/use-media-query'
-
-// A finger, rather than a mouse
-const TOUCH = '(pointer: coarse)'
 
 /** How to open a dish's menu, by touch or with a mouse. */
 export function DishMenuHint() {

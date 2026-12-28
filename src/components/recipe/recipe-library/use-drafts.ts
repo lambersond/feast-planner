@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { importedFromServer } from '../utils/server-recipe'
 import type { DraftDetail, DraftSummary } from './types'
+import type { ServerImportedRecipe } from '../utils/types'
 
 /** Opens one of someone's drafts, or throws when it can't be loaded. */
 export async function fetchDraft(id: number): Promise<DraftDetail> {
@@ -7,7 +9,10 @@ export async function fetchDraft(id: number): Promise<DraftDetail> {
     credentials: 'include',
   })
   if (!response.ok) throw new Error('That draft couldn’t be opened.')
-  return (await response.json()) as DraftDetail
+  const body = (await response.json()) as ServerImportedRecipe & {
+    id: number
+  }
+  return { ...importedFromServer(body), id: body.id }
 }
 
 /** Deletes one of someone's drafts, or throws when it couldn't be. */

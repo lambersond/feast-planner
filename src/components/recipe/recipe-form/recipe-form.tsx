@@ -120,8 +120,8 @@ export function RecipeForm({
           >
             {warnings.length > 0 && (
               <Alert tone='info'>
-                {warnings.map(warning => (
-                  <p key={warning}>{warning}</p>
+                {warnings.map(({ text }) => (
+                  <p key={text}>{text}</p>
                 ))}
               </Alert>
             )}

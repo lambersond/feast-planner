@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react'
 import { RecipeLibrary } from './recipe-library'
 import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
 import { RecipesProvider } from '@/components/providers/recipes-provider'
+import { NO_STEPS_ON_PAGE } from '@/constants'
 import { useModals } from '@/hooks/use-modals'
 import { useLoadPlannedMeals } from '@/hooks/use-planned-meals'
 import { useLoadRecipes } from '@/hooks/use-recipes'
@@ -95,7 +96,7 @@ async function renderLibrary({
         : json({
             id: Number(url.split('/').at(-1)),
             recipe: DRAFT_RECIPE,
-            warnings: ['We couldn’t find the steps on this page.'],
+            warnings: [NO_STEPS_ON_PAGE],
             found: true,
           })
     }
@@ -868,7 +869,7 @@ describe('components/recipe/recipe-library', () => {
         imported: {
           id: 12,
           recipe: DRAFT_RECIPE,
-          warnings: ['We couldn’t find the steps on this page.'],
+          warnings: [{ part: 'steps', text: NO_STEPS_ON_PAGE }],
           found: true,
         },
         onSaved: expect.any(Function),

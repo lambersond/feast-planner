@@ -7,9 +7,11 @@ import type {
   PasteNotice,
   PasteProblemCode,
   PasteWarning,
+  PasteWarningCode,
   ProblemWords,
   RecipeReading,
 } from './types'
+import type { RecipePart } from '../../utils/types'
 
 /** Said with "Copy recipe prompt", where a problem offers it. */
 export const PROMPT_HINT =
@@ -187,10 +189,28 @@ export function warningText({ code, names = [], count, title }: PasteWarning) {
   }
 }
 
+// The part of the recipe each warning is about
+const PASTE_WARNING_PART: Record<PasteWarningCode, RecipePart> = {
+  'missing-amounts': 'ingredients',
+  'other-units': 'ingredients',
+  oven: 'steps',
+  'split-paragraph': 'steps',
+  'one-long-step': 'steps',
+  'several-versions': 'details',
+  'guessed-title': 'details',
+  'no-title': 'details',
+  'still-missing': 'details',
+  'not-given': 'details',
+  flat: 'details',
+  'notes-in-description': 'details',
+  'dropped-text': 'details',
+}
+
 /**
  * A recipe read from a paste, as the review opens it: its warnings in
- * words, with the ingredients that need an amount first, and marked as
- * written with the person's assistant, so each needs one to be saved.
+ * words, with the part of the recipe each is about and the ingredients that
+ * need an amount first, and marked as written with the person's assistant,
+ * so each needs one to be saved.
  */
 export function toImported(reading: RecipeReading): ImportedRecipe {
   const missing: PasteWarning[] =
@@ -199,9 +219,10 @@ export function toImported(reading: RecipeReading): ImportedRecipe {
       : []
   return {
     recipe: reading.recipe,
-    warnings: [...missing, ...reading.warnings].map(warning =>
-      warningText(warning),
-    ),
+    warnings: [...missing, ...reading.warnings].map(warning => ({
+      part: PASTE_WARNING_PART[warning.code],
+      text: warningText(warning),
+    })),
     found: true,
     fromAssistant: true,
   }

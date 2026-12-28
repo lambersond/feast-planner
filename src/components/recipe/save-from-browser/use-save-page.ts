@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
+import { importedFromServer } from '../utils/server-recipe'
 import { forgetCapture, useCapturedPage } from './use-captured-page'
 import { useModals } from '@/hooks/use-modals'
 import type { Outcome } from './types'
 import type { ImportedRecipe } from '../recipe-import'
+import type { ServerImportedRecipe } from '../utils/types'
 import type { CapturedPage } from '@/utils/types'
 
 async function importPage(page: CapturedPage): Promise<Outcome> {
@@ -17,7 +19,10 @@ async function importPage(page: CapturedPage): Promise<Outcome> {
     })
     const body = await response.json().catch(() => ({}))
     if (response.ok) {
-      return { status: 'imported', imported: body as ImportedRecipe }
+      return {
+        status: 'imported',
+        imported: importedFromServer(body as ServerImportedRecipe),
+      }
     }
     return {
       status: 'failed',

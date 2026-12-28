@@ -75,7 +75,11 @@ describe('components/modals/recipe-modal', () => {
     render(
       <RecipesProvider>
         <RecipeModal
-          imported={{ recipe, warnings: ['Read by AI.'], found: true }}
+          imported={{
+            recipe,
+            warnings: [{ part: 'details', text: 'Read by AI.' }],
+            found: true,
+          }}
         />
       </RecipesProvider>,
     )

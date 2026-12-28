@@ -9,7 +9,15 @@ import { headingsFromText } from './step-headings'
 import { truncate } from './text'
 import { readRecipeFromText } from './text-recipe'
 import { urlKey } from './url-key'
-import { RECIPE_LIMITS as LIMITS, SITE_URL, SPLIT_WARNING } from '@/constants'
+import {
+  NO_INGREDIENTS_IN_PHOTO,
+  NO_INGREDIENTS_ON_PAGE,
+  NO_STEPS_IN_PHOTO,
+  NO_STEPS_ON_PAGE,
+  RECIPE_LIMITS as LIMITS,
+  SITE_URL,
+  SPLIT_WARNING,
+} from '@/constants'
 import { isAssistantChatLink } from '@/utils/chat-link'
 import { parseIngredient } from '@/utils/parse-ingredient'
 import type {
@@ -162,14 +170,8 @@ const PHOTO_WARNING =
  */
 export function photoImport(recipe: AiRecipe): ImportResult {
   const warnings = [PHOTO_WARNING]
-  if (recipe.ingredients.length === 0) {
-    warnings.push(
-      "We couldn't find the ingredients in the photo. Add them below.",
-    )
-  }
-  if (recipe.steps.length === 0) {
-    warnings.push("We couldn't find the steps in the photo. Add them below.")
-  }
+  if (recipe.ingredients.length === 0) warnings.push(NO_INGREDIENTS_IN_PHOTO)
+  if (recipe.steps.length === 0) warnings.push(NO_STEPS_IN_PHOTO)
 
   const draft = toDraft({
     ...recipe,
@@ -432,16 +434,8 @@ export async function importRecipe(
         "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
       )
     } else {
-      if (recipe.ingredients.length === 0) {
-        warnings.push(
-          "We couldn't find the ingredients on this page. Add them below.",
-        )
-      }
-      if (recipe.steps.length === 0) {
-        warnings.push(
-          "We couldn't find the steps on this page. Add them below.",
-        )
-      }
+      if (recipe.ingredients.length === 0) warnings.push(NO_INGREDIENTS_ON_PAGE)
+      if (recipe.steps.length === 0) warnings.push(NO_STEPS_ON_PAGE)
     }
 
     const draft = toDraft(recipe)

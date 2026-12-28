@@ -16,6 +16,7 @@ import type {
   PasteWarningCode,
   RecipeReading,
 } from './types'
+import type { RecipePart } from '../../utils/types'
 
 const IN_FORMAT = ' in the Feast Planner format from my first message'
 
@@ -153,25 +154,55 @@ describe('warningText', () => {
   })
 })
 
+const readingWith = (warnings: PasteWarning[], missingAmounts: string[]) =>
+  ({
+    kind: 'recipe',
+    recipe: { title: 'Soup' },
+    warnings,
+    missingAmounts,
+    usedFormat: false,
+  }) as RecipeReading
+
 describe('toImported', () => {
   it('words the warnings, missing amounts first, as written with an assistant', () => {
-    const reading = {
-      kind: 'recipe',
-      recipe: { title: 'Soup' },
-      warnings: [{ code: 'flat' }],
-      missingAmounts: ['salt'],
-      usedFormat: false,
-    } as RecipeReading
-
-    expect(toImported(reading)).toEqual({
+    expect(toImported(readingWith([{ code: 'flat' }], ['salt']))).toEqual({
       recipe: { title: 'Soup' },
       warnings: [
-        warningText({ code: 'missing-amounts', names: ['salt'] }),
-        warningText({ code: 'flat' }),
+        {
+          part: 'ingredients',
+          text: warningText({ code: 'missing-amounts', names: ['salt'] }),
+        },
+        { part: 'details', text: warningText({ code: 'flat' }) },
       ],
       found: true,
       fromAssistant: true,
     })
+  })
+
+  it.each<[PasteWarningCode[], RecipePart]>([
+    [['missing-amounts', 'other-units'], 'ingredients'],
+    [['oven', 'split-paragraph', 'one-long-step'], 'steps'],
+    [
+      [
+        'several-versions',
+        'guessed-title',
+        'no-title',
+        'still-missing',
+        'not-given',
+        'flat',
+        'notes-in-description',
+        'dropped-text',
+      ],
+      'details',
+    ],
+  ])('puts the warnings %p on the %s', (codes, part) => {
+    const warnings = codes.map(code => ({ code, names: ['servings'] }))
+
+    expect(
+      toImported(readingWith(warnings, [])).warnings.map(
+        warning => warning.part,
+      ),
+    ).toEqual(codes.map(() => part))
   })
 })
 

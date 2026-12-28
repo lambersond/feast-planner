@@ -1,3 +1,4 @@
+import type { RecipeWarning } from '../utils/types'
 import type {
   RecipeData,
   RecipeFormInput,
@@ -21,7 +22,7 @@ export type RecipeFormProps = {
   /** Who shared the saved recipe, when it's a copy, which stays private. */
   sharedBy?: string
   /** Notes from the import, e.g. that no steps were found. */
-  warnings?: string[]
+  warnings?: RecipeWarning[]
   /**
    * The photos the recipe was read from, offered as its photo. Kept in the
    * browser only: one's sent only once it's picked and the recipe's saved.

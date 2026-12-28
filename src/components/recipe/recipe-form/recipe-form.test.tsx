@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { RecipeForm } from './recipe-form'
 import { RecipesProvider } from '@/components/providers/recipes-provider'
+import { NO_STEPS_ON_PAGE } from '@/constants'
 import { useDataApis } from '@/hooks/use-recipes'
 import { methodsOf } from '@/utils/cooking-methods'
 import { PhotoError, RECIPE_PHOTO, shrinkPhoto } from '@/utils/shrink-photo'
@@ -230,7 +231,7 @@ describe('components/recipe/recipe-form', () => {
     render(
       <RecipeForm
         defaultValues={draft}
-        warnings={["We couldn't find the steps on this page."]}
+        warnings={[{ part: 'steps', text: NO_STEPS_ON_PAGE }]}
         onSaved={jest.fn()}
       />,
     )
@@ -243,9 +244,7 @@ describe('components/recipe/recipe-form', () => {
     expect(headings(ingredientList())).toEqual(['To finish'])
     expect(screen.getByLabelText('Step 2')).toHaveValue('Blend.')
     expect(screen.getByText('soup')).toBeInTheDocument()
-    expect(
-      screen.getByText("We couldn't find the steps on this page."),
-    ).toBeInTheDocument()
+    expect(screen.getByText(NO_STEPS_ON_PAGE)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Soup Site' })).toHaveAttribute(
       'href',
       'https://soup.example.com/tomato',
@@ -256,7 +255,7 @@ describe('components/recipe/recipe-form', () => {
     render(
       <RecipeForm
         defaultValues={draft}
-        warnings={['Check the steps.']}
+        warnings={[{ part: 'steps', text: 'Check the steps.' }]}
         onSaved={jest.fn()}
       />,
     )
