@@ -4,9 +4,9 @@ import { useHeight } from './use-height'
 import type { PageEndRoomProps } from './types'
 
 /**
- * Room at the very end of the page, after the footer, for a control that
- * floats at the bottom of the screen: scrolled to the end, the control
- * covers neither the page nor the footer's links. It stays as tall as the
+ * Room at the very end of the page for a control that floats at the
+ * bottom of the screen: scrolled to the end, the control covers nothing on
+ * the page. It stays as tall as the
  * control, however that wraps on a narrow screen. Only for controls shown
  * once the page is in the browser, as the room is added to the page there.
  */
