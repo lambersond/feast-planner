@@ -1,5 +1,13 @@
-import type { PantryDates, PantryItem, PantryState } from '@/schemas/types'
-import type { RefObject } from 'react'
+import type { PANTRY_TABS } from './constants'
+import type { StatusLink } from '@/components/common'
+import type { Suggestion } from '@/components/pantry-suggestions/types'
+import type {
+  PantryDates,
+  PantryItem,
+  PantryState,
+  RecipeNeed,
+} from '@/schemas/types'
+import type { ReactNode, RefObject } from 'react'
 
 /**
  * How an add went: what's said of it goes in the pantry's status line too,
@@ -35,7 +43,23 @@ export type Said = {
   message: string
   /** What was taken out, while it can be put back. */
   removed?: Removed
+  /**
+   * Whether it's said in the pinned status, as what was taken out is,
+   * rather than under the add field: what Have it and Plan it say.
+   */
+  pinned?: true
+  /** Where to go next, as the shopping list once a recipe's planned. */
+  link?: StatusLink
 }
+
+/** Says something in the pinned status, with where to go next. */
+export type Say = (message: string, link?: StatusLink) => void
+
+/**
+ * Adds something a recipe is missing to the pantry, by the list's name for
+ * it, once that's saved, or once it's said why it couldn't be.
+ */
+export type HaveIt = (name: string) => Promise<void>
 
 export type AddToPantryProps = {
   fieldRef: RefObject<HTMLInputElement | null>
@@ -102,4 +126,116 @@ export type CheckRow = {
   stillHave: VoidFunction
   usedUp: VoidFunction
   always: VoidFunction
+}
+
+/** One of the pantry page's two tabs on a phone. */
+export type PantryTab = (typeof PANTRY_TABS)[number]
+
+/**
+ * The pantry page's tabs: which shows on a phone, and whether the screen's
+ * wide enough for both side by side, with no tabs.
+ */
+export type PantryTabsState = {
+  /** What each tab's id, and its panel's, starts with. */
+  id: string
+  wide: boolean
+  chosen: PantryTab
+  choose: (tab: PantryTab) => void
+}
+
+export type PantryTabsProps = {
+  tabs: PantryTabsState
+  /** The pantry: what it has, adding to it, and what to use soon. */
+  pantry: ReactNode
+  /** What you can make from it. */
+  make: ReactNode
+}
+
+/**
+ * What What you can make shows: nothing to count, as with only what's
+ * always here; that it's checking; that it's offline, or failed; that
+ * there are no recipes; that none qualify; or the recipes it suggests.
+ */
+export type SuggestionsState =
+  'empty' | 'loading' | 'offline' | 'error' | 'no-recipes' | 'none' | 'ready'
+
+/** A recipe in What you can make, with what its card says of it. */
+export type SuggestionCard = {
+  suggestion: Suggestion
+  /**
+   * What it uses that's past its date or soon to expire, as the pantry
+   * says it, "Spinach · Expires tomorrow", the earliest first.
+   */
+  dated: string[]
+  /** What it's missing, A to Z, as the list names it. */
+  missing: RecipeNeed[]
+}
+
+/** A group of What you can make: everything at home, or missing a few. */
+export type SuggestionGroup = {
+  key: 'all' | 'missing'
+  /** Such as "Everything at home (1)". */
+  heading: string
+  cards: SuggestionCard[]
+}
+
+/** A row of Use soon: something soon to expire, and recipes that use it. */
+export type SoonRow = {
+  item: PantryItem
+  /** When it expires, as "Expires tomorrow". */
+  expires: string
+  /** A couple of the recipes suggested that use it, in their order. */
+  recipes: Suggestion[]
+  /** How many more recipes use it but need too many things, said. */
+  more?: string
+}
+
+export type WhatYouCanMakeProps = {
+  state: SuggestionsState
+  groups: SuggestionGroup[]
+  /** What isn't counted, and why, under the recipes. */
+  notes: string[]
+  /** Whether the pantry and the recipes are the household's. */
+  household: boolean
+  headingRef: RefObject<HTMLHeadingElement | null>
+  onRetry: VoidFunction
+  onHaveIt: HaveIt
+  onSay: Say
+}
+
+export type SuggestionGroupsProps = Pick<
+  WhatYouCanMakeProps,
+  'groups' | 'notes' | 'headingRef' | 'onHaveIt' | 'onSay'
+>
+
+/** The missing thing a Have it is adding, in the recipe it's for. */
+export type HaveItAdding = { recipeId: number; match: string }
+
+export type SuggestionCardProps = {
+  card: SuggestionCard
+  /** Why it might seem a repeat, as Add a dish says. */
+  note?: string
+  /** What Have it is adding, as every Have it waits for it. */
+  adding?: HaveItAdding
+  /** Have it on one of its missing things, at its place among them. */
+  onHaveIt: (need: RecipeNeed, place: number) => void
+  onPlan: VoidFunction
+}
+
+export type SuggestionLineProps = {
+  suggestion: Suggestion
+  /** Smaller in Use soon, under the thing it uses, than in a card. */
+  size: 'sm' | 'md'
+  onPlan: VoidFunction
+}
+
+export type SoonCardProps = {
+  rows: SoonRow[]
+  onSay: Say
+}
+
+export type SoonRowProps = {
+  row: SoonRow
+  /** Plans one of its recipes. */
+  onPlan: (suggestion: Suggestion) => void
 }

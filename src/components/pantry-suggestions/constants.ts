@@ -3,3 +3,16 @@
  * something's missing it's a shop either way, but not a long one.
  */
 export const MAX_MISSING = 3
+
+/**
+ * The id of What you can make's heading on the pantry page, which Add a
+ * dish's link to it goes to, as /pantry#what-you-can-make.
+ */
+export const WHAT_YOU_CAN_MAKE = 'what-you-can-make'
+
+/** What's said while recipes are counted against the pantry. */
+export const CHECKING_PANTRY = 'Checking your pantry'
+
+/** What's said when recipes can't be counted for want of a connection. */
+export const PANTRY_OFFLINE =
+  'You’re offline. Connect to see what your pantry can make.'

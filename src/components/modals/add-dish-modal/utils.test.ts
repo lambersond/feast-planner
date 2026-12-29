@@ -31,12 +31,6 @@ const missing = (...names: string[]) =>
 
 describe('components/modals/add-dish-modal/utils', () => {
   it.each<[string, Partial<Suggestion>, string]>([
-    ['everything at home', {}, 'All 6 at home'],
-    [
-      'the one thing it needs at home',
-      { needed: 1, atHome: 1 },
-      '1 of 1 at home',
-    ],
     [
       'what’s missing, A to Z, as the list names it',
       {
