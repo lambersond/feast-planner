@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
+import { watchResizes } from '../page-end-room/resize-test-utils'
 import { CookingMode } from './cooking-mode'
 
 // A browser's screen wake lock
@@ -93,12 +94,17 @@ describe('components/recipe/recipe-details/cooking-mode', () => {
 
   it('says when the device won’t keep the screen on, until dismissed', async () => {
     refuses = true
+    const resize = watchResizes()
     const { user } = show()
 
     await user.click(fab())
 
     expect(await screen.findByText(REFUSED)).toBe(status())
     expect(fab()).toHaveAttribute('aria-pressed', 'false')
+    // The very end of the page, after the footer, has room for the button
+    // and the message, however many lines it wraps to
+    resize(fab().parentElement as HTMLElement, 162)
+    expect(document.body.lastElementChild).toHaveStyle({ height: '162px' })
 
     await user.click(screen.getByRole('button', { name: 'Dismiss' }))
 
@@ -159,7 +165,6 @@ describe('components/recipe/recipe-details/cooking-mode', () => {
   it('sits above the tab bar on phones, and Save from anywhere with a mouse', () => {
     show()
     const corner = fab().parentElement
-    const room = document.querySelector('[aria-hidden="true"]')
 
     expect(corner).toHaveClass(
       'fixed',
@@ -168,20 +173,15 @@ describe('components/recipe/recipe-details/cooking-mode', () => {
       'max-md:[--below-tab-bar:calc(3.9375rem+max(0.625rem,env(safe-area-inset-bottom)))]',
       'pointer-fine:[--below-save:3.75rem]',
     )
-    // The end of the page has room for it, and for Save from anywhere
-    expect(room).toHaveClass('h-6', 'pointer-fine:h-21')
   })
 
   it('sits in the corner for people signed out, who have neither', () => {
     show(false)
     const corner = fab().parentElement
-    const room = document.querySelector('[aria-hidden="true"]')
 
     expect(corner).toHaveClass(
       'bottom-[calc(1.5rem+var(--below-tab-bar,0rem)+var(--below-save,0rem))]',
     )
     expect(corner?.className).not.toMatch(/--below-tab-bar:|--below-save:/)
-    expect(room).toHaveClass('h-6')
-    expect(room).not.toHaveClass('pointer-fine:h-21')
   })
 })

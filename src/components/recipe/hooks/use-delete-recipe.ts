@@ -22,7 +22,7 @@ export function useDeleteRecipe() {
         }).catch(() => {})
 
         if (!response?.ok) {
-          throw new Error("The recipe couldn't be deleted. Try again.")
+          throw new Error('The recipe couldn’t be deleted. Try again.')
         }
         deleteRecipe(recipe.id)
         onDeleted?.()

@@ -71,7 +71,7 @@ describe('components/modals/confirmation-modal', () => {
 
   it('stays open and explains when the action fails', async () => {
     const dialog = await openConfirmation(() =>
-      Promise.reject(new Error("The recipe couldn't be deleted. Try again.")),
+      Promise.reject(new Error('The recipe couldn’t be deleted. Try again.')),
     )
 
     await userEvent.click(
@@ -80,7 +80,7 @@ describe('components/modals/confirmation-modal', () => {
 
     expect(
       await within(dialog).findByText(
-        "The recipe couldn't be deleted. Try again.",
+        'The recipe couldn’t be deleted. Try again.',
       ),
     ).toBeInTheDocument()
     expect(

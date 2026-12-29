@@ -19,7 +19,7 @@ const scriptFor = (origin: string) => `void (async () => {
     if (link.length > ${MAX_LINK}) return fail('this page is too big to send.');
     if (!window.open(link, '_blank')) location.href = link;
   } catch (error) {
-    fail("this page couldn't be read. " + error);
+    fail("this page couldn’t be read. " + error);
   }
 })();`
 
