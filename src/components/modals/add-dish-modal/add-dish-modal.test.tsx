@@ -246,6 +246,10 @@ const goes = (online: boolean) =>
     globalThis.dispatchEvent(new Event(online ? 'online' : 'offline'))
   })
 
+// Keeps a link that's clicked from being followed, as jsdom can't go to
+// another page
+const stay = (event: Event) => event.preventDefault()
+
 // Opened for tonight's dinner, with nothing planned for it
 const openForEmptyMeal = (api: Api = {}) =>
   openChooser({ planned: [chiliTomorrow], ...api })
@@ -291,6 +295,11 @@ describe('components/modals/add-dish-modal', () => {
     // A side for a meal with dishes, so nothing from the pantry
     expect(
       dialog.queryByRole('region', { name: 'From your pantry' }),
+    ).not.toBeInTheDocument()
+    expect(
+      dialog.queryByRole('link', {
+        name: 'See what you can make from your pantry',
+      }),
     ).not.toBeInTheDocument()
     expect(asked().filter(url => url.startsWith('/api/pantry'))).toEqual([])
   })
@@ -366,6 +375,30 @@ describe('components/modals/add-dish-modal', () => {
       expect(
         dialog.queryByRole('region', { name: 'From your pantry' }),
       ).not.toBeInTheDocument()
+    })
+
+    it('links to all the pantry can make at the end, even with nothing to offer, and closes', async () => {
+      const dialog = await openForEmptyMeal({
+        pantry: [stored(5, 'Salt', 'salt', { always: true })],
+      })
+
+      const link = dialog.getByRole('link', {
+        name: 'See what you can make from your pantry',
+      })
+      expect(link).toHaveAttribute('href', '/pantry#what-you-can-make')
+      expect(
+        dialog.queryByRole('region', { name: 'From your pantry' }),
+      ).not.toBeInTheDocument()
+
+      document.addEventListener('click', stay)
+      try {
+        await userEvent.click(link)
+      } finally {
+        document.removeEventListener('click', stay)
+      }
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      )
     })
 
     it('shows nothing while the pantry loads, as it may have nothing to count', async () => {

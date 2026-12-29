@@ -28,9 +28,12 @@ import {
 } from '@/utils/pantry-items'
 import { addedMessage, removedMessage } from '@/utils/pantry-messages'
 import type {
+  AddOutcome,
   AddToPantry,
+  HaveIt,
   LoadedPantry,
   Said,
+  Say,
   SetAlways,
   SetDates,
   StillHave,
@@ -50,12 +53,13 @@ const CATCH_UP_MS = 2000
  * one out, which goes at once and comes back if that can't be saved, with
  * Undo to put it back as it was; saying things meals used are still here,
  * or always are, which shows at once too; and setting something's dates,
- * which shows once they're saved. What an add did, and why it
- * couldn't be done, is said apart from what was taken out, with Undo, and
- * why a change to what's there couldn't be made. It loads with the browser's
- * day, and again when the tab comes back into view, as after someone else
- * in the household changed it, when the person joins or leaves a
- * household, and quietly once changes settle. Changing it needs a
+ * which shows once they're saved. What an add from the add field did, and
+ * why it couldn't be done, is said under the field, apart from what's
+ * pinned in sight: what was taken out, with Undo, what Have it and Plan it
+ * did, and why a change to what's there couldn't be made. It loads with
+ * the browser's day, and again when the tab comes back into view, as after
+ * someone else in the household changed it, when the person joins or
+ * leaves a household, and quietly once changes settle. Changing it needs a
  * connection.
  */
 export function usePantry() {
@@ -180,10 +184,15 @@ export function usePantry() {
   /**
    * Adds things, as the person named them, saying what was added and what
    * was there already, and that the rest are left to add when `leftOver`
-   * says some were. Answers how it went, with why it couldn't be done for
-   * the caller to say, as the receipt panel does over the page.
+   * says some were, under the add field or, when `pinned`, in sight with
+   * the rest. Answers how it went, with why it couldn't be done for the
+   * caller to say, as the receipt panel does over the page.
    */
-  const save: AddToPantry = async (names, leftOver = false) => {
+  const save = async (
+    names: string[],
+    leftOver = false,
+    pinned?: true,
+  ): Promise<AddOutcome> => {
     setSaid(undefined)
     clearErrors()
     try {
@@ -194,6 +203,7 @@ export function usePantry() {
         message: leftOver
           ? `${message} ${leftToAdd(PANTRY_LIMITS.perAdd)}`
           : message,
+        pinned,
       })
       return { ok: true }
     } catch (error_) {
@@ -208,11 +218,29 @@ export function usePantry() {
     return outcome
   }
 
+  /**
+   * Have it, on something a recipe is missing: adds it as the list names
+   * it, saying so in sight, as the add field may be out of view, and why
+   * it couldn't be added, as for want of a connection or room.
+   */
+  const haveIt: HaveIt = async name => {
+    const outcome = await save([name], false, true)
+    if (!outcome.ok) setError(outcome.message)
+  }
+
+  /** Says something in sight, as what a recipe was planned for. */
+  const say: Say = (message, link) => {
+    clearErrors()
+    setSaid({ message, pinned: true, link })
+  }
+
   // What the last add said under the add field, and why it couldn't be
-  // done, go, as once dictation starts there. What was taken out stays.
+  // done, go, as once dictation starts there. What's pinned stays.
   const clearAddStatus = () => {
     setAddError(undefined)
-    setSaid(current => (current?.removed ? current : undefined))
+    setSaid(current =>
+      current?.removed || current?.pinned ? current : undefined,
+    )
   }
 
   // Out at once, and back where it was if that can't be saved
@@ -285,6 +313,8 @@ export function usePantry() {
   }
 
   const removed = said?.removed
+  // What's said in sight, rather than under the add field
+  const pinned = removed !== undefined || said?.pinned === true
   // Puts back what was last taken out, with its own days and whether it was
   // always here, once taking it out is saved, so the two can't arrive the
   // other way round. The meals that used it still do.
@@ -319,21 +349,26 @@ export function usePantry() {
     loading: loaded.status === 'loading',
     notLoaded: loaded.status === 'error' ? loaded.message : undefined,
     items: pantry?.items,
+    scope: pantry?.scope,
     // What meals used since anyone last said it was here
     checking: pantry ? toCheck(pantry.items) : [],
     sharedWith: pantry && sharedWith(pantry.scope, known),
     // What the last add did, said under the add field, and why it couldn't
-    status: removed ? '' : (said?.message ?? ''),
+    status: pinned ? '' : (said?.message ?? ''),
     addError,
-    // What was last taken out, said with Undo, and why a change to what's
-    // there couldn't be made
-    tookOut: removed && said?.message,
+    // What's said in sight: what was last taken out, with Undo, or what
+    // Have it or Plan it did, with where to go next, and why a change to
+    // what's there couldn't be made
+    pinned: pinned ? said?.message : undefined,
+    link: said?.link,
     error,
     undoing,
     refs: { field: fieldRef, list: listRef },
     add,
     clearAddStatus,
     save,
+    haveIt,
+    say,
     remove,
     takeOut,
     undo,

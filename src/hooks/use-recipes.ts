@@ -78,7 +78,7 @@ function toSummary(recipe: RecipeDetail): RecipeSummary {
 }
 
 export function useDataApis() {
-  const { setRecipes } = use(RecipesApiContext)
+  const { setRecipes, setStatus } = use(RecipesApiContext)
 
   const addRecipe = (recipe: RecipeDetail) => {
     setRecipes(prev => [...prev, toSummary(recipe)])
@@ -109,7 +109,24 @@ export function useDataApis() {
       },
     )
 
-  return { addRecipe, replaceRecipe, deleteRecipe, refreshRecipes, setRecipes }
+  /**
+   * Loads the recipes again after they failed to load, as on Try again,
+   * saying they're loading until they're in, or that they failed again.
+   */
+  const reloadRecipes = async () => {
+    setStatus('loading')
+    const recipes = await refreshRecipes()
+    setStatus(recipes ? 'ready' : 'error')
+  }
+
+  return {
+    addRecipe,
+    replaceRecipe,
+    deleteRecipe,
+    refreshRecipes,
+    reloadRecipes,
+    setRecipes,
+  }
 }
 
 export function useRecipes() {

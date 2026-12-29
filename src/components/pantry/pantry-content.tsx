@@ -5,16 +5,22 @@ import { AddToPantry } from './add-to-pantry'
 import { CheckThese } from './check-these'
 import { DatesPanel } from './dates'
 import { PantryList } from './pantry-list'
+import { PantryTabs } from './pantry-tabs'
 import { ReceiptImport, useReceiptPanel } from './receipt'
+import { SoonCard } from './soon-card'
 import { usePantry } from './use-pantry'
+import { usePantrySuggestions } from './use-pantry-suggestions'
+import { usePantryTabs } from './use-pantry-tabs'
+import { WhatYouCanMake } from './what-you-can-make'
 import { Alert, Button, LogoLoader, PinnedStatus } from '@/components/common'
 import type { PantryItem } from '@/schemas/types'
 
 /**
  * The things the person has at home, their household's when they're in
  * one, which their shopping list leaves off: checking what meals used,
- * adding them, typed, said or from a receipt, their dates, and taking them
- * out once they're used up.
+ * what to use soon, adding them, typed, said or from a receipt, their
+ * dates, and taking them out once they're used up; and beside them, or in
+ * a second tab on a phone, what they can make with them.
  */
 export function PantryContent() {
   const {
@@ -22,17 +28,21 @@ export function PantryContent() {
     loading,
     notLoaded,
     items,
+    scope,
     checking,
     sharedWith,
     status,
     addError,
-    tookOut,
+    pinned,
+    link,
     error,
     undoing,
     refs,
     add,
     clearAddStatus,
     save,
+    haveIt,
+    say,
     remove,
     takeOut,
     undo,
@@ -40,6 +50,10 @@ export function PantryContent() {
     setAlways,
     setDates,
   } = usePantry()
+  const suggestions = usePantrySuggestions(items, today)
+  const { tabs, headingRef: makeHeadingRef } = usePantryTabs(
+    items !== undefined,
+  )
   // Where focus goes once the Check these card goes
   const headingRef = useRef<HTMLHeadingElement>(null)
   const receipt = useReceiptPanel(refs.field)
@@ -49,7 +63,7 @@ export function PantryContent() {
   if (loading) return <LogoLoader />
 
   return (
-    <div className='flex w-full max-w-2xl flex-col gap-6 pt-2 md:pt-6'>
+    <div className='flex w-full max-w-2xl flex-col gap-6 pt-2 md:pt-6 lg:max-w-5xl'>
       <header className='flex flex-col items-start gap-1'>
         <Link
           href='/shopping-list'
@@ -77,65 +91,86 @@ export function PantryContent() {
 
       {notLoaded && <Alert tone='error'>{notLoaded}</Alert>}
 
-      {checking.length > 0 && (
-        <CheckThese
-          items={checking}
-          today={today}
-          headingRef={headingRef}
-          onStillHave={stillHave}
-          onUsedUp={takeOut}
-          onAlways={setAlways}
-        />
-      )}
-
       {items && (
-        <>
-          <AddToPantry
-            fieldRef={refs.field}
-            status={status}
-            error={addError}
-            onAdd={add}
-            onDictate={clearAddStatus}
-          />
-          <Button
-            ref={receipt.buttonRef}
-            variant='secondary'
-            icon={Receipt}
-            onClick={receipt.show}
-          >
-            Add from a receipt
-          </Button>
-        </>
-      )}
+        <PantryTabs
+          tabs={tabs}
+          pantry={
+            <>
+              {checking.length > 0 && (
+                <CheckThese
+                  items={checking}
+                  today={today}
+                  headingRef={headingRef}
+                  onStillHave={stillHave}
+                  onUsedUp={takeOut}
+                  onAlways={setAlways}
+                />
+              )}
 
-      {items?.length === 0 && (
-        <div className='flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border-dark px-6 py-12 text-center'>
-          <Package className='size-12 text-text-tertiary' />
-          <div>
-            <h2 className='text-xl font-semibold'>Nothing here yet.</h2>
-            <p className='mt-1 max-w-sm text-text-secondary'>
-              Add what you have at home, and your shopping list will leave it
-              off.
-            </p>
-          </div>
-        </div>
-      )}
+              {suggestions.soon.length > 0 && (
+                <SoonCard rows={suggestions.soon} onSay={say} />
+              )}
 
-      {items && items.length > 0 && (
-        <PantryList
-          items={items}
-          today={today}
-          listRef={refs.list}
-          onUsedUp={remove}
-          onAlways={setAlways}
-          onDates={setDatesFor}
+              <AddToPantry
+                fieldRef={refs.field}
+                status={status}
+                error={addError}
+                onAdd={add}
+                onDictate={clearAddStatus}
+              />
+              <Button
+                ref={receipt.buttonRef}
+                variant='secondary'
+                icon={Receipt}
+                onClick={receipt.show}
+              >
+                Add from a receipt
+              </Button>
+
+              {items.length === 0 ? (
+                <div className='flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border-dark px-6 py-12 text-center'>
+                  <Package className='size-12 text-text-tertiary' />
+                  <div>
+                    <h2 className='text-xl font-semibold'>Nothing here yet.</h2>
+                    <p className='mt-1 max-w-sm text-text-secondary'>
+                      Add what you have at home, and your shopping list will
+                      leave it off.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <PantryList
+                  items={items}
+                  today={today}
+                  listRef={refs.list}
+                  onUsedUp={remove}
+                  onAlways={setAlways}
+                  onDates={setDatesFor}
+                />
+              )}
+            </>
+          }
+          make={
+            <WhatYouCanMake
+              state={suggestions.state}
+              groups={suggestions.groups}
+              notes={suggestions.notes}
+              household={scope === 'household'}
+              headingRef={makeHeadingRef}
+              onRetry={suggestions.retry}
+              onHaveIt={haveIt}
+              onSay={say}
+            />
+          }
         />
       )}
 
-      {/* What was taken out, with Undo, and why a change couldn't be made:
-          in sight wherever the row was */}
+      {/* What was taken out, with Undo, what Have it and Plan it did, and
+          why a change couldn't be made: in sight wherever the row or card
+          was, across both columns */}
       <PinnedStatus
-        message={tookOut}
+        message={pinned}
+        link={link}
         undoing={undoing}
         onUndo={undo}
         error={error}

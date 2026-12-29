@@ -71,10 +71,28 @@ export function countRecipes(
   })
 }
 
+/**
+ * Whether the pantry has something that isn't always here, as only then can
+ * a recipe be suggested from it: staples alone never get one suggested.
+ */
+export const hasFresh = (items: PantryItem[]) =>
+  items.some(item => !item.always)
+
+// Whether a recipe uses something in the pantry that isn't always here, so
+// staples alone never count
+const usesFresh = ({ used }: Suggestion) => used > 0
+
 // Whether a recipe is suggested: it uses something that isn't always here,
-// so staples alone never do, and is missing a few things at most
-const isSuggested = ({ used, missing }: Suggestion) =>
-  used > 0 && missing.length <= MAX_MISSING
+// and is missing a few things at most
+const isSuggested = (suggestion: Suggestion) =>
+  usesFresh(suggestion) && suggestion.missing.length <= MAX_MISSING
+
+/**
+ * Whether a recipe uses something in the pantry that isn't always here, but
+ * is missing too many other things to be suggested.
+ */
+export const needsTooMany = (suggestion: Suggestion) =>
+  usesFresh(suggestion) && suggestion.missing.length > MAX_MISSING
 
 // The earliest day what a recipe uses soon expires, or none
 const soonest = ({ soon }: Suggestion) => firstToExpire(soon)?.expiresOn
@@ -110,3 +128,17 @@ const inOrder = (a: Suggestion, b: Suggestion) =>
  */
 export const suggestionsFrom = (counted: Suggestion[]) =>
   counted.filter(suggestion => isSuggested(suggestion)).toSorted(inOrder)
+
+/**
+ * How much of what a recipe needs is at home, as suggestions say it on the
+ * pantry page and in Add a dish: "All 6 at home" when nothing's missing, or
+ * "7 of 9 at home", and "1 of 1 at home" for the one thing it needs.
+ */
+export const atHomePhrase = ({
+  needed,
+  atHome,
+  missing,
+}: Pick<Suggestion, 'needed' | 'atHome' | 'missing'>) =>
+  missing.length === 0 && needed > 1
+    ? `All ${needed} at home`
+    : `${atHome} of ${needed} at home`

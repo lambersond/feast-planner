@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { CookingPot, Plus, Shuffle } from 'lucide-react'
+import Link from 'next/link'
 import { plannedFor } from '../utils'
 import { DishRow } from './dish-row'
 import { PantryPicks } from './pantry-picks'
@@ -14,6 +15,7 @@ import {
   Input,
   Modal,
 } from '@/components/common'
+import { WHAT_YOU_CAN_MAKE } from '@/components/pantry-suggestions/constants'
 import { useModals } from '@/hooks/use-modals'
 import { useNow } from '@/hooks/use-now'
 import { useUpcomingMeals } from '@/hooks/use-planned-meals'
@@ -28,7 +30,8 @@ import type { RecipeSummary } from '@/schemas/types'
  * on the plan the meal is on: one of the recipes the person can plan with,
  * their household's too, found by name or tag, or one picked for them that
  * they haven't had lately. For a meal with nothing planned yet, it offers
- * the few that use most of what's in the pantry first.
+ * the few that use most of what's in the pantry first, and at the end, a
+ * link to all the pantry can make, on the pantry page.
  */
 export function AddDishModal({
   open = true,
@@ -183,6 +186,19 @@ export function AddDishModal({
             </p>
           )}
         </div>
+      )}
+
+      {/* For a side, the pantry's suggestions aren't what's wanted */}
+      {planned.length === 0 && (
+        <p className='mt-4 border-t border-border-light pt-2 text-center'>
+          <Link
+            href={`/pantry#${WHAT_YOU_CAN_MAKE}`}
+            onClick={onClose}
+            className='inline-flex min-h-11 items-center px-3 font-semibold text-primary hover:underline'
+          >
+            See what you can make from your pantry
+          </Link>
+        </p>
       )}
     </Modal>
   )
