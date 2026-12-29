@@ -95,7 +95,7 @@ describe('PUT /api/recipe/[id]/photo', () => {
   it('says someone else’s recipe isn’t found', async () => {
     service.setRecipePhoto.mockResolvedValue({
       error: 'NOT_FOUND',
-      message: "That recipe doesn't exist or isn't yours.",
+      message: 'That recipe doesn’t exist or isn’t yours.',
     })
 
     const response = await put({ url: PHOTO })

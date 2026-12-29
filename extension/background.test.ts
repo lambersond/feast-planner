@@ -111,7 +111,7 @@ describe('extension/background', () => {
     })
     expect(explained()).toEqual({
       tabId: 7,
-      title: "Feast Planner can't read this page.",
+      title: 'Feast Planner can’t read this page.',
     })
     expect(chrome.tabs.create).not.toHaveBeenCalled()
   })

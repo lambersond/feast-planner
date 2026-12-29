@@ -99,7 +99,7 @@ describe('extension/quick-add', () => {
     reply(500)
     await expect(add()).resolves.toEqual({
       kind: 'failed',
-      message: "This recipe couldn't be added. Try again.",
+      message: 'This recipe couldn’t be added. Try again.',
     })
   })
 
@@ -124,9 +124,12 @@ describe('extension/quick-add', () => {
 
     await expect(add({ ...tab, url: 'chrome://settings' })).resolves.toEqual({
       kind: 'unreadable',
-      message: "Feast Planner can't read this page.",
+      message: 'Feast Planner can’t read this page.',
     })
-    await expect(add(undefined)).resolves.toMatchObject({ kind: 'unreadable' })
+    // No tab at all, as when Chrome gives none
+    await expect(
+      addRecipe(undefined, { app: APP, executeScript, fetch } as never),
+    ).resolves.toMatchObject({ kind: 'unreadable' })
     expect(fetch).not.toHaveBeenCalled()
   })
 

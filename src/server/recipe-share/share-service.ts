@@ -21,7 +21,7 @@ const DAY_MS = 86_400_000
 
 const NOT_FOUND: ShareFailure = {
   error: 'NOT_FOUND',
-  message: "That recipe doesn't exist or isn't yours.",
+  message: 'That recipe doesn’t exist or isn’t yours.',
 }
 
 // For a recipe the person can see, as their household's, but didn't make

@@ -3,7 +3,7 @@ import type { RecipeFailure } from '@/server/recipe'
 
 /** For a recipe that isn't there, or isn't the person's to see or change. */
 export const recipeNotFound = () =>
-  errorResponse('NOT_FOUND', "That recipe doesn't exist.", 404)
+  errorResponse('NOT_FOUND', 'That recipe doesn’t exist.', 404)
 
 /**
  * The status a refusal to change a recipe answers with: 404 for one the

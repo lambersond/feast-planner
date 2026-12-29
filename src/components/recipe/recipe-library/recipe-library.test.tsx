@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { redirect, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
+import { watchResizes } from '../page-end-room/resize-test-utils'
 import { RecipeLibrary } from './recipe-library'
 import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
 import { RecipesProvider } from '@/components/providers/recipes-provider'
@@ -562,6 +563,7 @@ describe('components/recipe/recipe-library', () => {
     ]
 
     it('lets the person tick the recipes they can edit, and not those saved from others', async () => {
+      const resize = watchResizes()
       await renderLibrary({ recipes: MIXED })
 
       await startSelecting()
@@ -573,18 +575,18 @@ describe('components/recipe/recipe-library', () => {
       )
       expect(bar().getByRole('button', { name: 'Add labels' })).toBeDisabled()
       // On phones, at the bottom just above the tab bar, over the button to
-      // save from anywhere, with room left below the recipes for it
-      expect(
-        screen.getByRole('region', { name: 'Selected recipes' }),
-      ).toHaveClass(
+      // save from anywhere, with room left for it at the very end of the
+      // page, after the footer
+      const region = screen.getByRole('region', { name: 'Selected recipes' })
+      expect(region).toHaveClass(
         'max-md:fixed',
         'max-md:bottom-[calc(3.9375rem+max(0.625rem,env(safe-area-inset-bottom)))]',
         'max-md:z-40',
       )
-      expect(
-        screen.getByRole('heading', { level: 1 }).closest('header')
-          ?.parentElement,
-      ).toHaveClass('max-md:pb-32')
+      // As tall as the bar, however many rows its buttons wrap to
+      resize(region, 173)
+      expect(document.body.lastElementChild).toHaveStyle({ height: '173px' })
+      expect(document.body.lastElementChild).toHaveClass('md:hidden')
       expect(
         screen
           .getAllByRole('checkbox')
@@ -662,12 +664,16 @@ describe('components/recipe/recipe-library', () => {
       await renderLibrary()
       await startSelecting()
       await userEvent.click(box('Pancakes'))
+      const room = document.body.lastElementChild
 
       await userEvent.click(bar().getByRole('button', { name: 'Done' }))
 
       expect(
         screen.queryByRole('region', { name: 'Selected recipes' }),
       ).not.toBeInTheDocument()
+      // Its room at the end of the page goes with it
+      expect(room).toHaveClass('md:hidden')
+      expect(room).not.toBeInTheDocument()
       expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
       expect(selectButton()).toHaveFocus()
       expect(selectButton()).toHaveAttribute('aria-pressed', 'false')
