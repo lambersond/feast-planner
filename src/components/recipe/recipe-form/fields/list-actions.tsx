@@ -46,7 +46,14 @@ export function ListActions({
         />
       ) : (
         <div className='-ml-3 flex flex-wrap'>
-          <Button variant='ghost' size='sm' icon={Plus} onClick={onAdd}>
+          <Button
+            variant='ghost'
+            size='sm'
+            icon={Plus}
+            // Where focus goes once the list's last row is removed
+            data-list-add
+            onClick={onAdd}
+          >
             {addLabel}
           </Button>
           <Button

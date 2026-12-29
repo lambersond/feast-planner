@@ -1,30 +1,19 @@
 import { useState } from 'react'
-import { addedMessage, limitOf, range, startOfEmptyEnd } from './utils'
-import type { ListNoun, ListStatus } from './types'
-import type { RecipeFormInput } from '@/schemas/recipe-schema'
-import type { FieldArrayMethodProps, FieldPath } from 'react-hook-form'
-
-type ListRowsOptions<R> = {
-  /** The list's rows as they are now. */
-  rows: () => R[]
-  /**
-   * The list's own field array methods, which move each row's error with
-   * it, and leave the other rows' inputs as they are.
-   */
-  remove: (index: number[]) => void
-  insert: (index: number, rows: R[], options: FieldArrayMethodProps) => void
-  isEmpty: (row: R) => boolean
-  /** The most rows the list can have. */
-  limit: number
-  /** The field to focus in a row, like its amount. */
-  firstField: (index: number) => FieldPath<RecipeFormInput>
-  noun: ListNoun
-}
+import {
+  addedMessage,
+  limitOf,
+  range,
+  removedMessage,
+  startOfEmptyEnd,
+} from './utils'
+import { useRowFocus } from '@/hooks/use-row-focus'
+import type { ListRowsOptions, ListStatus } from './types'
 
 /**
  * Adds several rows to an ingredient or step list at once, as many as fit,
  * or puts them in place of one, moving focus to the first one added and
- * saying what was added. Other changes to the list are said with `say`.
+ * saying what was added. Removes a row, saying so, with focus going on to
+ * the row then in its place. Other changes to the list are said with `say`.
  */
 export function useListRows<R>({
   rows,
@@ -34,10 +23,18 @@ export function useListRows<R>({
   limit,
   firstField,
   noun,
+  listRef,
 }: ListRowsOptions<R>) {
   const [status, setStatus] = useState<ListStatus>({ message: '', key: 0 })
   const say = (message: string) =>
     setStatus(({ key }) => ({ message, key: key + 1 }))
+  // Once a row's removed, focus goes to the More button of the row then in
+  // its place, or the last row's after the last, or to adding once none are
+  // left. It moves once the row's gone, and the button its menu gives focus
+  // back to has gone with it, so that can't take focus back.
+  const focusAt = useRowFocus(listRef, '[data-row-menu]', () =>
+    listRef.current?.querySelector<HTMLElement>('[data-list-add]'),
+  )
   // How many rows fit in place of `replacing` rows
   const roomFor = (replacing: number) =>
     Math.max(limit - (rows().length - replacing), 0)
@@ -89,6 +86,15 @@ export function useListRows<R>({
       remove([index])
       insert(index, items, { focusName: firstField(index) })
       return true
+    },
+    /**
+     * Removes the row at `index`, saying so by its `name`, if it has one,
+     * or else by where it was.
+     */
+    removeAt: (index: number, name?: string) => {
+      say(removedMessage(noun, index, name))
+      focusAt.current = index
+      remove([index])
     },
   }
 }

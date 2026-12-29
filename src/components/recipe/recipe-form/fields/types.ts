@@ -61,6 +61,8 @@ export type RowMenuProps = {
   onMoveDown?: VoidFunction
   /** Puts a heading over the row, starting a section there. */
   onStartSection?: VoidFunction
+  /** Removes the row: the menu's last item, in red. */
+  onRemove?: VoidFunction
 }
 
 /** What a row's More menu can do, which its list works out. */
@@ -150,10 +152,33 @@ export type SectionFieldProps = {
   onRemove: VoidFunction
 }
 
-/** A button that removes a row of a list, or a heading. */
+/** A button that removes a section's heading from a list. */
 export type RemoveButtonProps = {
   label: string
   onClick: VoidFunction
+}
+
+export type ListRowsOptions<R> = {
+  /** The list's rows as they are now. */
+  rows: () => R[]
+  /**
+   * The list's own field array methods, which move each row's error with
+   * it, and leave the other rows' inputs as they are.
+   */
+  remove: (index: number[]) => void
+  insert: (index: number, rows: R[], options: FieldArrayMethodProps) => void
+  isEmpty: (row: R) => boolean
+  /** The most rows the list can have. */
+  limit: number
+  /** The field to focus in a row, like its amount. */
+  firstField: (index: number) => FieldPath<RecipeFormInput>
+  noun: ListNoun
+  /**
+   * The list, whose rows' More buttons carry `data-row-menu`, and whose Add
+   * button carries `data-list-add`, as does the box for adding several
+   * while that's open in its place.
+   */
+  listRef: RefObject<HTMLElement | null>
 }
 
 export type ListSectionsOptions = {

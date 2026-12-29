@@ -37,6 +37,9 @@ export function SeveralPanel({
         label={label}
         placeholder={placeholder}
         autoFocus
+        // Where focus goes once the list's last row is removed, as the Add
+        // button this is open in place of isn't there
+        data-list-add
         rows={5}
         value={text}
         onChange={event => setText(event.target.value)}

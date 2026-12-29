@@ -277,9 +277,8 @@ describe('components/recipe/recipe-form', () => {
 
     await userEvent.clear(screen.getByLabelText(/Title/))
     await userEvent.type(screen.getByLabelText(/Title/), 'Roasted Tomato Soup')
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Remove ingredient 1' }),
-    )
+    await userEvent.click(button('More for ingredient 1'))
+    await userEvent.click(button('Remove ingredient'))
     await userEvent.click(screen.getByRole('button', { name: 'Add step' }))
     await userEvent.type(screen.getByLabelText('Step 3'), 'Serve hot.')
     await userEvent.clear(screen.getByLabelText('Calories each'))

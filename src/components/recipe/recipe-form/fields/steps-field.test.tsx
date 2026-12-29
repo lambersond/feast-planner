@@ -314,22 +314,15 @@ describe('components/recipe/recipe-form/fields/steps-field', () => {
     expect(status()).toHaveTextContent('Step 2 moved out of Sauce.')
   })
 
-  it('keeps its controls beside its first line, its number and handle before it, its menu and remove button after it', () => {
+  it('keeps its controls beside its first line, its number and handle before it, its menu after it', () => {
     renderSteps(...ABC)
     const handle = button('Move step 2')
     const more = button('More for step 2')
-    const remove = button('Remove step 2')
 
-    expect(within(rowOf(2)!).getAllByRole('button')).toEqual([
-      handle,
-      more,
-      remove,
-    ])
+    expect(within(rowOf(2)!).getAllByRole('button')).toEqual([handle, more])
     // Side by side, not one over the other
     expect(handle.parentElement).toHaveTextContent('2')
     expect(handle.parentElement).not.toHaveClass('flex-col')
-    expect(more.parentElement).toBe(remove.parentElement)
-    expect(more.parentElement).not.toHaveClass('flex-col')
     // Its three dots one over another
     expect(more.querySelector('svg')).toHaveClass('lucide-ellipsis-vertical')
     // As tall as a finger needs, and narrow
@@ -337,7 +330,6 @@ describe('components/recipe/recipe-form/fields/steps-field', () => {
     // Its focus ring inside it, clear of the number right beside it
     expect(handle).toHaveClass('focus-visible:-outline-offset-2')
     expect(more).toHaveClass('h-11', 'w-8')
-    expect(remove).toHaveClass('min-h-11', 'min-w-8')
   })
 
   describe('sections', () => {
@@ -398,7 +390,10 @@ describe('components/recipe/recipe-form/fields/steps-field', () => {
         'Heading removed; its steps joined Sauce.',
       )
 
-      await userEvent.click(button('Remove the heading Sauce before step 2'))
+      // As tall as a finger needs, and narrow, so the heading keeps its width
+      const remove = button('Remove the heading Sauce before step 2')
+      expect(remove).toHaveClass('min-h-11', 'min-w-8')
+      await userEvent.click(remove)
       expect(headings()).toEqual([])
       expect(steps()).toEqual(['a', 'b', 'c', 'd'])
       expect(textbox('Step 2')).toHaveFocus()
@@ -435,9 +430,9 @@ describe('components/recipe/recipe-form/fields/steps-field', () => {
     it('takes away a heading once its steps are all removed', async () => {
       renderSteps(...SAUCE)
 
-      await userEvent.click(button('Remove step 3'))
+      await choose(3, 'Remove step')
       expect(headings()).toEqual(['Sauce'])
-      await userEvent.click(button('Remove step 2'))
+      await choose(2, 'Remove step')
 
       expect(headings()).toEqual([])
     })

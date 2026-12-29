@@ -298,15 +298,32 @@ export function headingRemovedMessage(
     : `Heading removed; its ${many} are in no section.`
 }
 
+// A row by where it is, to start a sentence with, like "Step 3"
+const rowAt = (one: string, index: number) =>
+  `${one[0].toUpperCase()}${one.slice(1)} ${index + 1}`
+
 /** What moving a row did, for the list's status. */
 export function movedMessage(
   { one }: ListNoun,
   from: number,
   { to, was, section }: RowMove,
 ) {
-  const moved = `${one[0].toUpperCase()}${one.slice(1)} ${from + 1} moved`
+  const moved = `${rowAt(one, from)} moved`
   if (to !== from) return `${moved} to ${one} ${to + 1}.`
   return section ? `${moved} into ${section}.` : `${moved} out of ${was}.`
+}
+
+/**
+ * What removing the row at `index` did, for the list's status: by its name,
+ * as typed, or by where it was when it has none.
+ */
+export function removedMessage(
+  { one }: ListNoun,
+  index: number,
+  name?: string,
+) {
+  const named = name?.trim()
+  return named ? `Removed ${named}.` : `${rowAt(one, index)} removed.`
 }
 
 /**

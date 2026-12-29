@@ -6,6 +6,7 @@ import {
   headingRemovedMessage,
   keyedLines,
   movedMessage,
+  removedMessage,
   rowDropped,
   rowNudged,
   sectionAdded,
@@ -431,6 +432,16 @@ describe('components/recipe/recipe-form/fields/utils', () => {
       expect(movedMessage(STEP, from, { sections: new Map(), ...move })).toBe(
         message,
       )
+    })
+  })
+
+  describe('removedMessage', () => {
+    it.each([
+      ['an ingredient by its name', INGREDIENT, ' salt ', 'Removed salt.'],
+      ['an ingredient without one', INGREDIENT, ' ', 'Ingredient 3 removed.'],
+      ['a step', STEP, undefined, 'Step 3 removed.'],
+    ])('says it removed %s', (_, noun, name, message) => {
+      expect(removedMessage(noun, 2, name)).toBe(message)
     })
   })
 
