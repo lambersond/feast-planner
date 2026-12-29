@@ -19,6 +19,7 @@ import type {
   ListItem,
   OnStillHave,
 } from './types'
+import type { PantryItem } from '@/schemas/types'
 
 // The At home rows' Buy it buttons
 const BUY_IT = `button[name="${BUY_IT_NAME}"]`
@@ -49,6 +50,18 @@ const notBought = (error: unknown) =>
 // The Buy it of the row with this key
 const buyItOf = (page: HTMLElement | null, key: string) =>
   buyItButtons(page).find(({ value }) => value === key)
+
+// Puts something back in the pantry as it was, with its own days
+const putBackItem = (item: PantryItem) =>
+  addToPantry([item.name], item.seenOn, item)
+
+// Puts things back one after another, as each has its own days, answering
+// as the last does: with the pantry that has them all
+async function putBackAll([first, ...rest]: PantryItem[]) {
+  let answer = await putBackItem(first)
+  for (const item of rest) answer = await putBackItem(item)
+  return answer
+}
 
 /**
  * Buy it, which takes what an At home row matched out of the pantry, so it
@@ -125,21 +138,19 @@ export function useBuyIt({
     setBought({ key: row.key, message: boughtMessage(row.name), taken, saved })
   }
 
-  // Puts back what Buy it last took out, with its own days and whether it
-  // was always here, once taking it out is saved, so the two can't arrive
-  // the other way round. Its key is the row's, so one thing puts the row
-  // back. The meals that used what's shown, and it, still do.
+  // Puts back everything Buy it last took out, each with its own days and
+  // whether it was always here, once taking it out is saved, so the two
+  // can't arrive the other way round. One at a time, as each has its own,
+  // and the pantry's answer to the last is the pantry with them all. The
+  // meals that used what's shown, and them, still do.
   const undo =
     bought &&
     (async () => {
-      const [item] = bought.taken
       setUndoing(true)
       setError(undefined)
       try {
-        if ((await bought.saved) && item) {
-          const { items } = await countChange(
-            addToPantry([item.name], item.seenOn, item),
-          )
+        if ((await bought.saved) && bought.taken.length > 0) {
+          const { items } = await countChange(putBackAll(bought.taken))
           focusNext.current = () => buyItOf(page.current, bought.key)
           setLoaded(shown =>
             withPantry(shown, before =>

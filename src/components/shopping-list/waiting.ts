@@ -32,9 +32,11 @@ function withName(items: MarkedItem[], name: string, id: number): MarkedItem[] {
       item === checkedOff ? { ...item, checked: false, waiting: true } : item,
     )
   }
+  // Until it syncs, its name in lower case is its key and its match
   const line: MarkedItem = {
     id,
     key,
+    match: key,
     name,
     amount: '',
     recipes: [],

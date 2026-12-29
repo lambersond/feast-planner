@@ -79,7 +79,7 @@ afterEach(() => {
 })
 
 describe('pantry routes', () => {
-  it('reads the household’s pantry, each thing with the key the list matches it by', async () => {
+  it('reads the household’s pantry, each thing with the key and match the list pairs it by', async () => {
     const response = await GET(
       new NextRequest('http://localhost/api/pantry?today=2026-12-26'),
       {},
@@ -92,6 +92,7 @@ describe('pantry routes', () => {
           id: 1,
           name: 'Rice',
           key: 'rice',
+          match: 'rice',
           seenOn: '2026-12-01',
           always: false,
           storedOn: '2026-11-30',
@@ -146,6 +147,7 @@ describe('pantry routes', () => {
           id: 1,
           name: 'Rice',
           key: 'rice',
+          match: 'rice',
           seenOn: '2026-12-01',
           always: false,
           storedOn: '2026-11-30',
@@ -154,6 +156,7 @@ describe('pantry routes', () => {
           id: 2,
           name: 'Salt',
           key: 'salt',
+          match: 'salt',
           seenOn: '2026-12-26',
           always: false,
           storedOn: '2026-12-26',

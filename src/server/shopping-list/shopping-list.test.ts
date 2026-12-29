@@ -1,4 +1,10 @@
-import { formatNumber, listKey, SAME_AS, shoppingItems } from './shopping-list'
+import {
+  formatNumber,
+  listKey,
+  matchKey,
+  SAME_AS,
+  shoppingItems,
+} from './shopping-list'
 
 // Each call is another meal planned with the recipe, numbered from 1
 let meals = 0
@@ -1396,6 +1402,49 @@ describe('server/shopping-list/shopping-list', () => {
 
   it.each([...new Set(SAME_AS.values())])('keys %s as itself', key => {
     expect(listKey(key)).toBe(key)
+  })
+
+  // What pairs with the pantry, while the list keeps these apart
+  it.each([
+    // Each qualifier goes, as many as a name starts with
+    ['Bone-in chicken thighs', 'chicken thigh'],
+    ['Skin-on salmon fillets', 'salmon fillet'],
+    ['Boneless, skinless chicken breasts', 'chicken breast'],
+    ['Extra-lean ground beef', 'ground beef'],
+    ['Lean ground beef', 'ground beef'],
+    ['Low-sodium chicken broth', 'chicken broth'],
+    ['Reduced-sodium soy sauce', 'soy sauce'],
+    ['Full-fat coconut milk', 'coconut milk'],
+    ['Plain yogurt', 'yogurt'],
+    ['Long-grain rice', 'rice'],
+    ['Sharp cheddar cheese', 'cheddar'],
+    ['Baby spinach', 'spinach'],
+    ['Shredded mozzarella', 'mozzarella'],
+    ['Grated parmesan', 'parmesan'],
+    // Kinds of salt are salt, but salts with something in them or less
+    // sodium aren't, as low-sodium salt is a salt substitute
+    ['Kosher salt', 'salt'],
+    ['Flaky sea salt', 'salt'],
+    ['Garlic salt', 'garlic salt'],
+    ['Celery salt', 'celery salt'],
+    ['Low-sodium sea salt', 'low sodium sea salt'],
+    // Another thing all the same, and with more words
+    ['Baby corn', 'baby corn'],
+    ['Baby corn cobs', 'baby corn cob'],
+    ['Baby sweetcorn', 'baby sweetcorn'],
+    ['Baby mozzarella', 'baby mozzarella'],
+    ['Shredded chicken', 'shredded chicken'],
+    // Words that change what an amount means, or won't do for fresh
+    ['Cooked rice', 'cooked rice'],
+    ['Dried thyme', 'dried thyme'],
+    ['Canned tomatoes', 'canned tomato'],
+    ['Frozen peas', 'frozen pea'],
+    // Then named as other names for the same thing are
+    ['Shredded parmigiano reggiano', 'parmesan'],
+    ['Baby rocket', 'arugula'],
+  ])('pairs %s with the pantry as %s, its own match', (name, match) => {
+    expect(matchKey(listKey(name))).toBe(match)
+    expect(matchKey(match)).toBe(match)
   })
 
   it.each([

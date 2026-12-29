@@ -170,7 +170,7 @@ beforeEach(() => {
 
 describe('server/pantry/pantry-service', () => {
   describe('getPantry', () => {
-    it('gives the pantry from A to Z, each thing with the list’s key and its days, and an expiry date only when it has one', async () => {
+    it('gives the pantry from A to Z, each thing with its key, match and days, and an expiry date only when it has one', async () => {
       rows = [
         {
           id: 1,
@@ -194,6 +194,21 @@ describe('server/pantry/pantry-service', () => {
           always: false,
           storedOn: day('2026-12-01'),
         },
+        // The pantry's own key, and the match beside it
+        {
+          id: 4,
+          name: 'Kosher salt',
+          seenOn: day('2026-12-01'),
+          always: true,
+          storedOn: day('2026-12-01'),
+        },
+        {
+          id: 5,
+          name: 'Pepper',
+          seenOn: day('2026-12-01'),
+          always: true,
+          storedOn: day('2026-12-01'),
+        },
       ]
 
       await expect(getPantry(HOME, TODAY)).resolves.toEqual({
@@ -202,6 +217,7 @@ describe('server/pantry/pantry-service', () => {
             id: 3,
             name: 'Cumin',
             key: 'cumin',
+            match: 'cumin',
             seenOn: '2026-12-01',
             always: false,
             storedOn: '2026-12-01',
@@ -210,15 +226,35 @@ describe('server/pantry/pantry-service', () => {
             id: 2,
             name: 'Extra virgin olive oil',
             key: 'olive oil',
+            match: 'olive oil',
             seenOn: '2026-12-24',
             always: true,
             storedOn: '2026-12-24',
             expiresOn: '2027-06-01',
           },
           {
+            id: 4,
+            name: 'Kosher salt',
+            key: 'kosher salt',
+            match: 'salt',
+            seenOn: '2026-12-01',
+            always: true,
+            storedOn: '2026-12-01',
+          },
+          {
+            id: 5,
+            name: 'Pepper',
+            key: 'black pepper',
+            match: 'black pepper',
+            seenOn: '2026-12-01',
+            always: true,
+            storedOn: '2026-12-01',
+          },
+          {
             id: 1,
             name: 'rice',
             key: 'rice',
+            match: 'rice',
             seenOn: '2026-12-20',
             always: false,
             storedOn: '2026-12-18',
@@ -381,6 +417,38 @@ describe('server/pantry/pantry-service', () => {
         whereOf(prisma.pantryItem.updateMany.mock.calls[0]),
       ).toHaveProperty('seenOn')
     })
+
+    // An add pairs as At home does, so Kosher salt is the salt the pantry
+    // has. Undo pairs by the list's key, as adds did before matches came,
+    // so it puts back the very thing it took out.
+    it.each([
+      ['an add of', 'Kosher salt', 'Salt', {}, [], ['Salt']],
+      [
+        'Undo of',
+        'Kosher salt',
+        'Salt',
+        { storedOn: '2026-12-01' },
+        ['Kosher salt'],
+        [],
+      ],
+      [
+        'Undo of',
+        'Pepper',
+        'Black pepper',
+        { storedOn: '2026-12-01' },
+        ['Pepper'],
+        [],
+      ],
+    ])(
+      'pairs %s %s with %s in the pantry',
+      async (_, named, had, putBack, added, already) => {
+        rows = [stored(had)]
+
+        await expect(
+          addItems(HOME, [named], '2026-12-01', putBack),
+        ).resolves.toMatchObject({ added, already })
+      },
+    )
 
     it('adds nothing when the new things would pass the limit, and says how many more fit', async () => {
       rows = lots(LIMITS.kept - 10)

@@ -4,9 +4,12 @@ import {
   DESCRIPTORS,
   FRESH_KEPT_WORDS,
   IRREGULAR,
+  KEEP_WHOLE,
   NOTE_WORDS,
   PREFERRED,
   PREPARATION_WORDS,
+  QUALIFIERS,
+  SALT_KINDS,
   SAME_AS,
   SOME_WORDS,
   SPELLINGS,
@@ -265,6 +268,37 @@ function keyOf(name: string) {
  */
 export function listKey(name: string) {
   return keyOf(shoppingName(name, true))
+}
+
+// A key of only kinds of salt and "salt", as "flaky sea salt"
+const KIND_OF_SALT = new RegExp(`^(?:(?:${SALT_KINDS.join('|')}) )+salt$`)
+
+// Whether a key is kept whole: one of KEEP_WHOLE, or one and more words
+const keptWhole = (key: string) =>
+  KEEP_WHOLE.some(word => key === word || key.startsWith(`${word} `))
+
+// A key without the qualifiers it starts with, as many as there are, unless
+// what's left is kept whole, as baby corn is
+function withoutQualifiers(key: string): string {
+  if (keptWhole(key)) return key
+  const qualifier = QUALIFIERS.find(word => key.startsWith(`${word} `))
+  return qualifier ? withoutQualifiers(key.slice(qualifier.length + 1)) : key
+}
+
+/**
+ * What a key pairs by with the pantry's things, as At home pairs them:
+ * kinds of salt are salt, other salts keep every word, as low-sodium salt
+ * is a salt substitute, and any other key loses the qualifiers it starts
+ * with, as "boneless skinless chicken breast" is chicken breast and "baby
+ * spinach" spinach, then is named as SAME_AS names it, as "shredded
+ * parmigiano reggiano" is parmesan. A match is its own match, so a key and
+ * a match pair only what keys or matches pair. Only pairing: the list's
+ * lines keep their keys.
+ */
+export function matchKey(key: string) {
+  if (KIND_OF_SALT.test(key)) return 'salt'
+  const rest = key.endsWith('salt') ? key : withoutQualifiers(key)
+  return SAME_AS.get(rest) ?? rest
 }
 
 const COMMON_FRACTIONS: [number, string][] = [

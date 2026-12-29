@@ -299,9 +299,10 @@ export function usePantry() {
           const result = await counted(
             addToPantry([item.name], item.seenOn, item),
           )
-          focusAt.current = result.items.findIndex(
-            other => other.key === item.key,
-          )
+          // On what it put back, or what the pantry had already in its place,
+          // by name, as another thing can have its key
+          const [back] = [...result.added, ...result.already]
+          focusAt.current = result.items.findIndex(other => other.name === back)
           show(result, [item])
           setSaid(current =>
             current?.removed === removed ? undefined : current,

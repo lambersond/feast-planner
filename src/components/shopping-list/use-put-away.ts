@@ -5,12 +5,13 @@ import { toPutAway } from './utils'
 import { useTicks } from '@/components/common'
 import { PANTRY_LIMITS } from '@/constants'
 import { errorMessage } from '@/utils/error-message'
+import { matchOf } from '@/utils/item-match'
 import { addToPantry } from '@/utils/pantry-api'
 import { addedMessage } from '@/utils/pantry-messages'
 import type { PutAwayItem, PutAwayOptions, PutAwayState } from './types'
 
-// With no keys left out, everything ticked
-const NO_KEYS = new Set<string>()
+// With nothing left out, everything ticked
+const NO_MATCHES = new Set<string>()
 
 // Adds the names seen `today`, in turns, as the pantry takes only so many
 // at once and a big shop can tick more, each turn once the one before is
@@ -63,13 +64,13 @@ export function usePutAway({
   // What focus goes to once the card's gone, if it went with it
   const focusNext = useRef<() => HTMLElement | null | undefined>(undefined)
 
-  const pantryKeys = new Set(pantry?.items.map(item => item.key))
+  const pantryMatches = new Set(pantry?.items.map(item => matchOf(item)))
   // What the panel lists, and of that what wasn't offered yet, which the
   // card's for
-  const toPut = toPutAway(parts, pantryKeys)
+  const toPut = toPutAway(parts, pantryMatches)
   const offering =
     (pantry?.items.length ?? 0) > 0 &&
-    toPutAway(parts, pantryKeys, offered).length > 0
+    toPutAway(parts, pantryMatches, offered).length > 0
 
   // What was offered is forgotten once it isn't ticked, so it's offered
   // again when it's ticked on another list, as next week's; but not while a
@@ -77,7 +78,7 @@ export function usePutAway({
   // known. It's written only when something's forgotten.
   useEffect(() => {
     if (!settled) return
-    forgetOfferedBut(toPutAway(parts, NO_KEYS).map(item => item.key))
+    forgetOfferedBut(toPutAway(parts, NO_MATCHES).map(item => item.key))
   })
 
   // The button that had focus goes with the card, so focus goes on, unless

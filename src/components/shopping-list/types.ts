@@ -103,7 +103,7 @@ export type ItemsChange = (items: ShoppingListItem[]) => ShoppingListItem[]
  * off what's to buy: once, however many of the lists need it.
  */
 export type AtHomeRow = {
-  /** The key the lists and the pantry both give it. */
+  /** What its lines and the pantry's things pair by: their match. */
   key: string
   /** As the household's list names it, or the person's own without it. */
   name: string
@@ -267,7 +267,7 @@ export type AtHomeRowProps = {
  * after a shop: once, however many lines of the lists it is.
  */
 export type PutAwayItem = {
-  /** The key the lists and the pantry both give it. */
+  /** What its lines and the pantry's things pair by: their match. */
   key: string
   /** As the household's list names it, or the person's own without it. */
   name: string
