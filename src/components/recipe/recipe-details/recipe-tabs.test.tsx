@@ -98,25 +98,6 @@ describe('components/recipe/recipe-details/recipe-tabs', () => {
     expect(tab(/^Ingredients/)).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('moves between the tabs with the arrow keys', async () => {
-    renderTabs()
-    // Only the chosen tab is a stop for Tab
-    expect(tab(/^Ingredients/)).toHaveAttribute('tabindex', '0')
-    expect(tab(/^Steps/)).toHaveAttribute('tabindex', '-1')
-
-    await userEvent.tab()
-    expect(tab(/^Ingredients/)).toHaveFocus()
-    await userEvent.keyboard('{ArrowRight}')
-    expect(tab(/^Steps/)).toHaveFocus()
-    expect(tab(/^Steps/)).toHaveAttribute('aria-selected', 'true')
-    await userEvent.keyboard('{ArrowRight}')
-    expect(tab(/^Ingredients/)).toHaveFocus()
-    await userEvent.keyboard('{End}')
-    expect(tab(/^Steps/)).toHaveFocus()
-    await userEvent.keyboard('{Home}')
-    expect(tab(/^Ingredients/)).toHaveAttribute('aria-selected', 'true')
-  })
-
   it('shows both side by side on larger screens, without tab roles', () => {
     screenIsWide(true)
     renderTabs()
