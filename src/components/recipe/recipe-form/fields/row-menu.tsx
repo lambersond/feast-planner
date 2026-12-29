@@ -6,6 +6,7 @@ import {
   EllipsisVertical,
   Heading,
   type LucideIcon,
+  Trash2,
 } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { Menu, type Option, Popover, usePopover } from '@/components/common'
@@ -18,11 +19,13 @@ function RowActions({
   onMoveUp,
   onMoveDown,
   onStartSection,
+  onRemove,
 }: Readonly<Omit<RowMenuProps, 'label'>>) {
   const { setOpen } = usePopover()
 
   // The menu closes first, and focus goes back to its button, which moves
-  // with the row
+  // with the row. A row removed takes its button with it, so its list moves
+  // focus on instead.
   const then = (action: VoidFunction) => () => {
     setOpen(false)
     action()
@@ -40,9 +43,17 @@ function RowActions({
     Icon: LucideIcon,
     action: VoidFunction | undefined,
     close = then,
+    look: Pick<Option, 'color' | 'divider'> = {},
   ): Option[] =>
     action
-      ? [{ label, icon: <Icon className='size-4' />, onClick: close(action) }]
+      ? [
+          {
+            label,
+            icon: <Icon className='size-4' />,
+            onClick: close(action),
+            ...look,
+          },
+        ]
       : []
 
   return (
@@ -63,14 +74,19 @@ function RowActions({
         ...item('Start a section here', Heading, onStartSection, thenInNew),
         ...item('Move up', ArrowUp, onMoveUp),
         ...item('Move down', ArrowDown, onMoveDown),
+        ...item(`Remove ${noun.one}`, Trash2, onRemove, then, {
+          color: 'danger',
+          divider: true,
+        }),
       ]}
     />
   )
 }
 
 /**
- * A row's More menu: add a row above or below it, start a section there, or
- * move it up or down. Its button is as tall as a finger needs, and narrow.
+ * A row's More menu: add a row above or below it, start a section there,
+ * move it up or down, or remove it. Its button is as tall as a finger needs,
+ * and narrow.
  */
 export function RowMenu({ label, ...actions }: Readonly<RowMenuProps>) {
   return (
@@ -81,6 +97,8 @@ export function RowMenu({ label, ...actions }: Readonly<RowMenuProps>) {
     >
       <button
         type='button'
+        // Where focus goes once a row's removed
+        data-row-menu
         aria-label={label}
         className='grid h-11 w-8 shrink-0 cursor-pointer place-items-center rounded-xl text-text-secondary transition-colors hover:bg-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=open]:bg-hover'
       >

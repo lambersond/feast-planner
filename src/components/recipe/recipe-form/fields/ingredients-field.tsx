@@ -8,7 +8,6 @@ import {
 import { useFieldArray } from 'react-hook-form'
 import { isComposing } from './keys'
 import { ListActions } from './list-actions'
-import { RemoveButton } from './remove-button'
 import { RowMenu } from './row-menu'
 import { SectionField } from './section-field'
 import { useListRows } from './use-list-rows'
@@ -56,6 +55,7 @@ export function IngredientsField() {
     limit: RECIPE_LIMITS.ingredients,
     firstField,
     noun: INGREDIENT,
+    listRef,
   })
   const sections = useListSections({
     name: 'ingredients',
@@ -171,10 +171,7 @@ export function IngredientsField() {
                   noun={INGREDIENT}
                   label={`More for ingredient ${index + 1}`}
                   {...sections.menu(index)}
-                />
-                <RemoveButton
-                  label={`Remove ingredient ${index + 1}`}
-                  onClick={() => remove(index)}
+                  onRemove={() => rows.removeAt(index, getValues(name))}
                 />
               </div>
             </div>

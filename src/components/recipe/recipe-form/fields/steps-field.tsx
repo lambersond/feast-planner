@@ -11,7 +11,6 @@ import { DragHandle } from './drag-handle'
 import { DropLine } from './drop-line'
 import { isComposing } from './keys'
 import { ListActions } from './list-actions'
-import { RemoveButton } from './remove-button'
 import { RowMenu } from './row-menu'
 import { SectionField } from './section-field'
 import { SplitStep } from './split-step'
@@ -52,6 +51,7 @@ export function StepsField() {
     limit: RECIPE_LIMITS.steps,
     firstField,
     noun: STEP,
+    listRef,
   })
   const sections = useListSections({
     name: 'steps',
@@ -186,10 +186,7 @@ export function StepsField() {
                   noun={STEP}
                   label={`More for step ${index + 1}`}
                   {...sections.menu(index)}
-                />
-                <RemoveButton
-                  label={`Remove step ${index + 1}`}
-                  onClick={() => remove(index)}
+                  onRemove={() => rows.removeAt(index)}
                 />
               </div>
             </div>

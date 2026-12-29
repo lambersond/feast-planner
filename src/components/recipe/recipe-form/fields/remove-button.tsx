@@ -3,8 +3,8 @@ import { IconButton } from '@/components/common/button'
 import type { RemoveButtonProps } from './types'
 
 /**
- * Removes a row of a list, or a heading: as tall as a finger needs, and
- * narrow, so the row's field keeps its width.
+ * Removes a section's heading from a list: as tall as a finger needs, and
+ * narrow, so the heading's field keeps its width.
  */
 export function RemoveButton({ label, onClick }: Readonly<RemoveButtonProps>) {
   return (

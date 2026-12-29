@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FormProvider, useForm, type UseFormReturn } from 'react-hook-form'
 import { IngredientsField } from './ingredients-field'
@@ -28,16 +28,12 @@ function Form({ value }: Readonly<{ value: Ingredients }>) {
 }
 
 // One ingredient before any heading, then two for the sauce
-const renderSauce = () =>
-  render(
-    <Form
-      value={[
-        { quantity: '1 tsp', name: 'salt' },
-        { quantity: '3 tbsp', name: 'butter', section: 'Sauce' },
-        { quantity: '1 cup', name: 'cream', section: 'Sauce' },
-      ]}
-    />,
-  )
+const SAUCE: Ingredients = [
+  { quantity: '1 tsp', name: 'salt' },
+  { quantity: '3 tbsp', name: 'butter', section: 'Sauce' },
+  { quantity: '1 cup', name: 'cream', section: 'Sauce' },
+]
+const renderSauce = () => render(<Form value={SAUCE} />)
 
 const button = (name: string) => screen.getByRole('button', { name })
 const noButton = (name: string) =>
@@ -62,16 +58,80 @@ beforeAll(() => {
 })
 
 describe('components/recipe/recipe-form/fields/ingredients-field', () => {
-  it('has a menu on each row, before its remove button', () => {
+  it('has a menu as each row’s last control, which ends with Remove, in red', async () => {
     renderSauce()
-    const more = button('More for ingredient 2')
+    const more = button('More for ingredient 3')
+    const row = more.closest<HTMLElement>('[data-row]')!
 
-    expect(more.nextElementSibling).toBe(button('Remove ingredient 2'))
+    expect(within(row).getAllByRole('button')).toEqual([more])
+    expect(row.lastElementChild).toBe(more.parentElement)
     expect(more.querySelector('svg')).toHaveClass('lucide-ellipsis-vertical')
-    // Its 44px buttons and their margin no taller than the 46px inputs, so
-    // the row's no taller for them
+    // Its 44px button and its margin no taller than the 46px inputs, so the
+    // row's no taller for it
     expect(more).toHaveClass('h-11')
     expect(more.parentElement).toHaveClass('mt-0.5')
+
+    await openMenu(3)
+    const items = within(screen.getByRole('dialog')).getAllByRole('button')
+    expect(items.map(item => item.textContent)).toEqual([
+      'Add ingredient above',
+      'Add ingredient below',
+      'Start a section here',
+      'Move up',
+      'Remove ingredient',
+    ])
+    expect(items.at(-1)).toHaveClass('text-danger')
+  })
+
+  // With the real popover, which gives focus back to its button as it
+  // closes, though that button's gone with its row
+  it.each([
+    [
+      'the next one’s menu',
+      SAUCE,
+      2,
+      ['salt', 'Sauce: cream'],
+      'Removed butter.',
+      'More for ingredient 2',
+    ],
+    [
+      'the menu of the one before, after the last',
+      SAUCE,
+      3,
+      ['salt', 'Sauce: butter'],
+      'Removed cream.',
+      'More for ingredient 2',
+    ],
+    [
+      'adding, once none are left',
+      [{ quantity: '', name: '' }],
+      1,
+      [],
+      'Ingredient 1 removed.',
+      'Add ingredient',
+    ],
+  ])(
+    'removes an ingredient from its menu, says so, and focuses %s',
+    async (_, value, row, left, message, focused) => {
+      render(<Form value={value} />)
+
+      await choose(row, 'Remove ingredient')
+
+      expect(ingredients()).toEqual(left)
+      expect(status()).toHaveTextContent(message)
+      expect(button(focused)).toHaveFocus()
+    },
+  )
+
+  it('focuses the box for adding several, if it’s open, once none are left', async () => {
+    render(<Form value={[{ quantity: '', name: '' }]} />)
+    await userEvent.click(button('Add several ingredients'))
+
+    await choose(1, 'Remove ingredient')
+
+    expect(
+      screen.getByRole('textbox', { name: 'One ingredient per line' }),
+    ).toHaveFocus()
   })
 
   it('adds an empty ingredient above or below, in its section, ready to type into', async () => {
