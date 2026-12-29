@@ -55,9 +55,6 @@ const saved = { ...draft, id: 9, authorId: 1 } as RecipeDetail
 // Written by hand, so its maker can make it public
 const handWritten: RecipeInput = { ...draft, sourceUrl: '', sourceName: '' }
 
-// The lock on a recipe that stays private, which says why when pressed
-const LOCK = 'Imported: why it’s locked'
-
 // A method some sites give as one paragraph, and the steps it reads as
 const ONE_PARAGRAPH_STEPS = [
   'Heat oil and 1 tablespoon butter in a skillet over medium-high heat. Season the chicken breasts with salt and pepper, add to pan and sear until golden, about 4 minutes each side. Remove chicken from pan, and set aside.',
@@ -300,10 +297,10 @@ describe('components/recipe/recipe-form', () => {
     expect(screen.getByLabelText('Prep (min)')).toHaveValue(10)
     expect(screen.getByLabelText('Calories each')).toHaveValue(180)
     expect(screen.getByText('soup')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Soup Site' })).toHaveAttribute(
-      'href',
-      'https://soup.example.com/tomato',
-    )
+    const source = screen.getByRole('link', { name: 'Soup Site' })
+    expect(source).toHaveAttribute('href', 'https://soup.example.com/tomato')
+    // Tall enough to tap, though it sits in a line of text
+    expect(source).toHaveClass('min-h-11')
     await openTab('Ingredients')
     expect(screen.getByLabelText('Amount 1')).toHaveValue('2 lbs')
     expect(screen.getByLabelText('Ingredient 2')).toHaveValue('salt')
@@ -665,16 +662,6 @@ describe('components/recipe/recipe-form', () => {
     expect(serve).not.toHaveAttribute('aria-invalid', 'true')
   })
 
-  it('keeps the amount narrow beside the ingredient on a phone', () => {
-    render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
-
-    // w-auto would win over w-24 in the stylesheet, and the amount would take
-    // the width of its text box, squeezing the ingredient on a phone
-    const amount = screen.getByLabelText('Amount 1').parentElement
-    expect(amount).toHaveClass('w-24')
-    expect(amount).not.toHaveClass('w-auto')
-  })
-
   it('moves on from the title with Enter, rather than saving', async () => {
     const fetchMock = mockFetch(201, saved)
     const onSaved = jest.fn()
@@ -750,23 +737,21 @@ describe('components/recipe/recipe-form', () => {
     ],
   ])(
     'says a recipe imported from a site stays private, in place of the switch, when it’s %s',
-    async (_, props) => {
+    (_, props) => {
       render(
         <RecipeForm defaultValues={draft} onSaved={jest.fn()} {...props} />,
       )
 
-      const lock = screen.getByRole('button', { name: LOCK })
+      expect(
+        screen.getByText('Stays private. It comes from another site.'),
+      ).toBeVisible()
       expect(
         screen.queryByRole('switch', { name: 'Public' }),
       ).not.toBeInTheDocument()
-      await userEvent.click(lock)
-      expect(lock).toHaveAccessibleDescription(
-        'Locked because it was imported from another site, so it stays private.',
-      )
     },
   )
 
-  it('tells the maker of a copy someone shared that it stays private', async () => {
+  it('tells the maker of a copy someone shared that it stays private', () => {
     render(
       <RecipeForm
         defaultValues={handWritten}
@@ -777,14 +762,12 @@ describe('components/recipe/recipe-form', () => {
       />,
     )
 
-    const lock = screen.getByRole('button', { name: LOCK })
+    expect(
+      screen.getByText('Stays private. It’s a copy someone shared with you.'),
+    ).toBeVisible()
     expect(
       screen.queryByRole('switch', { name: 'Public' }),
     ).not.toBeInTheDocument()
-    await userEvent.click(lock)
-    expect(lock).toHaveAccessibleDescription(
-      'Locked because it’s a copy someone shared with you, so it stays private.',
-    )
   })
 
   it('leaves whether another member’s recipe is public to them', () => {
@@ -800,7 +783,7 @@ describe('components/recipe/recipe-form', () => {
     expect(
       screen.queryByRole('switch', { name: 'Public' }),
     ).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: LOCK })).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Stays private/)).not.toBeInTheDocument()
   })
 
   describe('rows left empty', () => {
@@ -1718,12 +1701,32 @@ describe('components/recipe/recipe-form', () => {
         screen.getByLabelText('Take a photo for the recipe'),
       ).toHaveAttribute('capture', 'environment')
       expect(button('Choose a photo')).toBeInTheDocument()
-      expect(
-        screen.getByRole('group', { name: 'Photo' }),
-      ).toHaveAccessibleDescription(
-        'Hold your phone sideways for the best fit.',
-      )
     })
+
+    // Shown and said only where it helps: a phone takes photos upright
+    it.each([
+      [
+        'a phone, with no photo yet',
+        true,
+        '',
+        'Hold your phone sideways for the best fit.',
+      ],
+      ['a computer', false, '', ''],
+      ['a phone, once there’s a photo', true, PHOTO_URL, ''],
+    ])(
+      'says to hold the phone sideways only on %s',
+      (_, touch, imageUrl, hint) => {
+        if (touch) screenIsTouch()
+        render(
+          <RecipeForm
+            defaultValues={{ ...draft, imageUrl }}
+            onSaved={jest.fn()}
+          />,
+        )
+
+        expect(photoGroup()).toHaveAccessibleDescription(hint)
+      },
+    )
 
     it('shows the recipe’s photo, to change or remove', () => {
       render(

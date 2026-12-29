@@ -188,7 +188,7 @@ export function StepsField() {
       })}
       <ListActions
         noun={STEP}
-        addLabel='Add step'
+        oneLabel='Step'
         onAdd={() => sections.addAt(fields.length, fields.length - 1)}
         severalLabel='One step per line'
         severalPlaceholder={

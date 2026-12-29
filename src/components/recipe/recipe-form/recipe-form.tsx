@@ -27,6 +27,11 @@ import {
 } from '@/schemas/recipe-schema'
 import type { RecipeFormProps } from './types'
 
+// The five numbers: three across a phone, then two, and all five in a row on
+// a computer
+const THIRD = 'col-span-2 sm:col-span-1'
+const HALF = 'col-span-3 sm:col-span-1'
+
 /**
  * Reviews and edits a recipe before saving it, whether imported or saved, in
  * a tab for each part: Details, Ingredients and Steps. Each import note
@@ -125,73 +130,95 @@ export function RecipeForm({
               shown={tabs.chosen === 'details'}
               notes={warningsFor(warnings, 'details')}
             >
-              <PhotoField
-                picked={picked}
-                photosRead={photosRead}
-                onPick={pickPhoto}
-                onRemove={removePhoto}
-                onPreparing={setPreparing}
-                uploadError={photoError}
-                disabled={isSubmitting}
-              />
-
               <div className='flex flex-col gap-1'>
-                <Input
-                  name='title'
-                  label='Title'
-                  required
-                  register={register}
-                  error={errors.title?.message}
-                  // Enter, or a phone's return key, moves on to the
-                  // description: the title is the first thing typed into a
-                  // new recipe, and saving it then would save a recipe with
-                  // nothing else
-                  enterKeyHint='next'
-                  onKeyDown={event => {
-                    if (event.key !== 'Enter' || isComposing(event)) return
-                    event.preventDefault()
-                    setFocus('description')
-                  }}
-                />
-                <TextArea
-                  name='description'
-                  label='Description'
-                  rows={2}
-                  register={register}
-                  error={errors.description?.message}
-                  className='max-h-80 field-sizing-content'
-                />
-                <div className='grid grid-cols-2 gap-x-3 sm:grid-cols-5'>
-                  <NumberField name='prepTime' label='Prep (min)' />
-                  <NumberField name='cookTime' label='Cook (min)' />
-                  <NumberField name='totalTime' label='Total (min)' />
-                  <NumberField name='servings' label='Servings' />
-                  <NumberField name='calories' label='Calories each' />
+                {/* The photo beside the title and description on a computer,
+                    in a column as wide as the photo field makes itself, and
+                    above them on a phone. Its buttons, with no error line
+                    under them, keep clear of the numbers. */}
+                <div className='flex flex-col gap-6 sm:mb-2 sm:grid sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start sm:gap-5'>
+                  <PhotoField
+                    picked={picked}
+                    photosRead={photosRead}
+                    onPick={pickPhoto}
+                    onRemove={removePhoto}
+                    onPreparing={setPreparing}
+                    uploadError={photoError}
+                    disabled={isSubmitting}
+                  />
+                  <div className='flex flex-col gap-1'>
+                    <Input
+                      name='title'
+                      label='Title'
+                      required
+                      register={register}
+                      error={errors.title?.message}
+                      // Enter, or a phone's return key, moves on to the
+                      // description: the title is the first thing typed into
+                      // a new recipe, and saving it then would save a recipe
+                      // with nothing else
+                      enterKeyHint='next'
+                      onKeyDown={event => {
+                        if (event.key !== 'Enter' || isComposing(event)) return
+                        event.preventDefault()
+                        setFocus('description')
+                      }}
+                    />
+                    <TextArea
+                      name='description'
+                      label='Description'
+                      rows={2}
+                      register={register}
+                      error={errors.description?.message}
+                      className='max-h-80 field-sizing-content'
+                    />
+                  </div>
+                </div>
+                <div className='grid grid-cols-6 gap-x-3 sm:grid-cols-5'>
+                  <div className={THIRD}>
+                    <NumberField name='prepTime' label='Prep (min)' />
+                  </div>
+                  <div className={THIRD}>
+                    <NumberField name='cookTime' label='Cook (min)' />
+                  </div>
+                  <div className={THIRD}>
+                    <NumberField name='totalTime' label='Total (min)' />
+                  </div>
+                  <div className={HALF}>
+                    <NumberField name='servings' label='Servings' />
+                  </div>
+                  <div className={HALF}>
+                    <NumberField name='calories' label='Calories each' />
+                  </div>
                 </div>
                 <TagsField />
               </div>
 
-              <PublicField
-                recipeId={recipeId}
-                editAs={editAs}
-                imported={imported}
-                sharedBy={sharedBy}
-              />
-
-              {sourceUrl && (
-                <p className='text-sm text-text-secondary'>
-                  From{' '}
-                  <a
-                    href={sourceUrl}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className='inline-flex items-center gap-1 text-primary hover:underline'
-                  >
-                    {sourceName || siteOf(sourceUrl)}
-                    <ExternalLink className='size-3.5' />
-                  </a>
-                </p>
-              )}
+              {/* Where it's from, and who can view it, under a line. Left out
+                  when there's neither: another member's recipe, with no
+                  link. */}
+              <div className='flex flex-col gap-2 border-t border-border-light pt-4 empty:hidden'>
+                {sourceUrl && (
+                  <p className='text-sm text-text-secondary'>
+                    From{' '}
+                    <a
+                      href={sourceUrl}
+                      target='_blank'
+                      rel='noopener noreferrer'
+                      // Tall enough to tap, though it sits in a line of text
+                      className='inline-flex min-h-11 items-center gap-1 text-primary hover:underline'
+                    >
+                      {sourceName || siteOf(sourceUrl)}
+                      <ExternalLink className='size-3.5' />
+                    </a>
+                  </p>
+                )}
+                <PublicField
+                  recipeId={recipeId}
+                  editAs={editAs}
+                  imported={imported}
+                  sharedBy={sharedBy}
+                />
+              </div>
             </PartPanel>
 
             <PartPanel

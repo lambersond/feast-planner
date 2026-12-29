@@ -6,12 +6,14 @@ import { Button } from '@/components/common/button'
 import type { ListActionsProps } from './types'
 
 /**
- * The buttons under an ingredient or step list: add one row, several typed
- * or pasted one a line, or a section, under a heading.
+ * The buttons under an ingredient or step list, after a visible "Add": one
+ * row, several typed or pasted one a line, or a section, under a heading.
+ * Each is named in full, like "Add several ingredients", as "Add" is only
+ * shown once.
  */
 export function ListActions({
   noun,
-  addLabel,
+  oneLabel,
   onAdd,
   severalLabel,
   severalPlaceholder,
@@ -45,37 +47,49 @@ export function ListActions({
           onCancel={close}
         />
       ) : (
-        <div className='-ml-3 flex flex-wrap'>
+        // Each button 44px tall, as they're tapped again and again while
+        // typing a recipe
+        <div className='flex flex-wrap items-center gap-0.5'>
+          <span
+            aria-hidden
+            className='mr-1 text-sm font-semibold text-text-secondary'
+          >
+            Add
+          </span>
           <Button
             variant='ghost'
             size='sm'
             icon={Plus}
+            className='min-h-11'
+            aria-label={`Add ${noun.one}`}
             // Where focus goes once the list's last row is removed
             data-list-add
             onClick={onAdd}
           >
-            {addLabel}
+            {oneLabel}
           </Button>
           <Button
             ref={opener}
             variant='ghost'
             size='sm'
             icon={ListPlus}
+            className='min-h-11'
             // One under each list
             aria-label={`Add several ${noun.many}`}
             onClick={() => setOpen(true)}
           >
-            Add several
+            Several
           </Button>
           {onAddSection && (
             <Button
               variant='ghost'
               size='sm'
               icon={Heading}
+              className='min-h-11'
               aria-label={`Add section to ${noun.many}`}
               onClick={onAddSection}
             >
-              Add section
+              Section
             </Button>
           )}
         </div>

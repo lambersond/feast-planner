@@ -120,8 +120,8 @@ export type RowDrag = RowDragging & {
 export type ListActionsProps = {
   /** What the list holds, which names its buttons for screen readers. */
   noun: ListNoun
-  /** The button that adds one row, like "Add ingredient". */
-  addLabel: string
+  /** What the button that adds one row shows after "Add", like "Ingredient". */
+  oneLabel: string
   onAdd: VoidFunction
   /** What to type in the box for several, like "One ingredient per line". */
   severalLabel: string
