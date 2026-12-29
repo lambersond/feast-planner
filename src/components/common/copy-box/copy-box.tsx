@@ -1,4 +1,4 @@
-import { TextArea } from '@/components/common'
+import { TextArea } from '../textarea'
 import type { CopyBoxProps } from './types'
 
 /**

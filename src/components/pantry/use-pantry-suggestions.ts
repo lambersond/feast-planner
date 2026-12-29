@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   footerNotes,
   groupSuggestions,
+  pantryIdeasPrompt,
   soonRows,
   suggestionsState,
 } from './utils'
@@ -22,12 +23,14 @@ const NO_ITEMS: PantryItem[] = []
 /**
  * What the pantry page suggests from `items` on `today`: What you can make's
  * groups and the notes under them, Use soon's rows, and what the panel
- * shows. The recipe needs load once the pantry has something that isn't
- * always here and the library has recipes, and stay loaded after that,
- * whatever the pantry has: everything's counted from the pantry the page
- * holds, so a change to it recounts at once, with nothing more to load.
- * `retry` loads them again after they failed, or the library, when that's
- * what failed.
+ * shows, with the pantry to copy for the person's own AI, for new ideas.
+ * The recipe needs load once the pantry has something that isn't always
+ * here and the library has recipes, and stay loaded after that, whatever
+ * the pantry has: everything's counted from the pantry the page holds, so
+ * a change to it recounts at once, with nothing more to load. They load
+ * again, quietly, once a recipe pasted from that AI is saved, so it's
+ * counted too. `retry` loads them again after they failed, or the library,
+ * when that's what failed.
  */
 export function usePantrySuggestions(
   items: PantryItem[] | undefined,
@@ -67,6 +70,7 @@ export function usePantrySuggestions(
     () => footerNotes(needs.needs, counted, tooMany.length, needs.partial),
     [needs.needs, counted, tooMany, needs.partial],
   )
+  const prompt = useMemo(() => pantryIdeasPrompt(kept, today), [kept, today])
 
   const retry = () => {
     if (libraryStatus === 'error') void reloadRecipes()
@@ -84,6 +88,7 @@ export function usePantrySuggestions(
     groups,
     soon,
     notes,
+    ideas: { prompt, onSaved: needs.reload },
     retry,
   }
 }

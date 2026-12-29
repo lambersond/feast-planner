@@ -190,11 +190,20 @@ export type SoonRow = {
   more?: string
 }
 
+export type NewIdeasProps = {
+  /** The pantry, as a prompt for the person's own AI, to copy. */
+  prompt: string
+  /** Called once a recipe pasted from the assistant is saved. */
+  onSaved: VoidFunction
+}
+
 export type WhatYouCanMakeProps = {
   state: SuggestionsState
   groups: SuggestionGroup[]
   /** What isn't counted, and why, under the recipes. */
   notes: string[]
+  /** Asking the person's own AI for ideas, under the recipes or none. */
+  ideas: NewIdeasProps
   /** Whether the pantry and the recipes are the household's. */
   household: boolean
   headingRef: RefObject<HTMLHeadingElement | null>

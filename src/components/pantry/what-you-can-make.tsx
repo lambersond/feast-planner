@@ -1,4 +1,5 @@
 import { WifiOff } from 'lucide-react'
+import { NewIdeas } from './new-ideas'
 import { NoRecipes } from './no-recipes'
 import { SuggestionGroups } from './suggestion-groups'
 import { Button, Spinner } from '@/components/common'
@@ -23,14 +24,17 @@ const BOX = 'rounded-2xl bg-card px-4 py-4 text-text-secondary'
  * What you can make: the recipes in the library that use what's in the
  * pantry, the ones with everything at home first, then those missing a
  * few things, each with Have it and Plan it; or one quiet line while
- * they're checked, or why they can't be, or what to do first. Its heading
- * is what a link to /pantry#what-you-can-make focuses. On a phone it's a
- * tab, which names it, so its heading's only for screen readers there.
+ * they're checked, or why they can't be, or what to do first. Under the
+ * recipes, or under none qualifying, it offers new ideas from the person's
+ * own AI. Its heading is what a link to /pantry#what-you-can-make focuses.
+ * On a phone it's a tab, which names it, so its heading's only for screen
+ * readers there.
  */
 export function WhatYouCanMake({
   state,
   groups,
   notes,
+  ideas,
   household,
   headingRef,
   onRetry,
@@ -103,6 +107,8 @@ export function WhatYouCanMake({
           onSay={onSay}
         />
       )}
+
+      {(state === 'ready' || state === 'none') && <NewIdeas {...ideas} />}
     </section>
   )
 }

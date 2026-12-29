@@ -643,6 +643,23 @@ describe('components/privacy', () => {
     )
   })
 
+  it('says, on the day it changed, that a pantry copied for your own assistant goes only to the clipboard', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('Writing recipes with your own AI assistant').getByText(
+        /^When you copy your pantry for your assistant/,
+      ),
+    ).toHaveTextContent(
+      'When you copy your pantry for your assistant, Feast Planner puts the names of the things in it, and the days any expire, on your clipboard. It doesn’t send them anywhere: they go only where you paste them.',
+    )
+    expect(
+      section('Changes').getByText(/copying your pantry/),
+    ).toHaveTextContent(
+      'On December 29, 2026, this page began to cover copying your pantry for your own AI assistant.',
+    )
+  })
+
   it('says what the pantry keeps, whose it is in a household, when it’s deleted, and when that began', () => {
     render(<PrivacyPolicy />)
 

@@ -35,6 +35,21 @@ const recipe: RecipeInput = {
 
 const PAGE = 'data:image/jpeg;base64,/9j/page'
 
+// A recipe in the format, as the person's assistant answers
+const PASTED = `Feast Planner recipe v1
+Title: Toast
+Servings: 1
+
+Ingredients:
+- 2 slices bread
+- 1 tbsp butter
+
+Steps:
+1. Toast the bread until golden.
+2. Spread with the butter.
+
+End of recipe`
+
 // The recipe found, whatever was read
 function mockImport() {
   globalThis.fetch = jest.fn().mockResolvedValue({
@@ -186,6 +201,31 @@ describe('components/modals/recipe-modal', () => {
       screen.getByRole('button', { name: 'Remove ai drafted' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Public' })).not.toBeChecked()
+  })
+
+  it('goes back to all the ways from the way it opened at, and shows them on starting over, with the focus on its tile', async () => {
+    const user = userEvent.setup()
+    render(
+      <RecipesProvider>
+        <RecipeModal way='assistant' />
+      </RecipesProvider>,
+    )
+    const tile = () => screen.getByRole('button', { name: 'Your AI assistant' })
+
+    await user.click(screen.getByRole('button', { name: 'All ways' }))
+    expect(tile()).toHaveFocus()
+
+    await user.click(tile())
+    await user.click(
+      screen.getByRole('textbox', { name: 'Paste your assistant’s answer' }),
+    )
+    await user.paste(PASTED)
+    await user.click(screen.getByRole('button', { name: 'Start over' }))
+
+    expect(
+      screen.getByRole('dialog', { name: 'Add a recipe' }),
+    ).toBeInTheDocument()
+    expect(tile()).toHaveFocus()
   })
 
   describe('writing a recipe yourself', () => {

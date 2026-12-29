@@ -1,9 +1,8 @@
 import { useId } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { NOTE_COPIED } from './constants'
-import { CopyBox } from './copy-box'
-import { useCopyText } from './use-copy-text'
 import { Alert, Button } from '@/components/common'
+import { CopyBox, useCopyText } from '@/components/common/copy-box'
 import type { NoteAlertProps } from './types'
 
 /**

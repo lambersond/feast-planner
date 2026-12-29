@@ -242,6 +242,12 @@ export function PrivacyPolicy() {
             Links to chats with an assistant aren’t read: copy the answer
             instead.
           </li>
+          <li>
+            When you copy your pantry for your assistant, Feast Planner puts the
+            names of the things in it, and the days any expire, on your
+            clipboard. It doesn’t send them anywhere: they go only where you
+            paste them.
+          </li>
         </List>
       </Section>
 
@@ -813,6 +819,10 @@ export function PrivacyPolicy() {
         <p>
           On December 29, 2026, Feast Planner began to label a pasted answer “ai
           drafted” only when it’s in the prompt’s format.
+        </p>
+        <p>
+          On December 29, 2026, this page began to cover copying your pantry for
+          your own AI assistant.
         </p>
       </Section>
 

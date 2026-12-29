@@ -2,12 +2,11 @@ import { useId, useRef } from 'react'
 import { Check, Copy, Lock } from 'lucide-react'
 import { AllWaysButton } from './all-ways-button'
 import { PROMPT_COPIED } from './constants'
-import { CopyBox } from './copy-box'
 import { PastePanel } from './paste-panel'
 import { RECIPE_PROMPT } from './paste-reader/recipe-prompt'
 import { useArrivalFocus } from './use-arrival-focus'
-import { useAssistantImport } from './use-assistant-import'
 import { Alert, Button } from '@/components/common'
+import { CopyBox, useCopyOrShow } from '@/components/common/copy-box'
 import type { AssistantImportProps } from './types'
 
 const STEP = 'flex gap-3'
@@ -31,9 +30,8 @@ export function AssistantImport({
   const headingId = useId()
   const promptId = useId()
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const { copyState, copyPrompt, promptShown, onPromptToggle, promptRef } =
-    useAssistantImport()
-  const copied = copyState === 'copied'
+  const prompt = useCopyOrShow(RECIPE_PROMPT)
+  const copied = prompt.state === 'copied'
   const said = paste.outcome ?? paste.notice
   useArrivalFocus(() => (said ? undefined : headingRef.current))
 
@@ -62,26 +60,26 @@ export function AssistantImport({
               <Button
                 variant='secondary'
                 icon={copied ? Check : Copy}
-                onClick={copyPrompt}
+                onClick={prompt.copy}
               >
                 {copied ? 'Copied' : 'Copy recipe prompt'}
               </Button>
-              {copyState === 'failed' && (
+              {prompt.state === 'failed' && (
                 <Alert tone='warning'>
                   Your browser didn’t let Feast Planner copy the prompt. Copy it
                   from the box below.
                 </Alert>
               )}
               <details
-                open={promptShown}
-                onToggle={onPromptToggle}
+                open={prompt.shown}
+                onToggle={prompt.onToggle}
                 className='w-full'
               >
                 <summary className='min-h-11 cursor-pointer py-3 text-sm font-medium text-primary'>
                   Show the prompt
                 </summary>
                 <CopyBox
-                  ref={promptRef}
+                  ref={prompt.boxRef}
                   name={promptId}
                   label='Recipe prompt'
                   text={RECIPE_PROMPT}

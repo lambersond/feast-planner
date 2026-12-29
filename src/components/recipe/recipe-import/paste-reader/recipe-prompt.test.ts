@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   COPY_LINE,
   EXAMPLE_INTRO,
@@ -20,7 +21,18 @@ const EXAMPLE = RECIPE_PROMPT.slice(
     1,
 )
 
+// The prompt's SHA-256 as it was before its marker lines and example were
+// shared with the pantry's ideas prompt
+const PROMPT_SHA256 =
+  'a845c90e406eeb184e3646b5a166a63955e480f52df5e256091facc3342616ee'
+
 describe('RECIPE_PROMPT', () => {
+  it('stays the same, byte for byte, as people paste it into their assistant', () => {
+    expect(createHash('sha256').update(RECIPE_PROMPT).digest('hex')).toBe(
+      PROMPT_SHA256,
+    )
+  })
+
   it.each(Object.keys(UNIT_WORDS))('names the unit %p', unit => {
     expect(RECIPE_PROMPT).toMatch(new RegExp(`[ :]${unit}[,.]`))
   })

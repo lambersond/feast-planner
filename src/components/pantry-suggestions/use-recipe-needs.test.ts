@@ -106,6 +106,19 @@ describe('components/pantry-suggestions/use-recipe-needs', () => {
     )
   })
 
+  it('loads them again quietly on reload, as once a recipe’s added', async () => {
+    const { result } = renderHook(() => useRecipeNeeds(true))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+
+    answers(needsOf('pasta'))
+    act(() => result.current.reload())
+
+    expect(result.current.status).toBe('ready')
+    await waitFor(() =>
+      expect(result.current.needs).toEqual(needsOf('pasta').recipes),
+    )
+  })
+
   it('says when they couldn’t be loaded, and loads them on retry', async () => {
     answers('failing')
     const { result } = renderHook(() => useRecipeNeeds(true))

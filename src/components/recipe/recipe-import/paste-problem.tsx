@@ -1,12 +1,11 @@
 import { useId } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { PROMPT_COPIED } from './constants'
-import { CopyBox } from './copy-box'
 import { NoteAlert } from './note-alert'
 import { problemWords, PROMPT_HINT } from './paste-reader/messages'
 import { RECIPE_PROMPT } from './paste-reader/recipe-prompt'
-import { useCopyText } from './use-copy-text'
 import { Button } from '@/components/common'
+import { CopyBox, useCopyText } from '@/components/common/copy-box'
 import type { PasteProblemProps } from './types'
 
 /**

@@ -1,5 +1,5 @@
 import type { ModalProps } from '../types'
-import type { ImportedRecipe } from '@/components/recipe/recipe-import'
+import type { ImportedRecipe, Way } from '@/components/recipe/recipe-import'
 import type { RecipeDetail, RecipeSummary } from '@/schemas/types'
 import type { ShrunkPhoto } from '@/utils/types'
 
@@ -8,6 +8,11 @@ export interface RecipeModalProps extends Omit<ModalProps, 'onClose'> {
   recipe?: RecipeSummary | RecipeDetail
   /** A recipe already imported, such as from the bookmarklet, to review. */
   imported?: ImportedRecipe
+  /**
+   * A way to add a new recipe to open at, rather than the tiles, as the
+   * pantry's Paste a recipe opens the AI assistant's.
+   */
+  way?: Exclude<Way, 'write'>
   onSaved?: (recipe: RecipeDetail) => void
 }
 
