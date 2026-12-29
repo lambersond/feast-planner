@@ -1,37 +1,29 @@
-import { useEffect, useMemo, useState } from 'react'
-import { matches, pantryNote } from './utils'
-import { useRecipeNeeds } from '@/components/pantry-suggestions/use-recipe-needs'
+import { useMemo } from 'react'
+import { matches } from './utils'
+import { useCountedRecipes } from '@/components/pantry-suggestions/use-counted-recipes'
 import {
-  countRecipes,
-  hasFresh,
+  pantryNote,
   suggestionsFrom,
 } from '@/components/pantry-suggestions/utils'
-import { useOffline } from '@/hooks/use-connectivity'
 import { useNow } from '@/hooks/use-now'
-import { useRecipes } from '@/hooks/use-recipes'
-import { isAppOffline } from '@/utils/connectivity-store'
 import { toDateKey } from '@/utils/meal-schedule'
-import { fetchPantry } from '@/utils/pantry-api'
-import type { ModalPantry, PantryPick, PantryPicksState } from './types'
-import type { NeedsStatus } from '@/components/pantry-suggestions/types'
-import type { PantryItem } from '@/schemas/types'
+import type { PantryPick, PantryPicksState } from './types'
+import type {
+  LoadedPantry,
+  NeedsStatus,
+} from '@/components/pantry-suggestions/types'
 
 // The most recipes offered from the pantry, so the modal stays calm
 const MODAL_ROWS = 3
 
 const HIDDEN: PantryPicksState = { status: 'hidden' }
-const FAILED: ModalPantry = { status: 'error' }
-
-// Nothing in the pantry before it loads: the same each time, so what's
-// worked out from it isn't worked out again
-const NO_ITEMS: PantryItem[] = []
 
 // What From your pantry shows: nothing while the pantry loads, as an empty
 // one offers nothing, or why it can't load; nothing when the pantry has
 // nothing to count, so the needs aren't asked for; then as the needs are,
 // or the recipes it offers, or nothing when none are
 function stateOf(
-  pantry: ModalPantry,
+  pantry: LoadedPantry,
   offline: boolean,
   needs: NeedsStatus,
   picks: PantryPick[],
@@ -59,37 +51,8 @@ export function usePantryPicks(
   words: string,
 ): PantryPicksState {
   const today = toDateKey(useNow())
-  const library = useRecipes()
-  const offline = useOffline()
-  const [pantry, setPantry] = useState<ModalPantry>({ status: 'loading' })
-
-  // Loaded again as the connection comes and goes, so offline it's the
-  // copy saved before, if there is one, and once back, as it is now
-  useEffect(() => {
-    if (!enabled) return
-    let cancelled = false
-    fetchPantry(today).then(
-      ({ items }) => {
-        if (!cancelled) setPantry({ status: 'ready', items })
-      },
-      () => {
-        // Offline, it loads once the connection's back, and once loaded,
-        // what shows stays
-        if (cancelled || isAppOffline()) return
-        setPantry(shown => (shown.status === 'ready' ? shown : FAILED))
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [enabled, today, offline])
-
-  const items = pantry.status === 'ready' ? pantry.items : NO_ITEMS
-  const needs = useRecipeNeeds(enabled && hasFresh(items))
-  const suggestions = useMemo(
-    () => suggestionsFrom(countRecipes(needs.needs, library, items, today)),
-    [needs.needs, library, items, today],
-  )
+  const { pantry, needs, counted, offline } = useCountedRecipes(enabled, today)
+  const suggestions = useMemo(() => suggestionsFrom(counted), [counted])
 
   if (!enabled) return HIDDEN
   const picks = suggestions

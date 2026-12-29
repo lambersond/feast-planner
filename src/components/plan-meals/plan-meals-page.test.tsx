@@ -74,6 +74,24 @@ const json = (body: unknown, status = 200) =>
     json: () => Promise.resolve(body),
   })
 
+// What adding the meals in `body` to the plan answers: refused when one is
+// for a recipe `deleted` elsewhere, or else the meals as saved
+function saved(body: BodyInit | null | undefined, deleted: number[]) {
+  const { meals } = JSON.parse(String(body))
+  if (meals.some((meal: PlannedMeal) => deleted.includes(meal.recipeId))) {
+    return json({ error: 'NOT_FOUND', message: 'Gone' }, 404)
+  }
+  return json(
+    {
+      meals: meals.map((meal: object, index: number) => ({
+        id: 100 + index,
+        ...meal,
+      })),
+    },
+    201,
+  )
+}
+
 function mockApi({
   recipes = RECIPES,
   planned = [],
@@ -99,24 +117,13 @@ function mockApi({
     }
     if (url === '/api/household' && household) return json(household)
     if (url.startsWith('/api/meal-plan?')) {
-      const scope = new URL(url, 'http://test').searchParams.get('scope')
+      const scope = new URL(url, 'https://test').searchParams.get('scope')
       return json({ meals: scope === 'me' && mine ? mine : planned, scope })
     }
     if (url === '/api/meal-plan' && init?.method === 'POST') {
-      if (fail) return json({ error: 'OOPS', message: 'Database down' }, 500)
-      const { meals } = JSON.parse(String(init.body))
-      if (meals.some((meal: PlannedMeal) => deleted.includes(meal.recipeId))) {
-        return json({ error: 'NOT_FOUND', message: 'Gone' }, 404)
-      }
-      return json(
-        {
-          meals: meals.map((meal: object, index: number) => ({
-            id: 100 + index,
-            ...meal,
-          })),
-        },
-        201,
-      )
+      return fail
+        ? json({ error: 'OOPS', message: 'Database down' }, 500)
+        : saved(init.body, deleted)
     }
     return Promise.reject(new Error(`Unexpected fetch: ${url}`))
   })
@@ -159,11 +166,15 @@ function holdPosts() {
   return () => release?.()
 }
 
+// A to Z, for the recipe titles links show
+const byText = (a: string | null, b: string | null) =>
+  String(a).localeCompare(String(b))
+
 function plannedMeals() {
   return within(screen.getByRole('region', { name: 'Your meals' }))
     .queryAllByRole('link')
     .map(link => link.textContent)
-    .toSorted()
+    .toSorted(byText)
 }
 
 const tagGroup = (name: RegExp) => within(screen.getByRole('group', { name }))
@@ -479,7 +490,7 @@ describe('components/plan-meals', () => {
         }),
       )
       const [second] = plannedMeals()
-      expect([first, second].toSorted()).toEqual(['Chili', 'Tomato Soup'])
+      expect([first, second].toSorted(byText)).toEqual(['Chili', 'Tomato Soup'])
       expect(dayOf(second as string)).toHaveValue('2026-10-10')
       expect(mealOf(second as string)).toHaveValue('dinner')
 
@@ -1007,6 +1018,14 @@ describe('components/plan-meals', () => {
       expect(
         screen.queryByRole('region', { name: 'Picked meals' }),
       ).not.toBeInTheDocument()
+    })
+
+    it('leads to the pantry, which links back to it', async () => {
+      renderPage()
+
+      expect(
+        await screen.findByRole('link', { name: 'Your pantry' }),
+      ).toHaveAttribute('href', '/pantry?from=planner')
     })
 
     it('sends people signed out to the home page', () => {

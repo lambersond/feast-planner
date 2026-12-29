@@ -1,15 +1,4 @@
-import { atHomePhrase } from '@/components/pantry-suggestions/utils'
 import { listOf } from '@/utils/list-of'
-import { byName } from '@/utils/pantry-items'
-import {
-  expiredPhrase,
-  namesAtStart,
-  namesPhrase,
-} from '@/utils/pantry-messages'
-import type {
-  DatedThing,
-  Suggestion,
-} from '@/components/pantry-suggestions/types'
 import type { RecipeSummary } from '@/schemas/types'
 
 /**
@@ -49,34 +38,4 @@ export function noDishesNote(query: string) {
   return words
     ? `None of your recipes match “${words}”.`
     : 'All your recipes are in this meal already.'
-}
-
-// What a recipe uses that's past its date, by the pantry's names, as
-// "Spinach expired yesterday", or "Spinach and feta are past their date"
-// when they expired on different days
-function pastPart(past: DatedThing[], today: string) {
-  const names = namesAtStart(past.map(({ name }) => name))
-  const days = new Set(past.map(({ expiresOn }) => expiresOn))
-  return days.size === 1
-    ? `${names} ${expiredPhrase(past[0].expiresOn, today)}`
-    : `${names} are past their date`
-}
-
-/**
- * What From your pantry says of a recipe on `today`: how much of what it
- * needs is at home (atHomePhrase); what's missing, as the list names it, A
- * to Z; and what it uses that's past its date, as the pantry names it. Such
- * as "All 6 at home", or "7 of 9 at home · Missing dried oregano and lemon
- * juice · Spinach expired yesterday".
- */
-export function pantryNote(suggestion: Suggestion, today: string) {
-  const { missing, past } = suggestion
-  const parts = [atHomePhrase(suggestion)]
-  if (missing.length > 0) {
-    parts.push(
-      `Missing ${namesPhrase(missing.toSorted(byName).map(({ name }) => name))}`,
-    )
-  }
-  if (past.length > 0) parts.push(pastPart(past, today))
-  return parts.join(' · ')
 }

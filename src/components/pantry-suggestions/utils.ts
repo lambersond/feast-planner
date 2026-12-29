@@ -1,7 +1,12 @@
 import { MAX_MISSING } from './constants'
 import { byMatch } from '@/utils/item-match'
-import { expiryState, firstToExpire } from '@/utils/pantry-items'
-import type { Suggestion } from './types'
+import { byName, expiryState, firstToExpire } from '@/utils/pantry-items'
+import {
+  expiredPhrase,
+  namesAtStart,
+  namesPhrase,
+} from '@/utils/pantry-messages'
+import type { DatedThing, Suggestion } from './types'
 import type {
   PantryItem,
   RecipeNeed,
@@ -78,9 +83,11 @@ export function countRecipes(
 export const hasFresh = (items: PantryItem[]) =>
   items.some(item => !item.always)
 
-// Whether a recipe uses something in the pantry that isn't always here, so
-// staples alone never count
-const usesFresh = ({ used }: Suggestion) => used > 0
+/**
+ * Whether a recipe uses something in the pantry that isn't always here, so
+ * staples alone never count, however much else it's missing.
+ */
+export const usesFresh = ({ used }: Suggestion) => used > 0
 
 // Whether a recipe is suggested: it uses something that isn't always here,
 // and is missing a few things at most
@@ -142,3 +149,82 @@ export const atHomePhrase = ({
   missing.length === 0 && needed > 1
     ? `All ${needed} at home`
     : `${atHome} of ${needed} at home`
+
+// What a recipe uses that's past its date, by the pantry's names, as
+// "Spinach expired yesterday", or "Spinach and feta are past their date"
+// when they expired on different days
+function pastPart(past: DatedThing[], today: string) {
+  const names = namesAtStart(past.map(({ name }) => name))
+  const days = new Set(past.map(({ expiresOn }) => expiresOn))
+  return days.size === 1
+    ? `${names} ${expiredPhrase(past[0].expiresOn, today)}`
+    : `${names} are past their date`
+}
+
+/**
+ * What the pantry has of a recipe on `today`, as From your pantry and the
+ * planner's picks say it: how much of what it needs is at home
+ * (atHomePhrase); what's missing, as the list names it, A to Z, or past a
+ * few just how many things (namesPhrase); and what it uses that's past its
+ * date, as the pantry names it. Such as "All 6 at home", "7 of 9 at home ·
+ * Missing dried oregano and lemon juice · Spinach expired yesterday", or
+ * "1 of 6 at home · Missing 5 things".
+ */
+export function pantryNote(suggestion: Suggestion, today: string) {
+  const { missing, past } = suggestion
+  const parts = [atHomePhrase(suggestion)]
+  if (missing.length > 0) {
+    parts.push(
+      `Missing ${namesPhrase(missing.toSorted(byName).map(({ name }) => name))}`,
+    )
+  }
+  if (past.length > 0) parts.push(pastPart(past, today))
+  return parts.join(' · ')
+}
+
+// The notes that say how many recipes are left out, and why
+function leftOutNotes(tooMany: number, unlisted: number, uncounted: number) {
+  const notes: string[] = []
+  if (tooMany === 1) {
+    notes.push(`1 more recipe needs more than ${MAX_MISSING} things.`)
+  } else if (tooMany > 1) {
+    notes.push(`${tooMany} more recipes need more than ${MAX_MISSING} things.`)
+  }
+  if (unlisted === 1) {
+    notes.push('1 recipe doesn’t list ingredients, so it’s not included.')
+  } else if (unlisted > 1) {
+    notes.push(
+      `${unlisted} recipes don’t list ingredients, so they’re not included.`,
+    )
+  }
+  if (uncounted === 1) {
+    notes.push('1 recipe has nothing to count, so it’s not included.')
+  } else if (uncounted > 1) {
+    notes.push(
+      `${uncounted} recipes have nothing to count, so they’re not included.`,
+    )
+  }
+  return notes
+}
+
+/**
+ * The notes on what isn't counted, of the recipes with `recipeIds` that the
+ * needs are for: how many use something in the pantry but need too many
+ * things, `tooMany`; how many don't list ingredients, and how many list
+ * only what isn't counted, as garnish; then, always last, that things for
+ * serving and water aren't counted.
+ */
+export function notIncludedNotes(
+  needs: RecipeNeeds['recipes'],
+  recipeIds: ReadonlySet<number>,
+  tooMany: number,
+) {
+  const shown = needs.filter(({ recipeId }) => recipeIds.has(recipeId))
+  const notes = leftOutNotes(
+    tooMany,
+    shown.filter(({ listed }) => !listed).length,
+    shown.filter(({ listed, needs }) => listed && needs.length === 0).length,
+  )
+  notes.push('Things for serving and water aren’t counted.')
+  return notes
+}

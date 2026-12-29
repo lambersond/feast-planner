@@ -119,15 +119,28 @@ export function dataCacheKey(address: string, today: string) {
 // goes back to
 const MEAL_PAGE_CHOICES = ['dish', 'from']
 
+// What the pantry's address says that doesn't change the page saved: where
+// it goes back to, which the page reads from the address
+const PANTRY_CHOICES = ['from']
+
+// What the address of the page at `path` says that doesn't change the page
+// saved
+function choicesOf(path: string) {
+  if (path.startsWith('/meals/')) return MEAL_PAGE_CHOICES
+  return path === '/pantry' ? PANTRY_CHOICES : []
+}
+
 /**
  * The address a page is kept under: its own, but for a meal's page, which
  * is kept once for each meal and plan, whichever dish it's opened on and
- * from wherever, so a link to any of its dishes finds it offline.
+ * from wherever, so a link to any of its dishes finds it offline, and for
+ * the pantry, which is kept once, from wherever it's opened.
  */
 export function pageCacheKey(address: string) {
   const url = new URL(address)
-  if (!url.pathname.startsWith('/meals/')) return address
-  for (const name of MEAL_PAGE_CHOICES) url.searchParams.delete(name)
+  const choices = choicesOf(url.pathname)
+  if (choices.length === 0) return address
+  for (const name of choices) url.searchParams.delete(name)
   return url.href
 }
 

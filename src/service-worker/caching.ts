@@ -49,8 +49,8 @@ const withoutMovingDays: SerwistPlugin = {
 }
 
 // A meal's page is kept once for each meal and plan, whichever dish it's
-// opened on
-const onePerMeal: SerwistPlugin = {
+// opened on, and the pantry once, from wherever it's opened
+const onePerPage: SerwistPlugin = {
   cacheKeyWillBeUsed: async ({ request }) => pageCacheKey(request.url),
 }
 
@@ -122,7 +122,7 @@ export const runtimeCaching: RuntimeCaching[] = [
       sameOrigin && isPage(request, url),
     handler: networkFirst(
       PERSONAL_CACHES.pages,
-      [onePerMeal, markedSaved],
+      [onePerPage, markedSaved],
       NETWORK_TIMEOUT_SECONDS,
     ),
   },

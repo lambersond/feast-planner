@@ -36,6 +36,9 @@ const goes = (now: 'online' | 'offline') =>
     globalThis.dispatchEvent(new Event(now))
   })
 
+// Stopping asking for them, or asking again, as by turning them off and on
+type Ask = (rerender: (props: { enabled: boolean }) => void) => void
+
 // Whether the browser says it's online
 let online = true
 // How many times the person has joined or left a household, as plans say
@@ -130,6 +133,32 @@ describe('components/pantry-suggestions/use-recipe-needs', () => {
     expect(result.current.status).toBe('loading')
     await waitFor(() => expect(result.current.status).toBe('ready'))
   })
+
+  it.each<[string, Ask, Ask]>([
+    [
+      'turned back on',
+      rerender => rerender({ enabled: false }),
+      rerender => rerender({ enabled: true }),
+    ],
+    ['back online', () => goes('offline'), () => goes('online')],
+  ])(
+    'says they’re loading again once %s after failing',
+    async (_case, stop, askAgain) => {
+      answers('failing')
+      const { result, rerender } = renderHook(
+        ({ enabled }) => useRecipeNeeds(enabled),
+        { initialProps: { enabled: true } },
+      )
+      await waitFor(() => expect(result.current.status).toBe('error'))
+      stop(rerender)
+
+      answers(needsOf('rice'))
+      askAgain(rerender)
+
+      expect(result.current.status).toBe('loading')
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+    },
+  )
 
   it('waits for a connection offline, then loads them once it’s back', async () => {
     online = false

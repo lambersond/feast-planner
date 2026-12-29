@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { useSession } from 'next-auth/react'
-import { toAssignments } from './utils/picks'
+import { toAssignments, unpicked } from './utils/picks'
 import { useNow } from '@/hooks/use-now'
 import { useMealTimesTaken } from '@/hooks/use-planned-meals'
 import { useRecipes } from '@/hooks/use-recipes'
@@ -61,15 +61,17 @@ export function useMealPlan() {
     save({ ...changes, picks: toAssignments(next) })
   }
 
-  // The first open meals of the chosen kinds, skipping ones already planned
+  // The first open meals of the chosen kinds, skipping ones already planned,
+  // or those `busy`
   const schedule = (
     meals: RecipeSummary[],
     settings: Pick<MealPlan, 'start' | 'slots'>,
+    busy: readonly MealTime[] = taken,
   ): PickedMeal[] => {
     const times = openMealTimes(meals.length, {
       start: dayFrom(settings.start, today),
       slots: settings.slots,
-      taken,
+      taken: busy,
       now,
     })
     return meals.map((recipe, index) => ({ recipe, ...times[index] }))
@@ -91,6 +93,22 @@ export function useMealPlan() {
   /** Picks meals at random from `candidates` and schedules them. */
   const pick = (candidates: RecipeSummary[]) => {
     savePicks(schedule(pickMeals(candidates, plan.count, weigh), plan))
+  }
+
+  /**
+   * Keeps every pick and when it's for, and picks the rest at random from
+   * the recipes of `pool` not picked yet, for the next open meals, then
+   * picks from any recipe, all in one save.
+   */
+  const fill = (pool: RecipeSummary[]) => {
+    const more = pickMeals(
+      unpicked(picks, pool),
+      plan.count - picks.length,
+      weigh,
+    )
+    savePicks([...picks, ...schedule(more, plan, [...taken, ...picks])], {
+      pantry: 'any',
+    })
   }
 
   /** Swaps one picked meal for another candidate, keeping when it's for. */
@@ -117,5 +135,5 @@ export function useMealPlan() {
     save({ picks: [] })
   }
 
-  return { plan, start, picks, update, pick, swap, remove, move, clear }
+  return { plan, start, picks, update, pick, fill, swap, remove, move, clear }
 }

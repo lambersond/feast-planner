@@ -9,7 +9,9 @@ type TitledMeal = MealTime & { recipe: { title: string } }
 
 /** The days to choose from, for the first day and for each pick. */
 export function plannerDays(today: string, start: string, picks: MealTime[]) {
-  const latestDay = [start, ...picks.map(meal => meal.date)].toSorted().at(-1)
+  const latestDay = [start, ...picks.map(meal => meal.date)]
+    .toSorted((a, b) => a.localeCompare(b))
+    .at(-1)
   return planningDays(today, latestDay ?? today)
 }
 
@@ -30,6 +32,12 @@ export function pickRoom(
     !canSwap &&
     picks.every(meal => candidates.includes(meal.recipe))
   return { canSwap, ranOut }
+}
+
+/** The `recipes` that aren't picked yet. */
+export function unpicked(picks: PickedMeal[], recipes: RecipeSummary[]) {
+  const picked = new Set(picks.map(meal => meal.recipe.id))
+  return recipes.filter(recipe => !picked.has(recipe.id))
 }
 
 // What else is planned for the same meal, so moving a pick there is no surprise

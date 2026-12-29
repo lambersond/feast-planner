@@ -17,6 +17,18 @@ beforeEach(async () => {
 })
 
 describe('utils/meal-plan-store', () => {
+  it.each([
+    ['any recipe, from a plan saved before there was a choice', {}, 'any'],
+    ['the choice saved', { pantry: 'all-at-home' }, 'all-at-home'],
+    ['any recipe, for a choice it doesn’t know', { pantry: 'lots' }, 'any'],
+  ])('opens the pantry choice as %s', (_case, plan, pantry) => {
+    save({ count: 4, ...plan })
+
+    expect(store.getPlan(KEY)).toEqual(
+      expect.objectContaining({ count: 4, pantry }),
+    )
+  })
+
   describe('relabelPlan', () => {
     it('saves the plan’s chosen and skipped tags as the labels changed, keeping the rest', () => {
       save({ count: 4, tags: ['main-dish', 'quick'], exclude: ['spicy'] })
