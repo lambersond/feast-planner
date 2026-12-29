@@ -194,7 +194,7 @@ describe('components/recipe/recipe-import/paste-panel', () => {
 
     const [imported] = onImported.mock.calls[0]
     expect(imported.fromAssistant).toBe(true)
-    expect(imported.warnings[0]).toBe(
+    expect(imported.warnings[0].text).toBe(
       'Add an amount for Fresh cilantro. “To taste”, “a pinch” or “as needed” is fine.',
     )
   })

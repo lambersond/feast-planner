@@ -26,6 +26,22 @@ export const RECIPE_LIMITS = {
 export const SPLIT_WARNING =
   'The method was one paragraph, so it was split into steps. Check them.'
 
+/** What a recipe's review says when its page had no ingredients to read. */
+export const NO_INGREDIENTS_ON_PAGE =
+  'We couldn’t find the ingredients on this page. Add them below.'
+
+/** What a recipe's review says when its page had no steps to read. */
+export const NO_STEPS_ON_PAGE =
+  'We couldn’t find the steps on this page. Add them below.'
+
+/** What a recipe's review says when its photos had no ingredients to read. */
+export const NO_INGREDIENTS_IN_PHOTO =
+  'We couldn’t find the ingredients in the photo. Add them below.'
+
+/** What a recipe's review says when its photos had no steps to read. */
+export const NO_STEPS_IN_PHOTO =
+  'We couldn’t find the steps in the photo. Add them below.'
+
 /** How many labels someone can change at once across their recipes. */
 export const MAX_LABELS_CHANGED = 50
 
@@ -44,6 +60,13 @@ export const MAX_MEALS = 21
  * what phones show one at a time.
  */
 export const WIDE_SCREEN = '(min-width: 48rem)'
+
+/**
+ * The media query for a finger rather than a mouse: phones and tablets,
+ * which have a camera to take a photo with, and an on-screen keyboard that
+ * opens over what's focused.
+ */
+export const TOUCH = '(pointer: coarse)'
 
 /** The meals of the day, in the order they're eaten. */
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner'] as const

@@ -66,7 +66,7 @@ describe('importedFromAssistant', () => {
       prepTime: 0,
       tags: ['ai drafted'],
     })
-    expect(imported?.warnings).toEqual([
+    expect(imported?.warnings.map(warning => warning.text)).toEqual([
       expect.stringContaining('servings'),
       expect.stringContaining('oven'),
     ])

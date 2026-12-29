@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { TOUCH } from './constants'
+import { TOUCH } from '@/constants'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import type { PasteOutcome } from './types'
 

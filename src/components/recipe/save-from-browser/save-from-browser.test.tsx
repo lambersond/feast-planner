@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { signIn, useSession } from 'next-auth/react'
 import { SaveFromBrowser } from './save-from-browser'
 import { forgetCapture } from './use-captured-page'
+import { NO_STEPS_ON_PAGE } from '@/constants'
 import { useModals } from '@/hooks/use-modals'
 import { readCapturedPage } from '@/utils/captured-page'
 
@@ -23,10 +24,15 @@ const PAGE = {
   text: 'Chicken Parmesan',
 }
 
+// What the server sends for a recipe it read, and how the review opens it
 const IMPORTED = {
   recipe: { title: 'Chicken Parmesan' },
-  warnings: [],
+  warnings: [NO_STEPS_ON_PAGE],
   found: true,
+}
+const REVIEWED = {
+  ...IMPORTED,
+  warnings: [{ part: 'steps', text: NO_STEPS_ON_PAGE }],
 }
 
 const openModal = jest.fn()
@@ -133,7 +139,7 @@ describe('components/recipe/save-from-browser', () => {
       expect.objectContaining({ method: 'POST', body: JSON.stringify(PAGE) }),
     )
     expect(openModal).toHaveBeenCalledWith('RecipeModal', {
-      imported: IMPORTED,
+      imported: REVIEWED,
       onSaved: expect.any(Function),
     })
     expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull()

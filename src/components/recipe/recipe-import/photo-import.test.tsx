@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PhotoImport } from './photo-import'
+import { NO_STEPS_IN_PHOTO } from '@/constants'
 import { PHOTO_DATA_LIMITS } from '@/schemas/photo-schema'
 import { shrinkPhoto } from '@/utils/shrink-photo'
 
@@ -16,10 +17,15 @@ const onManual = jest.fn()
 const photo = (name: string) =>
   new File(['photo'], `${name}.jpg`, { type: 'image/jpeg' })
 
+// What the server sends for a recipe it read, and how the review opens it
 const IMPORTED = {
   recipe: { title: 'Scones' },
-  warnings: ['Check it.'],
+  warnings: [NO_STEPS_IN_PHOTO],
   found: true,
+}
+const REVIEWED = {
+  ...IMPORTED,
+  warnings: [{ part: 'steps', text: NO_STEPS_IN_PHOTO }],
 }
 
 function reply(body: unknown, status = 200) {
@@ -75,7 +81,7 @@ describe('components/recipe/recipe-import/photo-import', () => {
     expect(sent()).toEqual({
       photos: [{ type: 'image/jpeg', data: '/9j/photo-1' }],
     })
-    expect(onImported).toHaveBeenCalledWith(IMPORTED, expect.any(Array))
+    expect(onImported).toHaveBeenCalledWith(REVIEWED, expect.any(Array))
   })
 
   it('passes on the photos read, in order, to offer as the recipe’s photo', async () => {
@@ -90,7 +96,7 @@ describe('components/recipe/recipe-import/photo-import', () => {
       screen.getByRole('button', { name: 'Read recipe from 2 photos' }),
     )
 
-    expect(onImported).toHaveBeenCalledWith(IMPORTED, [
+    expect(onImported).toHaveBeenCalledWith(REVIEWED, [
       {
         type: 'image/jpeg',
         data: '/9j/photo-1',

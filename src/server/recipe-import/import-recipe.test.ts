@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { PageFetchError } from './fetch-page'
 import { importRecipe, photoImport } from './import-recipe'
+import { NO_STEPS_IN_PHOTO, NO_STEPS_ON_PAGE } from '@/constants'
 import { methodsOf } from '@/utils/cooking-methods'
 import type {
   AiRecipe,
@@ -550,9 +551,7 @@ describe('server/recipe-import/import-recipe', () => {
       'https://soup.example.com/tomato': page,
     })
 
-    expect(result.ok && result.warnings).toEqual([
-      "We couldn't find the steps on this page. Add them below.",
-    ])
+    expect(result.ok && result.warnings).toEqual([NO_STEPS_ON_PAGE])
   })
 
   it('returns fetch errors as results', async () => {
@@ -1167,9 +1166,7 @@ describe('server/recipe-import/import-recipe', () => {
     it('says what it couldn’t find', () => {
       const result = photoImport({ ...READ, steps: [] })
 
-      expect(result.ok && result.warnings).toContain(
-        "We couldn't find the steps in the photo. Add them below.",
-      )
+      expect(result.ok && result.warnings).toContain(NO_STEPS_IN_PHOTO)
     })
   })
 

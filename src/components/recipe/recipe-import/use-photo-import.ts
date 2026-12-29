@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { importedFromServer } from '../utils/server-recipe'
 import { postPhotos, usePhotoPicker } from '@/components/common'
-import type { ImportedRecipe, PhotoImportProps } from './types'
+import type { PhotoImportProps } from './types'
+import type { ServerImportedRecipe } from '../utils/types'
 
 /**
  * The photos picked to read a recipe from, made smaller as they're added,
@@ -28,7 +30,7 @@ export function usePhotoImport({
       )
       if (posted.ok) {
         onImported(
-          posted.body as ImportedRecipe,
+          importedFromServer(posted.body as ServerImportedRecipe),
           photos.map(({ type, data, preview }) => ({ type, data, preview })),
         )
         return

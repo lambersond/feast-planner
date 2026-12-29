@@ -2,11 +2,17 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { OUR_FORMAT_WITH_CHAT } from './paste-reader/samples'
 import { RecipeImport } from './recipe-import'
+import { NO_STEPS_ON_PAGE } from '@/constants'
 
+// What the server sends for a recipe it read, and how the review opens it
 const imported = {
   recipe: { title: 'Soup' },
-  warnings: [],
+  warnings: [NO_STEPS_ON_PAGE],
   found: true,
+}
+const reviewed = {
+  ...imported,
+  warnings: [{ part: 'steps', text: NO_STEPS_ON_PAGE }],
 }
 
 function mockFetch(status: number, body: unknown) {
@@ -327,7 +333,7 @@ describe('components/recipe/recipe-import', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
 
-    await waitFor(() => expect(onImported).toHaveBeenCalledWith(imported))
+    await waitFor(() => expect(onImported).toHaveBeenCalledWith(reviewed))
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/recipe/import',
       expect.objectContaining({

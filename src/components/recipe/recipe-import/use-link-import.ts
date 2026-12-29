@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { importedFromServer } from '../utils/server-recipe'
 import { looksLikeRecipe } from './paste-reader/find-recipe'
 import { noticeWords } from './paste-reader/messages'
 import { importFailure, isTextNotLink } from './utils'
@@ -14,6 +15,7 @@ import { failureMessage } from '@/utils/error-message'
 import { findLink } from '@/utils/find-link'
 import type { PasteOpening } from './paste-reader/types'
 import type { Failure, ImportedRecipe } from './types'
+import type { ServerImportedRecipe } from '../utils/types'
 
 // How long a page is read before saying the browser can read a slow one
 const SLOW_MS = 8000
@@ -100,8 +102,11 @@ export function useLinkImport(
       })
       const body = await bodyOf(response)
       setImporting(false)
-      if (body && response.ok) onImported(body as ImportedRecipe)
-      else fail(importFailure(response.status, body, link))
+      if (body && response.ok) {
+        onImported(importedFromServer(body as ServerImportedRecipe))
+      } else {
+        fail(importFailure(response.status, body, link))
+      }
     } catch (error) {
       setImporting(false)
       fail({
