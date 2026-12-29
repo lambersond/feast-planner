@@ -168,6 +168,24 @@ describe('components/common/modal', () => {
     expect(name).toHaveFocus()
   })
 
+  it('keeps Tab inside the modal when the last field isn’t shown', async () => {
+    const { user } = useUser(
+      <Modal {...defaultProps}>
+        <input aria-label='Name' autoFocus />
+        <input type='file' aria-label='Photo' className='hidden' />
+      </Modal>,
+    )
+    // jsdom has no styles, so it can't tell the file input is hidden
+    screen.getByLabelText('Photo').checkVisibility = () => false
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    const close = screen.getByRole('button', { name: 'Close' })
+
+    await user.tab()
+    expect(close).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(name).toHaveFocus()
+  })
+
   it('brings focus back in when what had it goes away', async () => {
     function Vanishing() {
       const [shown, setShown] = useState(true)

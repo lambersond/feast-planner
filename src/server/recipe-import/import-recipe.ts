@@ -70,7 +70,7 @@ function refuseChatLink(link: string | URL) {
   if (!isAssistantChatLink(String(link))) return
   throw new PageFetchError(
     'CHAT_LINK',
-    'That’s a link to a chat with an AI assistant. Open it, copy the recipe answer, and choose Paste a recipe.',
+    'That’s a link to a chat with an AI assistant. Open it, copy the recipe answer, and choose Your AI assistant.',
   )
 }
 

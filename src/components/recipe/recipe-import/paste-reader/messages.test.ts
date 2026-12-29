@@ -17,6 +17,7 @@ import type {
   RecipeReading,
 } from './types'
 import type { RecipePart } from '../../utils/types'
+import type { ReadFrom } from '../types'
 
 const IN_FORMAT = ' in the Feast Planner format from my first message'
 
@@ -164,7 +165,7 @@ const readingWith = (warnings: PasteWarning[], missingAmounts: string[]) =>
   }) as RecipeReading
 
 describe('toImported', () => {
-  it('words the warnings, missing amounts first, as written with an assistant', () => {
+  it('words the warnings, missing amounts first', () => {
     expect(toImported(readingWith([{ code: 'flat' }], ['salt']))).toEqual({
       recipe: { title: 'Soup' },
       warnings: [
@@ -175,9 +176,25 @@ describe('toImported', () => {
         { part: 'details', text: warningText({ code: 'flat' }) },
       ],
       found: true,
-      fromAssistant: true,
+      readFrom: 'text',
     })
   })
+
+  it.each<[string, boolean, ReadFrom, string[]]>([
+    ['in our format', true, 'assistant', ['ai drafted', 'soup']],
+    ['in any other text', false, 'text', ['soup']],
+  ])(
+    'labels "ai drafted" only a recipe %s, and says what it was read from',
+    (_, usedFormat, readFrom, tags) => {
+      const reading = {
+        ...readingWith([], []),
+        recipe: { title: 'Soup', tags: ['soup'] },
+        usedFormat,
+      } as RecipeReading
+
+      expect(toImported(reading)).toMatchObject({ readFrom, recipe: { tags } })
+    },
+  )
 
   it.each<[PasteWarningCode[], RecipePart]>([
     [['missing-amounts', 'other-units'], 'ingredients'],

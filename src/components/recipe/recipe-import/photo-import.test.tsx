@@ -60,7 +60,13 @@ beforeEach(() => {
 })
 
 function renderPhotos() {
-  render(<PhotoImport onImported={onImported} onManual={onManual} />)
+  render(
+    <PhotoImport
+      onImported={onImported}
+      onManual={onManual}
+      onAllWays={jest.fn()}
+    />,
+  )
 }
 
 describe('components/recipe/recipe-import/photo-import', () => {
@@ -128,7 +134,19 @@ describe('components/recipe/recipe-import/photo-import', () => {
     ])
   })
 
-  it('says why the photos couldn’t be read, and offers to fill it in', async () => {
+  it('waits to go back to the tiles while the photos are read', async () => {
+    globalThis.fetch = jest.fn(() => new Promise(() => {})) as never
+    renderPhotos()
+
+    await choose(photo('page'))
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Read recipe from photo' }),
+    )
+
+    expect(screen.getByRole('button', { name: 'All ways' })).toBeDisabled()
+  })
+
+  it('says why the photos couldn’t be read, with the focus on it, and offers to write it yourself', async () => {
     reply({ error: 'NOT_A_RECIPE', message: 'No recipe in that photo.' }, 422)
     renderPhotos()
 
@@ -137,12 +155,12 @@ describe('components/recipe/recipe-import/photo-import', () => {
       screen.getByRole('button', { name: 'Read recipe from photo' }),
     )
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No recipe in that photo.',
-    )
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('No recipe in that photo.')
+    expect(document.activeElement).toContainElement(alert)
     expect(onImported).not.toHaveBeenCalled()
     await userEvent.click(
-      screen.getByRole('button', { name: 'Fill it in manually' }),
+      screen.getByRole('button', { name: 'Write it yourself' }),
     )
     expect(onManual).toHaveBeenCalled()
   })
@@ -181,11 +199,5 @@ describe('components/recipe/recipe-import/photo-import', () => {
       'Those photos are too big to read together.',
     )
     expect(globalThis.fetch).not.toHaveBeenCalled()
-  })
-
-  it('waits while a link is being read', async () => {
-    render(<PhotoImport onImported={onImported} onManual={onManual} disabled />)
-
-    expect(screen.getByRole('button', { name: 'Choose photos' })).toBeDisabled()
   })
 })

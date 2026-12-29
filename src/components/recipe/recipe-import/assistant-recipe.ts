@@ -38,5 +38,7 @@ export function importedFromAssistant(
     warnings: [],
     long: false,
   })
-  return reading.kind === 'recipe' ? toImported(reading) : undefined
+  return reading.kind === 'recipe'
+    ? toImported(reading, 'assistant')
+    : undefined
 }

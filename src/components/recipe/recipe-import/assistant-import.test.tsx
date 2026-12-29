@@ -5,14 +5,16 @@ import { RECIPE_PROMPT } from './paste-reader/recipe-prompt'
 import { usePasteRecipe } from './use-paste-recipe'
 import { Modal } from '@/components/common'
 
-const onClose = jest.fn()
-
-// The section as Add a recipe has it, in a modal
-function Section({ disabled = false }: Readonly<{ disabled?: boolean }>) {
+// The way as Add a recipe has it, in a modal
+function Section() {
   const paste = usePasteRecipe(jest.fn())
   return (
-    <Modal title='Add a recipe' isOpen onClose={onClose}>
-      <AssistantImport paste={paste} disabled={disabled} />
+    <Modal title='Add a recipe' isOpen onClose={jest.fn()}>
+      <AssistantImport
+        paste={paste}
+        linkReading={false}
+        onAllWays={jest.fn()}
+      />
     </Modal>
   )
 }
@@ -28,9 +30,11 @@ describe('components/recipe/recipe-import/assistant-import', () => {
 
     await expect(navigator.clipboard.readText()).resolves.toBe(RECIPE_PROMPT)
     expect(button('Copied')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Prompt copied. Paste it into a chat with your assistant.',
-    )
+    expect(
+      screen.getByText(
+        'Prompt copied. Paste it into a chat with your assistant.',
+      ),
+    ).toHaveAttribute('role', 'status')
   })
 
   it('shows the prompt to copy by hand, all selected, when the browser won’t copy it', async () => {
@@ -54,34 +58,5 @@ describe('components/recipe/recipe-import/assistant-import', () => {
       0,
       RECIPE_PROMPT.length,
     ])
-  })
-
-  it('opens the paste box ready to paste into, and Escape closes it, not the modal', async () => {
-    const user = userEvent.setup()
-    render(<Section />)
-
-    await user.click(button('Paste a recipe'))
-
-    const box = screen.getByRole('textbox', { name: 'Your assistant’s answer' })
-    expect(box).toHaveFocus()
-    expect(box).toHaveAccessibleDescription(
-      'Paste its whole answer. Anything before or after the recipe is left out. The recipe gets the label “ai drafted”, which you can remove.',
-    )
-    expect(
-      screen.queryByRole('button', { name: 'Copy recipe prompt' }),
-    ).not.toBeInTheDocument()
-
-    await user.keyboard('{Escape}')
-
-    expect(box).not.toBeInTheDocument()
-    expect(onClose).not.toHaveBeenCalled()
-    expect(button('Paste a recipe')).toHaveFocus()
-  })
-
-  it('waits while a link or photos are read', () => {
-    render(<Section disabled />)
-
-    expect(button('Copy recipe prompt')).toBeDisabled()
-    expect(button('Paste a recipe')).toBeDisabled()
   })
 })

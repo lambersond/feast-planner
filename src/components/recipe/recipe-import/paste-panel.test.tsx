@@ -13,14 +13,14 @@ import type { ImportedRecipe } from './types'
 
 const onImported = jest.fn<void, [ImportedRecipe]>()
 
-// The box, open, as the AI assistant section shows it
-function Panel({ onClose = jest.fn() }: Readonly<{ onClose?: VoidFunction }>) {
+// The box, as the AI assistant way shows it
+function Panel() {
   const paste = usePasteRecipe(onImported)
-  return <PastePanel paste={paste} disabled={false} onClose={onClose} />
+  return <PastePanel paste={paste} />
 }
 
 const box = () =>
-  screen.getByRole('textbox', { name: 'Your assistant’s answer' })
+  screen.getByRole('textbox', { name: 'Paste your assistant’s answer' })
 const button = (name: string) => screen.getByRole('button', { name })
 
 // As a paste, a keyboard's clipboard chip or a drop changes it: all at once
@@ -50,7 +50,7 @@ describe('components/recipe/recipe-import/paste-panel', () => {
     const [imported] = onImported.mock.calls[0]
     expect(imported).toMatchObject({
       found: true,
-      fromAssistant: true,
+      readFrom: 'assistant',
       warnings: [],
       recipe: {
         title: "Grandma's Lasagna",
@@ -64,6 +64,9 @@ describe('components/recipe/recipe-import/paste-panel', () => {
   it('reads what’s typed only when asked', async () => {
     render(<Panel />)
 
+    expect(box()).toHaveAccessibleDescription(
+      'Anything before or after the recipe is left out.',
+    )
     expect(button('Read recipe')).toBeDisabled()
     await userEvent.type(box(), 'Ingredients:{Enter}- 2 cups flour')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -75,7 +78,7 @@ describe('components/recipe/recipe-import/paste-panel', () => {
     expect(box()).toHaveFocus()
   })
 
-  it('moves to what it says on a phone, closing its keyboard, and Escape there closes the box', () => {
+  it('moves to what it says on a phone, closing its keyboard', () => {
     const scrollIntoView = jest.fn()
     Element.prototype.scrollIntoView = scrollIntoView
     const matchMedia = jest.mocked(globalThis.matchMedia)
@@ -84,28 +87,28 @@ describe('components/recipe/recipe-import/paste-panel', () => {
       ...computer(query),
       matches: query === '(pointer: coarse)',
     }))
-    const onClose = jest.fn()
     try {
-      render(<Panel onClose={onClose} />)
+      render(<Panel />)
       putIn(INGREDIENTS_ONLY)
 
       expect(box()).not.toHaveFocus()
       expect(document.activeElement).toContainElement(screen.getByRole('alert'))
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
-
-      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-      expect(onClose).toHaveBeenCalled()
     } finally {
       matchMedia.mockImplementation(computer)
     }
   })
 
-  it('says what’s wrong above the text, which stays, and offers the prompt', () => {
+  it('says what’s wrong under Read recipe, with the text kept, and offers the prompt', () => {
     render(<Panel />)
 
     putIn(INGREDIENTS_ONLY)
 
     const alert = screen.getByRole('alert')
+    expect(
+      button('Read recipe').compareDocumentPosition(alert) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(alert).toHaveTextContent('No steps found.')
     expect(alert).toHaveTextContent('Ask your assistant for the method.')
     expect(alert).toHaveTextContent(
@@ -193,7 +196,7 @@ describe('components/recipe/recipe-import/paste-panel', () => {
     await userEvent.click(button('Add amounts myself'))
 
     const [imported] = onImported.mock.calls[0]
-    expect(imported.fromAssistant).toBe(true)
+    expect(imported.readFrom).toBe('text')
     expect(imported.warnings[0].text).toBe(
       'Add an amount for Fresh cilantro. “To taste”, “a pinch” or “as needed” is fine.',
     )

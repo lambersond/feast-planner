@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { OUR_FORMAT_WITH_CHAT } from './paste-reader/samples'
 import { RecipeImport } from './recipe-import'
 import { NO_STEPS_ON_PAGE } from '@/constants'
+import type { RecipeImportProps, Way } from './types'
 
 // What the server sends for a recipe it read, and how the review opens it
 const imported = {
@@ -13,6 +15,20 @@ const imported = {
 const reviewed = {
   ...imported,
   warnings: [{ part: 'steps', text: NO_STEPS_ON_PAGE }],
+}
+
+// Add a recipe as its modal holds it, which keeps the way opened last
+function AddRecipe(props: Readonly<Partial<RecipeImportProps>>) {
+  const [opened, setOpened] = useState<Way>()
+  return (
+    <RecipeImport
+      onImported={jest.fn()}
+      onManual={jest.fn()}
+      opened={opened}
+      onOpen={setOpened}
+      {...props}
+    />
+  )
 }
 
 function mockFetch(status: number, body: unknown) {
@@ -55,7 +71,7 @@ function chromeOnComputer() {
   process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL = STORE
 }
 
-// The extension's script answering that it's installed
+// The extension's script answering, once asked, that it's installed
 function extensionAnswers() {
   act(() => {
     globalThis.dispatchEvent(
@@ -92,25 +108,38 @@ function failsWhenTold() {
 const waitForTheExtension = () =>
   act(() => new Promise(resolve => setTimeout(resolve, 600)))
 
+const button = (name: string) => screen.getByRole('button', { name })
+const heading = (name: string) => () => screen.getByRole('heading', { name })
+const linkField = () => screen.getByRole('textbox', { name: 'Recipe link' })
+
+// Opens one of the ways to add a recipe from its tile
+const openWay = (
+  name: string,
+  user: Pick<ReturnType<typeof userEvent.setup>, 'click'> = userEvent,
+) => user.click(button(name))
+
 async function importLink(
   user: ReturnType<typeof userEvent.setup>,
   link: string,
 ) {
-  await user.type(screen.getByLabelText('Recipe link'), link)
-  await user.click(screen.getByRole('button', { name: 'Import recipe' }))
+  await openWay('Recipe link', user)
+  await user.type(linkField(), link)
+  await user.click(button('Import recipe'))
 }
 
 const answer = () =>
-  screen.queryByRole('textbox', { name: 'Your assistant’s answer' })
+  screen.queryByRole('textbox', { name: 'Paste your assistant’s answer' })
 
-// The info alert above the paste box with this text in it
+// The info alert under the paste box with this text in it
 const notice = (text: string) => screen.getByText(text).closest('[role]')
 
-// Whether the first element comes before the second in the page
-const isBefore = (first: Element, second: Element) =>
-  Boolean(
-    first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
-  )
+// Each tile's line, which describes it
+const LINES: Record<string, string> = {
+  'Recipe link': 'From a blog, Pinterest or any recipe site.',
+  Photos: 'Cookbook pages and handwritten cards.',
+  'Your AI assistant': 'Tell it the recipe, then paste its answer.',
+  'Write it yourself': 'Start with an empty recipe.',
+}
 
 describe('components/recipe/recipe-import', () => {
   afterEach(() => {
@@ -120,100 +149,139 @@ describe('components/recipe/recipe-import', () => {
     delete process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL
   })
 
-  it('puts the link first on a computer, ready to paste into', () => {
-    screenIsTouch(false)
-    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+  it.each([
+    [
+      'a computer',
+      false,
+      ['Recipe link', 'Photos', 'Your AI assistant', 'Write it yourself'],
+    ],
+    [
+      'a phone or tablet',
+      true,
+      ['Photos', 'Recipe link', 'Your AI assistant', 'Write it yourself'],
+    ],
+  ])(
+    'offers a tile for each way, in the order they show on %s',
+    (_, touch, names) => {
+      screenIsTouch(touch)
+      render(<AddRecipe />)
 
-    const link = screen.getByLabelText('Recipe link')
-    const photos = screen.getByRole('heading', { name: 'From a photo' })
-    expect(isBefore(link, photos)).toBe(true)
-    expect(link).toHaveFocus()
-  })
+      expect(screen.getAllByRole('button')).toEqual(
+        names.map(name => button(name)),
+      )
+      for (const name of names) {
+        expect(button(name)).toHaveAccessibleDescription(LINES[name])
+      }
+    },
+  )
 
-  it('puts photos first on a phone, without opening the keyboard', () => {
-    screenIsTouch(true)
-    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
-
-    const link = screen.getByLabelText('Recipe link')
-    const photos = screen.getByRole('heading', { name: 'From a photo' })
-    expect(isBefore(photos, link)).toBe(true)
-    expect(screen.getByRole('button', { name: 'Take a photo' })).toBeVisible()
-    expect(link).not.toHaveFocus()
-  })
-
-  it('offers to write a recipe after the link and photos on a computer', () => {
-    screenIsTouch(false)
-    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
-
-    const link = screen.getByLabelText('Recipe link')
-    const photos = screen.getByRole('heading', { name: 'From a photo' })
-    const write = screen.getByRole('region', { name: 'Write it yourself' })
-    expect(isBefore(link, photos)).toBe(true)
-    expect(isBefore(photos, write)).toBe(true)
-    expect(write).toHaveTextContent(
-      'Type in a recipe from a card, a book or memory.',
+  it.each([
+    ['no tile on first open', undefined, () => document.body],
+    ['the tile opened last', 'photos' as const, () => button('Photos')],
+  ])('gives the focus to %s', (_, opened, focused) => {
+    render(
+      <RecipeImport
+        onImported={jest.fn()}
+        onManual={jest.fn()}
+        opened={opened}
+        onOpen={jest.fn()}
+      />,
     )
+
+    expect(focused()).toHaveFocus()
   })
 
-  it('offers to write a recipe after the photos and link on a phone', () => {
-    screenIsTouch(true)
-    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+  it('opens an empty recipe from Write it yourself, leaving out a link typed before', async () => {
+    const onManual = jest.fn()
+    const user = userEvent.setup()
+    render(<AddRecipe onManual={onManual} />)
 
-    const link = screen.getByLabelText('Recipe link')
-    const photos = screen.getByRole('heading', { name: 'From a photo' })
-    const write = screen.getByRole('button', { name: 'Write a recipe' })
-    expect(isBefore(photos, link)).toBe(true)
-    expect(isBefore(link, write)).toBe(true)
+    await openWay('Recipe link', user)
+    await user.type(linkField(), 'grandma.example.com/pie')
+    await user.click(button('All ways'))
+    await openWay('Write it yourself', user)
+
+    expect(onManual).toHaveBeenCalledWith('')
   })
 
   it.each([
-    ['a computer', false],
-    ['a phone', true],
-  ])(
-    'offers the AI assistant after the link and photos, and before writing it, on %s',
-    (_, touch) => {
-      screenIsTouch(touch)
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+    ['Recipe link', 'a computer', false, linkField],
+    ['Recipe link', 'a phone', true, heading('Recipe link')],
+    ['Photos', 'a computer', false, heading('Photos')],
+    ['Photos', 'a phone', true, heading('Photos')],
+    ['Your AI assistant', 'a computer', false, heading('Your AI assistant')],
+    ['Your AI assistant', 'a phone', true, heading('Your AI assistant')],
+  ])('puts the focus where %s opens on %s', async (way, _, touch, focused) => {
+    screenIsTouch(touch)
+    render(<AddRecipe />)
 
-      const link = screen.getByLabelText('Recipe link')
-      const photos = screen.getByRole('heading', { name: 'From a photo' })
-      const assistant = screen.getByRole('region', {
-        name: 'With your AI assistant',
-      })
-      const write = screen.getByRole('region', { name: 'Write it yourself' })
-      expect(isBefore(link, assistant)).toBe(true)
-      expect(isBefore(photos, assistant)).toBe(true)
-      expect(isBefore(assistant, write)).toBe(true)
-    },
-  )
+    await openWay(way)
+
+    expect(focused()).toHaveFocus()
+  })
+
+  it('waits to go back to the tiles while a link is read, then puts the focus on its tile', async () => {
+    const fail = failsWhenTold()
+    const user = userEvent.setup()
+    render(<AddRecipe />)
+
+    await importLink(user, KROGER)
+    expect(button('All ways')).toBeDisabled()
+    await fail()
+    await screen.findByText(TOO_SLOW.message)
+    await user.click(button('All ways'))
+
+    expect(button('Recipe link')).toHaveFocus()
+  })
+
+  it.each([
+    ['the field on a computer', false, linkField],
+    [
+      'why on a phone, which the keyboard would cover',
+      true,
+      () => screen.getByRole('alert'),
+    ],
+  ])('puts the focus on %s when a link fails', async (_, touch, focused) => {
+    screenIsTouch(touch)
+    mockFetch(422, { error: 'HTTP_ERROR', message: 'That site blocked it.' })
+    const user = userEvent.setup()
+    render(<AddRecipe />)
+
+    await importLink(user, 'https://blocked.example.com/x')
+    await screen.findByText('That site blocked it.')
+
+    expect(document.activeElement).toContainElement(focused())
+  })
 
   describe('what isn’t a recipe link', () => {
     const CHAT_NOTICE =
       'That’s a link to the chat, not the recipe.Open the chat, copy your assistant’s answer with the recipe in it, and paste that here.'
 
-    it('reads a recipe pasted into the link field in the browser, fetching nothing', () => {
+    it('reads a recipe pasted into the link field in the browser, fetching nothing', async () => {
       const fetchMock = mockFetch(200, imported)
       const onImported = jest.fn()
-      render(<RecipeImport onImported={onImported} onManual={jest.fn()} />)
+      render(<AddRecipe onImported={onImported} />)
+      await openWay('Recipe link')
 
-      fireEvent.paste(screen.getByLabelText('Recipe link'), {
+      fireEvent.paste(linkField(), {
         clipboardData: { getData: () => OUR_FORMAT_WITH_CHAT },
       })
 
       expect(onImported).toHaveBeenCalledWith(
         expect.objectContaining({
-          fromAssistant: true,
+          readFrom: 'assistant',
           recipe: expect.objectContaining({ title: "Grandma's Lasagna" }),
         }),
       )
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
-    it('sends a pasted link to a chat with an assistant to the paste box, fetching nothing', () => {
+    it('sends a pasted link to a chat with an assistant to the paste box, fetching nothing', async () => {
       const fetchMock = mockFetch(200, imported)
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
+      await openWay('Recipe link')
 
-      fireEvent.paste(screen.getByLabelText('Recipe link'), {
+      fireEvent.paste(linkField(), {
         clipboardData: { getData: () => 'https://chatgpt.com/share/abc' },
       })
 
@@ -227,21 +295,21 @@ describe('components/recipe/recipe-import', () => {
     it('sends a link to a chat with an assistant to the paste box when it’s submitted', async () => {
       const fetchMock = mockFetch(200, imported)
       const user = userEvent.setup()
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, 'claude.ai/share/abc')
 
       expect(
         notice('That’s a link to the chat, not the recipe.'),
       ).toHaveTextContent(CHAT_NOTICE)
-      expect(screen.getByLabelText('Recipe link')).toHaveValue('')
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
-    it('sends a recipe put into the link field without a paste to the paste box', () => {
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+    it('sends a recipe put into the link field without a paste to the paste box', async () => {
+      render(<AddRecipe />)
+      await openWay('Recipe link')
 
-      fireEvent.change(screen.getByLabelText('Recipe link'), {
+      fireEvent.change(linkField(), {
         target: {
           value:
             'Ingredients: 2 cups flour, 1 cup water. Steps: Mix them and knead the dough well.',
@@ -253,7 +321,6 @@ describe('components/recipe/recipe-import', () => {
           'That looks like a recipe, not a link. Paste it in this box instead.',
         ),
       ).toHaveAttribute('role', 'status')
-      expect(screen.getByLabelText('Recipe link')).toHaveValue('')
       expect(answer()).toHaveFocus()
       // Said with the box it's in, which a screen reader reads on focus
       expect(answer()).toHaveAccessibleDescription(
@@ -264,73 +331,13 @@ describe('components/recipe/recipe-import', () => {
     })
   })
 
-  it('writes a recipe without a link', async () => {
-    const onManual = jest.fn()
-    render(<RecipeImport onImported={jest.fn()} onManual={onManual} />)
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Write a recipe' }),
-    )
-
-    expect(onManual).toHaveBeenCalledWith('')
-  })
-
-  it('writes a recipe from the link typed', async () => {
-    const fetchMock = mockFetch(200, imported)
-    const onManual = jest.fn()
-    render(<RecipeImport onImported={jest.fn()} onManual={onManual} />)
-
-    await userEvent.type(
-      screen.getByLabelText('Recipe link'),
-      'grandma.example.com/pie',
-    )
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Write a recipe' }),
-    )
-
-    expect(onManual).toHaveBeenCalledWith('grandma.example.com/pie')
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('waits for a link being read before writing a recipe', async () => {
-    globalThis.fetch = jest.fn(() => new Promise(() => {})) as never
-    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
-
-    await userEvent.type(
-      screen.getByLabelText('Recipe link'),
-      'https://soup.example.com/tomato',
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
-
-    expect(
-      screen.getByRole('button', { name: 'Write a recipe' }),
-    ).toBeDisabled()
-  })
-
-  it('keeps what’s on screen when it changes from computer to touch', () => {
-    const { rerender } = render(
-      <RecipeImport onImported={jest.fn()} onManual={jest.fn()} />,
-    )
-    const link = screen.getByLabelText('Recipe link')
-    const photos = screen.getByRole('heading', { name: 'From a photo' })
-
-    screenIsTouch(true)
-    rerender(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
-
-    expect(screen.getByLabelText('Recipe link')).toBe(link)
-    expect(screen.getByRole('heading', { name: 'From a photo' })).toBe(photos)
-    expect(isBefore(photos, link)).toBe(true)
-  })
-
   it('imports the link that is submitted', async () => {
     const fetchMock = mockFetch(200, imported)
     const onImported = jest.fn()
-    render(<RecipeImport onImported={onImported} onManual={jest.fn()} />)
+    render(<AddRecipe onImported={onImported} />)
+    await openWay('Recipe link')
 
-    await userEvent.type(
-      screen.getByLabelText('Recipe link'),
-      'https://soup.example.com/tomato',
-    )
+    await userEvent.type(linkField(), 'https://soup.example.com/tomato')
     await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
 
     await waitFor(() => expect(onImported).toHaveBeenCalledWith(reviewed))
@@ -346,55 +353,55 @@ describe('components/recipe/recipe-import', () => {
   it('imports as soon as a link is pasted', async () => {
     mockFetch(200, imported)
     const onImported = jest.fn()
-    render(<RecipeImport onImported={onImported} onManual={jest.fn()} />)
+    render(<AddRecipe onImported={onImported} />)
+    await openWay('Recipe link')
 
-    fireEvent.paste(screen.getByLabelText('Recipe link'), {
+    fireEvent.paste(linkField(), {
       clipboardData: { getData: () => 'https://soup.example.com/tomato' },
     })
 
     await waitFor(() => expect(onImported).toHaveBeenCalled())
-    expect(screen.getByLabelText('Recipe link')).toHaveValue(
-      'https://soup.example.com/tomato',
-    )
+    expect(linkField()).toHaveValue('https://soup.example.com/tomato')
   })
 
-  it('keeps the first recipe read when a link is read after it', async () => {
+  it('keeps the first recipe read, with the tiles waiting until a link read after it is done', async () => {
     let finish: ((response: unknown) => void) | undefined
     globalThis.fetch = jest.fn(
       () => new Promise(resolve => (finish = resolve)),
     ) as never
     const onImported = jest.fn()
-    const user = userEvent.setup()
-    render(<RecipeImport onImported={onImported} onManual={jest.fn()} />)
-
-    await user.click(screen.getByRole('button', { name: 'Paste a recipe' }))
-    fireEvent.paste(screen.getByLabelText('Recipe link'), {
+    render(<AddRecipe onImported={onImported} />)
+    await openWay('Recipe link')
+    fireEvent.paste(linkField(), {
       clipboardData: { getData: () => 'https://soup.example.com/tomato' },
     })
 
-    // The paste box waits while the link is read
-    expect(answer()).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
-
-    // A recipe pasted into the link field is still read at once
-    fireEvent.paste(screen.getByLabelText('Recipe link'), {
+    // A recipe pasted into the link field is still read at once, in the
+    // assistant's way
+    fireEvent.paste(linkField(), {
       clipboardData: { getData: () => OUR_FORMAT_WITH_CHAT },
     })
+    expect(
+      screen.getByRole('region', { name: 'Your AI assistant' }),
+    ).toBeInTheDocument()
+    expect(button('All ways')).toBeDisabled()
     await act(async () =>
       finish?.({ ok: true, status: 200, json: () => imported }),
     )
 
     expect(onImported).toHaveBeenCalledTimes(1)
     expect(onImported).toHaveBeenCalledWith(
-      expect.objectContaining({ fromAssistant: true }),
+      expect.objectContaining({ readFrom: 'assistant' }),
     )
+    expect(button('All ways')).toBeEnabled()
   })
 
   it('finds the link in a pasted share message', async () => {
     const fetchMock = mockFetch(200, imported)
-    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+    render(<AddRecipe />)
+    await openWay('Recipe link')
 
-    fireEvent.paste(screen.getByLabelText('Recipe link'), {
+    fireEvent.paste(linkField(), {
       clipboardData: {
         getData: () => 'Look at this Pin! https://pin.it/3xAmPle',
       },
@@ -404,19 +411,15 @@ describe('components/recipe/recipe-import', () => {
     expect(fetchMock.mock.calls[0][1].body).toBe(
       JSON.stringify({ url: 'https://pin.it/3xAmPle' }),
     )
-    expect(screen.getByLabelText('Recipe link')).toHaveValue(
-      'https://pin.it/3xAmPle',
-    )
+    expect(linkField()).toHaveValue('https://pin.it/3xAmPle')
   })
 
   it('adds https:// to a link typed without it', async () => {
     const fetchMock = mockFetch(200, imported)
-    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+    render(<AddRecipe />)
+    await openWay('Recipe link')
 
-    await userEvent.type(
-      screen.getByLabelText('Recipe link'),
-      'soup.example.com/tomato',
-    )
+    await userEvent.type(linkField(), 'soup.example.com/tomato')
     await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
@@ -427,9 +430,10 @@ describe('components/recipe/recipe-import', () => {
 
   it('says when what was entered is not a link', async () => {
     const fetchMock = mockFetch(200, imported)
-    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+    render(<AddRecipe />)
+    await openWay('Recipe link')
 
-    await userEvent.type(screen.getByLabelText('Recipe link'), 'tomato soup')
+    await userEvent.type(linkField(), 'tomato soup')
     await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
 
     expect(
@@ -438,24 +442,20 @@ describe('components/recipe/recipe-import', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('explains a failed import and offers to fill it in manually', async () => {
+  it('explains a failed import and offers to write it yourself', async () => {
     mockFetch(422, { error: 'HTTP_ERROR', message: 'That site blocked it.' })
     const onManual = jest.fn()
-    render(<RecipeImport onImported={jest.fn()} onManual={onManual} />)
+    render(<AddRecipe onManual={onManual} />)
+    await openWay('Recipe link')
 
-    await userEvent.type(
-      screen.getByLabelText('Recipe link'),
-      'https://blocked.example.com/x',
-    )
+    await userEvent.type(linkField(), 'https://blocked.example.com/x')
     await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
 
     expect(await screen.findByText('That site blocked it.')).toBeInTheDocument()
     expect(
       screen.queryByRole('link', { name: 'Save it from your browser' }),
     ).not.toBeInTheDocument()
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Fill it in manually' }),
-    )
+    await userEvent.click(button('Write it yourself'))
     expect(onManual).toHaveBeenCalledWith('https://blocked.example.com/x')
   })
 
@@ -466,16 +466,11 @@ describe('components/recipe/recipe-import', () => {
         'allrecipes.com blocked the import (HTTP 402). Some sites don’t allow it.',
     })
     const onLeave = jest.fn()
-    render(
-      <RecipeImport
-        onImported={jest.fn()}
-        onManual={jest.fn()}
-        onLeave={onLeave}
-      />,
-    )
+    render(<AddRecipe onLeave={onLeave} />)
+    await openWay('Recipe link')
 
     await userEvent.type(
-      screen.getByLabelText('Recipe link'),
+      linkField(),
       'https://www.allrecipes.com/recipe/223042/chicken-parmesan/',
     )
     await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
@@ -494,10 +489,13 @@ describe('components/recipe/recipe-import', () => {
       chromeOnComputer()
       mockFetch(422, TOO_SLOW)
       const user = userEvent.setup()
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
+      await openWay('Recipe link', user)
+      // Asked as the link field shows
       extensionAnswers()
 
-      await importLink(user, KROGER)
+      await user.type(linkField(), KROGER)
+      await user.click(button('Import recipe'))
 
       expect(await screen.findByText(TOO_SLOW.message)).toBeInTheDocument()
       expect(
@@ -515,16 +513,14 @@ describe('components/recipe/recipe-import', () => {
       expect(
         screen.queryByRole('link', { name: 'Save it from your browser' }),
       ).not.toBeInTheDocument()
-      expect(
-        screen.getByRole('button', { name: 'Fill it in manually' }),
-      ).toBeInTheDocument()
+      expect(button('Write it yourself')).toBeInTheDocument()
     })
 
     it('offers to add the extension in Chrome on a computer, and the bookmark', async () => {
       chromeOnComputer()
       mockFetch(422, TOO_SLOW)
       const user = userEvent.setup()
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, KROGER)
 
@@ -553,7 +549,7 @@ describe('components/recipe/recipe-import', () => {
       chromeOnComputer()
       mockFetch(422, TOO_SLOW)
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, KROGER)
 
@@ -585,7 +581,7 @@ describe('components/recipe/recipe-import', () => {
       process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL = STORE
       mockFetch(422, TOO_SLOW)
       const user = userEvent.setup()
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, KROGER)
 
@@ -610,7 +606,7 @@ describe('components/recipe/recipe-import', () => {
       })
       mockFetch(422, TOO_SLOW)
       const user = userEvent.setup()
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, KROGER)
 
@@ -630,7 +626,7 @@ describe('components/recipe/recipe-import', () => {
         json: () => Promise.reject(new SyntaxError('Unexpected token A')),
       })
       const user = userEvent.setup()
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, KROGER)
 
@@ -655,7 +651,7 @@ describe('components/recipe/recipe-import', () => {
         json: () => Promise.reject(new SyntaxError('Unexpected end of JSON')),
       })
       const user = userEvent.setup()
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, KROGER)
 
@@ -678,7 +674,7 @@ describe('components/recipe/recipe-import', () => {
         browserMayReach: false,
       })
       const user = userEvent.setup()
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, 'https://www.pinterest.com/pin/1/')
 
@@ -702,7 +698,7 @@ describe('components/recipe/recipe-import', () => {
         browserMayReach: false,
       })
       const user = userEvent.setup()
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, 'https://soup.example.com/gone')
 
@@ -725,10 +721,10 @@ describe('components/recipe/recipe-import', () => {
       jest.useFakeTimers()
       neverAnswers()
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, KROGER)
-      const link = screen.getByLabelText('Recipe link')
+      const link = linkField()
       expect(link).toHaveAccessibleDescription(
         'Reading the page. This can take a few seconds.',
       )
@@ -756,12 +752,12 @@ describe('components/recipe/recipe-import', () => {
       chromeOnComputer()
       neverAnswers()
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
 
       await importLink(user, KROGER)
       act(() => jest.advanceTimersByTime(8000))
 
-      expect(screen.getByLabelText('Recipe link')).toHaveAccessibleDescription(
+      expect(linkField()).toHaveAccessibleDescription(
         'Still reading. If this site is slow, the Feast Planner extension or the Save to Feast Planner bookmark can read it straight from your browser.',
       )
     })
@@ -771,13 +767,16 @@ describe('components/recipe/recipe-import', () => {
       chromeOnComputer()
       neverAnswers()
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
+      await openWay('Recipe link', user)
+      // Asked as the link field shows
       extensionAnswers()
 
-      await importLink(user, KROGER)
+      await user.type(linkField(), KROGER)
+      await user.click(button('Import recipe'))
       act(() => jest.advanceTimersByTime(8000))
 
-      expect(screen.getByLabelText('Recipe link')).toHaveAccessibleDescription(
+      expect(linkField()).toHaveAccessibleDescription(
         'Still reading. If this site is slow, the Feast Planner extension or the Save to Feast Planner bookmark can read it straight from your browser.',
       )
     })
@@ -786,23 +785,21 @@ describe('components/recipe/recipe-import', () => {
       jest.useFakeTimers()
       const fail = failsWhenTold()
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
       await importLink(user, KROGER)
       act(() => jest.advanceTimersByTime(8000))
 
       await fail()
       await screen.findByText(TOO_SLOW.message)
 
-      expect(
-        screen.getByLabelText('Recipe link'),
-      ).not.toHaveAccessibleDescription(/Still reading/)
+      expect(linkField()).not.toHaveAccessibleDescription(/Still reading/)
     })
 
     it('starts over for the next link', async () => {
       jest.useFakeTimers()
       const fail = failsWhenTold()
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
       await importLink(user, KROGER)
       act(() => jest.advanceTimersByTime(8000))
       await fail()
@@ -811,7 +808,7 @@ describe('components/recipe/recipe-import', () => {
       neverAnswers()
       await user.click(screen.getByRole('button', { name: 'Import recipe' }))
 
-      expect(screen.getByLabelText('Recipe link')).toHaveAccessibleDescription(
+      expect(linkField()).toHaveAccessibleDescription(
         'Reading the page. This can take a few seconds.',
       )
     })
@@ -820,7 +817,7 @@ describe('components/recipe/recipe-import', () => {
       jest.useFakeTimers()
       const fail = failsWhenTold()
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
-      render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+      render(<AddRecipe />)
       await importLink(user, KROGER)
       act(() => jest.advanceTimersByTime(3000))
       await fail()
@@ -831,14 +828,15 @@ describe('components/recipe/recipe-import', () => {
       // 8 seconds from the first link, but only 5 from this one
       act(() => jest.advanceTimersByTime(5000))
 
-      expect(screen.getByLabelText('Recipe link')).toHaveAccessibleDescription(
+      expect(linkField()).toHaveAccessibleDescription(
         'Reading the page. This can take a few seconds.',
       )
     })
   })
 
-  it('waits for a link before importing', () => {
-    render(<RecipeImport onImported={jest.fn()} onManual={jest.fn()} />)
+  it('waits for a link before importing', async () => {
+    render(<AddRecipe />)
+    await openWay('Recipe link')
 
     expect(screen.getByRole('button', { name: 'Import recipe' })).toBeDisabled()
   })

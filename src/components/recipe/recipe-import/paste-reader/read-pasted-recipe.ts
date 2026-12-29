@@ -1,6 +1,5 @@
 import { checkPastedRecipe } from './check-pasted-recipe'
 import { cleanLines } from './clean-lines'
-import { AI_DRAFTED_LABEL } from './constants'
 import { findRecipes, removePrompt } from './find-recipe'
 import { recipeFromJson } from './from-json'
 import { isBlank, isChatLine, isSignOff, saysNothing } from './line-kinds'
@@ -80,14 +79,17 @@ export function servingsOf(value?: string | number) {
   return Math.min(count, RECIPE_LIMITS.servings)
 }
 
-/** A recipe's labels, "ai drafted" first, then those it was given (R14). */
+/**
+ * A recipe's labels, as it was given them, once each (R14). The review adds
+ * "ai drafted" before them for an answer in our format.
+ */
 export function tagsOf(labels: string[]) {
   const given = labels
     .flatMap(label => label.split(/[,;]/))
     .filter(label => !saysNothing(label))
     .map(label => normalizeTag(label))
     .filter(label => label && label.length <= RECIPE_LIMITS.tag)
-  return addTags([AI_DRAFTED_LABEL], given)
+  return addTags([], given)
 }
 
 // A description with the assistant's notes after it, as long as it can be

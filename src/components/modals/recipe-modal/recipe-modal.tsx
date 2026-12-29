@@ -3,7 +3,7 @@ import { useRecipeDetail } from './use-recipe-detail'
 import { draftSubtitle, emptyRecipe } from './utils'
 import { Alert, CircularLoader, Modal } from '@/components/common'
 import { RecipeForm } from '@/components/recipe/recipe-form'
-import { RecipeImport } from '@/components/recipe/recipe-import'
+import { RecipeImport, type Way } from '@/components/recipe/recipe-import'
 import { useModals } from '@/hooks/use-modals'
 import { useDataApis } from '@/hooks/use-recipes'
 import type { Draft, RecipeModalProps } from './types'
@@ -36,6 +36,9 @@ export function RecipeModal({
     () => imported && { ...imported, manual: false },
   )
   const editing = useRecipeDetail(recipe)
+  // Held here, as starting over shows the ways anew, and the tile opened
+  // last takes the focus then
+  const [opened, setOpened] = useState<Way>()
 
   const onClose = () => {
     closeModal('RecipeModal')
@@ -103,7 +106,8 @@ export function RecipeModal({
           onCancel={imported ? onClose : () => setDraft(undefined)}
           cancelLabel={imported ? 'Cancel' : 'Start over'}
           focusTitle={draft.manual}
-          requireAmounts={draft.fromAssistant}
+          // Every paste needs an amount for each ingredient
+          requireAmounts={draft.readFrom !== undefined}
         />
       </Modal>
     )
@@ -119,6 +123,8 @@ export function RecipeModal({
       closeOnBackdropClick={false}
     >
       <RecipeImport
+        opened={opened}
+        onOpen={setOpened}
         onImported={(result, photosRead) =>
           setDraft({ ...result, manual: false, photosRead })
         }

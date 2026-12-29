@@ -616,17 +616,30 @@ describe('components/privacy', () => {
       ),
     ).toBeInTheDocument()
     expect(
-      assistant.getByText(/^The answer you paste is read in your browser/),
-    ).toHaveTextContent(
-      'The answer you paste is read in your browser and kept only if you save the recipe, like any recipe you add. It’s labelled “ai drafted”, which you can remove.',
-    )
-    expect(
       assistant.getByText(/^Links to chats with an assistant aren’t read/),
     ).toBeInTheDocument()
     expect(
       section('Changes').getByText(/writing recipes with your own AI/),
     ).toHaveTextContent(
       'On December 16, 2026, this page began to cover writing recipes with your own AI assistant.',
+    )
+  })
+
+  it('says, on the day it changed, that only an answer in the prompt’s format is labelled “ai drafted”', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('December 29, 2026')
+    expect(
+      section('Writing recipes with your own AI assistant').getByText(
+        /^The answer you paste is read in your browser/,
+      ),
+    ).toHaveTextContent(
+      'The answer you paste is read in your browser and kept only if you save the recipe, like any recipe you add. An answer in the prompt’s format is labelled “ai drafted”, which you can remove.',
+    )
+    expect(
+      section('Changes').getByText(/only when it’s in the prompt’s format/),
+    ).toHaveTextContent(
+      'On December 29, 2026, Feast Planner began to label a pasted answer “ai drafted” only when it’s in the prompt’s format.',
     )
   })
 
@@ -691,10 +704,9 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says, on the day it changed, that the pantry’s add field can be dictated into too', () => {
+  it('says the pantry’s add field can be dictated into too, and when that began', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('December 26, 2026')
     expect(
       section('Adding things by voice').getByText(/^The microphone buttons/),
     ).toHaveTextContent(

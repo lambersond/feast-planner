@@ -160,7 +160,7 @@ describe('a recipe from an assistant, from the checker to the review', () => {
 
       const imported = await reviewed(recipe)
 
-      expect(imported).toMatchObject({ found: true, fromAssistant: true })
+      expect(imported).toMatchObject({ found: true, readFrom: 'assistant' })
       expect(imported?.recipe).toEqual({
         title: sample.title,
         description: sample.description ?? '',

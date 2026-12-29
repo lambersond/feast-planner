@@ -12,7 +12,7 @@ const WORDS: Record<LinkMessageProps['problem'], LinkMessageWords> = {
   },
   damaged: {
     title: 'This link didn’t come through whole',
-    text: 'Part of it is missing or changed, so Feast Planner can’t read the recipe. Ask your assistant to send the recipe to Feast Planner again, and open the new link. If that keeps happening, ask it to write the recipe out, copy its answer, and in Feast Planner choose Add a recipe, then Paste a recipe.',
+    text: 'Part of it is missing or changed, so Feast Planner can’t read the recipe. Ask your assistant to send the recipe to Feast Planner again, and open the new link. If that keeps happening, ask it to write the recipe out, copy its answer, and in Feast Planner choose Add a recipe, then Your AI assistant.',
     error: true,
   },
 }

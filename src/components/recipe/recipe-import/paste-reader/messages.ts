@@ -1,6 +1,8 @@
+import { AI_DRAFTED_LABEL } from './constants'
 import { SPLIT_WARNING } from '@/constants'
 import { listOf } from '@/utils/list-of'
-import type { ImportedRecipe } from '../types'
+import { addTags } from '@/utils/tags'
+import type { ImportedRecipe, ReadFrom } from '../types'
 import type {
   MissingAmountsWords,
   NoticeWords,
@@ -209,22 +211,30 @@ const PASTE_WARNING_PART: Record<PasteWarningCode, RecipePart> = {
 /**
  * A recipe read from a paste, as the review opens it: its warnings in
  * words, with the part of the recipe each is about and the ingredients that
- * need an amount first, and marked as written with the person's assistant,
- * so each needs one to be saved.
+ * need an amount first, and what it was read from, so each needs one to be
+ * saved. Only what the person's assistant wrote with our prompt, which an
+ * answer in its format shows, is labelled "ai drafted" first.
  */
-export function toImported(reading: RecipeReading): ImportedRecipe {
+export function toImported(
+  reading: RecipeReading,
+  readFrom: ReadFrom = reading.usedFormat ? 'assistant' : 'text',
+): ImportedRecipe {
   const missing: PasteWarning[] =
     reading.missingAmounts.length > 0
       ? [{ code: 'missing-amounts', names: reading.missingAmounts }]
       : []
+  const { recipe } = reading
   return {
-    recipe: reading.recipe,
+    recipe:
+      readFrom === 'assistant'
+        ? { ...recipe, tags: addTags([AI_DRAFTED_LABEL], recipe.tags) }
+        : recipe,
     warnings: [...missing, ...reading.warnings].map(warning => ({
       part: PASTE_WARNING_PART[warning.code],
       text: warningText(warning),
     })),
     found: true,
-    fromAssistant: true,
+    readFrom,
   }
 }
 

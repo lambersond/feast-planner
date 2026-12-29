@@ -47,7 +47,7 @@ beforeEach(() => {
 })
 
 describe('pasting a recipe from an AI assistant', () => {
-  it('reads it in the browser, asks for the amounts it lacks, and saves it once, labelled and public', async () => {
+  it('reads it in the browser, asks for the amounts it lacks, and saves it once, public and without the ai drafted label', async () => {
     const user = userEvent.setup()
     render(
       <RecipesProvider>
@@ -55,7 +55,10 @@ describe('pasting a recipe from an AI assistant', () => {
       </RecipesProvider>,
     )
 
-    await user.click(button('Paste a recipe'))
+    await user.click(button('Your AI assistant'))
+    await user.click(
+      screen.getByRole('textbox', { name: 'Paste your assistant’s answer' }),
+    )
     await user.paste(CHATGPT_MARKDOWN)
 
     // Fresh cilantro has no amount
@@ -65,15 +68,18 @@ describe('pasting a recipe from an AI assistant', () => {
     await user.click(button('Add amounts myself'))
 
     const review = screen.getByRole('dialog', { name: 'Review recipe' })
+    // Not in our prompt's format, so not said to be the assistant's
     expect(review).toHaveAccessibleDescription(
-      'Check what your assistant wrote and fix anything that’s off.',
+      'Check what was read and fix anything that’s off.',
     )
     expect(
       within(review).getByText(
         'Add an amount for Fresh cilantro. “To taste”, “a pinch” or “as needed” is fine.',
       ),
     ).toBeInTheDocument()
-    expect(button('Remove ai drafted')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Remove ai drafted' }),
+    ).not.toBeInTheDocument()
     const isPublic = screen.getByRole('switch', { name: 'Public' })
     expect(isPublic).not.toBeChecked()
 
@@ -99,7 +105,7 @@ describe('pasting a recipe from an AI assistant', () => {
       sourceUrl: '',
       public: true,
     })
-    expect(sent.tags[0]).toBe('ai drafted')
+    expect(sent.tags).not.toContain('ai drafted')
     expect(sent.ingredients).toContainEqual({
       quantity: 'a handful',
       name: 'Fresh cilantro',

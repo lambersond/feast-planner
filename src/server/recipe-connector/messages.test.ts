@@ -24,7 +24,7 @@ const LINK_RULES =
   'Give it as one Markdown link with the text "Open in Feast Planner". Copy the address exactly, every character: the whole recipe is inside it, so one changed or missing character breaks it. Never shorten it, split it or retype it from memory.'
 
 const TOO_LONG =
-  'This recipe is too long to fit in a link. Write the whole recipe out in your reply as plain text: the title, servings, every ingredient with its amount, and the steps in order. Then tell the user to copy it and, in Feast Planner, choose Add a recipe, then Paste a recipe.'
+  'This recipe is too long to fit in a link. Write the whole recipe out in your reply as plain text: the title, servings, every ingredient with its amount, and the steps in order. Then tell the user to copy it and, in Feast Planner, choose Add a recipe, then Your AI assistant.'
 
 const TEXT_LINK = `Give the user this link. ${LINK_RULES}\n\n${LINK}\n\nThen tell them in one short sentence that it opens the recipe for them to check and save, and that they may be asked to sign in. In a voice chat, don't read the link aloud; say it's in the chat. If they say it didn't work, call send_to_feast_planner again.`
 

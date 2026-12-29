@@ -362,7 +362,7 @@ describe('server/recipe-import/import-recipe', () => {
     ok: false,
     error: 'CHAT_LINK',
     message:
-      'That’s a link to a chat with an AI assistant. Open it, copy the recipe answer, and choose Paste a recipe.',
+      'That’s a link to a chat with an AI assistant. Open it, copy the recipe answer, and choose Your AI assistant.',
     browserMayReach: false,
   }
 

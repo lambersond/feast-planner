@@ -18,7 +18,10 @@ export const FORMAT_END = 'End of recipe'
 /** What the assistant says before the recipe, which is a chat line. */
 export const COPY_LINE = 'Copy this whole message into Feast Planner.'
 
-/** The label every recipe pasted from an assistant gets, which can be removed. */
+/**
+ * The label a recipe the person's assistant wrote with our prompt gets, which
+ * can be removed.
+ */
 export const AI_DRAFTED_LABEL = 'ai drafted'
 
 /** The longest line read as a heading or a list's title. */

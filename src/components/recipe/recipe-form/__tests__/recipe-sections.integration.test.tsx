@@ -64,7 +64,7 @@ describe('writing a recipe in sections', () => {
         <RecipeModal />
       </RecipesProvider>,
     )
-    await userEvent.click(button('Write a recipe'))
+    await userEvent.click(button('Write it yourself'))
     await userEvent.type(textbox(/Title/), 'Weeknight Chili')
 
     // An ingredient for the sauce, its section started from its menu, then

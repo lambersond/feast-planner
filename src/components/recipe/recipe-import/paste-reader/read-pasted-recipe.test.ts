@@ -114,7 +114,7 @@ describe('readPastedRecipe', () => {
         servings: 8,
         prepTime: 30,
         cookTime: 75,
-        tags: ['ai drafted', 'dinner', 'pasta'],
+        tags: ['dinner', 'pasta'],
         sections: [
           ['For the sauce', 4],
           ['For the filling', 3],
@@ -151,7 +151,7 @@ describe('readPastedRecipe', () => {
         description: 'Crisp and buttery.',
         servings: 1,
         prepTime: 5,
-        tags: ['ai drafted', 'breakfast'],
+        tags: ['breakfast'],
         warnings: [],
         usedFormat: true,
       },
@@ -231,7 +231,7 @@ describe('readPastedRecipe', () => {
     [
       'labels that say there is nothing',
       `Feast Planner recipe v1\nTitle: Toast\nDescription: N/A\nServings: 1\nPrep time: 5 minutes\nCook time: none\nLabels: None\n\n${TOAST}\nEnd of recipe`,
-      { description: '', cookTime: 0, tags: ['ai drafted'], warnings: [] },
+      { description: '', cookTime: 0, tags: [], warnings: [] },
     ],
     [
       'A3, ChatGPT Markdown',
@@ -292,7 +292,7 @@ describe('readPastedRecipe', () => {
       {
         title: 'Weeknight Chili',
         servings: 6,
-        tags: ['ai drafted', 'dinner'],
+        tags: ['dinner'],
         sections: [
           ['', 2],
           ['To serve', 2],
@@ -307,7 +307,7 @@ describe('readPastedRecipe', () => {
       {
         title: 'Fudgy Brownies',
         servings: 16,
-        tags: ['ai drafted', 'dessert'],
+        tags: ['dessert'],
         sections: [['', 5]],
         steps: 3,
         warnings: [],
@@ -431,7 +431,6 @@ describe('readPastedRecipe', () => {
       imageUrl: '',
       public: false,
     })
-    expect(reading.recipe.tags[0]).toBe('ai drafted')
   })
 
   it('reads amounts given in parts, and a name that ends in a mark', () => {
@@ -628,15 +627,15 @@ describe('servingsOf', () => {
 })
 
 describe('tagsOf', () => {
-  it('puts ai drafted first, then the labels given, once each', () => {
+  it('keeps the labels given, in order, once each', () => {
     expect(tagsOf(['Dinner, pasta; AI Drafted', 'dinner'])).toEqual([
-      'ai drafted',
       'dinner',
       'pasta',
+      'ai drafted',
     ])
   })
 
   it('leaves out a label that says there are none', () => {
-    expect(tagsOf(['dinner, None', 'N/A'])).toEqual(['ai drafted', 'dinner'])
+    expect(tagsOf(['dinner, None', 'N/A'])).toEqual(['dinner'])
   })
 })

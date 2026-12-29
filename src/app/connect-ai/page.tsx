@@ -52,7 +52,7 @@ export default function ConnectAiPage() {
       <div className='flex flex-col gap-3 text-sm text-text-secondary'>
         <p>
           Rather copy and paste? In Feast Planner, choose <b>Add a recipe</b>,
-          then <b>With your AI assistant</b>.
+          then <b>Your AI assistant</b>.
         </p>
         <p>
           To stop, remove Feast Planner from your AI app: from Claude’s
