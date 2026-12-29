@@ -1,6 +1,6 @@
 import { findLink } from '@/utils/find-link'
 import { hasSeveralLines } from '@/utils/recipe-lines'
-import type { BrowserWay, Failure } from './types'
+import type { BrowserWay, Failure, Way } from './types'
 
 // When the hosting platform cut a slow import off, it answers 504 with a
 // page of its own rather than Feast Planner's JSON. Any other answer that
@@ -71,4 +71,15 @@ const MIN_TEXT_WORDS = 12
 export function isTextNotLink(value: string) {
   const words = value.trim().split(/\s+/)
   return words.length >= MIN_TEXT_WORDS && !findLink(value)
+}
+
+/**
+ * The ways to add a recipe, in the order their tiles show: photos first on a
+ * phone or tablet, which has a camera, and the link first on a computer.
+ * Writing it yourself comes last either way.
+ */
+export function waysInOrder(touch: boolean): Way[] {
+  return touch
+    ? ['photos', 'link', 'assistant', 'write']
+    : ['link', 'photos', 'assistant', 'write']
 }

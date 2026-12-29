@@ -1,20 +1,23 @@
 import {
   type ChangeEvent,
   type ClipboardEvent,
-  type FormEvent,
+  type SubmitEvent,
   useEffect,
   useRef,
   useState,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { importedFromServer } from '../utils/server-recipe'
 import { looksLikeRecipe } from './paste-reader/find-recipe'
 import { noticeWords } from './paste-reader/messages'
 import { importFailure, isTextNotLink } from './utils'
+import { TOUCH } from '@/constants'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { isAssistantChatLink } from '@/utils/chat-link'
 import { failureMessage } from '@/utils/error-message'
 import { findLink } from '@/utils/find-link'
 import type { PasteOpening } from './paste-reader/types'
-import type { Failure, ImportedRecipe } from './types'
+import type { Failure, ImportedRecipe, LinkImport } from './types'
 import type { ServerImportedRecipe } from '../utils/types'
 
 // How long a page is read before saying the browser can read a slow one
@@ -38,7 +41,9 @@ function chatLinkFailure(): Failure {
 /**
  * Reads a recipe from a link: the link typed so far, whether it's being read
  * and for a while, and why it couldn't be. Submitting the link or pasting
- * one starts it, and a failure puts the focus back in the link field.
+ * one starts it. A failure puts the focus back in the link field on a
+ * computer, and on why it failed on a phone or tablet, where the keyboard
+ * would cover that.
  *
  * A link to a chat with an AI assistant is never fetched. With `openPaste`,
  * it opens the paste box instead, which says to copy the answer, and so
@@ -47,13 +52,15 @@ function chatLinkFailure(): Failure {
 export function useLinkImport(
   onImported: (result: ImportedRecipe) => void,
   openPaste?: (opening: PasteOpening) => void,
-) {
+): LinkImport {
   const [url, setUrl] = useState('')
   const [failure, setFailure] = useState<Failure>()
   const [importing, setImporting] = useState(false)
   // Still importing after a while, as with a slow site
   const [slow, setSlow] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const alertRef = useRef<HTMLDivElement>(null)
+  const touch = useMediaQuery(TOUCH)
 
   useEffect(() => {
     if (!importing) return
@@ -62,8 +69,10 @@ export function useLinkImport(
   }, [importing])
 
   const fail = (reason: Failure) => {
-    setFailure(reason)
-    inputRef.current?.focus()
+    // Shown first, so it's there to take the focus
+    flushSync(() => setFailure(reason))
+    const target = touch ? alertRef.current : inputRef.current
+    target?.focus()
   }
 
   const runImport = async (text: string) => {
@@ -118,7 +127,7 @@ export function useLinkImport(
     }
   }
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     void runImport(url)
   }
@@ -149,14 +158,22 @@ export function useLinkImport(
     setUrl(value)
   }
 
+  const clear = () => {
+    setUrl('')
+    setFailure(undefined)
+    setSlow(false)
+  }
+
   return {
     url,
     failure,
     importing,
     slow,
     inputRef,
+    alertRef,
     onSubmit,
     onPaste,
     onChange,
+    clear,
   }
 }

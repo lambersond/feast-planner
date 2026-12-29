@@ -195,7 +195,7 @@ describe('components/recipe/recipe-from-assistant', () => {
 
     expect(openModal).toHaveBeenCalledTimes(1)
     expect(openModal).toHaveBeenCalledWith('RecipeModal', {
-      imported: expect.objectContaining({ fromAssistant: true }),
+      imported: expect.objectContaining({ readFrom: 'assistant' }),
       onSaved: expect.any(Function),
     })
     expect(globalThis.location.hash).toBe('')

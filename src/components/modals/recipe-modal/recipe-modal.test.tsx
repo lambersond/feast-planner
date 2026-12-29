@@ -51,8 +51,13 @@ const renderModal = () =>
     </RecipesProvider>,
   )
 
-const writeOne = () =>
-  userEvent.click(screen.getByRole('button', { name: 'Write a recipe' }))
+// Opens one of the ways to add a recipe from its tile
+const openWay = (name: string) =>
+  userEvent.click(screen.getByRole('button', { name }))
+
+const writeOne = () => openWay('Write it yourself')
+
+const linkField = () => screen.getByRole('textbox', { name: 'Recipe link' })
 
 // Shows a part of the recipe, whose fields drop out of role queries while
 // another's shown
@@ -164,7 +169,7 @@ describe('components/modals/recipe-modal', () => {
             },
             warnings: [],
             found: true,
-            fromAssistant: true,
+            readFrom: 'assistant',
           }}
         />
       </RecipesProvider>,
@@ -204,23 +209,6 @@ describe('components/modals/recipe-modal', () => {
       expect(screen.queryByText(/^From/)).not.toBeInTheDocument()
     })
 
-    it('keeps the link typed as where it’s from', async () => {
-      renderModal()
-
-      await userEvent.type(
-        screen.getByLabelText('Recipe link'),
-        'grandma.example.com/pie',
-      )
-      await writeOne()
-
-      expect(
-        screen.getByRole('dialog', { name: 'New recipe' }),
-      ).toBeInTheDocument()
-      expect(
-        screen.getByRole('link', { name: 'grandma.example.com' }),
-      ).toHaveAttribute('href', 'https://grandma.example.com/pie')
-    })
-
     it('saves without the rows left empty', async () => {
       renderModal()
       await writeOne()
@@ -242,7 +230,7 @@ describe('components/modals/recipe-modal', () => {
       })
     })
 
-    it('opens the same ready form once an import fails', async () => {
+    it('opens the same ready form once an import fails, keeping the link as where it’s from', async () => {
       renderModal()
       globalThis.fetch = jest.fn().mockResolvedValue({
         ok: false,
@@ -250,15 +238,13 @@ describe('components/modals/recipe-modal', () => {
         json: () => Promise.resolve({ message: 'That site blocked it.' }),
       })
 
-      await userEvent.type(
-        screen.getByLabelText('Recipe link'),
-        'https://blocked.example.com/x',
-      )
+      await openWay('Recipe link')
+      await userEvent.type(linkField(), 'https://blocked.example.com/x')
       await userEvent.click(
         screen.getByRole('button', { name: 'Import recipe' }),
       )
       await userEvent.click(
-        await screen.findByRole('button', { name: 'Fill it in manually' }),
+        await screen.findByRole('button', { name: 'Write it yourself' }),
       )
 
       expect(
@@ -266,6 +252,9 @@ describe('components/modals/recipe-modal', () => {
       ).toBeInTheDocument()
       expect(screen.getByLabelText('Ingredient 1')).toHaveValue('')
       expect(screen.getByRole('textbox', { name: /Title/ })).toHaveFocus()
+      expect(
+        screen.getByRole('link', { name: 'blocked.example.com' }),
+      ).toHaveAttribute('href', 'https://blocked.example.com/x')
     })
 
     it('closes Add several on Escape, keeping the recipe open', async () => {
@@ -286,7 +275,7 @@ describe('components/modals/recipe-modal', () => {
       ).toBeInTheDocument()
     })
 
-    it('goes back to adding a recipe on starting over', async () => {
+    it('goes back to adding a recipe on starting over, with the focus on the tile opened last', async () => {
       renderModal()
       await writeOne()
 
@@ -295,12 +284,16 @@ describe('components/modals/recipe-modal', () => {
       expect(
         screen.getByRole('dialog', { name: 'Add a recipe' }),
       ).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Write it yourself' }),
+      ).toHaveFocus()
     })
   })
 
   it('offers the photos a recipe was read from as its photo', async () => {
     renderModal()
 
+    await openWay('Photos')
     await userEvent.upload(
       screen.getByLabelText('Choose photos of the recipe'),
       new File(['page'], 'page.jpg', { type: 'image/jpeg' }),
@@ -326,8 +319,9 @@ describe('components/modals/recipe-modal', () => {
   it('offers no photos for a recipe read from a link', async () => {
     renderModal()
 
+    await openWay('Recipe link')
     await userEvent.type(
-      screen.getByLabelText('Recipe link'),
+      linkField(),
       'https://www.allrecipes.com/recipe/223042/chicken-parmesan/',
     )
     await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))
@@ -341,6 +335,7 @@ describe('components/modals/recipe-modal', () => {
   it('forgets the photos read on starting over', async () => {
     renderModal()
 
+    await openWay('Photos')
     await userEvent.upload(
       screen.getByLabelText('Choose photos of the recipe'),
       new File(['page'], 'page.jpg', { type: 'image/jpeg' }),
@@ -352,8 +347,9 @@ describe('components/modals/recipe-modal', () => {
       await screen.findByRole('button', { name: 'Start over' }),
     )
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    await openWay('Recipe link')
     await userEvent.type(
-      screen.getByLabelText('Recipe link'),
+      linkField(),
       'https://www.allrecipes.com/recipe/223042/chicken-parmesan/',
     )
     await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }))

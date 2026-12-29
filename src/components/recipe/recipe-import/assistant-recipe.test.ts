@@ -46,7 +46,7 @@ describe('importedFromAssistant', () => {
       },
       warnings: [],
       found: true,
-      fromAssistant: true,
+      readFrom: 'assistant',
     })
   })
 

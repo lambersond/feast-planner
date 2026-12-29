@@ -13,13 +13,12 @@ import type { ImportedRecipe, PasteOutcome, PasteRecipe } from './types'
  * The paste box for a recipe the person's AI assistant wrote: what's in it,
  * and what it read as. It's read in the browser, with no AI. A recipe opens
  * for review, unless its ingredients need amounts first, the paste was more
- * than one recipe, or it can't be read, which the box then says above the
- * text. Text pasted into the blank box is read at once.
+ * than one recipe, or it can't be read, which the box then says under Read
+ * recipe. Text pasted into the blank box is read at once.
  */
 export function usePasteRecipe(
   onImported: (result: ImportedRecipe) => void,
 ): PasteRecipe {
-  const [open, setOpen] = useState(false)
   const [text, setTextValue] = useState('')
   const [notice, setNotice] = useState<PasteNotice>()
   const [outcome, setOutcome] = useState<PasteOutcome>()
@@ -49,16 +48,6 @@ export function usePasteRecipe(
     setOutcome(undefined)
   }
 
-  const start = () => {
-    reset()
-    setOpen(true)
-  }
-
-  const close = () => {
-    reset()
-    setOpen(false)
-  }
-
   // Editing hides what the box said, until it's read again
   const setText = (value: string) => {
     const pasted = cameAtOnce(text, value)
@@ -69,7 +58,6 @@ export function usePasteRecipe(
   }
 
   const openPaste = (opening: PasteOpening) => {
-    setOpen(true)
     if ('notice' in opening) {
       reset('', opening.notice)
       return
@@ -95,12 +83,10 @@ export function usePasteRecipe(
   const noteCopied = () => setTextValue('')
 
   return {
-    open,
     text,
     notice,
     outcome,
-    start,
-    close,
+    clear: () => reset(),
     setText,
     read: () => readText(text),
     openPaste,

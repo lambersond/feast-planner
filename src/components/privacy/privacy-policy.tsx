@@ -235,8 +235,8 @@ export function PrivacyPolicy() {
           </li>
           <li>
             The answer you paste is read in your browser and kept only if you
-            save the recipe, like any recipe you add. It’s labelled “ai
-            drafted”, which you can remove.
+            save the recipe, like any recipe you add. An answer in the prompt’s
+            format is labelled “ai drafted”, which you can remove.
           </li>
           <li>
             Links to chats with an assistant aren’t read: copy the answer
@@ -809,6 +809,10 @@ export function PrivacyPolicy() {
         <p>
           On December 26, 2026, this page began to cover adding things to your
           pantry by voice.
+        </p>
+        <p>
+          On December 29, 2026, Feast Planner began to label a pasted answer “ai
+          drafted” only when it’s in the prompt’s format.
         </p>
       </Section>
 

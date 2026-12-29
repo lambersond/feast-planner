@@ -9,7 +9,21 @@ import type {
 import type { RecipeWarning } from '../utils/types'
 import type { RecipeInput } from '@/schemas/recipe-schema'
 import type { ShrunkPhoto } from '@/utils/types'
-import type { ReactNode, Ref } from 'react'
+import type {
+  ChangeEvent,
+  ClipboardEvent,
+  ReactNode,
+  Ref,
+  RefObject,
+  SubmitEvent,
+} from 'react'
+
+/**
+ * What a pasted recipe was read from: an answer in our prompt's format, or a
+ * recipe the person's assistant sent in a link, which are "ai drafted", or
+ * any other recipe text.
+ */
+export type ReadFrom = 'assistant' | 'text'
 
 export type ImportedRecipe = {
   recipe: RecipeInput
@@ -17,11 +31,17 @@ export type ImportedRecipe = {
   /** False when the page had no recipe details, only a title and photo. */
   found: boolean
   /**
-   * Written with the person's AI assistant: each ingredient needs an amount
-   * before it's saved.
+   * Read from a paste or the person's assistant's link: each ingredient
+   * needs an amount before it's saved.
    */
-  fromAssistant?: boolean
+  readFrom?: ReadFrom
 }
+
+/** A way to add a recipe, as Add a recipe's tiles offer them. */
+export type Way = 'link' | 'photos' | 'assistant' | 'write'
+
+/** What Add a recipe shows: its tiles, or the way one of them opened. */
+export type WayView = 'choose' | Exclude<Way, 'write'>
 
 export type RecipeImportProps = {
   /**
@@ -33,6 +53,51 @@ export type RecipeImportProps = {
   onManual: (url: string) => void
   /** Called when a link here goes to another page, so a modal can close. */
   onLeave?: () => void
+  /**
+   * The way opened last, whose tile takes the focus when the tiles show
+   * again. Kept by the modal, as starting over shows them anew.
+   */
+  opened?: Way
+  /** Called as a tile opens its way. */
+  onOpen: (way: Way) => void
+}
+
+export type ImportWaysProps = {
+  /** The way opened last, whose tile takes the focus. None on first open. */
+  opened?: Way
+  onOpen: (way: Way) => void
+}
+
+export type AllWaysButtonProps = {
+  /** Whether a link or photos are being read, so the tiles wait. */
+  disabled: boolean
+  onClick: VoidFunction
+}
+
+/** Reading a recipe from a link, as the link field shows it. */
+export type LinkImport = {
+  url: string
+  failure?: Failure
+  importing: boolean
+  /** Still importing after a while, as with a slow site. */
+  slow: boolean
+  inputRef: RefObject<HTMLInputElement | null>
+  /** Around why the link couldn't be read, which takes the focus on touch. */
+  alertRef: RefObject<HTMLDivElement | null>
+  onSubmit: (event: SubmitEvent<HTMLFormElement>) => void
+  onPaste: (event: ClipboardEvent<HTMLInputElement>) => void
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void
+  /** Empties the link and forgets why one couldn't be read. */
+  clear: VoidFunction
+}
+
+export type LinkWayProps = {
+  link: LinkImport
+  /** Continue without importing, keeping the link that was entered. */
+  onManual: (url: string) => void
+  /** Called when a link here goes to another page, so a modal can close. */
+  onLeave?: () => void
+  onAllWays: VoidFunction
 }
 
 export type Failure = {
@@ -62,6 +127,8 @@ export type BrowserHintLinksProps = {
 }
 
 export type LinkFailureProps = {
+  /** Its wrapper, which can take the focus. */
+  ref?: Ref<HTMLDivElement>
   failure: Failure
   way: BrowserWay
   /** Continue without importing, keeping the link that was entered. */
@@ -70,26 +137,18 @@ export type LinkFailureProps = {
   onLeave?: () => void
 }
 
-export type WriteYourselfProps = {
-  disabled: boolean
-  onWrite: VoidFunction
-}
-
 export type PhotoImportProps = {
   /** With the photos it was read from, to offer as the recipe's photo. */
   onImported: (result: ImportedRecipe, photosRead: ShrunkPhoto[]) => void
   onManual: () => void
-  /** Whether a link is being read, so photos wait. */
-  disabled?: boolean
-  /** Called as photos start and stop being read. */
-  onReading?: (reading: boolean) => void
+  onAllWays: VoidFunction
 }
 
 /** Whether text was just copied, or the browser wouldn't let it be. */
 export type CopyState = 'idle' | 'copied' | 'failed'
 
 /**
- * What the paste box shows above the text after reading it, short of the
+ * What the paste box shows under Read recipe after reading it, short of the
  * review: a problem, the ingredients without an amount, or a choice of the
  * recipes in it.
  */
@@ -98,16 +157,14 @@ export type PasteOutcome =
   | ChoiceReading
   | { kind: 'missing-amounts'; reading: RecipeReading }
 
-/** The paste box: whether it's open, what's in it, and what it read. */
+/** The paste box: what's in it, and what it read. */
 export type PasteRecipe = {
-  open: boolean
   text: string
-  /** Why the link field sent the person here, shown above an empty box. */
+  /** Why the link field sent the person here, shown under an empty box. */
   notice?: PasteNotice
   outcome?: PasteOutcome
-  /** Opens the box, empty. */
-  start: VoidFunction
-  close: VoidFunction
+  /** Empties the box, and forgets what it said. */
+  clear: VoidFunction
   /** Changes the text, reading it at once when it was pasted into the blank box. */
   setText: (text: string) => void
   /** Reads what's in the box. */
@@ -124,16 +181,16 @@ export type PasteRecipe = {
 
 export type AssistantImportProps = {
   paste: PasteRecipe
-  /** Whether a link or photos are being read, so this waits. */
-  disabled: boolean
+  /**
+   * Whether a link is still being read, as when a recipe was pasted into
+   * its field meanwhile, so the tiles wait.
+   */
+  linkReading: boolean
+  onAllWays: VoidFunction
 }
 
 export type PastePanelProps = {
   paste: PasteRecipe
-  /** Whether a link or photos are being read, so the paste waits. */
-  disabled: boolean
-  /** Closes the panel, putting the focus back on what opened it. */
-  onClose: VoidFunction
 }
 
 export type PasteProblemProps = {

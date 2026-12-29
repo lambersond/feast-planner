@@ -30,14 +30,21 @@ export function emptyRecipe(url: string): RecipeInput {
   }
 }
 
-/** What the review of a new recipe says, by where the recipe came from. */
+/**
+ * What the review of a new recipe says, by where the recipe came from. Only
+ * an answer in our prompt's format, or a recipe the assistant sent in a
+ * link, is said to be what the person's assistant wrote.
+ */
 export function draftSubtitle({
   manual,
-  fromAssistant,
-}: Pick<Draft, 'manual' | 'fromAssistant'>) {
+  readFrom,
+}: Pick<Draft, 'manual' | 'readFrom'>) {
   if (manual) return 'Fill in what you need. You can change it any time.'
-  if (fromAssistant) {
+  if (readFrom === 'assistant') {
     return 'Check what your assistant wrote and fix anything that’s off.'
+  }
+  if (readFrom === 'text') {
+    return 'Check what was read and fix anything that’s off.'
   }
   return 'Check what was imported and fix anything that’s off.'
 }
