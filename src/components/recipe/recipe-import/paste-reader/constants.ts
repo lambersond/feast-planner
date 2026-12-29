@@ -1,22 +1,15 @@
 import type { PasteWarningCode } from './types'
 
-// The lines that mark out the recipe prompt and the recipe format. The prompt
-// is made from them and the reader finds them, so both always agree. A later
-// format is "v2": what v1 means never changes, as people reuse old chats.
-
-/** The prompt's first line. It isn't a start line. */
-export const PROMPT_FIRST = 'Recipe helper for Feast Planner'
-/** The prompt's last line. */
-export const PROMPT_LAST = 'End of Feast Planner instructions'
-/** The line before the prompt's example of the format. */
-export const EXAMPLE_INTRO =
-  "Here is an example of the format. It isn't my recipe:"
-/** The line a recipe in the format starts with. */
-export const FORMAT_START = 'Feast Planner recipe v1'
-/** The line a recipe in the format ends with. */
-export const FORMAT_END = 'End of recipe'
-/** What the assistant says before the recipe, which is a chat line. */
-export const COPY_LINE = 'Copy this whole message into Feast Planner.'
+// The lines that mark out the prompts and the recipe format, shared with
+// the pantry's ideas prompt, so the reader finds what both are made from
+export {
+  COPY_LINE,
+  EXAMPLE_INTRO,
+  FORMAT_END,
+  FORMAT_START,
+  PROMPT_FIRST,
+  PROMPT_LAST,
+} from '@/constants/assistant-format'
 
 /**
  * The label a recipe the person's assistant wrote with our prompt gets, which

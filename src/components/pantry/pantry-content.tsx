@@ -155,6 +155,7 @@ export function PantryContent() {
               state={suggestions.state}
               groups={suggestions.groups}
               notes={suggestions.notes}
+              ideas={suggestions.ideas}
               household={scope === 'household'}
               headingRef={makeHeadingRef}
               onRetry={suggestions.retry}

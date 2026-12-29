@@ -27,6 +27,7 @@ function Subtitle({ children }: Readonly<{ children: string }>) {
 export function RecipeModal({
   recipe,
   imported,
+  way,
   onSaved,
   open = true,
 }: Readonly<RecipeModalProps>) {
@@ -37,11 +38,18 @@ export function RecipeModal({
   )
   const editing = useRecipeDetail(recipe)
   // Held here, as starting over shows the ways anew, and the tile opened
-  // last takes the focus then
-  const [opened, setOpened] = useState<Way>()
+  // last takes the focus then: the way it opened at, until another opens
+  const [opened, setOpened] = useState<Way | undefined>(way)
+  // The way it opens at, until starting over shows the tiles
+  const [startAt, setStartAt] = useState(way)
 
   const onClose = () => {
     closeModal('RecipeModal')
+  }
+
+  const startOver = () => {
+    setDraft(undefined)
+    setStartAt(undefined)
   }
 
   const handleSaved = (saved: RecipeDetail) => {
@@ -103,7 +111,7 @@ export function RecipeModal({
           photosRead={draft.photosRead}
           onSaved={handleSaved}
           // A recipe imported elsewhere has nothing here to start over from
-          onCancel={imported ? onClose : () => setDraft(undefined)}
+          onCancel={imported ? onClose : startOver}
           cancelLabel={imported ? 'Cancel' : 'Start over'}
           focusTitle={draft.manual}
           // Every paste needs an amount for each ingredient
@@ -123,6 +131,7 @@ export function RecipeModal({
       closeOnBackdropClick={false}
     >
       <RecipeImport
+        way={startAt}
         opened={opened}
         onOpen={setOpened}
         onImported={(result, photosRead) =>

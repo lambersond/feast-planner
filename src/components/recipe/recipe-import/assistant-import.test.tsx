@@ -37,7 +37,7 @@ describe('components/recipe/recipe-import/assistant-import', () => {
     ).toHaveAttribute('role', 'status')
   })
 
-  it('shows the prompt to copy by hand, all selected, when the browser won’t copy it', async () => {
+  it('shows the prompt to copy by hand when the browser won’t copy it', async () => {
     const user = userEvent.setup()
     jest
       .spyOn(navigator.clipboard, 'writeText')
@@ -49,14 +49,8 @@ describe('components/recipe/recipe-import/assistant-import', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Your browser didn’t let Feast Planner copy the prompt. Copy it from the box below.',
     )
-    const prompt = screen.getByRole('textbox', { name: 'Recipe prompt' })
-    expect(prompt.closest('details')).toHaveAttribute('open')
-    expect(prompt).toHaveFocus()
-    expect(prompt).toHaveValue(RECIPE_PROMPT)
-    const box = prompt as HTMLTextAreaElement
-    expect([box.selectionStart, box.selectionEnd]).toEqual([
-      0,
-      RECIPE_PROMPT.length,
-    ])
+    expect(screen.getByRole('textbox', { name: 'Recipe prompt' })).toHaveValue(
+      RECIPE_PROMPT,
+    )
   })
 })

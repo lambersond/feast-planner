@@ -29,14 +29,16 @@ function needsStatus(
  * recipe was changed elsewhere, and when the person joins or leaves a
  * household, keeping what shows if that fails. Nothing's kept of them
  * offline, so without a connection, until they've loaded, they wait for
- * one, and `status` says so. `retry` loads them again after they failed.
+ * one, and `status` says so. `retry` loads them again after they failed;
+ * `reload` loads them again quietly, as once a recipe's added.
  */
 export function useRecipeNeeds(enabled: boolean) {
   const { householdChanges } = usePlanToLoad()
   const offline = useOffline()
   const [loaded, setLoaded] = useState<LoadedNeeds>({ status: 'loading' })
-  // Counts the times they were asked for again after failing
-  const [retries, setRetries] = useState(0)
+  // Counts the times they were asked for again: after failing, or once a
+  // recipe's added
+  const [asks, setAsks] = useState(0)
   // Whether they've loaded, so loading again is quiet
   const hasLoaded = useRef(false)
 
@@ -67,12 +69,13 @@ export function useRecipeNeeds(enabled: boolean) {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [enabled, offline, householdChanges, retries])
+  }, [enabled, offline, householdChanges, asks])
 
   const retry = () => {
     setLoaded({ status: 'loading' })
-    setRetries(count => count + 1)
+    setAsks(count => count + 1)
   }
+  const reload = () => setAsks(count => count + 1)
 
   const ready = loaded.status === 'ready'
   return {
@@ -80,5 +83,6 @@ export function useRecipeNeeds(enabled: boolean) {
     needs: ready ? loaded.needs.recipes : NO_NEEDS,
     partial: ready && loaded.needs.partial,
     retry,
+    reload,
   }
 }

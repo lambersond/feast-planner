@@ -14,7 +14,8 @@ import type { RecipeImportProps, Way, WayView } from './types'
  * assistant, or write it yourself, which opens an empty recipe at once. All
  * ways goes back to the tiles, and waits while a link or photos are read. A
  * recipe or a link to a chat put into the link field opens the assistant's
- * way with it. Each way starts fresh as its tile opens it.
+ * way with it. Each way starts fresh as its tile opens it. A caller can have
+ * it open at one way rather than the tiles.
  */
 export function RecipeImport({
   onImported,
@@ -22,6 +23,7 @@ export function RecipeImport({
   onLeave,
   opened,
   onOpen,
+  way,
 }: Readonly<RecipeImportProps>) {
   // Only the first recipe read goes on to the review, so a link read after
   // a recipe pasted meanwhile can't replace it
@@ -31,7 +33,7 @@ export function RecipeImport({
     done.current = true
     onImported(...read)
   }
-  const [view, setView] = useState<WayView>('choose')
+  const [view, setView] = useState<WayView>(way ?? 'choose')
   const paste = usePasteRecipe(onRead)
   const openPaste = (opening: PasteOpening) => {
     setView('assistant')

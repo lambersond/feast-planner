@@ -1,11 +1,10 @@
 import {
   COPY_LINE,
   EXAMPLE_INTRO,
-  FORMAT_END,
-  FORMAT_START,
+  FORMAT_EXAMPLE,
   PROMPT_FIRST,
   PROMPT_LAST,
-} from './constants'
+} from '@/constants/assistant-format'
 import { UNIT_WORDS } from '@/constants/units'
 
 // The units amounts are read in, as the prompt asks for them
@@ -54,38 +53,7 @@ When you've asked about everything, reply with the line "${COPY_LINE}" and then 
 
 ${EXAMPLE_INTRO}
 
-${FORMAT_START}
-Title: Tomato Soup
-Description: A quick, creamy soup for cold nights.
-Servings: 4
-Prep time: 10 minutes
-Cook time: 25 minutes
-Total time: 35 minutes
-Labels: dinner
-
-Ingredients:
-
-For the soup:
-- 2 tbsp olive oil
-- 1 onion, chopped
-- 1 (28 oz) can crushed tomatoes
-- salt, to taste
-
-For serving:
-- 1/4 cup cream
-
-Steps:
-
-For the soup:
-1. Heat the oil in a large pot over medium heat.
-2. Add the onion and cook until soft, about 8 minutes.
-3. Add the tomatoes, cover and simmer for 15 minutes.
-4. Blend until smooth, and season with salt.
-
-For serving:
-5. Ladle into bowls and swirl in the cream.
-
-${FORMAT_END}
+${FORMAT_EXAMPLE}
 
 If I ask for changes, send the whole recipe again in this format. Put anything else you want to tell me after the "End of recipe" line.
 

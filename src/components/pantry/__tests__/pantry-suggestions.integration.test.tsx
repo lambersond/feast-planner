@@ -91,6 +91,23 @@ const NEEDS: RecipeNeeds = {
   partial: false,
 }
 
+// A recipe the person's own AI wrote in the format, using what's at home
+const FETA_RICE = `Copy this whole message into Feast Planner.
+
+Feast Planner recipe v1
+Title: Feta Rice
+Servings: 2
+
+Ingredients:
+- 1 cup rice
+- 1/2 cup feta, crumbled
+
+Steps:
+1. Cook the rice.
+2. Stir in the feta.
+
+End of recipe`
+
 // Pilaf tonight, so the next dinner with nothing planned is tomorrow's
 const PILAF_TONIGHT: PlannedMeal = {
   id: 1,
@@ -191,11 +208,13 @@ function renderPage() {
 const make = () => screen.getByRole('region', { name: 'What you can make' })
 const soon = () => screen.getByRole('region', { name: 'Use soon' })
 
-// What you can make's groups, and Use soon's things, as headed
+// What you can make's groups, and Use soon's things, as headed, without
+// the offer of new ideas under the groups
 const headings = (region: HTMLElement) =>
   within(region)
     .getAllByRole('heading', { level: 3 })
     .map(heading => heading.textContent)
+    .filter(heading => heading !== 'Want new ideas?')
 
 // A recipe's card in What you can make
 const card = (title: string) =>
@@ -552,6 +571,69 @@ describe('what the pantry page suggests', () => {
     } finally {
       globalThis.location.hash = ''
     }
+  })
+
+  it('offers new ideas under the recipes, opening Add a recipe at the AI assistant’s way, and counts a recipe pasted there once it’s saved', async () => {
+    // Once it's saved, what the API says recipes need has it too
+    let saved = false
+    globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/recipe') {
+        saved = true
+        return json({ ...body(init), id: 9, authorId: 1 }, 201)
+      }
+      if (url === '/api/pantry/recipe-needs' && saved) {
+        return json({
+          ...NEEDS,
+          recipes: [
+            { recipeId: 9, listed: true, needs: needs('Rice', 'Feta') },
+            ...NEEDS.recipes,
+          ],
+        })
+      }
+      return answer(url, init)
+    }) as never
+    const user = userEvent.setup()
+    renderPage()
+    await opened()
+    const ideas = within(make()).getByRole('region', {
+      name: 'Want new ideas?',
+    })
+    // Under the recipes, after the notes on what isn't counted
+    expect(
+      within(make())
+        .getByText('Things for serving and water aren’t counted.')
+        .compareDocumentPosition(ideas),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+    await user.click(
+      within(ideas).getByRole('button', { name: 'Paste a recipe' }),
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: 'Add a recipe' })
+    expect(
+      within(dialog).getByRole('heading', { name: 'Your AI assistant' }),
+    ).toHaveFocus()
+    await user.click(
+      within(dialog).getByRole('textbox', {
+        name: 'Paste your assistant’s answer',
+      }),
+    )
+    await user.paste(FETA_RICE)
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Review recipe' })).getByRole(
+        'button',
+        { name: 'Save recipe' },
+      ),
+    )
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(
+      await within(make()).findByRole('link', { name: 'Feta Rice' }),
+    ).toBeInTheDocument()
+    expect(card('Feta Rice')).toHaveTextContent('All 2 at home')
+    expect(needsLoads()).toBe(2)
   })
 
   it('keeps what’s pinned in sight as dictation starts', async () => {

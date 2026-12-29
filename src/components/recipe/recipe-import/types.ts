@@ -60,6 +60,8 @@ export type RecipeImportProps = {
   opened?: Way
   /** Called as a tile opens its way. */
   onOpen: (way: Way) => void
+  /** A way to show at first, rather than the tiles. */
+  way?: Exclude<Way, 'write'>
 }
 
 export type ImportWaysProps = {
@@ -144,9 +146,6 @@ export type PhotoImportProps = {
   onAllWays: VoidFunction
 }
 
-/** Whether text was just copied, or the browser wouldn't let it be. */
-export type CopyState = 'idle' | 'copied' | 'failed'
-
 /**
  * What the paste box shows under Read recipe after reading it, short of the
  * review: a problem, the ingredients without an amount, or a choice of the
@@ -209,14 +208,6 @@ export type MissingAmountsProps = {
 export type PasteChoiceProps = {
   choices: PasteChoice[]
   onChoose: (index: number) => void
-}
-
-export type CopyBoxProps = {
-  ref?: Ref<HTMLTextAreaElement>
-  /** Its id and name, unique on the page. */
-  name: string
-  label: string
-  text: string
 }
 
 export type NoteAlertProps = {
