@@ -36,6 +36,11 @@ const saved: RecipeDetail = {
 
 const button = (name: string) => screen.getByRole('button', { name })
 
+// Shows a part of the recipe, whose fields drop out of role queries while
+// another's shown
+const openTab = (name: string) =>
+  userEvent.click(screen.getByRole('tab', { name }))
+
 async function choose(step: number, item: string) {
   await userEvent.click(button(`More for step ${step}`))
   await userEvent.click(button(item))
@@ -69,6 +74,7 @@ describe('editing the order of a saved recipe’s steps', () => {
       </RecipesProvider>,
     )
     expect(screen.getByRole('dialog', { name: 'Edit recipe' })).toBeVisible()
+    await openTab('Steps')
 
     // A step put in after the first, typed straight into
     await choose(1, 'Add step below')
@@ -81,7 +87,9 @@ describe('editing the order of a saved recipe’s steps', () => {
     // The last step, dragged up between the second and the sauce's heading
     dragRow(button('Move step 5'), 5, middleOf(3) - 10)
     expect(
-      within(screen.getByRole('region', { name: 'Steps' })).getByRole('status'),
+      within(screen.getByRole('tabpanel', { name: 'Steps' })).getByRole(
+        'status',
+      ),
     ).toHaveTextContent('Step 5 moved to step 3.')
 
     await userEvent.click(button('Save recipe'))

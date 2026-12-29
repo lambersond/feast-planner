@@ -7,12 +7,14 @@ import type { RecipeDetail } from '@/schemas/types'
 
 /**
  * Saves the recipe, sending a photo picked for it first, and says why when
- * the recipe wasn't saved or its photo wasn't added. `preparing` holds off
- * saving while the photo just picked is got ready.
+ * the recipe wasn't saved or its photo wasn't added, calling `onPhotoError`
+ * then, so the photo can be shown. `preparing` holds off saving while the
+ * photo just picked is got ready.
  */
 export function useSaveRecipe(
   recipeId: number | undefined,
   onSaved: (recipe: RecipeDetail) => void,
+  onPhotoError: VoidFunction,
 ) {
   const [saveError, setSaveError] = useState<string>()
   const [picked, setPicked] = useState<PickedPhoto>()
@@ -24,6 +26,21 @@ export function useSaveRecipe(
   // Closed while it saves, with Cancel, Start over or the modal's Close, the
   // form stops: a photo still being sent doesn't save the recipe after all
   useEffect(() => () => saving.current?.abort(), [])
+
+  // Nothing's saved, and a photo that wasn't added is still there to try
+  const fail = (error: unknown) => {
+    if (error instanceof PhotoUploadError) {
+      setPhotoError(error.message)
+      onPhotoError()
+      return
+    }
+    setSaveError(
+      failureMessage(
+        error,
+        'The recipe couldn’t be saved. Check your connection.',
+      ),
+    )
+  }
 
   const save = async (recipe: RecipeData) => {
     // Not without the photo just picked, which isn't ready yet
@@ -64,17 +81,7 @@ export function useSaveRecipe(
       // Even once the form's closed, so the lists and drafts show it's saved
       onSaved(body as RecipeDetail)
     } catch (error) {
-      if (signal.aborted) return
-      // Nothing's saved, and a photo that wasn't added is still there to try
-      if (error instanceof PhotoUploadError) setPhotoError(error.message)
-      else {
-        setSaveError(
-          failureMessage(
-            error,
-            'The recipe couldn’t be saved. Check your connection.',
-          ),
-        )
-      }
+      if (!signal.aborted) fail(error)
     }
   }
 

@@ -11,7 +11,11 @@ import userEvent from '@testing-library/user-event'
 import { useSession } from 'next-auth/react'
 import { RecipeForm } from './recipe-form'
 import { RecipesProvider } from '@/components/providers/recipes-provider'
-import { NO_STEPS_ON_PAGE } from '@/constants'
+import {
+  NO_INGREDIENTS_ON_PAGE,
+  NO_STEPS_ON_PAGE,
+  RECIPE_LIMITS,
+} from '@/constants'
 import { useDataApis } from '@/hooks/use-recipes'
 import { methodsOf } from '@/utils/cooking-methods'
 import { PhotoError, RECIPE_PHOTO, shrinkPhoto } from '@/utils/shrink-photo'
@@ -126,6 +130,48 @@ function shrinkSlowly() {
   return () => act(async () => finish?.(SHRUNK))
 }
 
+// Phones and tablets match "(pointer: coarse)"; computers, as set up, don't
+const asSetUp = jest.mocked(globalThis.matchMedia).getMockImplementation()
+const screenIsTouch = () =>
+  jest.mocked(globalThis.matchMedia).mockImplementation(
+    query =>
+      ({
+        ...asSetUp?.(query),
+        matches: query === '(pointer: coarse)',
+      }) as MediaQueryList,
+  )
+
+// As a laptop folding into a tablet: "(pointer: coarse)" starts to match,
+// and what's listening is told
+function screenTurnsTouch() {
+  const listeners = new Set<VoidFunction>()
+  let touch = false
+  jest.mocked(globalThis.matchMedia).mockImplementation(
+    query =>
+      ({
+        ...asSetUp?.(query),
+        get matches() {
+          return touch && query === '(pointer: coarse)'
+        },
+        addEventListener: (_: string, listener: VoidFunction) =>
+          listeners.add(listener),
+        removeEventListener: (_: string, listener: VoidFunction) =>
+          listeners.delete(listener),
+      }) as unknown as MediaQueryList,
+  )
+  return () =>
+    act(() => {
+      touch = true
+      for (const listener of listeners) listener()
+    })
+}
+
+// Where the form starts, from where it opens
+const START = {
+  'its title': () => screen.getByRole('textbox', { name: /Title/ }),
+  'the Details tab': () => screen.getByRole('tab', { name: 'Details' }),
+}
+
 // Lets whatever the form was still doing finish
 const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 0)))
 
@@ -142,8 +188,16 @@ const blank: RecipeInput = {
   steps: [{ text: '' }],
 }
 
-const ingredientList = () => screen.getByRole('region', { name: 'Ingredients' })
-const stepList = () => screen.getByRole('region', { name: 'Steps' })
+// Shows a part of the recipe. The fields on the other tabs stay on the page,
+// hidden, so role queries don't find them, as a screen reader wouldn't
+const openTab = (name: 'Details' | 'Ingredients' | 'Steps') =>
+  userEvent.click(
+    screen.getByRole('tab', { name: label => label.startsWith(name) }),
+  )
+
+const ingredientList = () =>
+  screen.getByRole('tabpanel', { name: 'Ingredients' })
+const stepList = () => screen.getByRole('tabpanel', { name: 'Steps' })
 const field = (label: string) => screen.getByLabelText(label)
 
 // Each ingredient row's amount and ingredient, in order
@@ -171,8 +225,10 @@ const headings = (list: HTMLElement) =>
     .queryAllByRole('textbox', { name: /^Name of the section/ })
     .map(heading => (heading as HTMLInputElement).value)
 
-// Opens Add several under a list, and types or pastes the lines into it
+// Opens Add several under a list, on its tab, and types or pastes the lines
+// into it
 async function addSeveral(many: 'ingredients' | 'steps', text: string) {
+  await openTab(many === 'ingredients' ? 'Ingredients' : 'Steps')
   await userEvent.click(button(`Add several ${many}`))
   await userEvent.paste(text)
   await userEvent.click(button(`Add ${many}`))
@@ -226,8 +282,12 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = jest.fn()
 })
 
+afterEach(() => {
+  if (asSetUp) jest.mocked(globalThis.matchMedia).mockImplementation(asSetUp)
+})
+
 describe('components/recipe/recipe-form', () => {
-  it('shows the imported draft for review', () => {
+  it('shows the imported draft for review', async () => {
     render(
       <RecipeForm
         defaultValues={draft}
@@ -239,35 +299,175 @@ describe('components/recipe/recipe-form', () => {
     expect(screen.getByLabelText(/Title/)).toHaveValue('Tomato Soup')
     expect(screen.getByLabelText('Prep (min)')).toHaveValue(10)
     expect(screen.getByLabelText('Calories each')).toHaveValue(180)
-    expect(screen.getByLabelText('Amount 1')).toHaveValue('2 lbs')
-    expect(screen.getByLabelText('Ingredient 2')).toHaveValue('salt')
-    expect(headings(ingredientList())).toEqual(['To finish'])
-    expect(screen.getByLabelText('Step 2')).toHaveValue('Blend.')
     expect(screen.getByText('soup')).toBeInTheDocument()
-    expect(screen.getByText(NO_STEPS_ON_PAGE)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Soup Site' })).toHaveAttribute(
       'href',
       'https://soup.example.com/tomato',
     )
+    await openTab('Ingredients')
+    expect(screen.getByLabelText('Amount 1')).toHaveValue('2 lbs')
+    expect(screen.getByLabelText('Ingredient 2')).toHaveValue('salt')
+    expect(headings(ingredientList())).toEqual(['To finish'])
+    await openTab('Steps')
+    expect(screen.getByLabelText('Step 2')).toHaveValue('Blend.')
+    expect(screen.getByText(NO_STEPS_ON_PAGE)).toBeInTheDocument()
   })
 
-  it('opens at its top, with its warnings, however far down the modal was scrolled', () => {
-    render(
-      <RecipeForm
-        defaultValues={draft}
-        warnings={[{ part: 'steps', text: 'Check the steps.' }]}
-        onSaved={jest.fn()}
-      />,
-    )
+  it.each([
+    ['a new recipe', 'a computer', 'its title', true, false],
+    ['a new recipe', 'a phone', 'the Details tab', true, true],
+    [
+      'a recipe to review or edit',
+      'a computer',
+      'the Details tab',
+      false,
+      false,
+    ],
+    ['a recipe to review or edit', 'a phone', 'the Details tab', false, true],
+  ] as const)(
+    'starts %s on %s at %s',
+    async (_, __, start, focusTitle, touch) => {
+      if (touch) screenIsTouch()
+      render(
+        <RecipeForm
+          defaultValues={draft}
+          focusTitle={focusTitle}
+          onSaved={jest.fn()}
+        />,
+      )
 
-    const details = screen.getByRole('group', { name: 'Recipe details' })
-    expect(details).toHaveFocus()
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
-      block: 'start',
+      // react-hook-form focuses a field a moment later
+      await waitFor(() => expect(START[start]()).toHaveFocus())
+    },
+  )
+
+  it('starts only once, though the screen turns to touch after', async () => {
+    const turnTouch = screenTurnsTouch()
+    render(<RecipeForm defaultValues={blank} focusTitle onSaved={jest.fn()} />)
+    await waitFor(() => expect(START['its title']()).toHaveFocus())
+
+    await userEvent.type(field('Description'), 'Smooth')
+    await turnTouch()
+    await settle()
+
+    expect(field('Description')).toHaveFocus()
+  })
+
+  describe('its tabs', () => {
+    it('shows each note on the tab it’s about, read first from the tab', async () => {
+      render(
+        <RecipeForm
+          defaultValues={draft}
+          warnings={[
+            { part: 'details', text: 'Read by AI.' },
+            { part: 'ingredients', text: NO_INGREDIENTS_ON_PAGE },
+          ]}
+          onSaved={jest.fn()}
+        />,
+      )
+      const details = screen.getByRole('tabpanel', { name: 'Details' })
+
+      expect(within(details).getByText('Read by AI.')).toBeInTheDocument()
+      expect(screen.getByText(NO_INGREDIENTS_ON_PAGE)).not.toBeVisible()
+      // Not read out again each time its tab's shown: Tab moves from the
+      // tab to the panel, which starts with them
+      expect(within(details).queryByRole('status')).not.toBeInTheDocument()
+      await userEvent.tab()
+      expect(details).toHaveFocus()
+
+      await openTab('Ingredients')
+      expect(
+        within(ingredientList()).getByText(NO_INGREDIENTS_ON_PAGE),
+      ).toBeVisible()
     })
-    expect(
-      jest.mocked(Element.prototype.scrollIntoView).mock.contexts,
-    ).toContain(details)
+
+    it('marks a tab with a note until it’s opened, saying which under the tabs', async () => {
+      render(
+        <RecipeForm
+          defaultValues={draft}
+          warnings={[{ part: 'steps', text: NO_STEPS_ON_PAGE }]}
+          onSaved={jest.fn()}
+        />,
+      )
+      const line = 'Check the Steps tab.'
+
+      // Not by the dot alone: the line says it, and describes every tab
+      const steps = screen.getByRole('tab', { name: /^Steps ?, check this$/ })
+      expect(screen.getByText(line)).toBeInTheDocument()
+      expect(steps).toHaveAccessibleDescription(line)
+      expect(
+        screen.getByRole('tab', { name: 'Details' }),
+      ).toHaveAccessibleDescription(line)
+
+      await userEvent.click(steps)
+
+      expect(screen.queryByText(line)).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('tab', { name: 'Steps' }),
+      ).not.toHaveAccessibleDescription()
+      // Only the dot goes: the note stays on its tab
+      await openTab('Details')
+      await openTab('Steps')
+      expect(within(stepList()).getByText(NO_STEPS_ON_PAGE)).toBeVisible()
+    })
+
+    it('opens each tab at its top, as they scroll in one place', async () => {
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      const scrolls = screen.getByRole('tabpanel', { name: 'Details' })
+        .parentElement as HTMLElement
+      // As if scrolled down, which jsdom doesn't do
+      Object.defineProperty(scrolls, 'scrollTop', {
+        value: 300,
+        writable: true,
+      })
+
+      // From the Details tab it starts at
+      await userEvent.keyboard('{ArrowRight}')
+
+      expect(screen.getByRole('tab', { name: 'Ingredients' })).toHaveFocus()
+      expect(ingredientList()).toBeVisible()
+      expect(scrolls.scrollTop).toBe(0)
+    })
+
+    it('opens the tab with the first mistake on Save, at that field, marking each tab till it’s fixed', async () => {
+      const fetchMock = mockFetch(201, saved)
+      render(
+        <RecipeForm
+          defaultValues={{
+            ...draft,
+            steps: [{ text: 'x'.repeat(RECIPE_LIMITS.step + 1) }],
+          }}
+          onSaved={jest.fn()}
+        />,
+      )
+      // Added after the steps' fields, so react-hook-form's own focus, in
+      // the order fields came, would go to the step, though it's after it
+      await openTab('Ingredients')
+      await userEvent.click(button('Add ingredient'))
+      await userEvent.type(field('Amount 3'), '1 pinch')
+      await openTab('Details')
+
+      await userEvent.click(button('Save recipe'))
+      // react-hook-form tries again a moment later
+      await settle()
+
+      expect(screen.getByRole('tab', { name: /^Ingredients/ })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
+      expect(field('Ingredient 3')).toHaveFocus()
+      expect(fetchMock).not.toHaveBeenCalled()
+      // Each tab with a mistake is marked, opened or not, until it's fixed
+      expect(
+        screen.getByText('Check the Ingredients and Steps tabs.'),
+      ).toBeInTheDocument()
+
+      await userEvent.type(field('Ingredient 3'), 'salt')
+
+      expect(
+        await screen.findByText('Check the Steps tab.'),
+      ).toBeInTheDocument()
+    })
   })
 
   it('saves a new recipe with the edits made', async () => {
@@ -277,10 +477,13 @@ describe('components/recipe/recipe-form', () => {
 
     await userEvent.clear(screen.getByLabelText(/Title/))
     await userEvent.type(screen.getByLabelText(/Title/), 'Roasted Tomato Soup')
+    await openTab('Ingredients')
     await userEvent.click(button('More for ingredient 1'))
     await userEvent.click(button('Remove ingredient'))
+    await openTab('Steps')
     await userEvent.click(screen.getByRole('button', { name: 'Add step' }))
     await userEvent.type(screen.getByLabelText('Step 3'), 'Serve hot.')
+    await openTab('Details')
     await userEvent.clear(screen.getByLabelText('Calories each'))
     await userEvent.type(screen.getByLabelText('Calories each'), '210')
     await userEvent.click(screen.getByRole('button', { name: 'Save recipe' }))
@@ -443,6 +646,7 @@ describe('components/recipe/recipe-form', () => {
     render(
       <RecipeForm defaultValues={{ ...draft, steps }} onSaved={jest.fn()} />,
     )
+    await openTab('Steps')
     await userEvent.click(button('More for step 2'))
     await userEvent.click(button('Start a section here'))
     await userEvent.click(button('Save recipe'))
@@ -604,7 +808,9 @@ describe('components/recipe/recipe-form', () => {
       const fetchMock = mockFetch(201, saved)
       render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
 
+      await openTab('Ingredients')
       await userEvent.click(button('Add ingredient'))
+      await openTab('Steps')
       await userEvent.click(button('Add step'))
       await userEvent.type(field('Step 3'), ' '.repeat(3))
       await userEvent.click(button('Save recipe'))
@@ -622,10 +828,12 @@ describe('components/recipe/recipe-form', () => {
         <RecipeForm defaultValues={draft} recipeId={9} onSaved={jest.fn()} />,
       )
 
+      await openTab('Ingredients')
       await userEvent.clear(field('Amount 1'))
       await userEvent.clear(field('Ingredient 1'))
-      await userEvent.clear(field('Step 1'))
       await userEvent.click(button('Add ingredient'))
+      await openTab('Steps')
+      await userEvent.clear(field('Step 1'))
       await userEvent.click(button('Save recipe'))
 
       await waitFor(() => expect(fetchMock).toHaveBeenCalled())
@@ -672,6 +880,7 @@ describe('components/recipe/recipe-form', () => {
     it('adds an ingredient after the one Enter is pressed in, in its section', async () => {
       const fetchMock = mockFetch(201, saved)
       render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
 
       await userEvent.type(field('Ingredient 2'), '{Enter}')
 
@@ -704,6 +913,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('moves on to the next ingredient when it’s already empty', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
 
       await userEvent.type(field('Ingredient 1'), 'flour{Enter}')
       expect(field('Amount 2')).toHaveFocus()
@@ -720,6 +930,7 @@ describe('components/recipe/recipe-form', () => {
     it('goes from an amount to its ingredient on Enter', async () => {
       const fetchMock = mockFetch(201, saved)
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
 
       await userEvent.type(field('Amount 1'), '2 cups{Enter}')
 
@@ -731,6 +942,7 @@ describe('components/recipe/recipe-form', () => {
     it('adds a step after the one Enter is pressed in', async () => {
       const fetchMock = mockFetch(201, saved)
       render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      await openTab('Steps')
 
       await userEvent.type(field('Step 1'), '{Enter}')
 
@@ -741,6 +953,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('makes a new line in a step on Shift+Enter', async () => {
       render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      await openTab('Steps')
 
       await userEvent.type(field('Step 1'), '{Shift>}{Enter}{/Shift}Slowly.')
 
@@ -748,10 +961,15 @@ describe('components/recipe/recipe-form', () => {
       expect(field('Step 1')).toHaveFocus()
     })
 
-    it.each(['Amount 1', 'Ingredient 1', 'Step 1'])(
+    it.each([
+      ['Amount 1', 'Ingredients'],
+      ['Ingredient 1', 'Ingredients'],
+      ['Step 1', 'Steps'],
+    ] as const)(
       'leaves Enter in %s to an input method confirming a word',
-      async label => {
+      async (label, tab) => {
         render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+        await openTab(tab)
         await userEvent.click(field(label))
 
         // Safari ends the composition first, so only keyCode 229 shows it
@@ -759,9 +977,11 @@ describe('components/recipe/recipe-form', () => {
         fireEvent.keyDown(field(label), { key: 'Enter', isComposing: true })
         await settle()
 
-        expect(ingredientRows()).toEqual([['', '']])
-        expect(stepRows()).toEqual([''])
         expect(field(label)).toHaveFocus()
+        await openTab('Ingredients')
+        expect(ingredientRows()).toEqual([['', '']])
+        await openTab('Steps')
+        expect(stepRows()).toEqual([''])
       },
     )
 
@@ -783,6 +1003,7 @@ describe('components/recipe/recipe-form', () => {
     it('adds ingredients one a line, in place of the empty row', async () => {
       const fetchMock = mockFetch(201, saved)
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
 
       await userEvent.click(button('Add several ingredients'))
       expect(
@@ -823,6 +1044,7 @@ describe('components/recipe/recipe-form', () => {
     it('adds them after the rows filled in, in the last one’s section', async () => {
       const fetchMock = mockFetch(201, saved)
       render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
       await userEvent.click(button('Add ingredient'))
       await userEvent.click(button('Add ingredient'))
 
@@ -847,6 +1069,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('adds them to a section just added, in place of its empty row', async () => {
       render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
       await userEvent.click(button('Add section to ingredients'))
       await userEvent.keyboard('To serve')
 
@@ -984,6 +1207,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('closes without adding anything on Cancel or Escape', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Steps')
       const openPanel = () => userEvent.click(button('Add several steps'))
 
       await openPanel()
@@ -1006,6 +1230,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('says what each add did, even when it’s the same again', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
       const status = within(ingredientList()).getByRole('status')
 
       await addSeveral('ingredients', '1 egg\n2 cups flour')
@@ -1023,8 +1248,11 @@ describe('components/recipe/recipe-form', () => {
       const fetchMock = mockFetch(201, saved)
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
 
+      await openTab('Steps')
       await userEvent.click(button('Add several steps'))
       await userEvent.paste('1. Heat the oven.\n2. Bake.')
+      // Still there with its tab hidden, as each tab's kept as it was
+      await openTab('Ingredients')
       await userEvent.click(button('Add several ingredients'))
       await userEvent.paste('2 cups flour')
       await userEvent.click(button('Save recipe'))
@@ -1034,6 +1262,7 @@ describe('components/recipe/recipe-form', () => {
         ingredients: [{ quantity: '2 cups', name: 'flour' }],
         steps: [{ text: 'Heat the oven.' }, { text: 'Bake.' }],
       })
+      await openTab('Steps')
       expect(
         screen.queryByRole('textbox', { name: 'One step per line' }),
       ).not.toBeInTheDocument()
@@ -1049,9 +1278,8 @@ describe('components/recipe/recipe-form', () => {
         />,
       )
 
+      await openTab('Ingredients')
       await userEvent.click(button('Add several ingredients'))
-      await userEvent.click(button('Add several steps'))
-
       expect(
         within(ingredientList()).getByRole('button', {
           name: 'Add ingredients',
@@ -1062,6 +1290,8 @@ describe('components/recipe/recipe-form', () => {
           name: 'Cancel adding ingredients',
         }),
       ).toHaveTextContent(/^Cancel$/)
+      await openTab('Steps')
+      await userEvent.click(button('Add several steps'))
       expect(
         within(stepList()).getByRole('button', { name: 'Add steps' }),
       ).toBeInTheDocument()
@@ -1074,6 +1304,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('waits for something to add', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
 
       await userEvent.click(button('Add several ingredients'))
       await userEvent.paste('  \n ')
@@ -1085,6 +1316,7 @@ describe('components/recipe/recipe-form', () => {
   describe('pasting several lines into a row', () => {
     it('fills an empty row with the first, and adds the rest after it', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
 
       await pasteInto('Ingredient 1', '1 cup stock\n2 cloves garlic, crushed')
 
@@ -1103,6 +1335,7 @@ describe('components/recipe/recipe-form', () => {
       render(
         <RecipeForm defaultValues={draft} recipeId={9} onSaved={jest.fn()} />,
       )
+      await openTab('Ingredients')
 
       await pasteInto('Ingredient 1', '1 cup stock\n2 cloves garlic, crushed')
 
@@ -1127,6 +1360,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('keeps the row’s ingredient when pasting into its amount, in its section', async () => {
       render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
 
       await pasteInto('Amount 2', 'Flaky salt\nTo serve:\n1 lemon')
 
@@ -1142,6 +1376,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('keeps an amount typed when the list is pasted into its ingredient', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
 
       await userEvent.type(field('Amount 1'), '2 cups')
       await pasteInto('Ingredient 1', 'flour\nsugar')
@@ -1163,6 +1398,7 @@ describe('components/recipe/recipe-form', () => {
           onSaved={jest.fn()}
         />,
       )
+      await openTab('Ingredients')
 
       await userEvent.tripleClick(field('Ingredient 1'))
       await userEvent.paste('1 cup stock\n2 cloves garlic')
@@ -1175,6 +1411,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('pastes one line as usual', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Ingredients')
 
       await pasteInto('Ingredient 1', '1 tsp cumin\n')
 
@@ -1184,6 +1421,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('fills an empty step with the first, and adds the rest after it', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Steps')
 
       await pasteInto('Step 1', '1. Chop the onion.\n2. Fry it.')
 
@@ -1196,6 +1434,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('keeps the step pasted into, and adds the list after it', async () => {
       render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      await openTab('Steps')
 
       await pasteInto('Step 2', '1. Chop the onion.\n2. Fry it.')
 
@@ -1213,6 +1452,7 @@ describe('components/recipe/recipe-form', () => {
 
     it('makes a heading pasted into a step the section of the steps after it', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Steps')
 
       await pasteInto(
         'Step 1',
@@ -1235,6 +1475,7 @@ describe('components/recipe/recipe-form', () => {
       render(
         <RecipeForm defaultValues={{ ...draft, steps }} onSaved={jest.fn()} />,
       )
+      await openTab('Steps')
 
       await pasteInto('Step 1', '\nFor the sauce:\nMelt the butter.')
       expect(headings(stepList())).toEqual([
@@ -1269,6 +1510,7 @@ describe('components/recipe/recipe-form', () => {
           onSaved={jest.fn()}
         />,
       )
+      await openTab('Steps')
 
       await pasteInto('Step 1', ' Then flour it.\nline the tin with paper')
 
@@ -1296,6 +1538,7 @@ describe('components/recipe/recipe-form', () => {
           onSaved={jest.fn()}
         />,
       )
+      await openTab('Ingredients')
       await userEvent.click(button('Save recipe'))
       expect(field('Ingredient 2')).toHaveAttribute('aria-invalid', 'true')
 
@@ -1329,6 +1572,7 @@ describe('components/recipe/recipe-form', () => {
           onSaved={jest.fn()}
         />,
       )
+      await openTab('Ingredients')
       await userEvent.click(button('Save recipe'))
       expect(
         await screen.findByText('Enter the ingredient'),
@@ -1350,26 +1594,31 @@ describe('components/recipe/recipe-form', () => {
     it.each([
       ['reviewing an import', undefined],
       ['editing a saved recipe', 9],
-    ])('offers it only for a step that reads as several, %s', (_, recipeId) => {
-      render(
-        <RecipeForm
-          defaultValues={{
-            ...draft,
-            steps: [{ text: 'Roast the tomatoes.' }, { text: ONE_PARAGRAPH }],
-          }}
-          recipeId={recipeId}
-          onSaved={jest.fn()}
-        />,
-      )
+    ])(
+      'offers it only for a step that reads as several, %s',
+      async (_, recipeId) => {
+        render(
+          <RecipeForm
+            defaultValues={{
+              ...draft,
+              steps: [{ text: 'Roast the tomatoes.' }, { text: ONE_PARAGRAPH }],
+            }}
+            recipeId={recipeId}
+            onSaved={jest.fn()}
+          />,
+        )
+        await openTab('Steps')
 
-      expect(splitButton(1)).not.toBeInTheDocument()
-      expect(splitButton(2)).toHaveTextContent('Split into steps')
-      // Tall enough to tap, as the form's own buttons are
-      expect(splitButton(2)).toHaveClass('min-h-11')
-    })
+        expect(splitButton(1)).not.toBeInTheDocument()
+        expect(splitButton(2)).toHaveTextContent('Split into steps')
+        // Tall enough to tap, as the form's own buttons are
+        expect(splitButton(2)).toHaveClass('min-h-11')
+      },
+    )
 
     it('offers it once a step reads as several, as when one is pasted', async () => {
       render(<RecipeForm defaultValues={blank} onSaved={jest.fn()} />)
+      await openTab('Steps')
       expect(splitButton(1)).not.toBeInTheDocument()
 
       await pasteInto('Step 1', ONE_PARAGRAPH)
@@ -1393,6 +1642,7 @@ describe('components/recipe/recipe-form', () => {
           onSaved={jest.fn()}
         />,
       )
+      await openTab('Steps')
 
       await userEvent.click(splitButton(2) as HTMLElement)
 
@@ -1427,6 +1677,7 @@ describe('components/recipe/recipe-form', () => {
       render(
         <RecipeForm defaultValues={{ ...draft, steps }} onSaved={jest.fn()} />,
       )
+      await openTab('Steps')
 
       await userEvent.click(splitButton(99) as HTMLElement)
 
@@ -1445,6 +1696,7 @@ describe('components/recipe/recipe-form', () => {
       render(
         <RecipeForm defaultValues={{ ...draft, steps }} onSaved={jest.fn()} />,
       )
+      await openTab('Steps')
 
       await userEvent.click(splitButton(98) as HTMLElement)
 
@@ -1705,6 +1957,28 @@ describe('components/recipe/recipe-form', () => {
       expect(fetchMock.mock.calls[1][0]).toBe('/api/recipe/photo')
     })
 
+    it('shows the photo when it isn’t added, whichever tab was shown', async () => {
+      mockFetch(429, {
+        error: 'PHOTO_LIMIT',
+        message: 'You can add up to 20 photos a day. Try again tomorrow.',
+      })
+      render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
+      await pickPhoto()
+      await openTab('Steps')
+
+      await userEvent.click(button('Save recipe'))
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute(
+          'aria-selected',
+          'true',
+        ),
+      )
+      expect(within(photoGroup()).getByRole('alert')).toHaveTextContent(
+        'You can add up to 20 photos a day. Try again tomorrow.',
+      )
+    })
+
     it('drops why the photo wasn’t added once it’s sent, when the recipe then fails', async () => {
       mockFetches(
         [
@@ -1865,10 +2139,8 @@ describe('components/recipe/recipe-form', () => {
     it('keeps focus on the photo once one is taken where a tap focuses no button', async () => {
       render(<RecipeForm defaultValues={draft} onSaved={jest.fn()} />)
 
-      // As Safari leaves it: on the form, where it starts
-      expect(
-        screen.getByRole('group', { name: 'Recipe details' }),
-      ).toHaveFocus()
+      // As Safari leaves it: where the form starts, on the Details tab
+      expect(screen.getByRole('tab', { name: 'Details' })).toHaveFocus()
       changePhoto('Take a photo for the recipe')
 
       await waitFor(() => expect(button('Change photo')).toHaveFocus())

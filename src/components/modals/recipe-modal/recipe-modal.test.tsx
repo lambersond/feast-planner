@@ -54,6 +54,11 @@ const renderModal = () =>
 const writeOne = () =>
   userEvent.click(screen.getByRole('button', { name: 'Write a recipe' }))
 
+// Shows a part of the recipe, whose fields drop out of role queries while
+// another's shown
+const openTab = (name: string) =>
+  userEvent.click(screen.getByRole('tab', { name }))
+
 const offered = () =>
   screen.queryByRole('list', { name: 'Use one of the photos you read' })
 
@@ -144,21 +149,6 @@ describe('components/modals/recipe-modal', () => {
     await userEvent.click(screen.getByTestId('modal__backdrop'))
 
     expect(closeModal).not.toHaveBeenCalled()
-  })
-
-  it('brings a field it focuses into view above the Save bar, not under it', () => {
-    render(
-      <RecipesProvider>
-        <RecipeModal imported={{ recipe, warnings: [], found: true }} />
-      </RecipesProvider>,
-    )
-
-    // What scrolls leaves room at its bottom for the bar that stays there
-    expect(
-      screen
-        .getByRole('button', { name: 'Save recipe' })
-        .closest('.overflow-y-auto'),
-    ).toHaveClass('scroll-pb-24')
   })
 
   it('reviews a recipe from the person’s assistant as theirs, ready to be made public', () => {
@@ -281,6 +271,7 @@ describe('components/modals/recipe-modal', () => {
     it('closes Add several on Escape, keeping the recipe open', async () => {
       renderModal()
       await writeOne()
+      await openTab('Steps')
       await userEvent.click(
         screen.getByRole('button', { name: 'Add several steps' }),
       )

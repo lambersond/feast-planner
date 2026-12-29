@@ -431,7 +431,7 @@ export async function importRecipe(
 
     if (method === undefined) {
       warnings.push(
-        "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
+        'We couldn’t find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps in their tabs.',
       )
     } else {
       if (recipe.ingredients.length === 0) warnings.push(NO_INGREDIENTS_ON_PAGE)

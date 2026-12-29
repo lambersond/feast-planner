@@ -83,7 +83,7 @@ const TEXT_WARNING =
   'Read from the page’s text, so check the ingredients and steps.'
 
 const NOT_FOUND_WARNING =
-  "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below."
+  'We couldn’t find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps in their tabs.'
 
 // A recipe in a page's text, with no recipe markup: its steps are numbered
 // on screen only by the list they're in
@@ -503,7 +503,7 @@ describe('server/recipe-import/import-recipe', () => {
       expect(result.ok && result.warnings).toEqual([
         `This pin links to soup.example.com, but that page couldn’t be read. ${failure.message}`,
         'Open the recipe’s own page and save it from there, with the Feast Planner extension or the Save to Feast Planner bookmark.',
-        "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
+        NOT_FOUND_WARNING,
       ])
     },
   )
@@ -520,7 +520,7 @@ describe('server/recipe-import/import-recipe', () => {
 
     expect(result.ok && result.warnings).toEqual([
       'This pin links to soup.example.com, but that page couldn’t be read. That page wasn’t found on soup.example.com (HTTP 404).',
-      "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
+      NOT_FOUND_WARNING,
     ])
   })
 
@@ -539,9 +539,7 @@ describe('server/recipe-import/import-recipe', () => {
         ingredients: [],
         steps: [],
       },
-      warnings: [
-        "We couldn't find recipe details on this page, so only the title and photo were filled in. Add the ingredients and steps below.",
-      ],
+      warnings: [NOT_FOUND_WARNING],
     })
   })
 
