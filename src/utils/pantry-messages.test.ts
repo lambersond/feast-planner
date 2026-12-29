@@ -1,6 +1,7 @@
 import {
   addedMessage,
   datesLine,
+  expiredPhrase,
   removedMessage,
   usesPhrase,
 } from './pantry-messages'
@@ -99,5 +100,15 @@ describe('utils/pantry-messages', () => {
     [{}, ''],
   ])('says the dates of %j as "%s"', (item, said) => {
     expect(datesLine(item, '2026-12-26')).toBe(said)
+  })
+
+  // Today is Saturday, December 26, 2026. In the middle of a sentence, as
+  // "Spinach expired yesterday"
+  it.each([
+    ['2026-12-25', 'expired yesterday'],
+    ['2026-12-24', 'expired on Dec 24'],
+    ['2025-12-24', 'expired on Dec 24, 2025'],
+  ])('says something that expired on %s %p', (day, said) => {
+    expect(expiredPhrase(day, '2026-12-26')).toBe(said)
   })
 })

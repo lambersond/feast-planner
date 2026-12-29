@@ -1,8 +1,10 @@
 /** @jest-environment node */
 import { mockDeep, mockReset } from 'jest-mock-extended'
+import { findRecipesToMatch } from './pantry-repository'
 import {
   addItems,
   getPantry,
+  getRecipeNeeds,
   removeItem,
   setAlways,
   setDates,
@@ -16,6 +18,12 @@ import type { PrismaClient } from '@prisma/client'
 jest.mock('@/lib/prisma', () => ({
   __esModule: true,
   default: mockDeep<PrismaClient>(),
+}))
+// The library's two bounded reads, and where they stop, are tested with
+// the repository
+jest.mock('./pantry-repository', () => ({
+  ...jest.requireActual('./pantry-repository'),
+  findRecipesToMatch: jest.fn(),
 }))
 
 const prisma = prismaClient as unknown as ReturnType<
@@ -166,6 +174,13 @@ beforeEach(() => {
   }) as never)
   prisma.pantryItem.updateMany.mockResolvedValue({ count: 1 })
   prisma.plannedMeal.findMany.mockResolvedValue([])
+})
+
+// A recipe's line, as the database gives it
+const line = (recipeId: number, quantity: string, name: string) => ({
+  recipeId,
+  quantity,
+  name,
 })
 
 describe('server/pantry/pantry-service', () => {
@@ -724,6 +739,61 @@ describe('server/pantry/pantry-service', () => {
         }),
         expect.not.objectContaining({ usedIn: expect.anything() }),
       ])
+    })
+  })
+
+  describe('getRecipeNeeds', () => {
+    const recipesRead = jest.mocked(findRecipesToMatch)
+
+    beforeEach(() => {
+      recipesRead.mockResolvedValue({ ids: [], lines: [], partial: false })
+    })
+
+    it.each([
+      ['every member of their household', { householdId: HOUSEHOLD }, [7, 8]],
+      // Prisma finds no membership for someone in no household
+      ['theirs alone, in no household', undefined, [USER]],
+    ])('reads the recipes %s saved', async (_case, membership, userIds) => {
+      prisma.householdMember.findUnique.mockResolvedValue(membership as never)
+      prisma.household.findUnique.mockResolvedValue({
+        name: 'Home',
+        members: [
+          { userId: USER, user: { name: 'Sam Rivera', email: '' } },
+          { userId: 8, user: { name: 'Jo Rivera', email: '' } },
+        ],
+      } as never)
+
+      await getRecipeNeeds(USER)
+
+      expect(recipesRead).toHaveBeenCalledWith(userIds)
+    })
+
+    it('gives each recipe, newest first, with whether it lists ingredients and what it needs', async () => {
+      recipesRead.mockResolvedValue({
+        ids: [3, 2, 1],
+        lines: [
+          line(3, '2 cups', 'basmati rice'),
+          line(3, '3 cups', 'water'),
+          line(2, '1 cup', 'water'),
+        ],
+        partial: true,
+      })
+
+      await expect(getRecipeNeeds(USER)).resolves.toEqual({
+        recipes: [
+          {
+            recipeId: 3,
+            listed: true,
+            needs: [
+              { match: 'basmati rice', name: 'Basmati rice', canAdd: true },
+            ],
+          },
+          // Only water, which is never bought, so nothing's counted
+          { recipeId: 2, listed: true, needs: [] },
+          { recipeId: 1, listed: false, needs: [] },
+        ],
+        partial: true,
+      })
     })
   })
 })

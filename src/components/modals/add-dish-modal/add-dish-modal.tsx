@@ -2,7 +2,9 @@ import { useId, useState } from 'react'
 import { CookingPot, Plus, Shuffle } from 'lucide-react'
 import { plannedFor } from '../utils'
 import { DishRow } from './dish-row'
+import { PantryPicks } from './pantry-picks'
 import { useAddDish } from './use-add-dish'
+import { usePantryPicks } from './use-pantry-picks'
 import { usePickDish } from './use-pick-dish'
 import { findDishes, mealWith, noDishesNote } from './utils'
 import {
@@ -18,14 +20,15 @@ import { useUpcomingMeals } from '@/hooks/use-planned-meals'
 import { useRecipes, useRecipesStatus } from '@/hooks/use-recipes'
 import { useVariety } from '@/hooks/use-variety'
 import { mealWhen } from '@/utils/meal-schedule'
-import type { AddDishProps } from './types'
+import type { AddDishProps, DishRowProps } from './types'
 import type { RecipeSummary } from '@/schemas/types'
 
 /**
  * Another recipe to have with a planned meal, such as a side with dinner,
  * on the plan the meal is on: one of the recipes the person can plan with,
  * their household's too, found by name or tag, or one picked for them that
- * they haven't had lately.
+ * they haven't had lately. For a meal with nothing planned yet, it offers
+ * the few that use most of what's in the pantry first.
  */
 export function AddDishModal({
   open = true,
@@ -57,12 +60,21 @@ export function AddDishModal({
   const found = findDishes(recipes, inMeal, words)
   const { shownPick, pickOne } = usePickDish(found, inMeal)
   const { adding, error, add } = useAddDish({ date, slot }, onClose)
+  const pantryPicks = usePantryPicks(
+    planned.length === 0 && recipes.length > 0,
+    words,
+  )
+  // Your recipes is set apart from what's offered above it
+  const apart = shownPick !== undefined || pantryPicks.status !== 'hidden'
 
-  const row = (recipe: RecipeSummary, picked = false) => (
+  const row = (
+    recipe: RecipeSummary,
+    shown: Pick<DishRowProps, 'picked' | 'pantryNote'> = {},
+  ) => (
     <DishRow
       key={recipe.id}
       recipe={recipe}
-      picked={picked}
+      {...shown}
       note={repeatNote(recipe.id)}
       adding={adding === recipe.id}
       disabled={adding !== undefined}
@@ -145,14 +157,18 @@ export function AddDishModal({
               <h3 className='text-sm font-semibold text-text-secondary'>
                 Picked for you
               </h3>
-              <ul>{row(shownPick, true)}</ul>
+              <ul>{row(shownPick, { picked: true })}</ul>
             </section>
           )}
 
+          <PantryPicks
+            state={pantryPicks}
+            row={(recipe, pantryNote) => row(recipe, { pantryNote })}
+          />
+
           {found.length > 0 ? (
             <div className='flex flex-col gap-2'>
-              {/* Set apart from the one picked */}
-              {shownPick && (
+              {apart && (
                 <h3 className='text-sm font-semibold text-text-secondary'>
                   Your recipes
                 </h3>

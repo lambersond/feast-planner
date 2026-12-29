@@ -81,6 +81,8 @@ describe('service-worker/utils', () => {
     ['a meal on the plan', '/api/meal-plan/12', false],
     ['a list’s items', '/api/shopping-list/items', false],
     ['a change to the pantry', '/api/pantry/items', false],
+    // Counted against the pantry only while online
+    ['what the recipes need', '/api/pantry/recipe-needs', false],
     ['an import', '/api/recipe/import', false],
     ['the notifications', '/api/household/notices', false],
     ['who the person is', '/api/user/me', false],

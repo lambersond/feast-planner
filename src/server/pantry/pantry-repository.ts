@@ -2,10 +2,12 @@ import 'server-only'
 import { PANTRY_LOCKS } from '../constants'
 import { ownedBy, ownerOf } from '../household/plan-scope'
 import { MAIN_FIRST, NOT_COOKED } from '../meal-plan/meal-plan-repository'
+import { savedByAny } from '../recipe/recipe-access'
+import { LINES_READ, RECIPES_READ } from './constants'
 import prisma from '@/lib/prisma'
 import type { PlanScope } from '../household/types'
 import type { Db } from '../types'
-import type { NewPantryRows } from './types'
+import type { NewPantryRows, RecipesToMatch } from './types'
 import type { Prisma } from '@prisma/client'
 
 // Changing a pantry takes its lock, in turn, so adds sent at once can't
@@ -223,4 +225,43 @@ export function findMealsHad(
     take: MAX_MEALS_HAD,
     select: mealHadFields,
   })
+}
+
+/**
+ * The recipes in some people's library to count against a pantry, by id,
+ * the newest first, as ids only grow, with all their ingredient lines, in
+ * two reads, each bounded: the newest recipes, then their lines, the newest
+ * recipe's first and each recipe's in order. Past either bound, the oldest
+ * are left out, and `partial` says so: past the lines', the oldest recipe
+ * read may have had only some of its lines read, so the recipes from it on
+ * are left out, and only whole recipes are given.
+ */
+export async function findRecipesToMatch(
+  userIds: number[],
+): Promise<RecipesToMatch> {
+  // One more than is kept, to tell when some were left out
+  const recipes = await prisma.recipe.findMany({
+    where: savedByAny(userIds),
+    orderBy: { id: 'desc' },
+    take: RECIPES_READ + 1,
+    select: { id: true },
+  })
+  const ids = recipes.slice(0, RECIPES_READ).map(({ id }) => id)
+  if (ids.length === 0) return { ids, lines: [], partial: false }
+
+  const lines = await prisma.ingredient.findMany({
+    where: { recipeId: { in: ids } },
+    orderBy: [{ recipeId: 'desc' }, { position: 'asc' }],
+    take: LINES_READ + 1,
+    select: { recipeId: true, quantity: true, name: true, section: true },
+  })
+  const cut = lines.length > LINES_READ ? lines.at(-1)?.recipeId : undefined
+  if (cut === undefined) {
+    return { ids, lines, partial: recipes.length > RECIPES_READ }
+  }
+  return {
+    ids: ids.filter(id => id > cut),
+    lines: lines.filter(({ recipeId }) => recipeId > cut),
+    partial: true,
+  }
 }

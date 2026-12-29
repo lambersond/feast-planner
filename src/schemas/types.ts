@@ -384,6 +384,26 @@ export type PantryAdded = PantryState & {
   already: string[]
 }
 
+/** Something a recipe needs, named as the shopping list would. */
+export type RecipeNeed = {
+  /** What it pairs by with the pantry's things, as list rows' `match` does. */
+  match: string
+  name: string
+  /** Whether Have it can add `name` so the pantry pairs it with this need. */
+  canAdd: boolean
+}
+
+/** What each recipe in the library needs, to count against a pantry. */
+export type RecipeNeeds = {
+  /**
+   * Newest first. `listed` says whether it has any ingredient lines;
+   * `needs` is empty when none of them is counted.
+   */
+  recipes: { recipeId: number; listed: boolean; needs: RecipeNeed[] }[]
+  /** Whether the oldest recipes weren't read, past a cap. */
+  partial: boolean
+}
+
 /** Food or drink AI read on a receipt, to tick to add to the pantry. */
 export type ReceiptItem = {
   /** Its everyday name, as a recipe says it, such as "Whole milk". */

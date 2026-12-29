@@ -16,6 +16,23 @@ export const matchOf = ({
   match,
 }: Pick<ShoppingListItem, 'key' | 'match'>) => match ?? key
 
+/**
+ * Things by what they pair by (matchOf), as At home pairs the pantry's
+ * things with the lists' lines, each match with every thing that has it, as
+ * Salt and Kosher salt both have `salt`. A match of '' says nothing of what
+ * a thing is, so it pairs with nothing and isn't kept.
+ */
+export function byMatch<T extends Pick<ShoppingListItem, 'key' | 'match'>>(
+  things: T[],
+) {
+  const kept = new Map<string, T[]>()
+  for (const thing of things) {
+    const match = matchOf(thing)
+    if (match) kept.set(match, [...(kept.get(match) ?? []), thing])
+  }
+  return kept
+}
+
 // "Pepper" on its own
 const PEPPER_ALONE = /^\s*pepper\s*$/i
 

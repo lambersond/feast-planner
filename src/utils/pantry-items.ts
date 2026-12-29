@@ -28,6 +28,19 @@ export function expiryState(
 }
 
 /**
+ * Which of some things in the pantry expires first, when any has an expiry
+ * date: of the things one line pairs with, as Salt and Kosher salt, the
+ * one whose date At home and suggestions go by, so they never disagree.
+ */
+export const firstToExpire = <T extends Pick<PantryItem, 'expiresOn'>>(
+  items: T[],
+) =>
+  items
+    .filter((item): item is T & { expiresOn: string } => !!item.expiresOn)
+    .toSorted((a, b) => a.expiresOn.localeCompare(b.expiresOn))
+    .at(0)
+
+/**
  * The day something was stored, but never after `today`, as from someone a
  * time zone ahead: today, too, when the day isn't known.
  */
