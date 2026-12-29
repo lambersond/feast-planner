@@ -11,23 +11,26 @@ const PAGES = [
   { href: '/privacy', label: 'Privacy policy' },
 ]
 
+// The pages it's on: home, and the account page. Every other page leaves
+// it out, so their own controls have the end of the page
+const SHOWN_ON = new Set(['/', '/account'])
+
 const LINK =
   'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-primary'
-const PAGE_LINK = `${LINK} hover:text-text-primary aria-[current=page]:text-text-primary`
-const SUPPORT_LINK = `${LINK} font-semibold text-primary underline-offset-2 hover:underline aria-[current=page]:underline`
+const PAGE_LINK = `${LINK} hover:text-text-primary`
+const SUPPORT_LINK = `${LINK} font-semibold text-primary underline-offset-2 hover:underline`
 
 /**
- * At the end of every page: whose it is, and links to About, the privacy
- * policy and, once support is set up, the support page.
+ * At the end of home and the account page: whose it is, and links to About,
+ * the privacy policy and, once support is set up, the support page. None of
+ * them is a page it's on, so none is marked as the current one.
  */
 export function SiteFooter({ supportLink }: Readonly<SiteFooterProps>) {
   const path = usePathname()
   const year = useVisitorYear()
 
-  // The planner has its own bar along the bottom, which would cover it
-  if (path === '/plan') return
+  if (!SHOWN_ON.has(path)) return
 
-  const current = (href: string) => (path === href ? 'page' : undefined)
   const copyright =
     year === undefined
       ? 'Copyright © Feast Planner.'
@@ -41,21 +44,12 @@ export function SiteFooter({ supportLink }: Readonly<SiteFooterProps>) {
       <div className='flex flex-col gap-1 border-t border-border-light pt-2.5 pb-6 text-text-secondary pointer-fine:pb-24 md:flex-row-reverse md:items-center md:justify-between md:gap-6 md:pt-4.5'>
         <nav aria-label='Footer' className='-mx-2 flex flex-wrap'>
           {PAGES.map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={current(href)}
-              className={PAGE_LINK}
-            >
+            <Link key={href} href={href} className={PAGE_LINK}>
               {label}
             </Link>
           ))}
           {supportLink && (
-            <Link
-              href='/support'
-              aria-current={current('/support')}
-              className={SUPPORT_LINK}
-            >
+            <Link href='/support' className={SUPPORT_LINK}>
               <Heart aria-hidden className='size-4' />
               Support the Product
             </Link>

@@ -50,19 +50,22 @@ describe('components/site-footer/site-footer', () => {
     },
   )
 
-  it('marks the page you’re on', () => {
-    at('/support')
+  it.each(['/', '/account'])('is on %s', path => {
+    at(path)
     render(<SiteFooter supportLink />)
 
-    expect(
-      footerNav()
-        .getAllByRole('link', { current: 'page' })
-        .map(link => link.textContent),
-    ).toEqual(['Support the Product'])
+    expect(screen.getByRole('contentinfo')).toBeInTheDocument()
   })
 
-  it('isn’t on the planner, whose own bar along the bottom would cover it', () => {
-    at('/plan')
+  it.each([
+    '/plan',
+    '/about',
+    '/privacy',
+    '/support',
+    '/shopping-list',
+    '/recipes/7',
+  ])('isn’t on %s', path => {
+    at(path)
     const { container } = render(<SiteFooter supportLink />)
 
     expect(container).toBeEmptyDOMElement()

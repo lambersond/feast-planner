@@ -56,16 +56,19 @@ export default function RootLayout({
       lang='en'
       className={`${figtree.variable} ${youngSerif.variable} dark`}
     >
-      <body className='min-h-dvh'>
+      {/* A column at least as tall as the screen, whose main part grows to
+          fill it, so a footer sits at the foot of the screen on a short page
+          and after the content on a long one */}
+      <body className='flex min-h-dvh flex-col'>
         <Providers>
           <ResponsiveAppBar />
           <OfflineBanner />
           {/* On paper, the paper's margins are the page's */}
-          <main className='mx-auto flex w-full max-w-6xl flex-col items-center px-4 pb-16 sm:px-6 lg:px-8 print:p-0'>
+          <main className='mx-auto flex w-full max-w-6xl grow flex-col items-center px-4 pb-16 sm:px-6 lg:px-8 print:p-0'>
             {children}
           </main>
-          {/* Support is linked once Stripe's keys are set, read when the site
-              is built */}
+          {/* Only on home and the account page. Support is linked once
+              Stripe's keys are set, read when the site is built */}
           <SiteFooter supportLink={supportConfigured()} />
           <TabBar />
           <SaveAnywhereFab />
