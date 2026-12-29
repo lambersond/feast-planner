@@ -108,7 +108,7 @@ describe('server/recipe-import/import-for-user', () => {
     const { readWithAi } = await optionsFor()
 
     await expect(readWithAi?.('Chili', pageUrl)).resolves.toEqual({
-      warning: "AI reading isn't available right now.",
+      warning: 'AI reading isn’t available right now.',
       reason: 'AI_UNAVAILABLE',
     })
     expect(readRecipeWithAi).not.toHaveBeenCalled()
@@ -127,7 +127,7 @@ describe('server/recipe-import/import-for-user', () => {
     const { readWithAi } = await optionsFor()
 
     await expect(readWithAi?.('Chili', pageUrl)).resolves.toEqual({
-      warning: "AI couldn't read this page just now.",
+      warning: 'AI couldn’t read this page just now.',
       reason: 'AI_FAILED',
     })
   })
@@ -137,7 +137,7 @@ describe('server/recipe-import/import-for-user', () => {
     const { readWithAi } = await optionsFor()
 
     await expect(readWithAi?.('Chili', pageUrl)).resolves.toEqual({
-      warning: "AI reading isn't available right now.",
+      warning: 'AI reading isn’t available right now.',
       reason: 'AI_UNAVAILABLE',
     })
     expect(console.error).toHaveBeenCalledWith(
@@ -345,7 +345,7 @@ describe('server/recipe-import/import-for-user', () => {
       await expect(importPhotosFor(7, PHOTOS)).resolves.toEqual({
         ok: false,
         error: 'AI_UNAVAILABLE',
-        message: "Reading recipes from photos isn't available right now.",
+        message: 'Reading recipes from photos isn’t available right now.',
       })
       expect(readRecipeFromPhotos).not.toHaveBeenCalled()
     })
@@ -356,7 +356,7 @@ describe('server/recipe-import/import-for-user', () => {
       await expect(importPhotosFor(7, PHOTOS)).resolves.toMatchObject({
         ok: false,
         error: 'NOT_A_RECIPE',
-        message: expect.stringContaining("couldn't find a recipe"),
+        message: expect.stringContaining('couldn’t find a recipe'),
       })
       // Photos without a recipe still count
       expect(startAiRead).toHaveBeenCalledWith(7)
@@ -377,7 +377,7 @@ describe('server/recipe-import/import-for-user', () => {
       await expect(importPhotosFor(7, PHOTOS)).resolves.toEqual({
         ok: false,
         error: 'AI_UNAVAILABLE',
-        message: "Reading recipes from photos isn't available right now.",
+        message: 'Reading recipes from photos isn’t available right now.',
       })
       // With what to check, for whoever runs Feast Planner
       expect(console.error).toHaveBeenCalledWith(

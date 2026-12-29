@@ -1435,7 +1435,7 @@ describe('components/recipe/recipe-form', () => {
       expect(stepRows()).toHaveLength(99)
       expect(stepRows().at(-1)).toBe(ONE_PARAGRAPH)
       expect(within(stepList()).getByRole('status')).toHaveTextContent(
-        "Step 99 wasn't split, as a recipe can have up to 100 steps.",
+        'Step 99 wasn’t split, as a recipe can have up to 100 steps.',
       )
     })
 
@@ -1740,7 +1740,7 @@ describe('components/recipe/recipe-form', () => {
       await userEvent.click(button('Save recipe'))
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        "The recipe couldn't be saved. Check your connection.",
+        'The recipe couldn’t be saved. Check your connection.',
       )
       expect(photo()).toHaveAttribute('src', PREVIEW)
     })

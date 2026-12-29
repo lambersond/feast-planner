@@ -31,8 +31,8 @@ describe('problemWords', () => {
     ],
   ])('words the note, in the format: %p', (usedFormat, note) => {
     expect(problemWords('no-recipe', usedFormat)).toEqual({
-      title: "This doesn't look like a recipe.",
-      body: "Copy your assistant's answer that has the ingredients and steps. If it hasn't written the recipe out yet, ask it to.",
+      title: 'This doesn’t look like a recipe.',
+      body: 'Copy your assistant’s answer that has the ingredients and steps. If it hasn’t written the recipe out yet, ask it to.',
       note,
       offersPrompt: !usedFormat,
     })
@@ -89,7 +89,7 @@ describe('missingAmountsWords', () => {
 
     expect(missingAmountsWords(names, true)).toMatchObject({
       title: 'Some ingredients have no amount',
-      note: `Please add an amount for: a, b, c, d, e, f. If there's no set amount, write "to taste", "as needed" or "a pinch". Then send the whole recipe again${IN_FORMAT}.`,
+      note: `Please add an amount for: a, b, c, d, e, f. If there’s no set amount, write "to taste", "as needed" or "a pinch". Then send the whole recipe again${IN_FORMAT}.`,
     })
   })
 })
@@ -194,8 +194,8 @@ describe('choices and notices', () => {
     [
       'chat-link',
       {
-        title: "That's a link to the chat, not the recipe.",
-        body: "Open the chat, copy your assistant's answer with the recipe in it, and paste that here.",
+        title: 'That’s a link to the chat, not the recipe.',
+        body: 'Open the chat, copy your assistant’s answer with the recipe in it, and paste that here.',
       },
     ],
     [

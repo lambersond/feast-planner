@@ -107,7 +107,7 @@ export function StepsField() {
       parts.map(text => ({ text, ...section })),
       {
         done: `Split into ${parts.length} steps.`,
-        kept: `Step ${index + 1} wasn't split`,
+        kept: `Step ${index + 1} wasn’t split`,
       },
     )
   }

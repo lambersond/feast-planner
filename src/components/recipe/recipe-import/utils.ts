@@ -8,7 +8,7 @@ import type { BrowserWay, Failure } from './types'
 // would meet too.
 const GATEWAY_TIMEOUT = 504
 const TOO_SLOW = 'The page took too long to read. Try again in a moment.'
-const NOT_IMPORTED = "That link couldn't be imported."
+const NOT_IMPORTED = 'That link couldn’t be imported.'
 
 /**
  * Why a link wasn't imported, from the import's answer: its status, and its

@@ -58,7 +58,7 @@ export function useSaveRecipe(
       const body = await response.json().catch(() => ({}))
       if (!response.ok) {
         if (signal.aborted) return
-        setSaveError(body.message ?? "The recipe couldn't be saved. Try again.")
+        setSaveError(body.message ?? 'The recipe couldn’t be saved. Try again.')
         return
       }
       // Even once the form's closed, so the lists and drafts show it's saved
@@ -71,7 +71,7 @@ export function useSaveRecipe(
         setSaveError(
           failureMessage(
             error,
-            "The recipe couldn't be saved. Check your connection.",
+            'The recipe couldn’t be saved. Check your connection.',
           ),
         )
       }

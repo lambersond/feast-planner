@@ -183,7 +183,7 @@ describe('components/recipe/recipe-import', () => {
 
   describe('what isn’t a recipe link', () => {
     const CHAT_NOTICE =
-      "That's a link to the chat, not the recipe.Open the chat, copy your assistant's answer with the recipe in it, and paste that here."
+      'That’s a link to the chat, not the recipe.Open the chat, copy your assistant’s answer with the recipe in it, and paste that here.'
 
     it('reads a recipe pasted into the link field in the browser, fetching nothing', () => {
       const fetchMock = mockFetch(200, imported)
@@ -212,7 +212,7 @@ describe('components/recipe/recipe-import', () => {
       })
 
       expect(
-        notice("That's a link to the chat, not the recipe."),
+        notice('That’s a link to the chat, not the recipe.'),
       ).toHaveTextContent(CHAT_NOTICE)
       expect(answer()).toHaveValue('')
       expect(fetchMock).not.toHaveBeenCalled()
@@ -226,7 +226,7 @@ describe('components/recipe/recipe-import', () => {
       await importLink(user, 'claude.ai/share/abc')
 
       expect(
-        notice("That's a link to the chat, not the recipe."),
+        notice('That’s a link to the chat, not the recipe.'),
       ).toHaveTextContent(CHAT_NOTICE)
       expect(screen.getByLabelText('Recipe link')).toHaveValue('')
       expect(fetchMock).not.toHaveBeenCalled()
@@ -457,7 +457,7 @@ describe('components/recipe/recipe-import', () => {
     mockFetch(422, {
       error: 'REFUSED',
       message:
-        "allrecipes.com blocked the import (HTTP 402). Some sites don't allow it.",
+        'allrecipes.com blocked the import (HTTP 402). Some sites don’t allow it.',
     })
     const onLeave = jest.fn()
     render(
@@ -654,7 +654,7 @@ describe('components/recipe/recipe-import', () => {
       await importLink(user, KROGER)
 
       expect(
-        await screen.findByText("That link couldn't be imported."),
+        await screen.findByText('That link couldn’t be imported.'),
       ).toBeInTheDocument()
       expect(
         screen.queryByText(/took too long|Your browser can still/),
@@ -692,7 +692,7 @@ describe('components/recipe/recipe-import', () => {
     it('says nothing of the browser for a page that isn’t there', async () => {
       mockFetch(422, {
         error: 'HTTP_ERROR',
-        message: "That page wasn't found on soup.example.com (HTTP 404).",
+        message: 'That page wasn’t found on soup.example.com (HTTP 404).',
         browserMayReach: false,
       })
       const user = userEvent.setup()
@@ -702,7 +702,7 @@ describe('components/recipe/recipe-import', () => {
 
       expect(
         await screen.findByText(
-          "That page wasn't found on soup.example.com (HTTP 404).",
+          'That page wasn’t found on soup.example.com (HTTP 404).',
         ),
       ).toBeInTheDocument()
       expect(

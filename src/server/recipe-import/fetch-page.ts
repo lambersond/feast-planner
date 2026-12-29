@@ -60,7 +60,7 @@ const HEADERS = {
 }
 
 const BLOCKED_MESSAGE =
-  "That link points to a private network address, so it can't be imported."
+  'That link points to a private network address, so it can’t be imported.'
 
 class BlockedAddressError extends Error {
   readonly code = 'EBLOCKED'
@@ -103,7 +103,7 @@ function parseUrl(input: string, allowedPorts: string[]): URL {
   } catch {
     throw new PageFetchError(
       'INVALID_URL',
-      "That doesn't look like a link. Paste a web address that starts with https://.",
+      'That doesn’t look like a link. Paste a web address that starts with https://.',
     )
   }
 
@@ -122,7 +122,7 @@ function parseUrl(input: string, allowedPorts: string[]): URL {
   if (url.username || url.password) {
     throw new PageFetchError(
       'INVALID_URL',
-      "Links with a username or password can't be imported.",
+      'Links with a username or password can’t be imported.',
     )
   }
   return url
@@ -131,10 +131,10 @@ function parseUrl(input: string, allowedPorts: string[]): URL {
 function messageForStatus(status: number, url: URL) {
   const site = url.hostname.replace(/^www\./, '')
   if (REFUSALS.has(status)) {
-    return `${site} blocked the import (HTTP ${status}). Some sites don't allow it.`
+    return `${site} blocked the import (HTTP ${status}). Some sites don’t allow it.`
   }
   if (status === 404 || status === 410) {
-    return `That page wasn't found on ${site} (HTTP ${status}).`
+    return `That page wasn’t found on ${site} (HTTP ${status}).`
   }
   if (status === 429) {
     return `${site} is limiting requests right now. Try again in a minute.`
@@ -163,12 +163,12 @@ function toFetchError(error: unknown, signal: AbortSignal, url: URL) {
   if (cause?.code === 'ENOTFOUND') {
     return new PageFetchError(
       'FETCH_FAILED',
-      `We couldn't find ${url.hostname}. Check the link and try again.`,
+      `We couldn’t find ${url.hostname}. Check the link and try again.`,
     )
   }
   return new PageFetchError(
     'FETCH_FAILED',
-    `We couldn't reach ${url.hostname}. Check the link and try again.`,
+    `We couldn’t reach ${url.hostname}. Check the link and try again.`,
     // Nor one whose name couldn't be looked up. Anything else, such as a
     // site dropping connections from servers, may still load in a browser.
     { browserMayReach: cause?.code !== 'EAI_AGAIN' },
@@ -273,7 +273,7 @@ export function createPageFetcher({
         if (type && !/html|xml/i.test(type)) {
           throw new PageFetchError(
             'NOT_HTML',
-            `That link isn't a web page (it's ${type.split(';', 1)[0]}).`,
+            `That link isn’t a web page (it’s ${type.split(';', 1)[0]}).`,
           )
         }
         if (Number(response.headers.get('content-length')) > maxBytes) {

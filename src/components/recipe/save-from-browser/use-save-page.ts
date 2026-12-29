@@ -21,13 +21,13 @@ async function importPage(page: CapturedPage): Promise<Outcome> {
     }
     return {
       status: 'failed',
-      message: body.message ?? "This recipe couldn't be read. Try again.",
+      message: body.message ?? 'This recipe couldn’t be read. Try again.',
       signedOut: response.status === 401,
     }
   } catch {
     return {
       status: 'failed',
-      message: "Feast Planner couldn't be reached. Check your connection.",
+      message: 'Feast Planner couldn’t be reached. Check your connection.',
       signedOut: false,
     }
   }

@@ -19,7 +19,7 @@ describe('components/recipe/recipe-import/use-link-import', () => {
 
     expect(result.current.failure).toEqual({
       message:
-        "That's a link to the chat, not the recipe. Open the chat, copy your assistant's answer with the recipe in it, and paste that here.",
+        'That’s a link to the chat, not the recipe. Open the chat, copy your assistant’s answer with the recipe in it, and paste that here.',
     })
     expect(fetchMock).not.toHaveBeenCalled()
   })
