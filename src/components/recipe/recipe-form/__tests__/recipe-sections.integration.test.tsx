@@ -20,6 +20,11 @@ jest.mock('next/navigation', () => ({
 const button = (name: string) => screen.getByRole('button', { name })
 const textbox = (name: string | RegExp) => screen.getByRole('textbox', { name })
 
+// Shows a part of the recipe, whose fields drop out of role queries while
+// another's shown
+const openTab = (name: string) =>
+  userEvent.click(screen.getByRole('tab', { name }))
+
 async function choose(menu: string, item: string) {
   await userEvent.click(button(menu))
   await userEvent.click(button(item))
@@ -64,6 +69,7 @@ describe('writing a recipe in sections', () => {
 
     // An ingredient for the sauce, its section started from its menu, then
     // renamed
+    await openTab('Ingredients')
     await userEvent.type(textbox('Amount 1'), '1 lb')
     await userEvent.type(textbox('Ingredient 1'), 'beef{Enter}')
     await userEvent.keyboard('1 cup')
@@ -76,6 +82,7 @@ describe('writing a recipe in sections', () => {
 
     // A shared step, then a section for each way to cook it: one added at
     // the end, one started from a step's menu
+    await openTab('Steps')
     await userEvent.type(textbox('Step 1'), 'Brown the beef.')
     await userEvent.click(button('Add section to steps'))
     await userEvent.keyboard('Stovetop')
@@ -90,7 +97,9 @@ describe('writing a recipe in sections', () => {
     await userEvent.type(textbox('Step 4'), 'Release the pressure.')
     await userEvent.click(button('Remove the heading Extra before step 4'))
     expect(
-      within(screen.getByRole('region', { name: 'Steps' })).getByRole('status'),
+      within(screen.getByRole('tabpanel', { name: 'Steps' })).getByRole(
+        'status',
+      ),
     ).toHaveTextContent('Heading removed; its steps joined Instant Pot.')
 
     await userEvent.click(button('Save recipe'))

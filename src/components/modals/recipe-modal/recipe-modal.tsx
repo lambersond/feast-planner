@@ -12,9 +12,13 @@ import type { RecipeDetail } from '@/schemas/types'
 // Wide enough for ingredient rows
 const WIDTH = 'md:w-2xl!'
 
-// A field the form focuses, such as an ingredient without an amount when
-// it's saved, comes into view above the Save bar rather than under it
-const ABOVE_FOOTER = 'scroll-pb-24'
+// The form fills the modal's height whatever tab it shows, and lays out its
+// own tabs, scroll area and Save bar in it
+const FORM_LAYOUT = {
+  fullHeight: true,
+  disableContainerStyles: true,
+  containerClassName: 'flex flex-col',
+}
 
 function Subtitle({ children }: Readonly<{ children: string }>) {
   return <p className='text-sm text-text-secondary'>{children}</p>
@@ -51,12 +55,16 @@ export function RecipeModal({
         isOpen={open}
         onClose={onClose}
         width={WIDTH}
-        containerClassName={ABOVE_FOOTER}
+        {...FORM_LAYOUT}
         closeOnBackdropClick={false}
       >
-        {editing.error && <Alert tone='error'>{editing.error}</Alert>}
+        {editing.error && (
+          <div className='p-3'>
+            <Alert tone='error'>{editing.error}</Alert>
+          </div>
+        )}
         {!editing.detail && !editing.error && (
-          <div className='py-16'>
+          <div className='px-3 py-16'>
             <CircularLoader label='Loading recipe' />
           </div>
         )}
@@ -83,7 +91,7 @@ export function RecipeModal({
         isOpen={open}
         onClose={onClose}
         width={WIDTH}
-        containerClassName={ABOVE_FOOTER}
+        {...FORM_LAYOUT}
         closeOnBackdropClick={false}
       >
         <RecipeForm

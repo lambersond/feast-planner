@@ -30,9 +30,8 @@ const STEP = { one: 'step', many: 'steps' }
 const firstField = (index: number) => `steps.${index}.text` as const
 
 export function StepsField() {
-  const headingId = useId()
   const hintId = useId()
-  const listRef = useRef<HTMLElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const {
     control,
     register,
@@ -121,14 +120,8 @@ export function StepsField() {
   }
 
   return (
-    <section
-      ref={listRef}
-      aria-labelledby={headingId}
-      className='flex flex-col gap-2'
-    >
-      <h3 id={headingId} className='text-lg font-bold text-text-primary'>
-        Steps
-      </h3>
+    // Named by the tab it's on
+    <div ref={listRef} className='flex flex-col gap-2'>
       <p id={hintId} hidden>
         Drag it, or use the up and down arrow keys, to move the step.
       </p>
@@ -205,6 +198,6 @@ export function StepsField() {
         onAddSection={sections.addSection}
         status={rows.status}
       />
-    </section>
+    </div>
   )
 }

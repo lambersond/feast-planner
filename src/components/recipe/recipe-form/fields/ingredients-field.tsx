@@ -2,7 +2,6 @@ import {
   type ClipboardEvent,
   Fragment,
   type KeyboardEvent,
-  useId,
   useRef,
 } from 'react'
 import { useFieldArray } from 'react-hook-form'
@@ -34,8 +33,7 @@ function onEnter(then: VoidFunction) {
 }
 
 export function IngredientsField() {
-  const headingId = useId()
-  const listRef = useRef<HTMLElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const {
     control,
     register,
@@ -110,14 +108,8 @@ export function IngredientsField() {
   }
 
   return (
-    <section
-      ref={listRef}
-      aria-labelledby={headingId}
-      className='flex flex-col gap-2'
-    >
-      <h3 id={headingId} className='text-lg font-bold text-text-primary'>
-        Ingredients
-      </h3>
+    // Named by the tab it's on
+    <div ref={listRef} className='flex flex-col gap-2'>
       {fields.length === 0 && (
         <p className='text-sm text-text-secondary italic'>
           No ingredients yet.
@@ -200,6 +192,6 @@ export function IngredientsField() {
         onAddSection={sections.addSection}
         status={rows.status}
       />
-    </section>
+    </div>
   )
 }
