@@ -3,6 +3,7 @@ import { matches, pantryNote } from './utils'
 import { useRecipeNeeds } from '@/components/pantry-suggestions/use-recipe-needs'
 import {
   countRecipes,
+  hasFresh,
   suggestionsFrom,
 } from '@/components/pantry-suggestions/utils'
 import { useOffline } from '@/hooks/use-connectivity'
@@ -84,7 +85,7 @@ export function usePantryPicks(
   }, [enabled, today, offline])
 
   const items = pantry.status === 'ready' ? pantry.items : NO_ITEMS
-  const needs = useRecipeNeeds(enabled && items.some(item => !item.always))
+  const needs = useRecipeNeeds(enabled && hasFresh(items))
   const suggestions = useMemo(
     () => suggestionsFrom(countRecipes(needs.needs, library, items, today)),
     [needs.needs, library, items, today],

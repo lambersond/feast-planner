@@ -1,4 +1,9 @@
-import { countRecipes, suggestionsFrom } from './utils'
+import {
+  atHomePhrase,
+  countRecipes,
+  needsTooMany,
+  suggestionsFrom,
+} from './utils'
 import type { Suggestion } from './types'
 import type { PantryItem, RecipeNeed, RecipeSummary } from '@/schemas/types'
 
@@ -172,7 +177,7 @@ describe('components/pantry-suggestions/utils', () => {
     })
   })
 
-  describe('suggestionsFrom', () => {
+  describe('suggestionsFrom and needsTooMany', () => {
     // The pantry: rice, and staples always here
     const PANTRY = [
       thing('Rice', 'rice'),
@@ -181,17 +186,31 @@ describe('components/pantry-suggestions/utils', () => {
     ]
 
     it.each([
-      ['uses something not always here', ['rice', 'salt'], true],
-      ['uses only staples', ['salt', 'butter'], false],
-      ['is missing 3 things', ['rice', 'cumin', 'mint', 'lime'], true],
-      ['is missing 4 things', ['rice', 'cumin', 'mint', 'lime', 'feta'], false],
-      ['uses nothing at home', ['cumin'], false],
-      ['needs nothing counted', [], false],
-    ])('suggests a recipe that %s: %p', (_case, matches, suggested) => {
-      expect(suggestionsFrom([countOne(matches, PANTRY)])).toHaveLength(
-        suggested ? 1 : 0,
-      )
-    })
+      ['uses something not always here', ['rice', 'salt'], true, false],
+      ['uses only staples', ['salt', 'butter'], false, false],
+      ['is missing 3 things', ['rice', 'cumin', 'mint', 'lime'], true, false],
+      [
+        'is missing 4 things',
+        ['rice', 'cumin', 'mint', 'lime', 'feta'],
+        false,
+        true,
+      ],
+      [
+        'uses only staples and is missing 4 things',
+        ['salt', 'cumin', 'mint', 'lime', 'feta'],
+        false,
+        false,
+      ],
+      ['uses nothing at home', ['cumin'], false, false],
+      ['needs nothing counted', [], false, false],
+    ])(
+      'suggests a recipe that %s: %p, or says it needs too many: %p',
+      (_case, matches, suggested, tooMany) => {
+        const pilaf = countOne(matches, PANTRY)
+        expect(suggestionsFrom([pilaf])).toHaveLength(suggested ? 1 : 0)
+        expect(needsTooMany(pilaf)).toBe(tooMany)
+      },
+    )
 
     it.each([
       [
@@ -235,4 +254,24 @@ describe('components/pantry-suggestions/utils', () => {
       ).toEqual([first.recipe.title, second.recipe.title])
     })
   })
+
+  it.each([
+    ['All 6 at home', 6, 6, 0],
+    ['7 of 9 at home', 9, 7, 2],
+    // The one thing it needs, which "All 1" would say oddly
+    ['1 of 1 at home', 1, 1, 0],
+  ])(
+    'says how much is at home as "%s" for %i needed, %i at home and %i missing',
+    (said, needed, atHome, missing) => {
+      expect(
+        atHomePhrase({
+          needed,
+          atHome,
+          missing: Array.from({ length: missing }, (_, index) =>
+            need(`thing ${index}`),
+          ),
+        }),
+      ).toBe(said)
+    },
+  )
 })

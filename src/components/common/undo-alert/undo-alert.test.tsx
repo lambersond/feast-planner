@@ -26,4 +26,21 @@ describe('components/common/undo-alert', () => {
     // As big as a finger needs
     expect(undo).toHaveClass('h-11')
   })
+
+  it('links to where to go next when there’s no Undo', () => {
+    render(
+      <UndoAlert
+        message='Added to dinner tomorrow.'
+        undoing={false}
+        link={{ href: '/shopping-list', label: 'Shopping list' }}
+      />,
+    )
+
+    const link = within(screen.getByRole('status')).getByRole('link', {
+      name: 'Shopping list',
+    })
+    expect(link).toHaveAttribute('href', '/shopping-list')
+    // As big as a finger needs
+    expect(link).toHaveClass('h-11')
+  })
 })

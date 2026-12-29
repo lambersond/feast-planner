@@ -1,22 +1,22 @@
 import { useId } from 'react'
 import { CircleAlert, WifiOff } from 'lucide-react'
+import { Spinner } from '@/components/common'
+import {
+  CHECKING_PANTRY,
+  PANTRY_OFFLINE,
+} from '@/components/pantry-suggestions/constants'
 import { PANTRY_NOT_CHECKED } from '@/utils/pantry-api'
 import type { PantryPicksProps } from './types'
 
 // What the section says while it can't offer anything yet, or can't at all
 const SAID = {
   loading: {
-    mark: (
-      <span
-        aria-hidden
-        className='mt-0.5 inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent'
-      />
-    ),
-    text: 'Checking your pantry',
+    mark: <Spinner className='mt-0.5 size-3.5' />,
+    text: CHECKING_PANTRY,
   },
   offline: {
     mark: <WifiOff aria-hidden className='mt-0.5 size-4 shrink-0' />,
-    text: 'You’re offline. Connect to see what your pantry can make.',
+    text: PANTRY_OFFLINE,
   },
   error: {
     mark: <CircleAlert aria-hidden className='mt-0.5 size-4 shrink-0' />,

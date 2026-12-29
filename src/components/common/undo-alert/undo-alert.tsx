@@ -1,19 +1,21 @@
 import { Undo2 } from 'lucide-react'
+import Link from 'next/link'
 import { Alert } from '../alert'
-import { Button } from '../button'
+import { Button, buttonStyles } from '../button'
 import type { UndoAlertProps } from './types'
 
 /**
- * Says what was just done, with Undo while it can be put back. It's on the
- * page even with nothing to say, out of the way, so each message, the
- * first and those after one that cleared, is said as a change to it and
- * reliably announced.
+ * Says what was just done, with Undo while it can be put back, or else a
+ * link to where to go next, when there is one. It's on the page even with
+ * nothing to say, out of the way, so each message, the first and those
+ * after one that cleared, is said as a change to it and reliably announced.
  */
 export function UndoAlert({
   message,
   undoing,
   undoRef,
   onUndo,
+  link,
   onPointerOver,
   onPointerLeave,
 }: Readonly<UndoAlertProps>) {
@@ -30,7 +32,7 @@ export function UndoAlert({
           tone='success'
           live={false}
           action={
-            onUndo && (
+            onUndo ? (
               <Button
                 ref={undoRef}
                 variant='secondary'
@@ -40,6 +42,15 @@ export function UndoAlert({
               >
                 Undo
               </Button>
+            ) : (
+              link && (
+                <Link
+                  href={link.href}
+                  className={buttonStyles({ variant: 'secondary' })}
+                >
+                  {link.label}
+                </Link>
+              )
             )
           }
         >
