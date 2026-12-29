@@ -3,6 +3,7 @@ import type {
   PantryDates,
   PantryPutBack,
   PantryState,
+  RecipeNeeds,
 } from '@/schemas/types'
 
 /** What's said when a change to the pantry fails and the API doesn't say why. */
@@ -11,6 +12,9 @@ export const PANTRY_NOT_SAVED = 'That couldn’t be saved. Try again.'
 /** What's said when the pantry can't be loaded and the API doesn't say why. */
 export const PANTRY_NOT_LOADED =
   'Your pantry couldn’t be loaded. Refresh the page to try again.'
+
+/** What's said when recipes can't be counted against the pantry. */
+export const PANTRY_NOT_CHECKED = 'Your pantry couldn’t be checked right now.'
 
 // What went wrong, in the API's words when it says, as when the pantry is
 // full
@@ -31,6 +35,22 @@ export async function fetchPantry(today: string): Promise<PantryState> {
 
   if (!response?.ok) {
     throw await failure(response, PANTRY_NOT_LOADED)
+  }
+  return response.json()
+}
+
+/**
+ * What each recipe in the person's library needs, the newest first, to
+ * count against the pantry, as its things pair with the list's lines.
+ * Nothing's kept of it offline, so without a connection it rejects.
+ */
+export async function fetchRecipeNeeds(): Promise<RecipeNeeds> {
+  const response = await fetch('/api/pantry/recipe-needs', {
+    credentials: 'include',
+  }).catch(() => {})
+
+  if (!response?.ok) {
+    throw await failure(response, PANTRY_NOT_CHECKED)
   }
   return response.json()
 }

@@ -1,5 +1,6 @@
 import 'server-only'
 import { fromStoredDate, toStoredDate } from '../calendar-day'
+import { householdOf } from '../recipe/recipe-access'
 import {
   firstDayChecked,
   pantryKey,
@@ -9,10 +10,16 @@ import {
   usedToday,
 } from './pantry'
 import * as repository from './pantry-repository'
+import { recipeNeeds } from './recipe-needs'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
 import { listKey, matchKey } from '@/server/shopping-list'
 import { byName, stillHaveDay } from '@/utils/pantry-items'
-import type { NewPantryRows, PantryFailure, PlanMeal } from './types'
+import type {
+  NewPantryRows,
+  PantryFailure,
+  PlanMeal,
+  RecipeLine,
+} from './types'
 import type { PlanScope } from '../household/types'
 import type {
   PantryAdded,
@@ -20,6 +27,7 @@ import type {
   PantryItem,
   PantryPutBack,
   PantryState,
+  RecipeNeeds,
 } from '@/schemas/types'
 
 /** The refusal for an add that would leave more than the pantry keeps. */
@@ -250,4 +258,33 @@ export function setDates(
     toStoredDate(storedOn),
     expiresOn ? toStoredDate(expiresOn) : undefined,
   )
+}
+
+/**
+ * What each recipe in someone's library needs, the newest first, to count
+ * against their pantry in the browser, as the list's At home pairs: the
+ * library is every recipe anyone in their household saved, as GET
+ * /api/user lists it, or just theirs when they're in none. Past the most
+ * read, the oldest are left out, and `partial` says so. The pantry isn't
+ * read: the browser asks only when its pantry has something to count.
+ */
+export async function getRecipeNeeds(userId: number): Promise<RecipeNeeds> {
+  const people = await householdOf(userId)
+  const { ids, lines, partial } = await repository.findRecipesToMatch(
+    people.map(person => person.userId),
+  )
+  // Each recipe's lines, in order. Not Map.groupBy, which Node 20 lacks
+  const linesOf = new Map<number, RecipeLine[]>()
+  for (const line of lines) {
+    const own = linesOf.get(line.recipeId)
+    if (own) own.push(line)
+    else linesOf.set(line.recipeId, [line])
+  }
+  return {
+    recipes: ids.map(recipeId => {
+      const own = linesOf.get(recipeId) ?? []
+      return { recipeId, listed: own.length > 0, needs: recipeNeeds(own) }
+    }),
+    partial,
+  }
 }

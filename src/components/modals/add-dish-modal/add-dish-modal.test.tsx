@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ModalProvider } from '@/components/modals/modal-provider'
 import { PlannedMealsProvider } from '@/components/providers/planned-meals-provider'
@@ -11,7 +11,14 @@ import {
 } from '@/hooks/use-planned-meals'
 import { useLoadRecipes } from '@/hooks/use-recipes'
 import type { PlanScopeName } from '@/schemas/household-schema'
-import type { PlannedMeal, RecentMeal, RecipeSummary } from '@/schemas/types'
+import type {
+  PantryItem,
+  PlannedMeal,
+  RecentMeal,
+  RecipeNeed,
+  RecipeNeeds,
+  RecipeSummary,
+} from '@/schemas/types'
 
 function recipe(id: number, title: string, tags: string[]): RecipeSummary {
   return {
@@ -46,6 +53,64 @@ const chiliTonight: PlannedMeal = {
   slot: 'dinner',
 }
 
+// Chili for tomorrow's dinner, so tonight's is empty
+const chiliTomorrow: PlannedMeal = {
+  ...chiliTonight,
+  id: 2,
+  date: '2026-10-11',
+}
+
+// The pantry, by match, as the API gives it
+const stored = (
+  id: number,
+  name: string,
+  match: string,
+  more: Partial<PantryItem> = {},
+): PantryItem => ({
+  id,
+  name,
+  key: match,
+  match,
+  seenOn: '2026-10-01',
+  ...more,
+})
+
+const PANTRY = [
+  stored(1, 'Cornmeal', 'cornmeal'),
+  stored(2, 'Eggs', 'egg', { expiresOn: '2026-10-11' }),
+  stored(3, 'Onions', 'onion'),
+  stored(4, 'Rice', 'rice'),
+  stored(5, 'Salt', 'salt', { always: true }),
+]
+
+const needs = (...names: string[]): RecipeNeed[] =>
+  names.map(name => ({ match: name.toLowerCase(), name, canAdd: true }))
+
+// What each recipe needs: all of the rice is at home; the cornbread is
+// missing milk, and its eggs expire tomorrow; the salad is missing three
+// things; the chili two, with nothing soon to expire
+const NEEDS: RecipeNeeds = {
+  recipes: [
+    {
+      recipeId: 4,
+      listed: true,
+      needs: needs('Romaine', 'Parmesan', 'Egg', 'Lemon juice'),
+    },
+    { recipeId: 3, listed: true, needs: needs('Rice', 'Salt') },
+    {
+      recipeId: 2,
+      listed: true,
+      needs: needs('Cornmeal', 'Egg', 'Milk', 'Salt'),
+    },
+    {
+      recipeId: 1,
+      listed: true,
+      needs: needs('Onion', 'Ground beef', 'Chili powder', 'Salt'),
+    },
+  ],
+  partial: false,
+}
+
 type Api = {
   planned?: PlannedMeal[]
   /** The plan the API says the meals are from. */
@@ -54,6 +119,10 @@ type Api = {
   history?: RecentMeal[]
   /** How adding answers, or that it can't reach the network. */
   addStatus?: number | 'offline'
+  /** The pantry, or how it fails: with a status, never, or that it can't be reached. */
+  pantry?: PantryItem[] | number | 'never' | 'offline'
+  /** How the recipe needs answer: with them, failing, or never. */
+  recipeNeeds?: RecipeNeeds | number | 'never'
 }
 
 const json = (body: unknown, status = 200) =>
@@ -63,14 +132,35 @@ const json = (body: unknown, status = 200) =>
     json: () => Promise.resolve(body),
   })
 
+// How the API answers with what's `given`: as `body` says of it, failing
+// with a status, never, or not at all, for want of a connection
+function answer<T>(
+  given: T | number | 'never' | 'offline',
+  body: (value: T) => unknown,
+) {
+  if (given === 'never') return new Promise(() => {})
+  if (given === 'offline') {
+    return Promise.reject(new TypeError('Failed to fetch'))
+  }
+  return typeof given === 'number' ? json({}, given) : json(body(given))
+}
+
 function mockApi({
   planned = [chiliTonight],
   plannedOn,
   history = [],
   addStatus = 201,
+  pantry = PANTRY,
+  recipeNeeds = NEEDS,
 }: Api) {
   globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
     if (url === '/api/user') return json({ recipes: RECIPES })
+    if (url.startsWith('/api/pantry?')) {
+      return answer(pantry, items => ({ items, scope: 'household' }))
+    }
+    if (url === '/api/pantry/recipe-needs') {
+      return answer(recipeNeeds, needs => needs)
+    }
     if (url.startsWith('/api/meal-plan/history?')) {
       return json({ recipes: history })
     }
@@ -141,6 +231,25 @@ const titlesIn = (list: HTMLElement) =>
     .getAllByRole('listitem')
     .map(item => item.querySelector('p')?.textContent)
 
+// The URLs the modal asked for
+const asked = () =>
+  jest.mocked(globalThis.fetch).mock.calls.map(([url]) => String(url))
+
+// How many times the modal asked for the pantry
+const pantryLoads = () =>
+  asked().filter(url => url.startsWith('/api/pantry?')).length
+
+// The browser saying it's online, or offline
+const goes = (online: boolean) =>
+  act(() => {
+    jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+    globalThis.dispatchEvent(new Event(online ? 'online' : 'offline'))
+  })
+
+// Opened for tonight's dinner, with nothing planned for it
+const openForEmptyMeal = (api: Api = {}) =>
+  openChooser({ planned: [chiliTomorrow], ...api })
+
 beforeEach(() => {
   localStorage.clear()
   forgetPlanScope()
@@ -179,6 +288,190 @@ describe('components/modals/add-dish-modal', () => {
     expect(
       titlesIn(dialog.getByRole('list', { name: 'Your recipes' })),
     ).toEqual(['Caesar Salad', 'Cornbread', 'Rice'])
+    // A side for a meal with dishes, so nothing from the pantry
+    expect(
+      dialog.queryByRole('region', { name: 'From your pantry' }),
+    ).not.toBeInTheDocument()
+    expect(asked().filter(url => url.startsWith('/api/pantry'))).toEqual([])
+  })
+
+  describe('from your pantry, for an empty meal', () => {
+    it('offers the 3 that use most of what’s at home first, each saying what it has, then all the recipes', async () => {
+      const dialog = await openForEmptyMeal()
+
+      expect(dialog.getByText('Dinner tonight')).toBeInTheDocument()
+      const section = await dialog.findByRole('list', {
+        name: 'From your pantry',
+      })
+      expect(
+        within(section)
+          .getAllByRole('listitem')
+          .map(item => item.textContent),
+      ).toEqual([
+        expect.stringMatching(/^Rice.*All 2 at home$/),
+        expect.stringMatching(/^Cornbread.*3 of 4 at home · Missing milk$/),
+        expect.stringMatching(
+          /^Caesar Salad.*1 of 4 at home · Missing lemon juice, parmesan and romaine$/,
+        ),
+      ])
+      expect(
+        dialog.getByRole('heading', { name: 'Your recipes' }),
+      ).toBeInTheDocument()
+      expect(
+        titlesIn(dialog.getByRole('list', { name: 'Your recipes' })),
+      ).toEqual(['Caesar Salad', 'Chili', 'Cornbread', 'Rice'])
+    })
+
+    it('adds one to the meal', async () => {
+      const dialog = await openForEmptyMeal()
+      const section = await dialog.findByRole('list', {
+        name: 'From your pantry',
+      })
+
+      await userEvent.click(
+        within(section).getByRole('button', { name: 'Add Cornbread' }),
+      )
+
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      )
+      const [, init] =
+        jest
+          .mocked(globalThis.fetch)
+          .mock.calls.find(([, init]) => init?.method === 'POST') ?? []
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        meals: [{ recipeId: 2, date: '2026-10-10', slot: 'dinner' }],
+      })
+    })
+
+    it('finds them by the words searched for, as the recipes are', async () => {
+      const dialog = await openForEmptyMeal()
+      await dialog.findByRole('list', { name: 'From your pantry' })
+      const search = dialog.getByRole('searchbox', {
+        name: 'Search your recipes',
+      })
+      const offered = () =>
+        titlesIn(dialog.getByRole('list', { name: 'From your pantry' }))
+
+      await userEvent.type(search, 'side')
+      expect(offered()).toEqual(['Rice', 'Cornbread'])
+
+      // The fourth, found
+      await userEvent.clear(search)
+      await userEvent.type(search, 'chili')
+      expect(offered()).toEqual(['Chili'])
+
+      await userEvent.clear(search)
+      await userEvent.type(search, 'tofu')
+      expect(
+        dialog.queryByRole('region', { name: 'From your pantry' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('shows nothing while the pantry loads, as it may have nothing to count', async () => {
+      const dialog = await openForEmptyMeal({ pantry: 'never' })
+
+      await dialog.findByRole('list', { name: 'Your recipes' })
+      expect(
+        dialog.queryByRole('region', { name: 'From your pantry' }),
+      ).not.toBeInTheDocument()
+      expect(asked()).not.toContain('/api/pantry/recipe-needs')
+    })
+
+    it('doesn’t check the recipes when the pantry has only what’s always here', async () => {
+      const dialog = await openForEmptyMeal({
+        pantry: [stored(5, 'Salt', 'salt', { always: true })],
+      })
+
+      await waitFor(() =>
+        expect(
+          dialog.queryByRole('region', { name: 'From your pantry' }),
+        ).not.toBeInTheDocument(),
+      )
+      expect(asked()).toContain('/api/pantry?today=2026-10-10')
+      expect(asked()).not.toContain('/api/pantry/recipe-needs')
+      expect(
+        dialog.queryByRole('heading', { name: 'Your recipes' }),
+      ).not.toBeInTheDocument()
+    })
+
+    // Whether the browser says it's offline, and what the section says
+    it.each<[string, Api, boolean, string]>([
+      [
+        'while the recipes are checked',
+        { recipeNeeds: 'never' },
+        false,
+        'Checking your pantry',
+      ],
+      [
+        'when they couldn’t be',
+        { recipeNeeds: 500 },
+        false,
+        'Your pantry couldn’t be checked right now.',
+      ],
+      [
+        'when the pantry couldn’t be loaded',
+        { pantry: 500 },
+        false,
+        'Your pantry couldn’t be checked right now.',
+      ],
+      [
+        'offline',
+        {},
+        true,
+        'You’re offline. Connect to see what your pantry can make.',
+      ],
+      [
+        'offline, with no copy of the pantry saved',
+        { pantry: 'offline' },
+        true,
+        'You’re offline. Connect to see what your pantry can make.',
+      ],
+    ])('says so %s', async (_case, api, offline, said) => {
+      jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(!offline)
+      const dialog = await openForEmptyMeal(api)
+
+      const section = dialog.getByRole('region', { name: 'From your pantry' })
+      expect(await within(section).findByRole('status')).toHaveTextContent(said)
+      // The recipes are checked only once the pantry has loaded, online
+      expect(asked().includes('/api/pantry/recipe-needs')).toBe(
+        Array.isArray(api.pantry ?? PANTRY) && !offline,
+      )
+      // The recipes show all the same
+      expect(
+        dialog.getByRole('list', { name: 'Your recipes' }),
+      ).toBeInTheDocument()
+    })
+
+    it('checks the pantry again once the connection’s back', async () => {
+      jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      const dialog = await openForEmptyMeal({ pantry: 'offline' })
+      // The pantry failed to load, for want of a connection
+      await act(() => Promise.resolve())
+
+      mockApi({ planned: [chiliTomorrow] })
+      goes(true)
+
+      expect(
+        await dialog.findByRole('list', { name: 'From your pantry' }),
+      ).toBeInTheDocument()
+    })
+
+    it('keeps what it offers when the pantry can’t be loaded again', async () => {
+      const dialog = await openForEmptyMeal()
+      await dialog.findByRole('list', { name: 'From your pantry' })
+
+      // Loaded again as the connection drops and comes back, and failing
+      mockApi({ planned: [chiliTomorrow], pantry: 500 })
+      goes(false)
+      goes(true)
+
+      await waitFor(() => expect(pantryLoads()).toBe(2))
+      expect(
+        await dialog.findByRole('list', { name: 'From your pantry' }),
+      ).toBeInTheDocument()
+      expect(dialog.queryByRole('status')).not.toBeInTheDocument()
+    })
   })
 
   it('finds recipes by name or tag', async () => {

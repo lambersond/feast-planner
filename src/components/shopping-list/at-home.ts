@@ -1,21 +1,10 @@
 import { formatAmount } from '@/utils/format-amount'
-import { matchOf } from '@/utils/item-match'
-import { byName, expiryState } from '@/utils/pantry-items'
+import { byMatch, matchOf } from '@/utils/item-match'
+import { byName, expiryState, firstToExpire } from '@/utils/pantry-items'
 import { expiryPhrase, usesPhrase } from '@/utils/pantry-messages'
 import { itemNameKey } from '@/utils/shopping-item-name'
 import type { AtHomeRow, ListItem } from './types'
 import type { PantryItem, PantryState } from '@/schemas/types'
-
-// The pantry's things by match. A match of '' says nothing of what a thing
-// is, so it matches nothing.
-function byMatch(items: PantryItem[]) {
-  const kept = new Map<string, PantryItem[]>()
-  for (const item of items) {
-    const match = matchOf(item)
-    if (match) kept.set(match, [...(kept.get(match) ?? []), item])
-  }
-  return kept
-}
 
 // Whether something typed offline names a row: as one of its lines names
 // it, or as the pantry has it. Until it syncs, it has only its name in
@@ -45,10 +34,8 @@ function usesOf(kept: PantryItem[]) {
 // The earliest day the pantry's things of a row expire, when one has an
 // expiry date
 function expiryOf(kept: PantryItem[]) {
-  const [earliest] = kept
-    .flatMap(({ expiresOn }) => expiresOn ?? [])
-    .toSorted((a, b) => a.localeCompare(b))
-  return earliest ? { expiresOn: earliest } : {}
+  const first = firstToExpire(kept)
+  return first ? { expiresOn: first.expiresOn } : {}
 }
 
 // Whether a row needs a look: meals used it, or it's near or past its

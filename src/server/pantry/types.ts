@@ -45,3 +45,23 @@ export type ReceiptErrorCode =
 /** The food and drink on a receipt, or why it wasn't read. */
 export type ReceiptResult =
   ReceiptRead | { error: ReceiptErrorCode; message: string }
+
+/**
+ * A line of a recipe's ingredients, as it's counted against a pantry: its
+ * amount, its name, and the heading of the section it's in, if any.
+ */
+export type RecipeLine = {
+  quantity: string
+  name: string
+  section?: string | null
+}
+
+/**
+ * The recipes in a library to count against a pantry, by id, the newest
+ * first, with their lines, and whether some were left out.
+ */
+export type RecipesToMatch = {
+  ids: number[]
+  lines: (RecipeLine & { recipeId: number })[]
+  partial: boolean
+}

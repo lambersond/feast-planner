@@ -35,9 +35,16 @@ function atStart(text: string) {
     : first.toLocaleUpperCase('en') + text.slice(first.length)
 }
 
-// Such as "rice and cumin", or past a few "4 things"
-const named = (names: string[]) =>
+/**
+ * Things named in the middle of a sentence, as the pantry says them: such
+ * as "rice and cumin", or past a few "4 things". A name with capitals
+ * after the first, as "BBQ sauce", keeps them.
+ */
+export const namesPhrase = (names: string[]) =>
   thingsPhrase(names.map(name => midSentence(name)))
+
+/** The same at the start of a sentence, as "Rice and cumin". */
+export const namesAtStart = (names: string[]) => atStart(namesPhrase(names))
 
 /**
  * What to say once things are added: what was added, by name up to a few
@@ -46,10 +53,10 @@ const named = (names: string[]) =>
  */
 export function addedMessage(added: string[], already: string[]) {
   const said: string[] = []
-  if (added.length > 0) said.push(`Added ${named(added)} to your pantry.`)
+  if (added.length > 0) said.push(`Added ${namesPhrase(added)} to your pantry.`)
   if (already.length > 0) {
     const were = already.length === 1 ? 'was' : 'were'
-    said.push(`${atStart(named(already))} ${were} already there.`)
+    said.push(`${namesAtStart(already)} ${were} already there.`)
   }
   return said.join(' ')
 }
@@ -106,11 +113,19 @@ function soonText(day: string, today: string) {
   return `Expires on ${dayName(day, fromDateKey(today))}`
 }
 
-// "Expired yesterday" or "Expired on Dec 24", once it has
-const expiredText = (day: string, today: string) =>
+/**
+ * When something expired, once it has, on `today`, in the middle of a
+ * sentence: "expired yesterday" or "expired on Dec 24", as in "Spinach
+ * expired yesterday".
+ */
+export const expiredPhrase = (day: string, today: string) =>
   daysBetween(day, today) === 1
-    ? 'Expired yesterday'
-    : `Expired on ${onDay(day, today)}`
+    ? 'expired yesterday'
+    : `expired on ${onDay(day, today)}`
+
+// The same on its own: "Expired yesterday" or "Expired on Dec 24"
+const expiredText = (day: string, today: string) =>
+  atStart(expiredPhrase(day, today))
 
 /**
  * When something expires, on `today`: "Expires on Jan 3" when it's further
