@@ -280,6 +280,8 @@ export default [
     'next-env.d.ts',
     // What `npm run extension` builds
     'extension/dist/**',
+    // What `npm run test:coverage` writes
+    'coverage/**',
     // The service worker, as `next build` builds it from src/service-worker
     'public/sw.js',
   ]),

@@ -6,7 +6,7 @@ import { parseId } from '@/utils/parse-id'
 import type { IdContext } from '@/app/api/types'
 
 const notFound = () =>
-  errorResponse('NOT_FOUND', "That draft doesn't exist or isn't yours.", 404)
+  errorResponse('NOT_FOUND', 'That draft doesn’t exist or isn’t yours.', 404)
 
 /** A draft, to finish in the recipe form. */
 export const GET = withUser<IdContext>(async (_req, { params }, user) => {

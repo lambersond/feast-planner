@@ -3,6 +3,7 @@
 import { useRef } from 'react'
 import clsx from 'clsx'
 import { CookingPot, X } from 'lucide-react'
+import { PageEndRoom } from '../page-end-room'
 import { useWakeLock } from './use-wake-lock'
 import type { CookingModeProps, WakeLockEnd } from './types'
 
@@ -32,6 +33,7 @@ const ABOVE_THE_OTHERS =
 export function CookingMode({ signedIn }: Readonly<CookingModeProps>) {
   const { supported, on, ended, toggle, clearEnded } = useWakeLock()
   const button = useRef<HTMLButtonElement>(null)
+  const corner = useRef<HTMLDivElement>(null)
 
   // Dismissing takes the message away, so focus goes back to the button
   // rather than to the top of the page
@@ -47,12 +49,11 @@ export function CookingMode({ signedIn }: Readonly<CookingModeProps>) {
 
   return (
     <>
-      {/* Room at the end of the page, so the button never covers the last step */}
+      {/* As tall as the button, and the message above it while there's one,
+          so they cover neither the last step nor the footer's links */}
+      <PageEndRoom control={corner} />
       <div
-        aria-hidden
-        className={clsx('h-6 shrink-0', signedIn && 'pointer-fine:h-21')}
-      />
-      <div
+        ref={corner}
         className={clsx(
           'fixed right-6 z-30 flex max-w-[calc(100vw-3rem)] flex-col items-end gap-2',
           CORNER,

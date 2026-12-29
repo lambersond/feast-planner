@@ -50,7 +50,7 @@ export async function addRecipe(tab, { app, executeScript, fetch }) {
   if (tab?.id === undefined) {
     return {
       kind: 'unreadable',
-      message: "Feast Planner can't read this page.",
+      message: 'Feast Planner can’t read this page.',
     }
   }
   if (tab.url?.startsWith(`${app}/`)) {
@@ -64,7 +64,7 @@ export async function addRecipe(tab, { app, executeScript, fetch }) {
   if (!page) {
     return {
       kind: 'unreadable',
-      message: "Feast Planner can't read this page.",
+      message: 'Feast Planner can’t read this page.',
     }
   }
 
@@ -79,7 +79,7 @@ export async function addRecipe(tab, { app, executeScript, fetch }) {
   } catch {
     return {
       kind: 'offline',
-      message: "Feast Planner couldn't be reached. Check your connection.",
+      message: 'Feast Planner couldn’t be reached. Check your connection.',
     }
   }
 
@@ -112,6 +112,6 @@ export async function addRecipe(tab, { app, executeScript, fetch }) {
   }
   return {
     kind: 'failed',
-    message: result.message ?? "This recipe couldn't be added. Try again.",
+    message: result.message ?? 'This recipe couldn’t be added. Try again.',
   }
 }

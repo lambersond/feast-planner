@@ -13,7 +13,7 @@ import type { PrivateReason } from '@/utils/types'
 
 const NOT_FOUND: RecipeFailure = {
   error: 'NOT_FOUND',
-  message: "That recipe doesn't exist or isn't yours.",
+  message: 'That recipe doesn’t exist or isn’t yours.',
 }
 
 // For a recipe the person can see, but not change that way
@@ -36,11 +36,11 @@ const PUBLIC_LIMIT_REACHED: RecipeFailure = {
 const STAYS_PRIVATE: Record<PrivateReason, RecipeFailure> = {
   imported: {
     error: 'STAYS_PRIVATE',
-    message: "Recipes imported from a site can't be made public.",
+    message: 'Recipes imported from a site can’t be made public.',
   },
   shared: {
     error: 'STAYS_PRIVATE',
-    message: "Copies shared with you can't be made public.",
+    message: 'Copies shared with you can’t be made public.',
   },
 }
 

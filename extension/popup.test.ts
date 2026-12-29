@@ -128,7 +128,7 @@ describe('extension/popup', () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
 
     await run()
-    expect(status()).toHaveTextContent("couldn't be reached")
+    expect(status()).toHaveTextContent('couldn’t be reached')
 
     reply(200, { status: 'saved', recipe: { id: 3, title: 'Tomato Soup' } })
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))

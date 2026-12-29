@@ -40,7 +40,7 @@ export async function saveTab(tab) {
   }
 
   const page = await read(tab.id)
-  if (!page) return explain(tab.id, "Feast Planner can't read this page.")
+  if (!page) return explain(tab.id, 'Feast Planner can’t read this page.')
 
   const link = await linkFor(FEAST_PLANNER, page)
   if (link.length > MAX_LINK) {

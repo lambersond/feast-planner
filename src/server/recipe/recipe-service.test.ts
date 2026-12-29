@@ -547,7 +547,7 @@ describe('server/recipe/recipe-service', () => {
         recipeService.createRecipe(AUTHOR, { ...data, public: true }),
       ).resolves.toEqual({
         error: 'STAYS_PRIVATE',
-        message: "Recipes imported from a site can't be made public.",
+        message: 'Recipes imported from a site can’t be made public.',
       })
       expect(prisma.recipe.count).not.toHaveBeenCalled()
       expect(prisma.recipe.create).not.toHaveBeenCalled()
@@ -765,7 +765,7 @@ describe('server/recipe/recipe-service', () => {
           recipeService.updateRecipe(AUTHOR, 1, { ...saving, public: true }),
         ).resolves.toEqual({
           error: 'STAYS_PRIVATE',
-          message: "Recipes imported from a site can't be made public.",
+          message: 'Recipes imported from a site can’t be made public.',
         })
         expect(prisma.recipe.update).not.toHaveBeenCalled()
       },
@@ -784,7 +784,7 @@ describe('server/recipe/recipe-service', () => {
         recipeService.updateRecipe(AUTHOR, 1, { ...handWritten, public: true }),
       ).resolves.toEqual({
         error: 'STAYS_PRIVATE',
-        message: "Recipes imported from a site can't be made public.",
+        message: 'Recipes imported from a site can’t be made public.',
       })
     })
 
@@ -797,7 +797,7 @@ describe('server/recipe/recipe-service', () => {
         recipeService.updateRecipe(AUTHOR, 1, { ...handWritten, public: true }),
       ).resolves.toEqual({
         error: 'STAYS_PRIVATE',
-        message: "Copies shared with you can't be made public.",
+        message: 'Copies shared with you can’t be made public.',
       })
       expect(prisma.recipe.update).not.toHaveBeenCalled()
     })

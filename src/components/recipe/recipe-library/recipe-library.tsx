@@ -1,7 +1,6 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import clsx from 'clsx'
 import { ListChecks, Tags } from 'lucide-react'
 import { redirect, useRouter } from 'next/navigation'
 import { canEdit } from '../utils/recipe-access'
@@ -58,13 +57,7 @@ function Library({ draftId }: Readonly<LibraryProps>) {
   }
 
   return (
-    <div
-      className={clsx(
-        'flex w-full flex-col gap-5 pt-8',
-        // Room for the selection bar at the bottom of phones' screens
-        selection.selecting && 'max-md:pb-32',
-      )}
-    >
+    <div className='flex w-full flex-col gap-5 pt-8'>
       <header className='flex flex-wrap items-end justify-between gap-4'>
         <div>
           <h1 className='font-display text-3xl'>My recipes</h1>
