@@ -50,7 +50,7 @@ export function CookingMode({ signedIn }: Readonly<CookingModeProps>) {
   return (
     <>
       {/* As tall as the button, and the message above it while there's one,
-          so they cover neither the last step nor the footer's links */}
+          so they don't cover the last step */}
       <PageEndRoom control={corner} />
       <div
         ref={corner}
