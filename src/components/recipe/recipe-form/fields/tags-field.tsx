@@ -21,7 +21,7 @@ export function TagsField() {
           inputRef={field.ref}
           suggestions={existingTags}
           error={error?.message}
-          hint='Used to pick meals, like dinner, soup or summer. Press Enter after each one.'
+          hint='Used to pick meals, like dinner or soup.'
         />
       )}
     />

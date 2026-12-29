@@ -126,38 +126,43 @@ export function IngredientsField() {
         return (
           <Fragment key={field.id}>
             {heading && <SectionField {...heading} />}
-            <div data-row className='flex items-center gap-2'>
-              <Input
-                name={amount}
-                register={register}
-                aria-label={`Amount ${index + 1}`}
-                placeholder='Amount'
-                // Shown under the row instead, with the id the input points to
-                error={amountError}
-                hideError
-                width='none'
-                // Emptying the amount can settle the row's missing ingredient
-                registerOptions={{ deps: name }}
-                containerClassName='w-24 shrink-0 sm:w-32'
-                onKeyDown={onEnter(() => setFocus(name))}
-                onPaste={onPaste(index, 'name')}
-              />
-              <Input
-                name={name}
-                register={register}
-                aria-label={`Ingredient ${index + 1}`}
-                placeholder='Ingredient'
-                // Shown under the row instead, with the id the input points to
-                error={error}
-                hideError
-                // An amount in the name, like "salt, to taste", can settle
-                // the row's missing amount
-                registerOptions={{ deps: amount }}
-                containerClassName='min-w-0 flex-1'
-                onKeyDown={onEnter(() => next(index))}
-                onPaste={onPaste(index, 'quantity')}
-              />
-              {/* No taller than the inputs, so the row's no taller for it */}
+            <div data-row className='flex items-start gap-2'>
+              {/* The amount beside the ingredient where they both fit, and
+                  above it on a phone, so neither's squeezed */}
+              <div className='flex min-w-0 flex-1 flex-wrap gap-x-2'>
+                <Input
+                  name={amount}
+                  register={register}
+                  aria-label={`Amount ${index + 1}`}
+                  placeholder='Amount'
+                  // Shown under the row, with the id the input points to
+                  error={amountError}
+                  hideError
+                  width='none'
+                  // Emptying the amount can settle the row's missing ingredient
+                  registerOptions={{ deps: name }}
+                  containerClassName='min-w-0 flex-[1_1_148px]'
+                  onKeyDown={onEnter(() => setFocus(name))}
+                  onPaste={onPaste(index, 'name')}
+                />
+                <Input
+                  name={name}
+                  register={register}
+                  aria-label={`Ingredient ${index + 1}`}
+                  placeholder='Ingredient'
+                  // Shown under the row, with the id the input points to
+                  error={error}
+                  hideError
+                  // An amount in the name, like "salt, to taste", can settle
+                  // the row's missing amount
+                  registerOptions={{ deps: amount }}
+                  containerClassName='min-w-0 flex-[999_1_200px]'
+                  onKeyDown={onEnter(() => next(index))}
+                  onPaste={onPaste(index, 'quantity')}
+                />
+              </div>
+              {/* Level with the first input, and no taller, so the row's no
+                  taller for it */}
               <div className='mt-0.5 flex shrink-0 items-center'>
                 <RowMenu
                   noun={INGREDIENT}
@@ -182,7 +187,7 @@ export function IngredientsField() {
       })}
       <ListActions
         noun={INGREDIENT}
-        addLabel='Add ingredient'
+        oneLabel='Ingredient'
         onAdd={() => sections.addAt(fields.length, fields.length - 1)}
         severalLabel='One ingredient per line'
         severalPlaceholder={

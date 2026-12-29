@@ -123,6 +123,17 @@ describe('components/recipe/recipe-form/fields/ingredients-field', () => {
     },
   )
 
+  it('makes the buttons that add to the list tall enough to tap', () => {
+    renderSauce()
+
+    for (const name of [
+      'Add ingredient',
+      'Add several ingredients',
+      'Add section to ingredients',
+    ])
+      expect(button(name)).toHaveClass('min-h-11')
+  })
+
   it('focuses the box for adding several, if it’s open, once none are left', async () => {
     render(<Form value={[{ quantity: '', name: '' }]} />)
     await userEvent.click(button('Add several ingredients'))

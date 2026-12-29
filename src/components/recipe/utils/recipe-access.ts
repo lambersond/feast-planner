@@ -16,6 +16,12 @@ const WHY_PRIVATE: Record<PrivateReason, string> = {
     'Locked because it’s a copy someone shared with you, so it stays private.',
 }
 
+// What the recipe form says in place of the Public switch
+const PRIVATE_LINE: Record<PrivateReason, string> = {
+  imported: 'Stays private. It comes from another site.',
+  shared: 'Stays private. It’s a copy someone shared with you.',
+}
+
 /**
  * Whether the person can edit a recipe and change its photo: one they
  * made, or one someone in their household made.
@@ -47,4 +53,15 @@ export function whyPrivate(
 ) {
   const reason = privateReason(recipe)
   return reason && WHY_PRIVATE[reason]
+}
+
+/**
+ * That a recipe stays private, and why, if it can't be public, as its maker
+ * reads it where they'd otherwise make it public.
+ */
+export function privateLine(
+  recipe: Partial<Pick<RecipeDetail, 'imported' | 'sourceUrl' | 'sharedBy'>>,
+) {
+  const reason = privateReason(recipe)
+  return reason && PRIVATE_LINE[reason]
 }
