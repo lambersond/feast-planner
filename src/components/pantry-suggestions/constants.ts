@@ -16,3 +16,6 @@ export const CHECKING_PANTRY = 'Checking your pantry'
 /** What's said when recipes can't be counted for want of a connection. */
 export const PANTRY_OFFLINE =
   'You’re offline. Connect to see what your pantry can make.'
+
+/** The note that the oldest recipes weren't counted, as past a limit. */
+export const OLDEST_NOT_CHECKED = 'Your oldest recipes weren’t checked.'

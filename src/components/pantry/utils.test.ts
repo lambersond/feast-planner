@@ -343,8 +343,9 @@ describe('components/pantry/utils', () => {
 
   describe('footerNotes', () => {
     const SERVING = 'Things for serving and water aren’t counted.'
-    const many = ['Cream', 'Ghee', 'Ginger', 'Paneer']
 
+    // What isn't counted is said by notIncludedNotes; these are what
+    // footerNotes adds to it
     it.each<
       [
         string,
@@ -353,75 +354,29 @@ describe('components/pantry/utils', () => {
       ]
     >([
       [
-        'one of each left out, singular',
+        'only the recipes counted, so not one deleted since',
         () => {
-          const saag = counted('Saag Paneer', { missing: many })
           const roast = counted('Pot Roast', { used: 0 })
-          const garnish = counted('Garnish', { used: 0 })
           // Not in the library, as one deleted since
           const gone = counted('Gone', { used: 0 })
           return [
-            [
-              entry(saag),
-              entry(roast, false, []),
-              entry(garnish, true, []),
-              entry(gone, false, []),
-            ],
-            [saag, roast, garnish],
-            1,
+            [entry(roast, false, []), entry(gone, false, [])],
+            [roast],
+            0,
             false,
           ]
         },
-        [
-          '1 more recipe needs more than 3 things.',
-          '1 recipe doesn’t list ingredients, so it’s not included.',
-          '1 recipe has nothing to count, so it’s not included.',
-          SERVING,
-        ],
+        ['1 recipe doesn’t list ingredients, so it’s not included.', SERVING],
       ],
       [
-        'two of each, plural, past the limit',
-        () => {
-          const left = [
-            counted('Saag Paneer', { missing: many }),
-            counted('Spinach Pie', { missing: many }),
-          ]
-          const unlisted = [
-            counted('Pot Roast', { used: 0 }),
-            counted('Stew', { used: 0 }),
-          ]
-          const uncounted = [
-            counted('Garnish', { used: 0 }),
-            counted('Water', { used: 0 }),
-          ]
-          return [
-            [
-              ...left.map(suggestion => entry(suggestion)),
-              ...unlisted.map(suggestion => entry(suggestion, false, [])),
-              ...uncounted.map(suggestion => entry(suggestion, true, [])),
-            ],
-            [...left, ...unlisted, ...uncounted],
-            2,
-            true,
-          ]
-        },
-        [
-          '2 more recipes need more than 3 things.',
-          '2 recipes don’t list ingredients, so they’re not included.',
-          '2 recipes have nothing to count, so they’re not included.',
-          SERVING,
-          'Your oldest recipes weren’t checked.',
-        ],
-      ],
-      [
-        'nothing left out',
+        'the oldest recipes not checked, last',
         () => {
           const pilaf = counted('Pilaf')
-          return [[entry(pilaf)], [pilaf], 0, false]
+          return [[entry(pilaf)], [pilaf], 0, true]
         },
-        [SERVING],
+        [SERVING, 'Your oldest recipes weren’t checked.'],
       ],
-    ])('says what isn’t counted, with %s', (_case, given, notes) => {
+    ])('says what isn’t counted, of %s', (_case, given, notes) => {
       expect(footerNotes(...given())).toEqual(notes)
     })
   })

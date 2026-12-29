@@ -102,6 +102,11 @@ describe('service-worker/utils', () => {
       '/meals/2026-11-25/dinner',
     ],
     [
+      'the pantry under its own address, from wherever',
+      '/pantry?from=planner',
+      '/pantry',
+    ],
+    [
       'any other page under its own address',
       '/week?start=2026-11-30&from=plan',
       '/week?start=2026-11-30&from=plan',

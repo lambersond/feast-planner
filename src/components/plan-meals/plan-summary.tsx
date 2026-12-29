@@ -1,4 +1,4 @@
-import { fromPhrase, mealsPhrase, tagsPhrase } from './utils/phrases'
+import { filtersPhrase, fromPhrase, mealsPhrase } from './utils/phrases'
 import { Button } from '@/components/common'
 import type { PlanSummaryProps } from './types'
 
@@ -27,7 +27,7 @@ export function PlanSummary({
             {`${mealsPhrase(plan)} ${fromPhrase(start, now)}`}
           </p>
           <p className='text-sm text-text-secondary'>
-            {tagsPhrase(tags, exclude, plan.match)}
+            {filtersPhrase(tags, exclude, plan.match, plan.pantry)}
           </p>
         </div>
       )}

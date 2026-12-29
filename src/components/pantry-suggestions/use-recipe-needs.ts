@@ -10,6 +10,8 @@ import type { RecipeNeeds } from '@/schemas/types'
 // worked out from them isn't worked out again
 const NO_NEEDS: RecipeNeeds['recipes'] = []
 
+const LOADING: LoadedNeeds = { status: 'loading' }
+
 // Where the needs are: not asked for, loaded, or else waiting for a
 // connection, as nothing's kept of them offline, loading, or failed
 function needsStatus(
@@ -29,18 +31,27 @@ function needsStatus(
  * recipe was changed elsewhere, and when the person joins or leaves a
  * household, keeping what shows if that fails. Nothing's kept of them
  * offline, so without a connection, until they've loaded, they wait for
- * one, and `status` says so. `retry` loads them again after they failed;
- * `reload` loads them again quietly, as once a recipe's added.
+ * one, and `status` says so. After failing, they're loading again once
+ * turned back on or back online. `retry` loads them again after they
+ * failed; `reload` loads them again quietly, as once a recipe's added.
  */
 export function useRecipeNeeds(enabled: boolean) {
   const { householdChanges } = usePlanToLoad()
   const offline = useOffline()
-  const [loaded, setLoaded] = useState<LoadedNeeds>({ status: 'loading' })
+  const [loaded, setLoaded] = useState<LoadedNeeds>(LOADING)
   // Counts the times they were asked for again: after failing, or once a
   // recipe's added
   const [asks, setAsks] = useState(0)
   // Whether they've loaded, so loading again is quiet
   const hasLoaded = useRef(false)
+  // Whether they're asked for, so after failing, turning back on or the
+  // connection coming back says they're loading again, as they are
+  const asking = enabled && !offline
+  const [wasAsking, setWasAsking] = useState(asking)
+  if (asking !== wasAsking) {
+    setWasAsking(asking)
+    if (asking && loaded.status === 'error') setLoaded(LOADING)
+  }
 
   useEffect(() => {
     if (!enabled || offline) return
@@ -72,7 +83,7 @@ export function useRecipeNeeds(enabled: boolean) {
   }, [enabled, offline, householdChanges, asks])
 
   const retry = () => {
-    setLoaded({ status: 'loading' })
+    setLoaded(LOADING)
     setAsks(count => count + 1)
   }
   const reload = () => setAsks(count => count + 1)

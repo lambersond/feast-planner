@@ -12,13 +12,15 @@ import type { MealRowProps } from './types'
 
 /**
  * One picked meal: when to have it, with ways to move it, swap it for
- * another recipe or drop it, then the recipe itself.
+ * another recipe or drop it, then the recipe itself, with what the pantry
+ * has of it when given, which wraps rather than being cut off.
  */
 export function MealRow({
   meal,
   days,
   now,
   sharedWith,
+  pantryNote,
   note,
   canSwap,
   onSwap,
@@ -99,6 +101,11 @@ export function MealRow({
           {details && (
             <p className='mt-0.5 truncate text-sm text-text-secondary'>
               {details}
+            </p>
+          )}
+          {pantryNote && (
+            <p className='mt-1 text-sm font-medium text-text-primary'>
+              {pantryNote}
             </p>
           )}
           {note && <p className='mt-1 text-sm text-primary'>{note}</p>}

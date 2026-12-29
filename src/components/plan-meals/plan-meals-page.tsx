@@ -4,6 +4,7 @@ import { CalendarDays, Plus } from 'lucide-react'
 import { redirect } from 'next/navigation'
 import { MealPlanner } from './meal-planner'
 import { Alert, Button, LogoLoader } from '@/components/common'
+import { PantryLink } from '@/components/pantry-link/pantry-link'
 import {
   planOwner,
   PlanScopeLoading,
@@ -52,6 +53,7 @@ function PlanMeals() {
         <p className='mt-1 text-sm text-text-secondary'>
           Pick meals from your recipes, then choose when to have them.
         </p>
+        <PantryLink from='planner' />
       </header>
 
       {plan.household && (

@@ -1,9 +1,9 @@
-import { Check, ChevronRight, Copy, Package } from 'lucide-react'
-import Link from 'next/link'
+import { Check, Copy } from 'lucide-react'
 import { AT_HOME_ID } from './constants'
 import { ListProgress } from './list-progress'
 import { leftOffText } from './utils'
 import { Button } from '@/components/common'
+import { PantryLink } from '@/components/pantry-link/pantry-link'
 import type { ListHeaderProps } from './types'
 
 // The list's title, whose it is and what it's for, how much of it is
@@ -39,14 +39,7 @@ export function ListHeader({
       {view.total > 0 && (
         <ListProgress done={view.done.length} total={view.total} />
       )}
-      <Link
-        href='/pantry'
-        className='inline-flex min-h-11 items-center gap-2 self-start rounded-lg font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary'
-      >
-        <Package aria-hidden className='size-5' />
-        Your pantry
-        <ChevronRight aria-hidden className='size-4' />
-      </Link>
+      <PantryLink />
       {view.atHome.length > 0 && (
         <p className='flex flex-wrap items-center gap-x-1.5 text-sm text-text-secondary'>
           {leftOffText(view.atHome.length)}

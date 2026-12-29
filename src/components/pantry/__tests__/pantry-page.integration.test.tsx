@@ -223,6 +223,7 @@ beforeEach(() => {
 
 afterEach(() => {
   delete speech.SpeechRecognition
+  globalThis.history.replaceState({}, '', '/')
 })
 
 describe('the pantry page', () => {
@@ -564,6 +565,18 @@ describe('the pantry page', () => {
     expect(
       screen.getByRole('textbox', { name: 'Add what you have' }),
     ).toHaveFocus()
+  })
+
+  it('links back to Plan meals when it was opened from there', async () => {
+    globalThis.history.replaceState({}, '', '/pantry?from=planner')
+    render(<PantryPage />)
+
+    expect(
+      await screen.findByRole('link', { name: 'Plan meals' }),
+    ).toHaveAttribute('href', '/plan')
+    expect(
+      screen.queryByRole('link', { name: 'Shopping list' }),
+    ).not.toBeInTheDocument()
   })
 
   describe('dates', () => {

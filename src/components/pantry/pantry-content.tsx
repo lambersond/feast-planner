@@ -8,6 +8,7 @@ import { PantryList } from './pantry-list'
 import { PantryTabs } from './pantry-tabs'
 import { ReceiptImport, useReceiptPanel } from './receipt'
 import { SoonCard } from './soon-card'
+import { useBackLink } from './use-back-link'
 import { usePantry } from './use-pantry'
 import { usePantrySuggestions } from './use-pantry-suggestions'
 import { usePantryTabs } from './use-pantry-tabs'
@@ -50,6 +51,7 @@ export function PantryContent() {
     setAlways,
     setDates,
   } = usePantry()
+  const back = useBackLink()
   const suggestions = usePantrySuggestions(items, today)
   const { tabs, headingRef: makeHeadingRef } = usePantryTabs(
     items !== undefined,
@@ -66,11 +68,11 @@ export function PantryContent() {
     <div className='flex w-full max-w-2xl flex-col gap-6 pt-2 md:pt-6 lg:max-w-5xl'>
       <header className='flex flex-col items-start gap-1'>
         <Link
-          href='/shopping-list'
+          href={back.href}
           className='-ml-1 inline-flex min-h-11 items-center gap-1 rounded-lg pr-2 font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-primary'
         >
           <ChevronLeft aria-hidden className='size-5' />
-          Shopping list
+          {back.label}
         </Link>
         <h1
           ref={headingRef}

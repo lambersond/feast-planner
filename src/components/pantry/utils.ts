@@ -1,5 +1,9 @@
 import { SOON_RECIPES } from './constants'
-import { MAX_MISSING } from '@/components/pantry-suggestions/constants'
+import {
+  MAX_MISSING,
+  OLDEST_NOT_CHECKED,
+} from '@/components/pantry-suggestions/constants'
+import { notIncludedNotes } from '@/components/pantry-suggestions/utils'
 import { PANTRY_LIMITS } from '@/constants'
 import {
   COPY_LINE,
@@ -226,31 +230,6 @@ export function soonRows(
     .filter(({ recipes, more }) => recipes.length > 0 || more !== undefined)
 }
 
-// The notes that say how many recipes are left out, and why
-function leftOutNotes(tooMany: number, unlisted: number, uncounted: number) {
-  const notes: string[] = []
-  if (tooMany === 1) {
-    notes.push(`1 more recipe needs more than ${MAX_MISSING} things.`)
-  } else if (tooMany > 1) {
-    notes.push(`${tooMany} more recipes need more than ${MAX_MISSING} things.`)
-  }
-  if (unlisted === 1) {
-    notes.push('1 recipe doesn’t list ingredients, so it’s not included.')
-  } else if (unlisted > 1) {
-    notes.push(
-      `${unlisted} recipes don’t list ingredients, so they’re not included.`,
-    )
-  }
-  if (uncounted === 1) {
-    notes.push('1 recipe has nothing to count, so it’s not included.')
-  } else if (uncounted > 1) {
-    notes.push(
-      `${uncounted} recipes have nothing to count, so they’re not included.`,
-    )
-  }
-  return notes
-}
-
 /**
  * The notes under What you can make, of the recipes counted: how many use
  * something in the pantry but need too many things, `tooMany`; how many
@@ -265,14 +244,8 @@ export function footerNotes(
   partial: boolean,
 ) {
   const known = new Set(counted.map(({ recipe }) => recipe.id))
-  const shown = needs.filter(({ recipeId }) => known.has(recipeId))
-  const notes = leftOutNotes(
-    tooMany,
-    shown.filter(({ listed }) => !listed).length,
-    shown.filter(({ listed, needs }) => listed && needs.length === 0).length,
-  )
-  notes.push('Things for serving and water aren’t counted.')
-  if (partial) notes.push('Your oldest recipes weren’t checked.')
+  const notes = notIncludedNotes(needs, known, tooMany)
+  if (partial) notes.push(OLDEST_NOT_CHECKED)
   return notes
 }
 

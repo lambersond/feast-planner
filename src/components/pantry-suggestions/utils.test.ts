@@ -2,10 +2,17 @@ import {
   atHomePhrase,
   countRecipes,
   needsTooMany,
+  notIncludedNotes,
+  pantryNote,
   suggestionsFrom,
 } from './utils'
 import type { Suggestion } from './types'
-import type { PantryItem, RecipeNeed, RecipeSummary } from '@/schemas/types'
+import type {
+  PantryItem,
+  RecipeNeed,
+  RecipeNeeds,
+  RecipeSummary,
+} from '@/schemas/types'
 
 // Monday, December 28, 2026
 const TODAY = '2026-12-28'
@@ -83,6 +90,24 @@ const counted = (
   ),
   soon: soon ? [{ name: 'Spinach', expiresOn: soon }] : [],
   past: past ? [{ name: 'Feta', expiresOn: past }] : [],
+})
+
+// What the recipe with this id needs, as the API gives it: no ingredient
+// lines, lines with nothing counted, as garnish, or something counted
+const unlisted = (recipeId: number) => ({
+  recipeId,
+  listed: false,
+  needs: [],
+})
+const uncounted = (recipeId: number) => ({
+  recipeId,
+  listed: true,
+  needs: [],
+})
+const counts = (recipeId: number) => ({
+  recipeId,
+  listed: true,
+  needs: [need('rice')],
 })
 
 describe('components/pantry-suggestions/utils', () => {
@@ -274,4 +299,111 @@ describe('components/pantry-suggestions/utils', () => {
       ).toBe(said)
     },
   )
+
+  describe('pantryNote', () => {
+    // A recipe with all 6 things it needs at home, as each row changes it
+    const omelette: Suggestion = {
+      recipe: recipe('Spinach and Feta Omelette'),
+      needed: 6,
+      atHome: 6,
+      used: 3,
+      missing: [],
+      soon: [],
+      past: [],
+    }
+
+    it.each<[string, Partial<Suggestion>, string]>([
+      [
+        'what’s missing, A to Z, as the list names it',
+        {
+          needed: 9,
+          atHome: 7,
+          missing: [need('lemon juice'), need('dried oregano')],
+        },
+        '7 of 9 at home · Missing dried oregano and lemon juice',
+      ],
+      [
+        'how many things are missing, past 3',
+        {
+          atHome: 1,
+          used: 1,
+          missing: ['cucumber', 'garlic', 'olive oil', 'pepper', 'vinegar'].map(
+            match => need(match),
+          ),
+        },
+        '1 of 6 at home · Missing 5 things',
+      ],
+      [
+        'one thing past its date, as the pantry names it',
+        { past: [{ name: 'Spinach', expiresOn: '2026-12-27' }] },
+        'All 6 at home · Spinach expired yesterday',
+      ],
+      [
+        'several past their date on one day',
+        {
+          past: [
+            { name: 'Spinach', expiresOn: '2026-12-24' },
+            { name: 'Feta', expiresOn: '2026-12-24' },
+          ],
+        },
+        'All 6 at home · Spinach and feta expired on Dec 24',
+      ],
+      [
+        'several past their date on different days, with what’s missing',
+        {
+          needed: 11,
+          atHome: 8,
+          missing: [
+            need('smoked paprika'),
+            need('ground cumin'),
+            need('red bell pepper'),
+          ],
+          past: [
+            { name: 'Spinach', expiresOn: '2026-12-27' },
+            { name: 'Feta', expiresOn: '2026-12-26' },
+          ],
+        },
+        '8 of 11 at home · Missing ground cumin, red bell pepper and smoked paprika · Spinach and feta are past their date',
+      ],
+    ])('says %s', (_case, changes, said) => {
+      expect(pantryNote({ ...omelette, ...changes }, TODAY)).toBe(said)
+    })
+  })
+
+  describe('notIncludedNotes', () => {
+    const SERVING = 'Things for serving and water aren’t counted.'
+
+    it.each<[string, RecipeNeeds['recipes'], number[], number, string[]]>([
+      [
+        'one of each, leaving out recipes not given',
+        [unlisted(1), uncounted(2), counts(3), unlisted(4), uncounted(5)],
+        [1, 2, 3],
+        1,
+        [
+          '1 more recipe needs more than 3 things.',
+          '1 recipe doesn’t list ingredients, so it’s not included.',
+          '1 recipe has nothing to count, so it’s not included.',
+          SERVING,
+        ],
+      ],
+      [
+        'two of each',
+        [unlisted(1), unlisted(2), uncounted(3), uncounted(4)],
+        [1, 2, 3, 4],
+        2,
+        [
+          '2 more recipes need more than 3 things.',
+          '2 recipes don’t list ingredients, so they’re not included.',
+          '2 recipes have nothing to count, so they’re not included.',
+          SERVING,
+        ],
+      ],
+      ['nothing left out', [counts(1), unlisted(2)], [1], 0, [SERVING]],
+    ])(
+      'says what isn’t counted, with %s',
+      (_case, needs, ids, tooMany, notes) => {
+        expect(notIncludedNotes(needs, new Set(ids), tooMany)).toEqual(notes)
+      },
+    )
+  })
 })

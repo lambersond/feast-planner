@@ -1,13 +1,15 @@
 import { useId, useMemo } from 'react'
 import clsx from 'clsx'
-import { Shuffle } from 'lucide-react'
 import { MealRow } from './meal-row'
+import { PickPanel } from './pick-panel'
 import { PicksBar } from './picks-bar'
 import { PlannerSettings } from './planner-settings'
 import { useAddPicks } from './use-add-picks'
 import { useMealPlan } from './use-meal-plan'
+import { usePantryFilter } from './use-pantry-filter'
 import { usePickFocus } from './use-pick-focus'
-import { dateRange, matchSummary } from './utils/phrases'
+import { canPickRest, pantryLine } from './utils/pantry'
+import { dateRange, matchSummary, ranOutPhrase } from './utils/phrases'
 import { pickRoom, plannerDays, sharedWith } from './utils/picks'
 import { tagsInUse } from './utils/tags'
 import { Alert, Button } from '@/components/common'
@@ -19,9 +21,9 @@ import { toDateKey } from '@/utils/meal-schedule'
 import { matchingRecipes, tagsByUse } from '@/utils/pick-meals'
 
 /**
- * Picks meals from the user's recipes, optionally by tag, and schedules them
- * for meals of upcoming days, ready to add to the plan. Shown once the
- * recipes and the plan have loaded.
+ * Picks meals from the user's recipes, optionally by tag and by what's in
+ * the pantry, and schedules them for meals of upcoming days, ready to add
+ * to the plan. Shown once the recipes and the plan have loaded.
  *
  * The settings sit beside the picks on large screens. On phones they fold
  * into a summary, and a bar at the bottom of the screen adds the picks.
@@ -32,24 +34,40 @@ export function MealPlanner() {
   const { repeatNote } = useVariety()
   const now = useNow()
   const allTags = useMemo(() => tagsByUse(recipes), [recipes])
-  const { plan, start, picks, update, pick, swap, remove, move, clear } =
+  const { plan, start, picks, update, pick, fill, swap, remove, move, clear } =
     useMealPlan()
   const { saving, saveError, addToPlan } = useAddPicks(picks, clear)
-  const { pickButton, list, removePick, clearPicks } = usePickFocus(
+  const { pickButton, list, removePick, clearPicks, fillPicks } = usePickFocus(
     remove,
     clear,
+    fill,
   )
   const headingId = useId()
+  const today = toDateKey(now)
 
   const { tags, exclude } = tagsInUse(plan, allTags)
-  const filtered = tags.length + exclude.length > 0
-  const candidates = matchingRecipes(recipes, {
+  const tagged = tags.length + exclude.length > 0
+  const matches = matchingRecipes(recipes, {
     tags,
     match: plan.match,
     exclude,
   })
+  // The pantry choice narrows the matches, and until they're counted
+  // there's nothing to pick or swap from, and `waiting` says why
+  const pantry = usePantryFilter(plan.pantry, matches, today)
+  const { candidates } = pantry
+  const waiting = pantryLine(pantry.status)
+  const line =
+    waiting ??
+    matchSummary(candidates.length, recipes.length, {
+      tagged,
+      pantry: plan.pantry,
+    })
   const { canSwap, ranOut } = pickRoom(picks, candidates, plan.count)
-  const days = plannerDays(toDateKey(now), start, picks)
+  // Once a pantry choice runs out, the rest can come from the other recipes
+  // with the tags
+  const pickRest = canPickRest(pantry.status, ranOut, picks, matches)
+  const days = plannerDays(today, start, picks)
 
   const range =
     picks.length > 0
@@ -80,25 +98,15 @@ export function MealPlanner() {
           now={now}
           onChange={update}
         >
-          <div className='flex flex-col gap-2'>
-            <Button
-              ref={pickButton}
-              variant={picks.length > 0 ? 'secondary' : 'primary'}
-              size='lg'
-              icon={Shuffle}
-              disabled={candidates.length === 0}
-              onClick={() => pick(candidates)}
-              className='w-full'
-            >
-              {picks.length > 0 ? 'Pick again' : 'Pick meals'}
-            </Button>
-            <p
-              className='text-center text-sm text-text-secondary'
-              aria-live='polite'
-            >
-              {matchSummary(candidates.length, recipes.length, filtered)}
-            </p>
-          </div>
+          <PickPanel
+            buttonRef={pickButton}
+            again={picks.length > 0}
+            disabled={candidates.length === 0}
+            line={line}
+            notes={pantry.notes}
+            onPick={() => pick(candidates)}
+            onRetry={pantry.status === 'not-checked' ? pantry.retry : undefined}
+          />
         </PlannerSettings>
 
         <section
@@ -112,6 +120,10 @@ export function MealPlanner() {
             <p className='mt-0.5 text-text-secondary'>
               {range ?? 'Nothing picked yet'}
             </p>
+            {/* Why every Swap waits; the line under picking says it aloud */}
+            {picks.length > 0 && waiting && (
+              <p className='mt-1 text-sm text-text-secondary'>{waiting}</p>
+            )}
           </div>
 
           {picks.length === 0 && (
@@ -131,6 +143,7 @@ export function MealPlanner() {
                   days={days}
                   now={now}
                   sharedWith={sharedWith(index, picks, upcoming)}
+                  pantryNote={pantry.pickNotes.get(meal.recipe.id)}
                   note={repeatNote(meal.recipe.id)}
                   canSwap={canSwap}
                   onSwap={() => swap(index, candidates)}
@@ -140,12 +153,20 @@ export function MealPlanner() {
               ))}
             </ol>
           )}
-          {ranOut && (
+          {/* Not while the pantry's checked, when nothing's to pick from */}
+          {ranOut && !waiting && (
             <p className='text-sm text-text-secondary'>
-              {filtered
-                ? 'That’s every recipe that matches. Loosen the tag filters or add recipes to fill the rest.'
-                : 'That’s every recipe you have. Add more to fill the rest.'}
+              {ranOutPhrase(tagged, plan.pantry, pickRest)}
             </p>
+          )}
+          {pickRest && (
+            <Button
+              variant='secondary'
+              onClick={() => fillPicks(matches)}
+              className='self-start'
+            >
+              Pick the rest from your other recipes
+            </Button>
           )}
           {saveError && <Alert tone='error'>{saveError}</Alert>}
         </section>

@@ -46,6 +46,15 @@ export type MealPageLink = {
   from?: MealPageFrom
 }
 
+/**
+ * The page the pantry was opened from, besides the shopping list, which it
+ * links back to: Plan meals.
+ */
+export type PantryFrom = 'planner'
+
+/** Where a page's back link goes, and what it says. */
+export type BackLink = { href: string; label: string }
+
 /** What a notice says: who planned, and the dishes they added. */
 export type PlanNoticeWords = Pick<PlanNoticeView, 'from' | 'meals'>
 

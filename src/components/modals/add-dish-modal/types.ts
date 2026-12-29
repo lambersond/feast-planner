@@ -1,5 +1,5 @@
 import type { ModalProps } from '../types'
-import type { PantryItem, RecipeSummary } from '@/schemas/types'
+import type { RecipeSummary } from '@/schemas/types'
 import type { MealTime } from '@/utils/types'
 import type { ReactNode } from 'react'
 
@@ -24,12 +24,6 @@ export type DishRowProps = {
 
 /** A recipe offered from the pantry, with what the pantry has of it. */
 export type PantryPick = { recipe: RecipeSummary; note: string }
-
-/** The pantry, as the modal loads it to count recipes against. */
-export type ModalPantry =
-  | { status: 'loading' }
-  | { status: 'ready'; items: PantryItem[] }
-  | { status: 'error' }
 
 /**
  * From your pantry: hidden, as when nothing qualifies; loading; waiting

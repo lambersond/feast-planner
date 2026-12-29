@@ -2,10 +2,31 @@ import type { MealSlot } from '@/constants'
 import type { RecipeSummary } from '@/schemas/types'
 import type { MealPlan } from '@/utils/meal-plan-store'
 import type { MealTime } from '@/utils/types'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 
 /** How the planner picks meals, and which meals of which days it fills. */
 export type MealPlanSettings = Omit<MealPlan, 'picks'>
+
+/** How the pantry narrows the recipes picked from, or any recipe. */
+export type PantryFilter = MealPlan['pantry']
+
+/** A pantry choice that narrows the recipes: any but any recipe. */
+export type PantryChoiceOn = Exclude<PantryFilter, 'any'>
+
+/**
+ * Where counting the recipes against the pantry is, for a pantry choice:
+ * off, with any recipe; checking; nothing to count, with only what's
+ * always here; waiting for a connection; the pantry not loaded, or the
+ * recipes not checked; or counted.
+ */
+export type PantryFilterStatus =
+  | 'off'
+  | 'checking'
+  | 'empty'
+  | 'offline'
+  | 'not-loaded'
+  | 'not-checked'
+  | 'ready'
 
 /** A picked recipe and when to have it. */
 export type PickedMeal = MealTime & { recipe: RecipeSummary }
@@ -39,6 +60,26 @@ export type MealFiltersProps = {
   /** Which meals of which days to fill, shown after how many. */
   schedule?: ReactNode
   onChange: (changes: Partial<MealPlanSettings>) => void
+}
+
+export type PantryChoiceProps = {
+  value: PantryFilter
+  onChange: (pantry: PantryFilter) => void
+}
+
+export type PickPanelProps = {
+  /** Given to the button that picks meals, so focus can go back to it. */
+  buttonRef: RefObject<HTMLButtonElement | null>
+  /** Whether there are picks already, so it picks again. */
+  again: boolean
+  disabled: boolean
+  /** What it picks from, or why it can't pick yet. */
+  line: string
+  /** What isn't counted, once the pantry is. */
+  notes: string[]
+  onPick: VoidFunction
+  /** Checks the pantry again, when it couldn't be: Try again shows only then. */
+  onRetry?: VoidFunction
 }
 
 export type TagChipsProps = {
@@ -85,6 +126,11 @@ export type MealRowProps = {
   now: Date
   /** Other recipes planned for the same meal, which it would join. */
   sharedWith: string[]
+  /**
+   * What the pantry has of it, for a pantry choice, as "7 of 9 at home ·
+   * Missing dried oregano and lemon juice".
+   */
+  pantryNote?: string
   /** Why it might seem a repeat, such as when it was last had. */
   note?: string
   canSwap: boolean

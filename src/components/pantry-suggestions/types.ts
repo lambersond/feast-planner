@@ -25,6 +25,15 @@ export type Suggestion = {
   past: DatedThing[]
 }
 
+/**
+ * The pantry as it loaded, to count recipes against: not yet, or once it
+ * has, or failed.
+ */
+export type LoadedPantry =
+  | { status: 'loading' }
+  | { status: 'ready'; items: PantryItem[] }
+  | { status: 'error' }
+
 /** The recipe needs as they loaded: not yet, or once they have, or failed. */
 export type LoadedNeeds =
   | { status: 'loading' }
