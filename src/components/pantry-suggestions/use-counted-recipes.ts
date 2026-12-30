@@ -14,16 +14,21 @@ const NO_ITEMS: PantryItem[] = []
  * Every recipe in the library counted against the pantry as of `today`,
  * once `enabled`: the pantry loads first, then the recipe needs, only once
  * it has something that isn't always here, `fresh`, as staples alone count
- * nothing. With the pantry and the needs as they load, and whether the app
- * knows it's offline, to say where counting is.
+ * nothing, and while `withNeeds`, so the pantry alone can load, as to know
+ * whether it's empty. With the pantry and the needs as they load, and
+ * whether the app knows it's offline, to say where counting is.
  */
-export function useCountedRecipes(enabled: boolean, today: string) {
+export function useCountedRecipes(
+  enabled: boolean,
+  today: string,
+  withNeeds = true,
+) {
   const library = useRecipes()
   const offline = useOffline()
   const pantry = usePantryItems(enabled, today)
   const items = pantry.status === 'ready' ? pantry.items : NO_ITEMS
   const fresh = hasFresh(items)
-  const needs = useRecipeNeeds(enabled && fresh)
+  const needs = useRecipeNeeds(enabled && withNeeds && fresh)
   const counted = useMemo(
     () => countRecipes(needs.needs, library, items, today),
     [needs.needs, library, items, today],

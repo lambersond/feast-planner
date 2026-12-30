@@ -6,13 +6,14 @@ import { PicksBar } from './picks-bar'
 import { PlannerSettings } from './planner-settings'
 import { useAddPicks } from './use-add-picks'
 import { useMealPlan } from './use-meal-plan'
-import { usePantryFilter } from './use-pantry-filter'
+import { usePantryStrength } from './use-pantry-strength'
 import { usePickFocus } from './use-pick-focus'
-import { canPickRest, pantryLine } from './utils/pantry'
+import { pantryLine } from './utils/pantry'
 import { dateRange, matchSummary, ranOutPhrase } from './utils/phrases'
 import { pickRoom, plannerDays, sharedWith } from './utils/picks'
 import { tagsInUse } from './utils/tags'
-import { Alert, Button } from '@/components/common'
+import { Alert } from '@/components/common'
+import { CHECKING_PANTRY } from '@/components/pantry-suggestions/constants'
 import { useNow } from '@/hooks/use-now'
 import { useUpcomingMeals } from '@/hooks/use-planned-meals'
 import { useRecipes } from '@/hooks/use-recipes'
@@ -21,9 +22,10 @@ import { toDateKey } from '@/utils/meal-schedule'
 import { matchingRecipes, tagsByUse } from '@/utils/pick-meals'
 
 /**
- * Picks meals from the user's recipes, optionally by tag and by what's in
- * the pantry, and schedules them for meals of upcoming days, ready to add
- * to the plan. Shown once the recipes and the plan have loaded.
+ * Picks meals from the user's recipes, optionally by tag, favoring those
+ * using what's in the pantry as much as asked, and schedules them for meals
+ * of upcoming days, ready to add to the plan. Shown once the recipes and
+ * the plan have loaded.
  *
  * The settings sit beside the picks on large screens. On phones they fold
  * into a summary, and a bar at the bottom of the screen adds the picks.
@@ -34,13 +36,12 @@ export function MealPlanner() {
   const { repeatNote } = useVariety()
   const now = useNow()
   const allTags = useMemo(() => tagsByUse(recipes), [recipes])
-  const { plan, start, picks, update, pick, fill, swap, remove, move, clear } =
+  const { plan, start, picks, update, pick, swap, remove, move, clear } =
     useMealPlan()
   const { saving, saveError, addToPlan } = useAddPicks(picks, clear)
-  const { pickButton, list, removePick, clearPicks, fillPicks } = usePickFocus(
+  const { pickButton, list, removePick, clearPicks } = usePickFocus(
     remove,
     clear,
-    fill,
   )
   const headingId = useId()
   const today = toDateKey(now)
@@ -52,22 +53,19 @@ export function MealPlanner() {
     match: plan.match,
     exclude,
   })
-  // The pantry choice narrows the matches, and until they're counted
-  // there's nothing to pick or swap from, and `waiting` says why
-  const pantry = usePantryFilter(plan.pantry, matches, today)
-  const { candidates } = pantry
-  const waiting = pantryLine(pantry.status)
-  const line =
-    waiting ??
-    matchSummary(candidates.length, recipes.length, {
-      tagged,
-      pantry: plan.pantry,
-    })
-  const { canSwap, ranOut } = pickRoom(picks, candidates, plan.count)
-  // Once a pantry choice runs out, the rest can come from the other recipes
-  // with the tags
-  const pickRest = canPickRest(pantry.status, ranOut, picks, matches)
+  // While the pantry's checked, picking and swapping wait, so the stop
+  // chosen is never quietly ignored; when it can't be, they go on without it
+  const pantry = usePantryStrength(plan.pantry, today)
+  const waiting = pantry.status === 'checking'
+  const pantrySaid = pantryLine(pantry.status)
+  const line = waiting
+    ? CHECKING_PANTRY
+    : matchSummary(matches.length, recipes.length, tagged)
+  const { canSwap, ranOut } = pickRoom(picks, matches, plan.count)
   const days = plannerDays(today, start, picks)
+  // The settings as they apply: an empty pantry counts not at all, whatever
+  // stop is chosen, which stays chosen for when it has something
+  const settings = { ...plan, pantry: pantry.stop }
 
   const range =
     picks.length > 0
@@ -89,7 +87,8 @@ export function MealPlanner() {
         )}
       >
         <PlannerSettings
-          plan={plan}
+          plan={settings}
+          pantryEmpty={pantry.status === 'empty'}
           tags={tags}
           exclude={exclude}
           allTags={allTags}
@@ -101,11 +100,11 @@ export function MealPlanner() {
           <PickPanel
             buttonRef={pickButton}
             again={picks.length > 0}
-            disabled={candidates.length === 0}
+            disabled={waiting || matches.length === 0}
             line={line}
             notes={pantry.notes}
-            onPick={() => pick(candidates)}
-            onRetry={pantry.status === 'not-checked' ? pantry.retry : undefined}
+            onPick={() => pick(matches, pantry.weigh)}
+            onRetry={pantry.retry}
           />
         </PlannerSettings>
 
@@ -120,9 +119,10 @@ export function MealPlanner() {
             <p className='mt-0.5 text-text-secondary'>
               {range ?? 'Nothing picked yet'}
             </p>
-            {/* Why every Swap waits; the line under picking says it aloud */}
-            {picks.length > 0 && waiting && (
-              <p className='mt-1 text-sm text-text-secondary'>{waiting}</p>
+            {/* Why every Swap waits, or why the picks may not use the
+                pantry; the panel for picking says it too */}
+            {picks.length > 0 && pantrySaid && (
+              <p className='mt-1 text-sm text-text-secondary'>{pantrySaid}</p>
             )}
           </div>
 
@@ -145,28 +145,18 @@ export function MealPlanner() {
                   sharedWith={sharedWith(index, picks, upcoming)}
                   pantryNote={pantry.pickNotes.get(meal.recipe.id)}
                   note={repeatNote(meal.recipe.id)}
-                  canSwap={canSwap}
-                  onSwap={() => swap(index, candidates)}
+                  canSwap={canSwap && !waiting}
+                  onSwap={() => swap(index, matches, pantry.weigh)}
                   onRemove={() => removePick(index)}
                   onMove={time => move(index, time)}
                 />
               ))}
             </ol>
           )}
-          {/* Not while the pantry's checked, when nothing's to pick from */}
-          {ranOut && !waiting && (
+          {ranOut && (
             <p className='text-sm text-text-secondary'>
-              {ranOutPhrase(tagged, plan.pantry, pickRest)}
+              {ranOutPhrase(tagged)}
             </p>
-          )}
-          {pickRest && (
-            <Button
-              variant='secondary'
-              onClick={() => fillPicks(matches)}
-              className='self-start'
-            >
-              Pick the rest from your other recipes
-            </Button>
           )}
           {saveError && <Alert tone='error'>{saveError}</Alert>}
         </section>

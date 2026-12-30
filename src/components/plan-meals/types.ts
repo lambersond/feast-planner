@@ -7,32 +7,25 @@ import type { ReactNode, RefObject } from 'react'
 /** How the planner picks meals, and which meals of which days it fills. */
 export type MealPlanSettings = Omit<MealPlan, 'picks'>
 
-/** How the pantry narrows the recipes picked from, or any recipe. */
-export type PantryFilter = MealPlan['pantry']
-
-/** A pantry choice that narrows the recipes: any but any recipe. */
-export type PantryChoiceOn = Exclude<PantryFilter, 'any'>
+/** How much what's in the pantry counts as recipes are picked. */
+export type PantryStrength = MealPlan['pantry']
 
 /**
- * Where counting the recipes against the pantry is, for a pantry choice:
- * off, with any recipe; checking; nothing to count, with only what's
- * always here; waiting for a connection; the pantry not loaded, or the
- * recipes not checked; or counted.
+ * Where counting the recipes against the pantry is: nothing to count, with
+ * only what's always here, whatever the stop; not counted, at Not at all;
+ * checking; not checked, as the pantry or the recipes failed to load, or
+ * for want of a connection; or counted.
  */
-export type PantryFilterStatus =
-  | 'off'
-  | 'checking'
-  | 'empty'
-  | 'offline'
-  | 'not-loaded'
-  | 'not-checked'
-  | 'ready'
+export type PantryStatus = 'empty' | 'off' | 'checking' | 'unchecked' | 'ready'
 
 /** A picked recipe and when to have it. */
 export type PickedMeal = MealTime & { recipe: RecipeSummary }
 
 export type PlannerSettingsProps = {
+  /** The settings as they apply: with an empty pantry, it counts not at all. */
   plan: MealPlanSettings
+  /** Whether the pantry has only what's always here, so it can't count. */
+  pantryEmpty: boolean
   /** The chosen tags that still exist on a recipe. */
   tags: string[]
   /** The excluded tags that still exist on a recipe. */
@@ -50,7 +43,10 @@ export type PlannerSettingsProps = {
 }
 
 export type MealFiltersProps = {
+  /** The settings as they apply: with an empty pantry, it counts not at all. */
   plan: MealPlanSettings
+  /** Whether the pantry has only what's always here, so it can't count. */
+  pantryEmpty: boolean
   /** The chosen tags that still exist on a recipe. */
   tags: string[]
   /** The excluded tags that still exist on a recipe. */
@@ -62,9 +58,12 @@ export type MealFiltersProps = {
   onChange: (changes: Partial<MealPlanSettings>) => void
 }
 
-export type PantryChoiceProps = {
-  value: PantryFilter
-  onChange: (pantry: PantryFilter) => void
+export type PantrySliderProps = {
+  /** The stop shown: Not at all with an empty pantry. */
+  value: PantryStrength
+  /** Whether the pantry has only what's always here, so it can't count. */
+  empty: boolean
+  onChange: (pantry: PantryStrength) => void
 }
 
 export type PickPanelProps = {
@@ -75,7 +74,7 @@ export type PickPanelProps = {
   disabled: boolean
   /** What it picks from, or why it can't pick yet. */
   line: string
-  /** What isn't counted, once the pantry is. */
+  /** What isn't counted, once the pantry is, or that it couldn't be checked. */
   notes: string[]
   onPick: VoidFunction
   /** Checks the pantry again, when it couldn't be: Try again shows only then. */
@@ -106,6 +105,7 @@ export type ScheduleFieldsProps = {
 }
 
 export type PlanSummaryProps = {
+  /** The settings as they apply: with an empty pantry, it counts not at all. */
   plan: MealPlanSettings
   /** The chosen and skipped tags that still exist on a recipe. */
   tags: string[]
@@ -127,8 +127,8 @@ export type MealRowProps = {
   /** Other recipes planned for the same meal, which it would join. */
   sharedWith: string[]
   /**
-   * What the pantry has of it, for a pantry choice, as "7 of 9 at home ·
-   * Missing dried oregano and lemon juice".
+   * What the pantry has of it, while the pantry counts and it uses something
+   * at home, as "7 of 9 at home · Missing dried oregano and lemon juice".
    */
   pantryNote?: string
   /** Why it might seem a repeat, such as when it was last had. */

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { relabelChoices } from './relabel-choices'
-import { MAX_MEALS, PANTRY_FILTERS } from '@/constants'
+import { MAX_MEALS, PANTRY_STRENGTHS } from '@/constants'
 import {
   dateKeySchema,
   mealAssignmentSchema,
@@ -26,9 +26,9 @@ const storedPlanSchema = z.object({
       const parsed = dateKeySchema.safeParse(value)
       return parsed.success ? parsed.data : undefined
     }),
-  // How the pantry narrows the recipes; a plan saved before there was a
-  // choice has none, which means any recipe
-  pantry: z.enum(PANTRY_FILTERS).catch('any'),
+  // How much the pantry counts in picking; a plan saved before there was a
+  // slider has none, or one of the old choices, which means some
+  pantry: z.enum(PANTRY_STRENGTHS).catch('some'),
   picks: z.array(mealAssignmentSchema).catch([]),
 })
 

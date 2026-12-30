@@ -1,4 +1,4 @@
-import { MAX_MISSING } from './constants'
+import { MAX_MISSING, SERVING_NOT_COUNTED } from './constants'
 import { byMatch } from '@/utils/item-match'
 import { listOf } from '@/utils/list-of'
 import { byName, expiryState, firstToExpire } from '@/utils/pantry-items'
@@ -269,6 +269,6 @@ export function notIncludedNotes(
     shown.filter(({ listed }) => !listed).length,
     shown.filter(({ listed, needs }) => listed && needs.length === 0).length,
   )
-  notes.push('Things for serving and water aren’t counted.')
+  notes.push(SERVING_NOT_COUNTED)
   return notes
 }

@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useId, useState } from 'react'
 import { TAGS_SHOWN } from './constants'
-import { PantryChoice } from './pantry-choice'
+import { PantrySlider } from './pantry-slider'
 import { TagChips } from './tag-chips'
 import { findTags, toggleTag } from './utils/tags'
 import { Input, NumberIncrementor, Switch } from '@/components/common'
@@ -8,12 +8,13 @@ import { MAX_MEALS } from '@/constants'
 import type { MealFiltersProps } from './types'
 
 /**
- * How many meals to pick, whether the pantry narrows the recipes, which
- * tags they should have, and which tags they shouldn't. A tag can be in one
- * list or the other, not both.
+ * How many meals to pick, how much the pantry counts, which tags they
+ * should have, and which tags they shouldn't. A tag can be in one list or
+ * the other, not both.
  */
 export function MealFilters({
   plan,
+  pantryEmpty,
   tags,
   exclude,
   allTags,
@@ -68,8 +69,9 @@ export function MealFilters({
       {schedule}
 
       <hr className='border-border-light' />
-      <PantryChoice
+      <PantrySlider
         value={plan.pantry}
+        empty={pantryEmpty}
         onChange={pantry => onChange({ pantry })}
       />
 

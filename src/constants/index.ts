@@ -78,15 +78,14 @@ export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner'] as const
 export type MealSlot = (typeof MEAL_SLOTS)[number]
 
 /**
- * How the planner can narrow the recipes it picks from by what's in the
- * pantry, loosest to strictest: any recipe; those using something at home;
- * those missing a few things at most; and those with everything at home.
+ * How much what's in the pantry counts as the planner picks, the stops of
+ * its slider from left to right: not at all, a little, some, and a lot.
  */
-export const PANTRY_FILTERS = [
-  'any',
-  'some-at-home',
-  'few-missing',
-  'all-at-home',
+export const PANTRY_STRENGTHS = [
+  'not-at-all',
+  'a-little',
+  'some',
+  'a-lot',
 ] as const
 
 /**

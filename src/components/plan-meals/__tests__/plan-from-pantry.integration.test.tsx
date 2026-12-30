@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
@@ -10,7 +16,12 @@ import { resetHouseholdState } from '@/hooks/household-state'
 import { forgetPlanScope } from '@/hooks/plan-scope'
 import { useLoadPlannedMeals } from '@/hooks/use-planned-meals'
 import { useLoadRecipes } from '@/hooks/use-recipes'
-import type { PantryItem, RecipeNeeds, RecipeSummary } from '@/schemas/types'
+import type {
+  PantryItem,
+  RecentMeal,
+  RecipeNeeds,
+  RecipeSummary,
+} from '@/schemas/types'
 
 jest.mock('next-auth/react', () => ({ useSession: jest.fn() }))
 jest.mock('next/navigation', () => ({
@@ -69,8 +80,10 @@ const needs = (...names: string[]) =>
   names.map(name => ({ match: name.toLowerCase(), name, canAdd: true }))
 
 // The soup has everything at home; the pancakes list no ingredients; the
-// chili misses 2 things; and the gazpacho has its tomatoes at home but
-// misses 5 other things
+// chili has its onion at home but misses 2 things; and the gazpacho has its
+// tomatoes at home but misses 5 other things. So at Some, the soup is 4
+// times as likely to be picked as the pancakes, the chili twice, and the
+// gazpacho 1.5 times
 const NEEDS: RecipeNeeds = {
   recipes: [
     {
@@ -98,6 +111,9 @@ const NEEDS: RecipeNeeds = {
 
 type Api = {
   pantry?: PantryItem[]
+  /** The statuses the pantry fails with, in turn, before it loads. */
+  pantryFails?: number[]
+  history?: RecentMeal[]
   /** How the recipe needs answer each time, the last again after that. */
   recipeNeeds?: (RecipeNeeds | number)[]
 }
@@ -109,18 +125,25 @@ const json = (body: unknown, status = 200) =>
     json: () => Promise.resolve(body),
   })
 
-function mockApi({ pantry = PANTRY, recipeNeeds = [NEEDS] }: Api) {
+function mockApi({
+  pantry = PANTRY,
+  pantryFails = [],
+  history = [],
+  recipeNeeds = [NEEDS],
+}: Api) {
+  const fails = [...pantryFails]
   const answers = [...recipeNeeds]
   globalThis.fetch = jest.fn((url: string) => {
     if (url === '/api/user') return json({ recipes: RECIPES })
     if (url.startsWith('/api/meal-plan/history?')) {
-      return json({ recipes: [] })
+      return json({ recipes: history })
     }
     if (url.startsWith('/api/meal-plan?')) {
       return json({ meals: [], scope: 'me' })
     }
     if (url.startsWith('/api/pantry?')) {
-      return json({ items: pantry, scope: 'me' })
+      const status = fails.shift()
+      return status ? json({}, status) : json({ items: pantry, scope: 'me' })
     }
     if (url === '/api/pantry/recipe-needs') {
       const answer = answers.length > 1 ? answers.shift() : answers[0]
@@ -164,12 +187,19 @@ function holdNeeds() {
   return () => release?.()
 }
 
+const KEY = 'feast-planner:meal-plan:1'
+
 const asked = () =>
   jest.mocked(globalThis.fetch).mock.calls.map(([url]) => String(url))
 
-const pickButton = () => screen.findByRole('button', { name: 'Pick meals' })
-const choose = (name: string) =>
-  userEvent.click(screen.getByRole('radio', { name }))
+const UNCHECKED =
+  'Your pantry couldn’t be checked, so picks aren’t sorted by it.'
+const SERVING = 'Things for serving and water aren’t counted.'
+
+const slider = () =>
+  screen.getByRole('slider', { name: 'How much your pantry counts' })
+const pickButton = (name = 'Pick meals') =>
+  screen.findByRole('button', { name })
 const yourMeals = () =>
   within(screen.getByRole('region', { name: 'Your meals' }))
 
@@ -218,166 +248,165 @@ afterEach(() => {
 })
 
 describe('components/plan-meals, planning from the pantry', () => {
-  it('picks only what the pantry has everything for, once it’s checked, and remembers the choice', async () => {
+  it('waits for the pantry, then favors what it has more of, ignores it at Not at all, and remembers the stop', async () => {
+    // The same draw for each, so their weight alone decides
+    jest.spyOn(Math, 'random').mockReturnValue(0.5)
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        count: 2,
+        picks: [{ recipeId: 2, date: '2026-10-10', slot: 'dinner' }],
+      }),
+    )
     const { unmount } = renderPage()
-    await pickButton()
-    expect(asked().filter(url => url.startsWith('/api/pantry'))).toEqual([])
-
     const release = holdNeeds()
-    await choose('Everything at home')
-    expect(await screen.findByText('Checking your pantry')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pick meals' })).toBeDisabled()
+
+    const again = await pickButton('Pick again')
+    expect(await yourMeals().findByText('Checking your pantry')).toBeVisible()
+    // And under Pick again
+    expect(screen.getAllByText('Checking your pantry')).toHaveLength(2)
+    expect(again).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Swap / })).toBeDisabled()
+    expect(slider()).toHaveAttribute('aria-valuetext', 'Some')
+    expect(slider()).toHaveAccessibleDescription(
+      'Recipes that use more of your pantry come up more often. Any recipe can still be picked.',
+    )
     release()
 
     expect(
-      await screen.findByText('1 of 4 recipes matches'),
+      await screen.findByText('Picking from all 4 recipes'),
     ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        '1 recipe doesn’t list ingredients, so it’s not included.',
-      ),
-    ).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
-
-    expect(plannedMeals()).toEqual(['Tomato Soup'])
-    expect(
-      screen.getByText('That’s every recipe that matches.'),
-    ).toBeInTheDocument()
-    // The summary on phones
-    expect(
-      screen.getByText('Everything at home', { selector: 'p' }),
-    ).toBeInTheDocument()
-
-    unmount()
-    renderPage()
-
-    expect(
-      await screen.findByRole('radio', { name: 'Everything at home' }),
-    ).toBeChecked()
-  })
-
-  it('picks a recipe with its main thing at home under At least one thing at home, but not under Missing up to 3 things', async () => {
-    renderPage()
-    await pickButton()
-
-    await choose('Missing up to 3 things')
-    await screen.findByText('2 of 4 recipes match')
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
+    // The pancakes list no ingredients, yet aren't said to be left out
+    expect(screen.getByText(SERVING)).toBeInTheDocument()
+    expect(screen.queryByText(/not included/)).not.toBeInTheDocument()
+    await userEvent.click(again)
     expect(plannedMeals()).toEqual(['Chili', 'Tomato Soup'])
-
-    await choose('At least one thing at home')
-    expect(screen.getByText('3 of 4 recipes match')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Pick again' }))
-    expect(plannedMeals()).toEqual(['Chili', 'Gazpacho', 'Tomato Soup'])
-  })
-
-  it('says what the pantry has of each pick with a pantry choice, and nothing with any recipe', async () => {
-    renderPage()
-    await pickButton()
-
-    await choose('Missing up to 3 things')
-    await screen.findByText('2 of 4 recipes match')
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
-
     expect(yourMeals().getByText('All 3 at home')).toBeInTheDocument()
     expect(
       yourMeals().getByText('1 of 3 at home · Missing beef and chili powder'),
     ).toBeInTheDocument()
-
-    await choose('Any recipe')
-    expect(yourMeals().queryByText(/ at home/)).not.toBeInTheDocument()
-  })
-
-  it('picks the rest from the other recipes, keeping the pick and its time, for any recipe from then on', async () => {
-    localStorage.setItem(
-      'feast-planner:meal-plan:1',
-      JSON.stringify({ count: 4 }),
-    )
-    renderPage()
-    await pickButton()
-    await choose('Everything at home')
-    await screen.findByText('1 of 4 recipes matches')
-    await userEvent.click(screen.getByRole('button', { name: 'Pick meals' }))
-    // Moved to Sunday, so the rest fill around it
-    await userEvent.selectOptions(
-      screen.getByRole('combobox', { name: 'Day for Tomato Soup' }),
-      '2026-10-11',
-    )
-
-    expect(
-      screen.getByText('That’s every recipe that matches.'),
-    ).toBeInTheDocument()
+    // The summary on phones
+    expect(screen.getByText('Pantry: some', { selector: 'p' })).toBeVisible()
+    // Swapping favors it too: the gazpacho over the pancakes
     await userEvent.click(
-      screen.getByRole('button', {
-        name: 'Pick the rest from your other recipes',
-      }),
+      screen.getByRole('button', { name: 'Swap Chili for another recipe' }),
     )
+    expect(plannedMeals()).toEqual(['Gazpacho', 'Tomato Soup'])
 
-    expect(plannedMeals()).toEqual([
-      'Chili',
-      'Gazpacho',
-      'Pancakes',
-      'Tomato Soup',
-    ])
-    const days = yourMeals().getAllByRole('combobox', { name: /^Day for / })
-    expect(days.map(day => (day as HTMLSelectElement).value)).toEqual([
-      '2026-10-11',
-      '2026-10-10',
-      '2026-10-12',
-      '2026-10-13',
-    ])
-    expect(screen.getByRole('radio', { name: 'Any recipe' })).toBeChecked()
-    expect(days[1]).toHaveFocus()
-    expect(
-      screen.queryByRole('button', {
-        name: 'Pick the rest from your other recipes',
-      }),
-    ).not.toBeInTheDocument()
+    fireEvent.change(slider(), { target: { value: '0' } })
+    expect(slider()).toHaveAttribute('aria-valuetext', 'Not at all')
+    expect(slider()).toHaveAccessibleDescription('Picks ignore your pantry.')
+    expect(yourMeals().queryByText(/ at home/)).not.toBeInTheDocument()
+    expect(screen.queryByText(SERVING)).not.toBeInTheDocument()
+    await userEvent.click(again)
+    expect(plannedMeals()).toEqual(['Pancakes', 'Tomato Soup'])
+    expect(screen.getByText('From all your recipes')).toBeVisible()
+
+    unmount()
+    renderPage()
+
+    await pickButton('Pick again')
+    expect(slider()).toHaveAttribute('aria-valuetext', 'Not at all')
+    await waitFor(() =>
+      expect(asked()).toContain('/api/pantry?today=2026-10-10'),
+    )
+    expect(asked()).not.toContain('/api/pantry/recipe-needs')
+
+    // A stop's name sets it too, and the slider says it
+    await userEvent.click(screen.getByText('A lot'))
+    expect(slider()).toHaveAttribute('aria-valuetext', 'A lot')
+    expect(slider()).toHaveFocus()
+    expect(await screen.findByText('All 3 at home')).toBeInTheDocument()
   })
 
-  it('asks for what’s at home first when the pantry has only what’s always here', async () => {
+  it.each<[string, Api]>([
+    ['the pantry couldn’t load', { pantryFails: [500] }],
+    ['the recipes couldn’t be checked', { recipeNeeds: [500, NEEDS] }],
+  ])(
+    'picks without the pantry when %s, saying so, and checks again',
+    async (_case, api) => {
+      renderPage(api)
+
+      expect(await screen.findByText(UNCHECKED)).toBeInTheDocument()
+      const line = screen.getByText('Picking from all 4 recipes')
+      // Said with the line, as it changes
+      expect(line.closest('[aria-live]')).toHaveTextContent(UNCHECKED)
+      await userEvent.click(await pickButton())
+
+      expect(plannedMeals()).toHaveLength(4)
+      expect(yourMeals().queryByText(/ at home/)).not.toBeInTheDocument()
+      // And under Your meals
+      expect(screen.getAllByText(UNCHECKED)).toHaveLength(2)
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+      expect(line).toHaveFocus()
+      expect(await yourMeals().findByText('All 3 at home')).toBeInTheDocument()
+      expect(line).toHaveTextContent('Picking from all 4 recipes')
+      expect(line).toHaveFocus()
+      expect(screen.queryByText(UNCHECKED)).not.toBeInTheDocument()
+      expect(screen.getByText(SERVING)).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Try again' }),
+      ).not.toBeInTheDocument()
+
+      // Counted, every recipe can still be picked: the pancakes use nothing
+      // at home
+      await userEvent.click(await pickButton('Pick again'))
+      expect(plannedMeals()).toEqual([
+        'Chili',
+        'Gazpacho',
+        'Pancakes',
+        'Tomato Soup',
+      ])
+      expect(
+        screen.getByText(
+          'That’s every recipe you have. Add more to fill the rest.',
+        ),
+      ).toBeInTheDocument()
+    },
+  )
+
+  it('favors the pantry on top of variety, not in place of it', async () => {
+    // The same draw for each, so their weight alone decides
+    jest.spyOn(Math, 'random').mockReturnValue(0.5)
+    localStorage.setItem(KEY, JSON.stringify({ count: 2 }))
+    // The soup, with everything at home, was had yesterday
+    renderPage({
+      history: [{ recipeId: 1, lastHad: '2026-10-09', times: 1 }],
+    })
+
+    await screen.findByText(SERVING)
+    await userEvent.click(await pickButton())
+    expect(plannedMeals()).toEqual(['Chili', 'Gazpacho'])
+  })
+
+  it('sits at Not at all and leads to the pantry while it has only what’s always here, keeping the stop chosen', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ pantry: 'a-lot' }))
     renderPage({ pantry: [SALT] })
-    await pickButton()
 
-    await choose('Missing up to 3 things')
+    await waitFor(() => expect(slider()).toBeDisabled())
+    expect(slider()).toHaveAttribute('aria-valuetext', 'Not at all')
+    expect(slider()).toHaveAccessibleDescription(
+      'Add what you have at home to your pantry to use this.',
+    )
+    expect(screen.getByRole('link', { name: 'Go to pantry' })).toHaveAttribute(
+      'href',
+      '/pantry?from=planner',
+    )
+    expect(screen.getByText('From all your recipes')).toBeVisible()
+    expect(screen.queryByText('Checking your pantry')).not.toBeInTheDocument()
 
-    expect(
-      await screen.findByText('Add what you have at home to your pantry first'),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pick meals' })).toBeDisabled()
-    // Nothing ran out, as nothing could be picked from
-    expect(screen.queryByText(/^That’s every recipe/)).not.toBeInTheDocument()
-    expect(asked()).toContain('/api/pantry?today=2026-10-10')
+    await userEvent.click(await pickButton())
+    expect(plannedMeals()).toHaveLength(4)
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}').pantry).toBe('a-lot')
     expect(asked()).not.toContain('/api/pantry/recipe-needs')
   })
 
-  it('says when the recipes couldn’t be checked, and keeps focus on what it says as it checks again', async () => {
-    renderPage({ recipeNeeds: [500, NEEDS] })
-    await pickButton()
-
-    await choose('Everything at home')
-    const line = await screen.findByText(
-      'Your pantry couldn’t be checked right now.',
-    )
-    expect(screen.getByRole('button', { name: 'Pick meals' })).toBeDisabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
-
-    expect(line).toHaveFocus()
-    await waitFor(() =>
-      expect(line).toHaveTextContent('1 of 4 recipes matches'),
-    )
-    expect(line).toHaveFocus()
-    expect(
-      screen.queryByRole('button', { name: 'Try again' }),
-    ).not.toBeInTheDocument()
-  })
-
-  it('waits for a connection to pick again or swap with a remembered choice, saying so by the picks too', async () => {
+  it('picks and swaps without the pantry offline, saying so by the picks too', async () => {
     jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     localStorage.setItem(
-      'feast-planner:meal-plan:1',
+      KEY,
       JSON.stringify({
-        pantry: 'all-at-home',
         picks: [
           { recipeId: 1, date: '2026-10-10', slot: 'dinner' },
           { recipeId: 3, date: '2026-10-11', slot: 'dinner' },
@@ -385,16 +414,18 @@ describe('components/plan-meals, planning from the pantry', () => {
       }),
     )
     renderPage()
-    const offline = 'You’re offline. Connect to see what your pantry can make.'
 
-    const again = await screen.findByRole('button', { name: 'Pick again' })
-    expect(await yourMeals().findByText(offline)).toBeInTheDocument()
+    const again = await pickButton('Pick again')
+    expect(await yourMeals().findByText(UNCHECKED)).toBeInTheDocument()
     // And under Pick again
-    expect(screen.getAllByText(offline)).toHaveLength(2)
-    expect(again).toBeDisabled()
+    expect(screen.getAllByText(UNCHECKED)).toHaveLength(2)
+    expect(again).toBeEnabled()
     for (const swap of screen.getAllByRole('button', { name: /^Swap / })) {
-      expect(swap).toBeDisabled()
+      expect(swap).toBeEnabled()
     }
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument()
     expect(asked()).not.toContain('/api/pantry/recipe-needs')
   })
 })

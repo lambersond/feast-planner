@@ -6,12 +6,13 @@ import { ScheduleFields } from './schedule-fields'
 import type { PlannerSettingsProps } from './types'
 
 /**
- * What to pick: how many meals, for which meals of which days, and with
- * which tags, then `children` to pick them. On phones the settings fold into
- * a summary, and show when asked for.
+ * What to pick: how many meals, for which meals of which days, how much the
+ * pantry counts, and with which tags, then `children` to pick them. On
+ * phones the settings fold into a summary, and show when asked for.
  */
 export function PlannerSettings({
   plan,
+  pantryEmpty,
   tags,
   exclude,
   allTags,
@@ -47,6 +48,7 @@ export function PlannerSettings({
       <div id={settingsId} className={clsx(!settingsShown && 'max-lg:hidden')}>
         <MealFilters
           plan={plan}
+          pantryEmpty={pantryEmpty}
           tags={tags}
           exclude={exclude}
           allTags={allTags}

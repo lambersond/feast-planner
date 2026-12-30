@@ -19,3 +19,7 @@ export const PANTRY_OFFLINE =
 
 /** The note that the oldest recipes weren't counted, as past a limit. */
 export const OLDEST_NOT_CHECKED = 'Your oldest recipes weren’t checked.'
+
+/** The note, always last of those on what isn't counted, on what never is. */
+export const SERVING_NOT_COUNTED =
+  'Things for serving and water aren’t counted.'
