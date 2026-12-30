@@ -75,6 +75,12 @@ const data: RecipeData = {
   ingredients: [
     { quantity: '2 lbs', name: 'tomatoes' },
     { quantity: '', name: 'salt', section: 'To finish' },
+    {
+      quantity: '1 cup',
+      name: 'cream',
+      section: 'To finish',
+      swaps: ['plain yogurt'],
+    },
   ],
   steps: [{ text: 'Roast.' }, { text: 'Blend.', section: '' }],
   public: false,
@@ -228,7 +234,26 @@ beforeEach(() => {
 describe('server/recipe/recipe-service', () => {
   describe('getRecipe', () => {
     it('shows the author their private recipe, without database nulls', async () => {
-      prisma.recipe.findUnique.mockResolvedValue(storedRecipe())
+      prisma.recipe.findUnique.mockResolvedValue(
+        storedRecipe({
+          ingredients: [
+            {
+              id: 1,
+              position: 0,
+              quantity: '2 lbs',
+              name: 'tomatoes',
+              swaps: [],
+            },
+            {
+              id: 2,
+              position: 1,
+              quantity: '1 cup',
+              name: 'cream',
+              swaps: ['plain yogurt'],
+            },
+          ],
+        }),
+      )
 
       await expect(recipeService.getRecipe(1, AUTHOR)).resolves.toEqual({
         id: 1,
@@ -246,7 +271,10 @@ describe('server/recipe/recipe-service', () => {
         public: false,
         imported: false,
         tags: ['soup'],
-        ingredients: [{ quantity: '2 lbs', name: 'tomatoes' }],
+        ingredients: [
+          { quantity: '2 lbs', name: 'tomatoes' },
+          { quantity: '1 cup', name: 'cream', swaps: ['plain yogurt'] },
+        ],
         steps: [{ text: 'Roast.' }],
         editAs: 'maker',
       })
@@ -510,6 +538,7 @@ describe('server/recipe/recipe-service', () => {
             create: [
               { position: 0, ...ingredients[0], section: undefined },
               { position: 1, ...ingredients[1] },
+              { position: 2, ...ingredients[2] },
             ],
           },
           steps: {

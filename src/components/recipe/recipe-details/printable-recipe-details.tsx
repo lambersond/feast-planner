@@ -8,7 +8,7 @@ import type { RecipeDetailsProps } from './types'
  */
 export function PrintableRecipeDetails(props: Readonly<RecipeDetailsProps>) {
   return (
-    <PrintableRecipe recipe={props.recipe}>
+    <PrintableRecipe recipe={props.recipe} yours={props.yourSwaps?.byLine}>
       <RecipeDetails {...props} />
     </PrintableRecipe>
   )

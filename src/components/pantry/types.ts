@@ -163,6 +163,11 @@ export type SuggestionsState =
 export type SuggestionCard = {
   suggestion: Suggestion
   /**
+   * What it uses in place of what it needs, when it does, as "Using ground
+   * turkey for ground beef".
+   */
+  using?: string
+  /**
    * What it uses that's past its date or soon to expire, as the pantry
    * says it, "Spinach · Expires tomorrow", the earliest first.
    */

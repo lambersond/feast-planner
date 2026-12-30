@@ -191,7 +191,7 @@ describe('components/household', () => {
       expect(await heading()).toHaveTextContent('Household')
       expect(
         screen.getByText(
-          'A household is the people you cook and shop with. Invite up to 4 others by email. Your pantry, if you have one, becomes the household’s.',
+          'A household is the people you cook and shop with. Invite up to 4 others by email. Your pantry and the swaps you keep, if you have them, become the household’s.',
         ),
       ).toBeInTheDocument()
       expect(

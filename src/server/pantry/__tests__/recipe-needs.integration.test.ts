@@ -67,6 +67,8 @@ beforeEach(() => {
     line(11, '', 'salt, to taste'),
     line(11, '1 tbsp', 'chopped chives, for garnish'),
   ] as never)
+  // The household keeps no swaps (swap-routes.integration.test.ts)
+  prisma.personalSwap.findMany.mockResolvedValue([])
 })
 
 describe('recipe needs route', () => {

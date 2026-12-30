@@ -2,6 +2,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client'
 import { mockDeep, mockReset } from 'jest-mock-extended'
 import * as householdRepository from '../household/household-repository'
+import { viewsFor } from '../pantry/swap-service'
 import { recipeService } from '../recipe'
 import { libraryRecipeIds, visibleRecipeIds } from '../recipe/recipe-access'
 import * as mealPlanService from './meal-plan-service'
@@ -21,6 +22,8 @@ jest.mock('../household/household-repository', () => ({
   findMembership: jest.fn(),
 }))
 jest.mock('../recipe', () => ({ recipeService: { getRecipes: jest.fn() } }))
+// What each recipe's view of the swaps holds is tested with the service
+jest.mock('../pantry/swap-service', () => ({ viewsFor: jest.fn() }))
 
 const prisma = prismaClient as unknown as ReturnType<
   typeof mockDeep<PrismaClient>
@@ -175,6 +178,7 @@ beforeEach(() => {
   households.changeHousehold.mockImplementation(async (_id, change) =>
     change(prisma as never),
   )
+  jest.mocked(viewsFor).mockResolvedValue(new Map())
 })
 
 describe('server/meal-plan/meal-plan-service', () => {
@@ -336,6 +340,28 @@ describe('server/meal-plan/meal-plan-service', () => {
           where: { ...MINE, date: day('2026-11-25'), slot: 'DINNER' },
         }),
       )
+    })
+
+    it('gives each dish the swaps kept for it from one read, the household’s on the person’s own plan, reading their membership once', async () => {
+      dinnerOnPlan()
+      opens(3, 4)
+      const view = { household: true, needs: [], byLine: [], gone: [] }
+      jest.mocked(viewsFor).mockResolvedValue(new Map([[4, view]]))
+
+      const meal = await mealPlanService.getMeal(USER, 'me', TUESDAY)
+
+      expect(viewsFor).toHaveBeenCalledTimes(1)
+      expect(viewsFor).toHaveBeenCalledWith(HOME, [
+        { id: 3, title: 'Recipe 3' },
+        { id: 4, title: 'Recipe 4' },
+      ])
+      // Only for whether the plan is theirs alone
+      expect(households.findMembership).toHaveBeenCalledTimes(1)
+      expect(meal?.dishes.map(dish => dish.yourSwaps)).toEqual([
+        view,
+        undefined,
+        undefined,
+      ])
     })
 
     it('gives nothing, reading no recipes, when nothing’s planned for the meal', async () => {

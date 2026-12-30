@@ -1,5 +1,6 @@
 import {
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   BetweenHorizontalEnd,
   BetweenHorizontalStart,
@@ -19,6 +20,7 @@ function RowActions({
   onMoveUp,
   onMoveDown,
   onStartSection,
+  onAddSwap,
   onRemove,
 }: Readonly<Omit<RowMenuProps, 'label'>>) {
   const { setOpen } = usePopover()
@@ -30,7 +32,7 @@ function RowActions({
     setOpen(false)
     action()
   }
-  // The row or heading's added first, moving focus into it, so the menu
+  // The row, heading or swap's added first, moving focus into it, so the menu
   // then closes without taking focus back
   const thenInNew = (action: VoidFunction) => () => {
     flushSync(action)
@@ -72,6 +74,7 @@ function RowActions({
           thenInNew,
         ),
         ...item('Start a section here', Heading, onStartSection, thenInNew),
+        ...item('Add a swap', ArrowLeftRight, onAddSwap, thenInNew),
         ...item('Move up', ArrowUp, onMoveUp),
         ...item('Move down', ArrowDown, onMoveDown),
         ...item(`Remove ${noun.one}`, Trash2, onRemove, then, {
@@ -85,8 +88,8 @@ function RowActions({
 
 /**
  * A row's More menu: add a row above or below it, start a section there,
- * move it up or down, or remove it. Its button is as tall as a finger needs,
- * and narrow.
+ * add a swap, move it up or down, or remove it. Its button is as tall as a
+ * finger needs, and narrow.
  */
 export function RowMenu({ label, ...actions }: Readonly<RowMenuProps>) {
   return (

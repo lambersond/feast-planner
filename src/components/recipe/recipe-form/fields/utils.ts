@@ -45,6 +45,20 @@ export const range = (start: number, count: number) =>
   Array.from({ length: count }, (_, i) => start + i)
 
 /**
+ * Focuses the list's field named `name` straight away, as the form's
+ * setFocus waits a moment, so a menu closing in the meantime would take
+ * focus back to its button first.
+ */
+export function focusField(list: HTMLElement | null, name: string) {
+  const fields = list?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+    'input, textarea',
+  )
+  for (const field of fields ?? []) {
+    if (field.name === name) field.focus()
+  }
+}
+
+/**
  * The section a row starts, to show its heading over it: the row's own,
  * when the row before is in another, or there's none before it.
  */

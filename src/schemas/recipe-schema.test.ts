@@ -1,4 +1,5 @@
 import {
+  isEmptyIngredient,
   measuredRecipeFormSchema,
   recipeFormSchema,
   recipePhotoRequestSchema,
@@ -92,6 +93,69 @@ describe('schemas/recipe-schema', () => {
     expect(
       recipeSchema.safeParse({ ...valid, steps: [{ text: ' ' }] }).success,
     ).toBe(false)
+  })
+
+  describe('an ingredient’s swaps', () => {
+    const beef = { quantity: '1 lb', name: 'ground beef' }
+    const onion = { quantity: '1', name: 'onion' }
+
+    it('keeps the swaps a line offers, trimmed, and gives none to a line without', () => {
+      const result = recipeSchema.parse({
+        ...valid,
+        ingredients: [{ ...beef, swaps: [' ground turkey '] }, onion],
+      })
+
+      expect(result.ingredients).toStrictEqual([
+        { ...beef, swaps: ['ground turkey'] },
+        onion,
+      ])
+    })
+
+    it.each([
+      ['a 4th swap', ['turkey', 'chicken', 'pork', 'lamb'], []],
+      ['an 81-character swap', ['x'.repeat(81)], [0]],
+      ['an empty swap', ['  '], [0]],
+    ])('refuses %s', (_, swaps, at) => {
+      const result = recipeSchema.safeParse({
+        ...valid,
+        ingredients: [{ ...beef, swaps }],
+      })
+
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({ path: ['ingredients', 0, 'swaps', ...at] }),
+      ])
+    })
+
+    it('drops the form’s empty boxes, and the swaps once none are left', () => {
+      const result = recipeFormSchema.parse({
+        ...valid,
+        ingredients: [
+          { ...beef, swaps: ['ground turkey', ' ', ''] },
+          { ...onion, swaps: ['  '] },
+          { quantity: '', name: '', swaps: [''] },
+        ],
+      })
+
+      expect(result.ingredients).toStrictEqual([
+        { ...beef, swaps: ['ground turkey'] },
+        onion,
+      ])
+    })
+
+    it('refuses a swap with no ingredient in the form, on its row’s ingredient', () => {
+      const row = { quantity: '', name: '', swaps: ['ground turkey'] }
+
+      expect(isEmptyIngredient(row)).toBe(false)
+      expect(
+        recipeFormSchema.safeParse({ ...valid, ingredients: [row] }).error
+          ?.issues,
+      ).toEqual([
+        expect.objectContaining({
+          path: ['ingredients', 0, 'name'],
+          message: 'Enter the ingredient',
+        }),
+      ])
+    })
   })
 
   describe('in the recipe form', () => {

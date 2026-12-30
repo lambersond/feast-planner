@@ -27,6 +27,8 @@ model User {
   shoppingList     ShoppingList?
   // Their own pantry, which they use while they're in no household
   pantryItems      PantryItem[]
+  // The swaps they keep for recipes while they're in no household
+  personalSwaps    PersonalSwap[]
   recipeDrafts     RecipeDraft[]
   recipeImages     RecipeImage[]
   household        HouseholdMember?
@@ -60,46 +62,48 @@ enum SupportTier {
 }
 
 model Recipe {
-  id           Int           @id @default(autoincrement())
-  title        String
-  sourceUrl    String?       @default("")
-  sourceName   String?       @default("")
-  imageUrl     String?       @default("")
-  description  String?       @default("")
-  prepTime     Int?          @default(0)
-  cookTime     Int?          @default(0)
-  totalTime    Int?          @default(0)
-  servings     Int?          @default(0)
+  id            Int            @id @default(autoincrement())
+  title         String
+  sourceUrl     String?        @default("")
+  sourceName    String?        @default("")
+  imageUrl      String?        @default("")
+  description   String?        @default("")
+  prepTime      Int?           @default(0)
+  cookTime      Int?           @default(0)
+  totalTime     Int?           @default(0)
+  servings      Int?           @default(0)
   // Calories per serving, 0 when not known
-  calories     Int?          @default(0)
-  public       Boolean?      @default(false)
+  calories      Int?           @default(0)
+  public        Boolean?       @default(false)
   // Imported from a site: saved with a link to the page it came from. It
   // stays marked when the link is changed or cleared, and a recipe marked
   // can't be public, as the migration that added it checks, so nobody can
   // claim a site's recipe as their own
-  imported     Boolean       @default(false)
+  imported      Boolean        @default(false)
   // A copy someone added from a link another person shared: that person's
   // first name, which marks it a shared copy, so it can't be public, as the
   // migration that added it checks
-  sharedBy     String        @default("")
+  sharedBy      String         @default("")
   // The link it was added from, so adding from it again finds this copy.
   // Emptied once the link is deleted; the mark above stays
-  sharedFromId Int?
-  sharedFrom   RecipeShare?  @relation("SharedCopies", fields: [sharedFromId], references: [id], onDelete: SetNull)
-  tags         String[]      @default([])
-  ingredients  Ingredient[]
-  steps        Step[]
-  authorId     Int
-  author       User          @relation(fields: [authorId], references: [id])
-  savedBy      User[]        @relation("SavedRecipes")
-  plannedMeals PlannedMeal[]
+  sharedFromId  Int?
+  sharedFrom    RecipeShare?   @relation("SharedCopies", fields: [sharedFromId], references: [id], onDelete: SetNull)
+  tags          String[]       @default([])
+  ingredients   Ingredient[]
+  steps         Step[]
+  authorId      Int
+  author        User           @relation(fields: [authorId], references: [id])
+  savedBy       User[]         @relation("SavedRecipes")
+  plannedMeals  PlannedMeal[]
   // The photo on it, if any, added by its maker or someone in their
   // household. imageUrl is then its address
-  image        RecipeImage?
+  image         RecipeImage?
   // The links made to share a copy of it, which give it as it was then
-  shares       RecipeShare[] @relation("SharedRecipe")
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  shares        RecipeShare[]  @relation("SharedRecipe")
+  // The swaps kitchens keep for it, never part of it
+  personalSwaps PersonalSwap[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   // One copy a person adds from each link. Recipes from no link never clash
   @@unique([sharedFromId, authorId])
@@ -109,13 +113,17 @@ model Recipe {
 }
 
 model Ingredient {
-  id       Int     @id @default(autoincrement())
-  position Int     @default(0)
+  id       Int      @id @default(autoincrement())
+  position Int      @default(0)
   name     String
   quantity String
   section  String?
+  // Other ingredients that will do instead, as the recipe offers them, each
+  // named as the line is: "ground turkey". The line's amount goes for them
+  // too. Empty for none
+  swaps    String[] @default([])
   recipeId Int
-  recipe   Recipe  @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  recipe   Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
 
   @@index([recipeId])
 }
@@ -378,23 +386,51 @@ model PantryItem {
   @@index([householdId])
 }
 
+// A swap a household, or a person out of one, keeps for one recipe: what an
+// ingredient of it is, by match, and what they use instead. Not part of the
+// recipe, and nobody outside the household sees it. Exactly one of userId
+// and householdId is set, as the migration checks.
+model PersonalSwap {
+  id          Int        @id @default(autoincrement())
+  userId      Int?
+  user        User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  householdId Int?
+  household   Household? @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  recipeId    Int
+  recipe      Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  // The need it's for, by its match when kept: "ground beef". Compared again
+  // with matchKey on every read
+  insteadOf   String
+  // That need's name when kept, "Ground beef", said once the recipe lacks it
+  name        String
+  // What they use, tidied as pantry names are: "Ground turkey"
+  use         String
+  createdAt   DateTime   @default(now())
+
+  @@index([userId])
+  @@index([householdId])
+  @@index([recipeId])
+}
+
 // The people someone cooks and shops with. Only its members see anything
 // about it. It goes when its last member leaves, with its invitations.
 model Household {
-  id           Int                   @id @default(autoincrement())
+  id            Int                   @id @default(autoincrement())
   // Empty when it has none, so it goes by its members' first names
-  name         String                @default("")
-  members      HouseholdMember[]
-  invites      HouseholdInvite[]
-  invitesSent  HouseholdInviteSent[]
+  name          String                @default("")
+  members       HouseholdMember[]
+  invites       HouseholdInvite[]
+  invitesSent   HouseholdInviteSent[]
   // The household's own meal plan and shopping list, beside each member's
-  plannedMeals PlannedMeal[]
-  shoppingList ShoppingList?
+  plannedMeals  PlannedMeal[]
+  shoppingList  ShoppingList?
   // What it has at home, which its members share
-  pantryItems  PantryItem[]
-  planNotices  PlanNotice[]
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
+  pantryItems   PantryItem[]
+  // The swaps it keeps for recipes, which its members share
+  personalSwaps PersonalSwap[]
+  planNotices   PlanNotice[]
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
 }
 
 // Someone in a household. A person is in one at most. The member who joined

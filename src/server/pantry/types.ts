@@ -48,12 +48,14 @@ export type ReceiptResult =
 
 /**
  * A line of a recipe's ingredients, as it's counted against a pantry: its
- * amount, its name, and the heading of the section it's in, if any.
+ * amount, its name, the heading of the section it's in, if any, and the
+ * other ingredients the recipe offers instead, if any.
  */
 export type RecipeLine = {
   quantity: string
   name: string
   section?: string | null
+  swaps?: string[]
 }
 
 /**
@@ -65,3 +67,23 @@ export type RecipesToMatch = {
   lines: (RecipeLine & { recipeId: number })[]
   partial: boolean
 }
+
+/**
+ * A swap a kitchen keeps for one of a recipe's needs: the need, by its match
+ * when it was kept, that need's name then, and what they use instead.
+ */
+export type KeptSwap = { insteadOf: string; name: string; use: string }
+
+/**
+ * Why a kitchen's swaps for a recipe weren't kept: the recipe no longer
+ * needs one of them, they'd keep more than a kitchen can, or one of them,
+ * for the need `insteadOf`, isn't a food or is what the recipe uses already.
+ */
+export type SwapFailure = {
+  error: 'CHANGED' | 'FULL' | 'NOT_A_FOOD' | 'SAME_AS_RECIPE'
+  message: string
+  insteadOf?: string
+}
+
+/** A recipe as a kitchen's swaps for it are kept and shown: its lines. */
+export type SwapsRecipe = { id: number; ingredients: RecipeLine[] }

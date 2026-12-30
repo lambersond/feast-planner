@@ -61,6 +61,8 @@ export type RowMenuProps = {
   onMoveDown?: VoidFunction
   /** Puts a heading over the row, starting a section there. */
   onStartSection?: VoidFunction
+  /** Adds a box under the row for another ingredient that will do instead. */
+  onAddSwap?: VoidFunction
   /** Removes the row: the menu's last item, in red. */
   onRemove?: VoidFunction
 }
@@ -152,7 +154,22 @@ export type SectionFieldProps = {
   onRemove: VoidFunction
 }
 
-/** A button that removes a section's heading from a list. */
+/**
+ * The swaps under an ingredient row: other ingredients that will do instead,
+ * like "ground turkey" for ground beef.
+ */
+export type IngredientSwapsProps = {
+  /** The row's place in the list. */
+  index: number
+  /** How many swaps it has, a box for each. */
+  count: number
+  /** Moves on from a box, on Enter, to the next row. */
+  onNext: VoidFunction
+  /** Removes the row's swap at `swap`. */
+  onRemove: (swap: number) => void
+}
+
+/** A button that removes a section's heading, or a swap, from a list. */
 export type RemoveButtonProps = {
   label: string
   onClick: VoidFunction

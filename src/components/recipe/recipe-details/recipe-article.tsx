@@ -10,17 +10,20 @@ import { RecipeTabs } from './recipe-tabs'
 import { ShownStepCount } from './shown-step-count'
 import { Steps } from './steps'
 import { countsOf, methodChoiceOf, reportLink } from './utils'
+import { YourSwaps } from './your-swaps'
 import type { RecipeArticleProps } from './types'
 
 /**
  * A recipe's photo, details, ingredients and steps, saying whose it is when
  * it's another household member's, or who shared it when it's a copy, with
  * what can be done with it, wherever it's shown: on its own page, or as a
- * dish of a meal's.
+ * dish of a meal's. The swaps the person's kitchen keeps for it show under
+ * their lines, and are changed at the foot of its ingredients.
  */
 export function RecipeArticle({
   recipe,
   isAuthor,
+  yourSwaps,
   titleLevel,
   above,
   action,
@@ -65,7 +68,18 @@ export function RecipeArticle({
       </div>
 
       <RecipeTabs
-        ingredients={<Ingredients recipe={recipe} level={level} />}
+        ingredients={
+          <Ingredients recipe={recipe} level={level} yours={yourSwaps?.byLine}>
+            {yourSwaps && (
+              <YourSwaps
+                recipeId={recipe.id}
+                view={yourSwaps}
+                editable={canEdit(recipe)}
+                level={level}
+              />
+            )}
+          </Ingredients>
+        }
         steps={<Steps steps={recipe.steps} methods={methods} level={level} />}
         ingredientCount={recipe.ingredients.length}
         stepCount={stepCount}

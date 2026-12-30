@@ -10,9 +10,9 @@ import type { ChosenDishProps } from './types'
 
 /**
  * The dish shown on its meal's page: its recipe, as its own page has it,
- * under the meal's heading, with, of several, whether it's the main dish
- * and a way on to the next; or its title alone when the person can't open
- * its recipe.
+ * with the swaps the person's kitchen keeps for it, under the meal's
+ * heading, with, of several, whether it's the main dish and a way on to
+ * the next; or its title alone when the person can't open its recipe.
  */
 export function ChosenDish({
   dish,
@@ -38,10 +38,11 @@ export function ChosenDish({
     return <NotShared title={dish.title} action={action} after={after} />
 
   return (
-    <PrintableRecipe recipe={recipe}>
+    <PrintableRecipe recipe={recipe} yours={dish.yourSwaps?.byLine}>
       <RecipeArticle
         recipe={recipe}
         isAuthor={isMaker(recipe)}
+        yourSwaps={dish.yourSwaps}
         titleLevel={2}
         action={action}
         after={after}

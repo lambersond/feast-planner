@@ -18,12 +18,16 @@ export type RecipeWithDetails = Prisma.RecipeGetPayload<{
 function toRows({ ingredients, steps, ...columns }: RecipeToSave) {
   return {
     columns,
-    ingredients: ingredients.map(({ quantity, name, section }, position) => ({
-      position,
-      quantity,
-      name,
-      section: section || undefined,
-    })),
+    ingredients: ingredients.map(
+      ({ quantity, name, section, swaps }, position) => ({
+        position,
+        quantity,
+        name,
+        section: section || undefined,
+        // A line without swaps is left to the column's default, none
+        ...(swaps?.length ? { swaps } : {}),
+      }),
+    ),
     steps: steps.map(({ text, section }, position) => ({
       position,
       text,

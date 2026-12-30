@@ -2,6 +2,7 @@ import { flushSync } from 'react-dom'
 import { useWatch } from 'react-hook-form'
 import { useRecipeForm } from './use-recipe-form'
 import {
+  focusField,
   headingRemoved,
   headingRemovedMessage,
   keyedLines,
@@ -112,16 +113,7 @@ export function useListSections({
 
   const headingField = (index: number) => `${name}.${index}.section` as const
 
-  // Straight to the field, as the form's setFocus waits a moment, so a menu
-  // closing in the meantime would take focus back to its button first
-  const focus = (field: string) => {
-    const fields = listRef.current?.querySelectorAll<
-      HTMLInputElement | HTMLTextAreaElement
-    >('input, textarea')
-    for (const element of fields ?? []) {
-      if (element.name === field) element.focus()
-    }
-  }
+  const focus = (field: string) => focusField(listRef.current, field)
 
   // A heading over the row, its section's name to type in straight away
   const startSectionAt = (index: number) => {

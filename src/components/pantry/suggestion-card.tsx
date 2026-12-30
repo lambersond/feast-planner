@@ -6,13 +6,14 @@ import type { SuggestionCardProps } from './types'
 
 /**
  * A recipe in What you can make: its title, linking to it, how much of it
- * is at home, Plan it, and under them, what it uses that's soon to expire
- * or past its date, why it might seem a repeat, and what's missing, each
- * with Have it when adding it would count it as at home. It carries its
- * recipe's id, so focus can find it after Have it.
+ * is at home, Plan it, and under them, what it uses in place of what it
+ * needs, what it uses that's soon to expire or past its date, why it might
+ * seem a repeat, and what's missing, each with Have it when adding it would
+ * count it as at home. It carries its recipe's id, so focus can find it
+ * after Have it.
  */
 export function SuggestionCard({
-  card: { suggestion, dated, missing },
+  card: { suggestion, using, dated, missing },
   note,
   adding,
   onHaveIt,
@@ -23,13 +24,18 @@ export function SuggestionCard({
   // is being added
   const addable = missing.filter(need => need.canAdd)
   const addingHere = adding?.recipeId === recipe.id ? adding.match : undefined
-  const more = dated.length > 0 || note !== undefined || missing.length > 0
+  const more =
+    using !== undefined ||
+    dated.length > 0 ||
+    note !== undefined ||
+    missing.length > 0
 
   return (
     <li data-recipe={recipe.id} className='flex flex-col gap-1 py-3.5'>
       <SuggestionLine suggestion={suggestion} size='md' onPlan={onPlan} />
       {more && (
         <div className='flex flex-col gap-1 pl-15 text-[0.8125rem]'>
+          {using && <p className='text-text-secondary'>{using}</p>}
           {dated.map(line => (
             <p
               key={line}

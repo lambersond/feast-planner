@@ -69,7 +69,8 @@ export function PrivacyPolicy() {
             things you add to it and what you’ve checked off; and your pantry:
             the names of the things you add, the day each was stored, the day it
             expires if someone sets one, the day someone last said they had
-            each, and whether you always have it.
+            each, and whether you always have it; and the swaps you keep for
+            recipes: for an ingredient of a recipe, what you use instead.
           </li>
           <li>
             <b>The recipe pages you send with the extension or the bookmark:</b>{' '}
@@ -99,7 +100,7 @@ export function PrivacyPolicy() {
             <b>Your household,</b> if you make or join one: its name, who’s in
             it and who owns it, and the invitations it has sent, with the email
             address, who sent it and when; and its meal plan, the meals it’s
-            cooked, its shopping list and its pantry.
+            cooked, its shopping list and its pantry, with the swaps it keeps.
           </li>
           <li>
             <b>Notices about your household’s meal plan,</b> when another member
@@ -386,9 +387,10 @@ export function PrivacyPolicy() {
           <li>
             When you make the link, Feast Planner keeps a copy of the recipe as
             it is then: its title, description, times, servings, calories, tags,
-            ingredients, steps, where it’s from and its photo’s address.
-            Changing or deleting the recipe afterwards doesn’t change what the
-            link gives, so stop sharing first if you’d rather it didn’t.
+            ingredients, steps, where it’s from and its photo’s address. The
+            swaps you keep aren’t in it. Changing or deleting the recipe
+            afterwards doesn’t change what the link gives, so stop sharing first
+            if you’d rather it didn’t.
           </li>
           <li>
             Anyone who has the link can see that copy of the recipe and your
@@ -448,7 +450,11 @@ export function PrivacyPolicy() {
             While you’re in a household, its pantry is the one you use. When you
             make a household, or join one whose pantry is empty, your pantry
             moves into it and stays with the household if you leave. Otherwise
-            your own pantry is kept, and used again if you leave.
+            your own pantry is kept, and used again if you leave. When you make
+            a household, or join one that keeps no swaps yet, the swaps you keep
+            for recipes move into it and stay with the household if you leave.
+            Otherwise yours are kept, and used again if you leave. Nobody
+            outside the household sees them, not even a recipe’s maker.
           </li>
           <li>
             When you leave a household, or are taken out of it, your recipes go
@@ -593,12 +599,12 @@ export function PrivacyPolicy() {
           So you can use Feast Planner offline, it also keeps copies of what you
           see on your device: your account’s details, such as your name and
           email address, your recipes, your meal plan, your shopping list, your
-          pantry, your household’s details and the photos you’ve seen, and the
-          recipes planned for the week ahead, with their photos, even those you
-          haven’t opened. Changes to your shopping list made offline are kept
-          there too, until they’re sent. They stay on that device. Signing out
-          deletes them, and someone else who signs in on the device never sees
-          them, as they’re deleted first.
+          pantry and the swaps you keep, your household’s details and the photos
+          you’ve seen, and the recipes planned for the week ahead, with their
+          photos, even those you haven’t opened. Changes to your shopping list
+          made offline are kept there too, until they’re sent. They stay on that
+          device. Signing out deletes them, and someone else who signs in on the
+          device never sees them, as they’re deleted first.
         </p>
         <p>
           Installing Feast Planner as an app is done by your browser, and sends
@@ -666,12 +672,13 @@ export function PrivacyPolicy() {
           ingredients and steps, and takes it off every plan it’s on, your
           household’s included. Things you add to your shopping list are kept
           until you remove them, or, once checked off, until your next shop.
-          Things in your pantry are kept until you or someone in your household
-          takes them out. The times AI read something for you are deleted within
-          two days. Removing or replacing a recipe’s photo, or deleting the
-          recipe, deletes the photo within two days, and usually straight away.
-          To delete your account and everything in it, including your photos,
-          email <Email />.
+          Things in your pantry, and the swaps you keep, are kept until you or
+          someone in your household takes them out. A swap is deleted with its
+          recipe. The times AI read something for you are deleted within two
+          days. Removing or replacing a recipe’s photo, or deleting the recipe,
+          deletes the photo within two days, and usually straight away. To
+          delete your account and everything in it, including your photos, email{' '}
+          <Email />.
         </p>
         <p>
           Notices about your household’s meal plan are kept for you: your newest
@@ -685,7 +692,7 @@ export function PrivacyPolicy() {
           Leaving a household takes you out of it, and its owner can take anyone
           else out. When the last person leaves, the household is deleted, with
           its invitations, meal plan, cooked meals and shopping list. A
-          household’s pantry is deleted with the household.
+          household’s pantry and swaps are deleted with the household.
         </p>
         <p>
           The links you make to share a copy of a recipe are deleted, with the
@@ -823,6 +830,10 @@ export function PrivacyPolicy() {
         <p>
           On December 29, 2026, this page began to cover copying your pantry for
           your own AI assistant.
+        </p>
+        <p>
+          On December 29, 2026, this page began to cover the swaps you keep for
+          recipes.
         </p>
       </Section>
 

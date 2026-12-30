@@ -77,6 +77,7 @@ describe('components/recipe/recipe-form/fields/ingredients-field', () => {
       'Add ingredient above',
       'Add ingredient below',
       'Start a section here',
+      'Add a swap',
       'Move up',
       'Remove ingredient',
     ])
@@ -122,6 +123,63 @@ describe('components/recipe/recipe-form/fields/ingredients-field', () => {
       expect(button(focused)).toHaveFocus()
     },
   )
+
+  it('adds a swap under an ingredient from its menu, ready to type into, and focuses the ingredient once it’s removed', async () => {
+    renderSauce()
+
+    await choose(3, 'Add a swap')
+    const swap = screen.getByRole('textbox', {
+      name: 'Swap 1 for ingredient 3',
+    })
+    expect(swap).toHaveFocus()
+    expect(swap).toHaveAttribute('maxLength', '80')
+    await userEvent.keyboard('half-and-half')
+    expect(form.getValues('ingredients.2.swaps')).toEqual(['half-and-half'])
+
+    await userEvent.click(button('Remove swap 1 for ingredient 3'))
+
+    expect(screen.getByRole('textbox', { name: 'Ingredient 3' })).toHaveFocus()
+    expect(form.getValues('ingredients.2.swaps')).toEqual([])
+  })
+
+  it('offers no more swaps once an ingredient has 3, kept outside its row, and once one’s removed says so and focuses the next', async () => {
+    render(
+      <Form
+        value={[
+          { quantity: '1 lb', name: 'ground beef', swaps: ['a', 'b', 'c'] },
+        ]}
+      />,
+    )
+
+    const more = button('More for ingredient 1')
+    const row = more.closest<HTMLElement>('[data-row]')!
+    expect(within(row).getAllByRole('button')).toEqual([more])
+    await openMenu(1)
+    noButton('Add a swap')
+    await userEvent.keyboard('{Escape}')
+
+    await userEvent.click(button('Remove swap 2 for ingredient 1'))
+
+    expect(form.getValues('ingredients.0.swaps')).toEqual(['a', 'c'])
+    expect(status()).toHaveTextContent('Removed b.')
+    expect(
+      screen.getByRole('textbox', { name: 'Swap 2 for ingredient 1' }),
+    ).toHaveFocus()
+    await choose(1, 'Add a swap')
+    expect(
+      screen.getByRole('textbox', { name: 'Swap 3 for ingredient 1' }),
+    ).toHaveFocus()
+  })
+
+  it('adds a list pasted into a row with only a swap after it, keeping the swap', async () => {
+    render(<Form value={[{ quantity: '', name: '', swaps: ['ghee'] }]} />)
+
+    await userEvent.click(screen.getByRole('textbox', { name: 'Ingredient 1' }))
+    await userEvent.paste('1 cup flour\n2 eggs')
+
+    expect(ingredients()).toEqual(['', 'flour', 'eggs'])
+    expect(form.getValues('ingredients.0.swaps')).toEqual(['ghee'])
+  })
 
   it('makes the buttons that add to the list tall enough to tap', () => {
     renderSauce()

@@ -3,7 +3,10 @@ import {
   MAX_MISSING,
   OLDEST_NOT_CHECKED,
 } from '@/components/pantry-suggestions/constants'
-import { notIncludedNotes } from '@/components/pantry-suggestions/utils'
+import {
+  notIncludedNotes,
+  swapsPhrase,
+} from '@/components/pantry-suggestions/utils'
 import { PANTRY_LIMITS } from '@/constants'
 import {
   COPY_LINE,
@@ -146,10 +149,14 @@ export const receiptRows = (items: ReceiptItem[]): TickRow[] =>
 const byDay = <T extends { name: string; expiresOn: string }>(a: T, b: T) =>
   a.expiresOn.localeCompare(b.expiresOn) || byName(a, b)
 
-// A recipe on What you can make's card: what it uses that's dated, as the
-// pantry says it, and what's missing, A to Z, as Add a dish names them
+// A recipe on What you can make's card: what it uses in place of what it
+// needs, when it does, and what it uses that's dated, as the pantry says
+// them, and what's missing, A to Z, as Add a dish names them
 const cardOf = (suggestion: Suggestion, today: string): SuggestionCard => ({
   suggestion,
+  ...(suggestion.swapped.length > 0
+    ? { using: swapsPhrase(suggestion.swapped) }
+    : {}),
   dated: [...suggestion.past, ...suggestion.soon]
     .toSorted(byDay)
     .map(

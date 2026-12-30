@@ -17,6 +17,10 @@ export const RECIPE_LIMITS = {
   steps: 100,
   step: 4000,
   section: 120,
+  // The other ingredients a line offers instead, and each one's length, as
+  // long as a pantry thing's name
+  swaps: 3,
+  swap: 80,
 } as const
 
 /**
@@ -136,6 +140,11 @@ export const PANTRY_LIMITS = {
   perAdd: 50,
   /** The longest one can be, in characters, as on the shopping list. */
   length: 80,
+  /**
+   * Swaps kept for recipes by one kitchen: a household, or a person in
+   * none. Each is one ingredient's, and as long as a thing's name.
+   */
+  swaps: 300,
 } as const
 
 /** The days a date the app takes can fall on, such as a pantry item's. */

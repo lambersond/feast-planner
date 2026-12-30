@@ -1,9 +1,11 @@
+import type { SwapsNotSaved } from './types'
 import type {
   PantryAdded,
   PantryDates,
   PantryPutBack,
   PantryState,
   RecipeNeeds,
+  SwapToSave,
 } from '@/schemas/types'
 
 /** What's said when a change to the pantry fails and the API doesn't say why. */
@@ -16,11 +18,18 @@ export const PANTRY_NOT_LOADED =
 /** What's said when recipes can't be counted against the pantry. */
 export const PANTRY_NOT_CHECKED = 'Your pantry couldn’t be checked right now.'
 
+// What the API said went wrong, when it said
+const saidOf = async (response: Response | void) =>
+  response?.json().catch(() => {})
+
+// The API's words, when it gave them, or else `fallback`
+const wordsOf = (said: { message?: unknown } | undefined, fallback: string) =>
+  typeof said?.message === 'string' ? said.message : fallback
+
 // What went wrong, in the API's words when it says, as when the pantry is
 // full
 async function failure(response: Response | void, fallback: string) {
-  const body = await response?.json().catch(() => {})
-  return new Error(typeof body?.message === 'string' ? body.message : fallback)
+  return new Error(wordsOf(await saidOf(response), fallback))
 }
 
 /**
@@ -127,3 +136,29 @@ export const setAlways = (id: number, always: boolean) =>
  */
 export const setDates = (id: number, { storedOn, expiresOn }: PantryDates) =>
   patchPantry(`/api/pantry/items/${id}`, { storedOn, expiresOn })
+
+/**
+ * Keeps these swaps for a recipe in the person's kitchen, in place of what
+ * it kept for it: for each thing it needs, by its match, what they use
+ * instead. None removes them all. Gives nothing once they're kept, or else
+ * why not, in the API's words when it says, with the need whose box it's
+ * about when it's one box's. Without a connection, they can't be saved.
+ */
+export async function saveSwaps(
+  recipeId: number,
+  swaps: SwapToSave[],
+): Promise<SwapsNotSaved | undefined> {
+  const response = await fetch(`/api/recipe/${recipeId}/swaps`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ swaps }),
+  }).catch(() => {})
+  if (response?.ok) return
+
+  const said = await saidOf(response)
+  const message = wordsOf(said, PANTRY_NOT_SAVED)
+  return typeof said?.insteadOf === 'string'
+    ? { message, insteadOf: said.insteadOf }
+    : { message }
+}

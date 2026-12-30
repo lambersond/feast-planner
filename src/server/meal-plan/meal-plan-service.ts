@@ -3,6 +3,7 @@ import { fromStoredDate, toStoredDate } from '../calendar-day'
 import { isUniqueViolation } from '../db-errors'
 import { findMembership } from '../household/household-repository'
 import { changePlan, planScopeFor } from '../household/plan-scope'
+import { viewsFor } from '../pantry/swap-service'
 import { recipeService } from '../recipe'
 import { libraryRecipeIds, visibleRecipeIds } from '../recipe/recipe-access'
 import * as repository from './meal-plan-repository'
@@ -112,8 +113,10 @@ export async function listPlannedMeals(
  * they ask for, as the API has it (the household's unless they ask for
  * their own, or they're in none), its dishes, cooked ones too, its main dish
  * first, each with its recipe's title and, when they can open it, as
- * getRecipe has it, the recipe, all of them read in one query. Undefined
- * when nothing's planned for it.
+ * getRecipe has it, the recipe, all of them read in one query, with the
+ * swaps their kitchen keeps for it: their household's whichever plan it's
+ * on, as its pantry is theirs, read once for every dish. Undefined when
+ * nothing's planned for it.
  */
 export async function getMeal(
   userId: number,
@@ -136,16 +139,24 @@ export async function getMeal(
     // household. Otherwise it's theirs as they're in none
     requested === 'me' ? findMembership(userId) : undefined,
   ])
+  // Their own plan, asked for in a household, still has the household's
+  // pantry, so its swaps
+  const kitchen: PlanScope = membership
+    ? { name: 'household', userId, householdId: membership.householdId }
+    : scope
+  const swaps = await viewsFor(kitchen, recipes)
   const byId = new Map(recipes.map(recipe => [recipe.id, recipe]))
   return {
     scope: scope.name,
     justYou: membership !== undefined,
     dishes: rows.map(row => {
       const recipe = byId.get(row.recipeId)
+      const yourSwaps = swaps.get(row.recipeId)
       return {
         ...toPlannedMeal(row),
         title: row.recipe.title,
         ...(recipe && { recipe }),
+        ...(yourSwaps && { yourSwaps }),
       }
     }),
   }

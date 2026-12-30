@@ -9,6 +9,7 @@ import type { PrintableRecipeProps } from './types'
  */
 export function PrintableRecipe({
   recipe,
+  yours,
   children,
 }: Readonly<PrintableRecipeProps>) {
   const choice = methodChoiceOf(recipe)
@@ -18,7 +19,7 @@ export function PrintableRecipe({
     <PrintProvider methods={methods}>
       {/* The page, with all it floats, laid out as if this weren't here */}
       <div className='contents print:hidden'>{children}</div>
-      <RecipePrint recipe={recipe} methods={methods} />
+      <RecipePrint recipe={recipe} yours={yours} methods={methods} />
     </PrintProvider>
   )
 }

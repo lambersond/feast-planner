@@ -188,7 +188,7 @@ describe('components/privacy', () => {
 
     const keeps = section('What Feast Planner keeps')
     expect(keeps.getByText(/^Your household,/).closest('li')).toHaveTextContent(
-      'its name, who’s in it and who owns it, and the invitations it has sent, with the email address, who sent it and when; and its meal plan, the meals it’s cooked, its shopping list and its pantry.',
+      'its name, who’s in it and who owns it, and the invitations it has sent, with the email address, who sent it and when; and its meal plan, the meals it’s cooked, its shopping list and its pantry, with the swaps it keeps.',
     )
     expect(
       keeps.getByText(/^When you sent each invitation,/).closest('li'),
@@ -597,7 +597,7 @@ describe('components/privacy', () => {
         /^So you can use Feast Planner offline/,
       ),
     ).toHaveTextContent(
-      'So you can use Feast Planner offline, it also keeps copies of what you see on your device: your account’s details, such as your name and email address, your recipes, your meal plan, your shopping list, your pantry, your household’s details and the photos you’ve seen, and the recipes planned for the week ahead, with their photos, even those you haven’t opened. Changes to your shopping list made offline are kept there too, until they’re sent. They stay on that device. Signing out deletes them, and someone else who signs in on the device never sees them, as they’re deleted first.',
+      'So you can use Feast Planner offline, it also keeps copies of what you see on your device: your account’s details, such as your name and email address, your recipes, your meal plan, your shopping list, your pantry and the swaps you keep, your household’s details and the photos you’ve seen, and the recipes planned for the week ahead, with their photos, even those you haven’t opened. Changes to your shopping list made offline are kept there too, until they’re sent. They stay on that device. Signing out deletes them, and someone else who signs in on the device never sees them, as they’re deleted first.',
     )
     expect(
       section('Changes').getByText(/began to keep copies of what you see/),
@@ -675,15 +675,45 @@ describe('components/privacy', () => {
     )
     const deleting = section('Keeping and deleting')
     expect(deleting.getByText(/^What you add is kept/)).toHaveTextContent(
-      'Things in your pantry are kept until you or someone in your household takes them out.',
+      'Things in your pantry, and the swaps you keep, are kept until you or someone in your household takes them out.',
     )
     expect(deleting.getByText(/Leaving a household/)).toHaveTextContent(
-      'A household’s pantry is deleted with the household.',
+      'A household’s pantry and swaps are deleted with the household.',
     )
     expect(
       section('Changes').getByText(/began to keep a pantry/),
     ).toHaveTextContent(
       'On December 26, 2026, Feast Planner began to keep a pantry for you, or for your household while you’re in one: the names of the things you have at home, and the day someone last said they had each.',
+    )
+  })
+
+  it('says what the swaps you keep are, that a shared copy hasn’t them, whose they are in a household, when they’re deleted, and when that began', () => {
+    render(<PrivacyPolicy />)
+
+    expect(
+      section('What Feast Planner keeps')
+        .getByText(/^What you add\./)
+        .closest('li'),
+    ).toHaveTextContent(
+      'and the swaps you keep for recipes: for an ingredient of a recipe, what you use instead.',
+    )
+    expect(
+      section('Sharing a copy of a recipe').getByText(/keeps a copy/),
+    ).toHaveTextContent(
+      'its photo’s address. The swaps you keep aren’t in it. Changing or deleting',
+    )
+    expect(
+      section('Households').getByText(/its pantry is the one you use/),
+    ).toHaveTextContent(
+      'When you make a household, or join one that keeps no swaps yet, the swaps you keep for recipes move into it and stay with the household if you leave. Otherwise yours are kept, and used again if you leave. Nobody outside the household sees them, not even a recipe’s maker.',
+    )
+    expect(
+      section('Keeping and deleting').getByText(/^What you add is kept/),
+    ).toHaveTextContent('A swap is deleted with its recipe.')
+    expect(
+      section('Changes').getByText(/the swaps you keep/),
+    ).toHaveTextContent(
+      'On December 29, 2026, this page began to cover the swaps you keep for recipes.',
     )
   })
 
@@ -695,7 +725,7 @@ describe('components/privacy', () => {
         .getByText(/^What you add\./)
         .closest('li'),
     ).toHaveTextContent(
-      'the day someone last said they had each, and whether you always have it.',
+      'the day someone last said they had each, and whether you always have it;',
     )
     expect(
       section('Changes').getByText(/whether you always have/),
@@ -712,7 +742,7 @@ describe('components/privacy', () => {
         .getByText(/^What you add\./)
         .closest('li'),
     ).toHaveTextContent(
-      'and your pantry: the names of the things you add, the day each was stored, the day it expires if someone sets one, the day someone last said they had each, and whether you always have it.',
+      'and your pantry: the names of the things you add, the day each was stored, the day it expires if someone sets one, the day someone last said they had each, and whether you always have it;',
     )
     expect(
       section('Changes').getByText(/the day each thing in your pantry/),

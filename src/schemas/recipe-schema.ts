@@ -47,6 +47,12 @@ export const ingredientSchema = z.object({
   quantity: z.string().trim().max(LIMITS.quantity),
   name: z.string().trim().min(1, NO_INGREDIENT).max(LIMITS.ingredientName),
   section,
+  // The other ingredients the line offers instead, like "ground turkey".
+  // Given only when there are some, as a section is
+  swaps: z
+    .array(z.string().trim().min(1).max(LIMITS.swap))
+    .max(LIMITS.swaps)
+    .optional(),
 })
 
 export const stepSchema = z.object({
@@ -98,9 +104,9 @@ export type RecipeData = z.output<typeof recipeSchema>
 type Ingredient = RecipeInput['ingredients'][number]
 type Step = RecipeInput['steps'][number]
 
-/** An ingredient row with neither an amount nor an ingredient. */
-export function isEmptyIngredient({ quantity, name }: Ingredient) {
-  return !quantity.trim() && !name.trim()
+/** An ingredient row with no amount, no ingredient and no swap. */
+export function isEmptyIngredient({ quantity, name, swaps }: Ingredient) {
+  return !quantity.trim() && !name.trim() && !swaps?.some(swap => swap.trim())
 }
 
 /** A step row with nothing in it. */
@@ -144,9 +150,20 @@ function namedSections<R extends FormRow>(isEmpty: (row: R) => boolean) {
 // person's AI assistant wrote the recipe: what's said under the row
 const NO_AMOUNT = 'Add an amount, like “1 tsp”, “a pinch” or “to taste”.'
 
+// A row's swaps without the boxes left empty, and without the key once none
+// are left, so a row without swaps is sent as it always was
+function withoutEmptySwaps<R extends { swaps?: string[] }>({
+  swaps,
+  ...row
+}: R) {
+  const kept = swaps?.filter(Boolean)
+  return kept?.length ? { ...row, swaps: kept } : row
+}
+
 /**
  * The form's ingredient rows. Each row is checked where it is, so its error
- * stays on it, and rows left completely empty are then dropped. With
+ * stays on it, and rows left completely empty are then dropped, as are swap
+ * boxes left empty. A row with an amount or a swap needs an ingredient. With
  * `requireAmounts`, a row with an ingredient but no amount is refused on
  * its amount, though "Salt, to taste" and the like say how much in their
  * name.
@@ -155,9 +172,14 @@ function ingredientRows(requireAmounts: boolean) {
   const row = ingredientSchema
     .extend({
       name: z.string().trim().max(LIMITS.ingredientName),
+      // An empty box is dropped below, rather than refused
+      swaps: z
+        .array(z.string().trim().max(LIMITS.swap))
+        .max(LIMITS.swaps)
+        .optional(),
       sectionKey,
     })
-    .refine(row => row.name || !row.quantity, {
+    .refine(row => row.name || isEmptyIngredient(row), {
       path: ['name'],
       message: NO_INGREDIENT,
     })
@@ -172,7 +194,11 @@ function ingredientRows(requireAmounts: boolean) {
   return z
     .array(row)
     .superRefine(namedSections(isEmptyIngredient))
-    .transform(rows => rows.filter(row => !isEmptyIngredient(row)))
+    .transform(rows =>
+      rows
+        .filter(row => !isEmptyIngredient(row))
+        .map(row => withoutEmptySwaps(row)),
+    )
     .pipe(recipeSchema.shape.ingredients)
 }
 

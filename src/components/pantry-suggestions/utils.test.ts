@@ -36,10 +36,12 @@ const recipe = (title: string): RecipeSummary => {
   }
 }
 
-const need = (match: string): RecipeNeed => ({
+// Something a recipe needs, by its match, and the matches of its swaps
+const need = (match: string, ...swaps: string[]): RecipeNeed => ({
   match,
   name: match[0].toUpperCase() + match.slice(1),
   canAdd: true,
+  ...(swaps.length > 0 ? { swaps } : {}),
 })
 
 // Something in the pantry, as the API gives it, with its match
@@ -52,17 +54,11 @@ const thing = (
   return { id: lastId, name, key: match, match, seenOn: TODAY, ...more }
 }
 
-// One recipe that needs these matches, counted against `items`
-function countOne(matches: string[], items: PantryItem[]) {
+// One recipe that needs these, counted against `items`
+function countNeeds(needs: RecipeNeed[], items: PantryItem[]) {
   const pilaf = recipe('Pilaf')
   const [counted] = countRecipes(
-    [
-      {
-        recipeId: pilaf.id,
-        listed: true,
-        needs: matches.map(match => need(match)),
-      },
-    ],
+    [{ recipeId: pilaf.id, listed: true, needs }],
     [pilaf],
     items,
     TODAY,
@@ -70,8 +66,19 @@ function countOne(matches: string[], items: PantryItem[]) {
   return counted
 }
 
+// One recipe that needs these matches, counted against `items`
+const countOne = (matches: string[], items: PantryItem[]) =>
+  countNeeds(
+    matches.map(match => need(match)),
+    items,
+  )
+
+// What a recipe uses in place of what it needs
+const TURKEY = { insteadOf: 'Ground beef', using: 'Ground turkey' }
+const MARGARINE = { insteadOf: 'Butter', using: 'Margarine' }
+
 // A recipe counted as missing and using so many things, using what
-// expires `soon` and what expired `past`, when given
+// expires `soon` and what expired `past`, when given, and with a `swap`
 const counted = (
   title: string,
   {
@@ -79,7 +86,14 @@ const counted = (
     used = 1,
     soon,
     past,
-  }: { missing?: number; used?: number; soon?: string; past?: string } = {},
+    swap = false,
+  }: {
+    missing?: number
+    used?: number
+    soon?: string
+    past?: string
+    swap?: boolean
+  } = {},
 ): Suggestion => ({
   recipe: recipe(title),
   needed: used + missing,
@@ -90,6 +104,7 @@ const counted = (
   ),
   soon: soon ? [{ name: 'Spinach', expiresOn: soon }] : [],
   past: past ? [{ name: 'Feta', expiresOn: past }] : [],
+  swapped: swap ? [TURKEY] : [],
 })
 
 // What the recipe with this id needs, as the API gives it: no ingredient
@@ -200,6 +215,50 @@ describe('components/pantry-suggestions/utils', () => {
         ...counted,
       })
     })
+
+    it.each<[string, PantryItem[], Partial<Suggestion>]>([
+      [
+        'counts its own match before a swap, saying nothing of swaps',
+        [
+          thing('Ground turkey', 'ground turkey'),
+          thing('Ground beef', 'ground beef'),
+        ],
+        { atHome: 1, used: 1, swapped: [] },
+      ],
+      [
+        'counts the first of its swaps the pantry has, in their order, saying what it’s for by the need’s name and what it uses by the pantry’s',
+        [
+          thing('Ground chicken', 'ground chicken'),
+          thing('Lean ground turkey', 'ground turkey'),
+        ],
+        {
+          atHome: 1,
+          used: 1,
+          missing: [],
+          swapped: [{ insteadOf: 'Ground beef', using: 'Lean ground turkey' }],
+        },
+      ],
+      [
+        'counts a swap that’s always here as at home, but not as used',
+        [thing('Ground turkey', 'ground turkey', { always: true })],
+        { atHome: 1, used: 0, swapped: [TURKEY] },
+      ],
+      [
+        'says a swap soon to expire is soon, by the first of it to expire',
+        [
+          thing('Ground turkey', 'ground turkey'),
+          thing('Turkey mince', 'ground turkey', { expiresOn: '2026-12-29' }),
+        ],
+        {
+          soon: [{ name: 'Turkey mince', expiresOn: '2026-12-29' }],
+          swapped: [{ insteadOf: 'Ground beef', using: 'Turkey mince' }],
+        },
+      ],
+    ])('for a need with swaps, %s', (_case, items, counted) => {
+      const beef = need('ground beef', 'ground turkey', 'ground chicken')
+
+      expect(countNeeds([beef], items)).toMatchObject(counted)
+    })
   })
 
   describe('suggestionsFrom and needsTooMany', () => {
@@ -242,6 +301,16 @@ describe('components/pantry-suggestions/utils', () => {
         'everything at home before what’s missing something',
         counted('Zucchini bake'),
         counted('Apple pie', { missing: 1, soon: TODAY }),
+      ],
+      [
+        'made as written before made with a swap',
+        counted('Zucchini bake'),
+        counted('Apple pie', { swap: true }),
+      ],
+      [
+        'what’s missing fewer first, though it uses a swap',
+        counted('Zucchini bake', { missing: 1, swap: true }),
+        counted('Apple pie', { missing: 3 }),
       ],
       [
         'what uses nothing past its date before what does',
@@ -310,6 +379,7 @@ describe('components/pantry-suggestions/utils', () => {
       missing: [],
       soon: [],
       past: [],
+      swapped: [],
     }
 
     it.each<[string, Partial<Suggestion>, string]>([
@@ -364,6 +434,31 @@ describe('components/pantry-suggestions/utils', () => {
           ],
         },
         '8 of 11 at home · Missing ground cumin, red bell pepper and smoked paprika · Spinach and feta are past their date',
+      ],
+      [
+        'what it uses in place of what it needs, by the pantry’s name and the list’s',
+        { swapped: [TURKEY] },
+        'All 6 at home · Using ground turkey for ground beef',
+      ],
+      [
+        'two swaps',
+        { swapped: [TURKEY, MARGARINE] },
+        'All 6 at home · Using ground turkey for ground beef and margarine for butter',
+      ],
+      [
+        'three swaps, before what’s missing and what’s past its date',
+        {
+          needed: 9,
+          atHome: 7,
+          swapped: [
+            TURKEY,
+            MARGARINE,
+            { insteadOf: 'Sour cream', using: 'Plain yogurt' },
+          ],
+          missing: [need('lemon juice'), need('dried oregano')],
+          past: [{ name: 'Ground turkey', expiresOn: '2026-12-27' }],
+        },
+        '7 of 9 at home · Using ground turkey for ground beef, margarine for butter, and plain yogurt for sour cream · Missing dried oregano and lemon juice · Ground turkey expired yesterday',
       ],
     ])('says %s', (_case, changes, said) => {
       expect(pantryNote({ ...omelette, ...changes }, TODAY)).toBe(said)
