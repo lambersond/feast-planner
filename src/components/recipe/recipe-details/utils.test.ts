@@ -339,7 +339,7 @@ describe('components/recipe/recipe-details/utils', () => {
         ['a line’s amount', withLine(0, { quantity: '2' }), false],
         ['a line’s name', withLine(59, { name: 'cumin' }), false],
         ['a line’s swaps', withLine(0, { swaps: [] }), false],
-        ['a section’s name', withLine(0, { section: 'Spices' }), true],
+        ['a section’s name', withLine(0, { section: 'For serving' }), false],
         ['a line past the first 60', withLine(60, { name: 'cumin' }), true],
       ])('is the same once %s changes: %s', (_case, changed, same) => {
         expect(ideasAbout(changed) === about).toBe(same)

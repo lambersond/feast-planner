@@ -175,10 +175,11 @@ export const namesAsked = (lines: IdeaLine[], line?: number) =>
 
 /**
  * What a recipe's swap ideas are about: its title, and its first lines'
- * amounts and names, as AI is sent them, with their swaps, as its ideas are
- * checked against them. The panel starts again, without the answers it
- * had, once an edit changes them, but not for a section's name or a line
- * past those sent.
+ * amounts and names, as AI is sent them, with their sections and swaps, as
+ * its ideas are checked against them, since a section such as "For
+ * serving" makes its lines optional. The panel starts again, without the
+ * answers it had, once an edit changes them, but not for a line past those
+ * sent.
  */
 export const ideasAbout = ({
   title,
@@ -188,7 +189,12 @@ export const ideasAbout = ({
     title,
     ingredients
       .slice(0, SWAP_IDEA_LIMITS.lines)
-      .map(({ quantity, name, swaps }) => [quantity, name, swaps]),
+      .map(({ quantity, name, section, swaps }) => [
+        quantity,
+        name,
+        section,
+        swaps,
+      ]),
   ])
 
 /**

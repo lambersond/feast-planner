@@ -1,4 +1,10 @@
-import { type KeyboardEvent, useId, useLayoutEffect, useRef } from 'react'
+import {
+  type KeyboardEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { X } from 'lucide-react'
 import { useWatch } from 'react-hook-form'
 import { AI_NOTE } from '../../swap-ideas/constants'
@@ -12,6 +18,7 @@ import { addState, hasRoomForSwap, ideasHeading, sameAsSaved } from './utils'
 import { Alert } from '@/components/common/alert'
 import { RECIPE_LIMITS } from '@/constants'
 import type { RowSwapIdeasProps } from './types'
+import type { SwapGoal } from '../../swap-ideas/types'
 
 const INTRO =
   'Add puts one in this ingredient’s swaps. Save the recipe to keep it.'
@@ -45,10 +52,15 @@ export function RowSwapIdeas({
   const saved = formState.defaultValues?.ingredients?.[index]
   const canAsk = sameAsSaved({ quantity, name }, saved)
   const swapIdeas = useSwapIdeas(recipeId, answers)
-  const { asking, error, offline, ask, goalRef } = swapIdeas
-  // The answer for the saved line at the row's place, not one it got at
-  // another place before the rows around it moved
-  const shown = swapIdeas.shown?.line === index ? swapIdeas.shown : undefined
+  const { offline, ask, goalRef } = swapIdeas
+  // The place the row last asked about. What that ask gives, its wait, its
+  // answer or why there's none, shows only while the row's still there, not
+  // once the rows around it move it to another saved line's place
+  const [askedAt, setAskedAt] = useState<number>()
+  const here = askedAt === index
+  const asking = here ? swapIdeas.asking : undefined
+  const shown = here ? swapIdeas.shown : undefined
+  const error = here ? swapIdeas.error : undefined
   const headingId = useId()
   const goalsRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -68,6 +80,11 @@ export function RowSwapIdeas({
       ) ?? closeRef.current
     first?.focus()
   }, [])
+
+  const askFor = (goal: SwapGoal) => {
+    setAskedAt(index)
+    return ask(goal, [saved?.name ?? ''], index)
+  }
 
   // Escape closes the panel, not the whole recipe
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -109,7 +126,7 @@ export function RowSwapIdeas({
               asking={asking}
               offline={offline}
               goalRef={goalRef}
-              onAsk={goal => ask(goal, [saved?.name ?? ''], index)}
+              onAsk={askFor}
             />
           </div>
           <p

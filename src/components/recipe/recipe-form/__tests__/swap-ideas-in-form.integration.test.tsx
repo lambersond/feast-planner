@@ -200,37 +200,52 @@ describe('swap ideas in the recipe form', () => {
     expect(panel.queryAllByRole('button', { name: /^Add / })).toEqual([])
   })
 
-  it('shows an answer only on the row at the saved line’s place it was for, not once rows have moved and the row has another saved line’s words', async () => {
-    jest.mocked(globalThis.fetch).mockImplementation(
+  it.each([
+    [
+      'an answer',
       () =>
         json({
           ideas: [{ ...CHICKEN, line: 1, use: 'Vegetable broth' }],
           cut: false,
-        }) as never,
-    )
-    await editIngredients()
-    await choose('More for ingredient 2', 'Swap ideas')
-    await userEvent.click(
-      panelFor('chicken broth').getByRole('button', { name: 'Other options' }),
-    )
-    expect(
-      await panelFor('chicken broth').findByText('Vegetable broth'),
-    ).toBeInTheDocument()
+        }),
+      'Vegetable broth',
+    ],
+    [
+      'why there’s none',
+      () => json({}, 502),
+      'Feast Planner couldn’t get swap ideas just now. Try again.',
+    ],
+    ['the wait for one', () => new Promise(() => {}), 'Finding swap ideas…'],
+  ])(
+    'shows %s only on the row at the saved line’s place it was asked about, not once rows have moved and the row has another saved line’s words',
+    async (_case, answer, said) => {
+      jest.mocked(globalThis.fetch).mockImplementation(answer as never)
+      await editIngredients()
+      await choose('More for ingredient 2', 'Swap ideas')
+      await userEvent.click(
+        panelFor('chicken broth').getByRole('button', {
+          name: 'Other options',
+        }),
+      )
+      expect(
+        await panelFor('chicken broth').findByText(said),
+      ).toBeInTheDocument()
 
-    // The broth row moves up a place, then gets the saved first line's words
-    await choose('More for ingredient 1', 'Remove ingredient')
-    await userEvent.clear(textbox('Amount 1'))
-    await userEvent.type(textbox('Amount 1'), '1 lb')
-    await userEvent.clear(textbox('Ingredient 1'))
-    await userEvent.type(textbox('Ingredient 1'), 'ground beef')
+      // The broth row moves up a place, then gets the saved first line's words
+      await choose('More for ingredient 1', 'Remove ingredient')
+      await userEvent.clear(textbox('Amount 1'))
+      await userEvent.type(textbox('Amount 1'), '1 lb')
+      await userEvent.clear(textbox('Ingredient 1'))
+      await userEvent.type(textbox('Ingredient 1'), 'ground beef')
 
-    const panel = panelFor('ground beef')
-    expect(panel.queryByRole('list')).toBeNull()
-    expect(
-      panel.getByRole('button', { name: 'Other options', pressed: false }),
-    ).toBeEnabled()
-    expect(sentTo(IDEAS_URL)).toHaveLength(1)
-  })
+      const panel = panelFor('ground beef')
+      expect(panel.queryByText(said)).toBeNull()
+      expect(
+        panel.getByRole('button', { name: 'Other options', pressed: false }),
+      ).toBeEnabled()
+      expect(sentTo(IDEAS_URL)).toHaveLength(1)
+    },
+  )
 
   it('puts focus on ✕ as it opens offline, where it can’t ask', async () => {
     jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)

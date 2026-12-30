@@ -106,6 +106,11 @@ describe('app/api/recipe/[id]/swap-ideas', () => {
     ['a line that isn’t whole', { ...WHOLE, line: 1.5 }],
     ['no names of the lines it’s about', { goal: 'other' }],
     ['two names for one line', { ...WHOLE, line: 0, names: ['a', 'b'] }],
+    [
+      'more names than the first 60',
+      { ...WHOLE, names: Array.from({ length: 61 }, () => 'a') },
+    ],
+    ['a name past 300 characters', { ...WHOLE, names: ['a'.repeat(301)] }],
   ])('refuses an ask with %s', async (_case, body) => {
     const response = await ask(body)
 
