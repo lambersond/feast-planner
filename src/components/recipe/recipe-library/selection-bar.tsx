@@ -25,7 +25,7 @@ export function SelectionBar({
 
   return (
     <>
-      {/* So it covers neither the last recipe nor the footer's links */}
+      {/* So it doesn't cover the last recipe */}
       <PageEndRoom control={bar} className='md:hidden' />
       <div
         ref={bar}
