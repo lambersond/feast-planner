@@ -1,3 +1,5 @@
+import { SWAP_IDEA_LIMITS } from '@/constants'
+
 // Edge to edge on phones, beside the title on larger screens. It grows on
 // phones to fit what's in it, such as a long reason a photo wasn't added
 export const PHOTO_FRAME =
@@ -36,4 +38,21 @@ export const YOUR_SWAPS = {
   hint: 'Write what you use instead, just the food, like “ground turkey”. Leave a box empty for none.',
   add: 'Add your swaps',
   change: 'Change your swaps',
+} as const
+
+/** What the Swap ideas panel under Your swaps says. */
+export const SWAP_IDEAS = {
+  heading: 'Swap ideas',
+  intro: 'Ideas from AI. Keep one as your swap for that ingredient.',
+  for: 'For',
+  whole: 'The whole recipe',
+  // Only the first lines are sent to AI
+  firstLines: `Ideas cover the first ${SWAP_IDEA_LIMITS.lines} ingredients.`,
+  // Above the list, for a line that gives no need the pantry counts, or two
+  cantKeep:
+    'These can’t be kept as your swap: your pantry doesn’t count this line on its own.',
+  keep: 'Keep',
+  keepInstead: 'Keep instead',
+  // After a ✓ in the success color, which is too light for the words
+  kept: 'Kept as your swap',
 } as const

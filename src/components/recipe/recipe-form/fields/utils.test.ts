@@ -1,14 +1,17 @@
 import {
   addedMessage,
+  addState,
   edgeScroll,
   gapAt,
   headingRemoved,
   headingRemovedMessage,
+  ideasHeading,
   keyedLines,
   movedMessage,
   removedMessage,
   rowDropped,
   rowNudged,
+  sameAsSaved,
   sectionAdded,
   sectionKeysOf,
   sectionName,
@@ -473,6 +476,51 @@ describe('components/recipe/recipe-form/fields/utils', () => {
       [520, 16],
     ])('at %i, scrolls by %i', (y, by) => {
       expect(edgeScroll(view, y)).toBe(by)
+    })
+  })
+
+  describe('sameAsSaved', () => {
+    const saved = { quantity: '1 lb', name: 'ground beef' }
+
+    it.each([
+      ['the same', { quantity: '1 lb', name: 'ground beef' }, saved, true],
+      [
+        'spaces only',
+        { quantity: ' 1 lb', name: 'ground beef  ' },
+        saved,
+        true,
+      ],
+      [
+        'amount changed',
+        { quantity: '2 lb', name: 'ground beef' },
+        saved,
+        false,
+      ],
+      ['name changed', { quantity: '1 lb', name: 'ground pork' }, saved, false],
+      ['no saved row', { quantity: '', name: '' }, undefined, false],
+    ])('%s: %s', (_, row, line, same) => {
+      expect(sameAsSaved(row, line)).toBe(same)
+    })
+  })
+
+  describe('addState', () => {
+    it.each([
+      ['ground chicken', [], 'add'],
+      ['Ground chicken', ['lentils', ' ground chicken'], 'added'],
+      ['Ground chicken', ['a', 'b', 'ground chicken'], 'added'],
+      ['Lentils', ['a', 'b', 'c'], 'full'],
+    ])('%s with swaps %j is %s', (use, swaps, state) => {
+      expect(addState(use, swaps)).toBe(state)
+    })
+  })
+
+  describe('ideasHeading', () => {
+    it.each([
+      ['Ground beef', 0, 'Swap ideas for ground beef'],
+      ['BBQ sauce ', 1, 'Swap ideas for BBQ sauce'],
+      ['  ', 2, 'Swap ideas for ingredient 3'],
+    ])('%j at %i is %s', (name, index, heading) => {
+      expect(ideasHeading(name, index)).toBe(heading)
     })
   })
 })

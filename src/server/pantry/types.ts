@@ -59,6 +59,19 @@ export type RecipeLine = {
 }
 
 /**
+ * What a recipe's line is, as the pantry and kept swaps judge a swap for
+ * it: the matches it gives as it's counted, and its name's pantry match;
+ * its one counted need, by its match, when it gives exactly one, which a
+ * swap for it can be kept for; and the matches of the swaps the recipe
+ * offers on it.
+ */
+export type SwapTarget = {
+  matches: string[]
+  need?: string
+  offered: string[]
+}
+
+/**
  * The recipes in a library to count against a pantry, by id, the newest
  * first, with their lines, and whether some were left out.
  */

@@ -102,6 +102,43 @@ export const AI_READS_PER_DAY = 20
  */
 export const AI_READS_SITE_PER_DAY = 1000
 
+/** Swap ideas from AI: what's sent, what's kept, and how many a day. */
+export const SWAP_IDEA_LIMITS = {
+  /** Lines sent, from the top. */
+  lines: 60,
+  /** Each line as sent, amount and name, in characters. */
+  lineLength: 150,
+  /** An idea's name, in characters and words. */
+  nameLength: 60,
+  nameWords: 5,
+  /** Ideas for one ingredient, and for the whole recipe. */
+  perLine: 4,
+  perRecipe: 5,
+  /** New asks a day, for one person and for everyone. Kept answers don't count. */
+  perDay: 30,
+  sitePerDay: 2000,
+} as const
+
+/** What swap ideas can be asked for: healthier swaps, or other options. */
+export const SWAP_GOALS = ['healthier', 'other'] as const
+
+/** What can make a swap idea healthier, as the app names it. */
+export const SWAP_REASONS = [
+  'less-saturated-fat',
+  'less-added-sugar',
+  'less-salt',
+  'more-fiber',
+  'more-vegetables',
+  'whole-grain',
+] as const
+
+/** How much of a swap idea to use, against what the line asks for. */
+export const SWAP_HOWS = [
+  'same-amount',
+  'a-little-less',
+  'a-little-more',
+] as const
+
 /**
  * How many photos people can add to recipes, and how big they can be.
  * Vercel Blob's free plan turns off for 30 days once its monthly allowances

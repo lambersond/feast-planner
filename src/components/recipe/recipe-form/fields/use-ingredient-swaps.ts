@@ -18,8 +18,9 @@ const SWAP = { one: 'swap', many: 'swaps' }
 /**
  * The swaps under the ingredient rows, other ingredients that will do
  * instead: adds an empty box under a row, focused, up to as many as a line
- * can offer, and removes one, saying so with `say`, focus going on to the
- * row's next box, else the one before, else its ingredient.
+ * can offer, or one holding a swap, as from swap ideas, leaving focus where
+ * it is, and removes one, saying so with `say`, focus going on to the row's
+ * next box, else the one before, else its ingredient.
  */
 export function useIngredientSwaps(
   listRef: RefObject<HTMLElement | null>,
@@ -68,6 +69,14 @@ export function useIngredientSwaps(
       swapsOf(index).length < RECIPE_LIMITS.swaps
         ? () => add(index)
         : undefined,
+    /**
+     * Adds a box holding `swap` to the row at `index`, leaving focus where
+     * it is; none once it has all it can.
+     */
+    addSwap: (index: number, swap: string) => {
+      const swaps = swapsOf(index)
+      if (swaps.length < RECIPE_LIMITS.swaps) setSwaps(index, [...swaps, swap])
+    },
     remove,
   }
 }

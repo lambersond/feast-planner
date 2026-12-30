@@ -4,23 +4,28 @@ import { IngredientSwaps } from './ingredient-swaps'
 import { onEnter } from './keys'
 import { ListActions } from './list-actions'
 import { RowMenu } from './row-menu'
+import { RowSwapIdeas } from './row-swap-ideas'
 import { SectionField } from './section-field'
 import { useIngredientSwaps } from './use-ingredient-swaps'
 import { useListRows } from './use-list-rows'
 import { useListSections } from './use-list-sections'
 import { useRecipeForm } from './use-recipe-form'
+import { useRowSwapIdeas } from './use-row-swap-ideas'
 import { textKept } from './utils'
 import { Input } from '@/components/common/input'
 import { RECIPE_LIMITS } from '@/constants'
 import { isEmptyIngredient } from '@/schemas/recipe-schema'
 import { hasSeveralLines, ingredientsFromText } from '@/utils/recipe-lines'
+import type { IngredientsFieldProps } from './types'
 
 const INGREDIENT = { one: 'ingredient', many: 'ingredients' }
 
 // Where a row's typed into first, as when it's added
 const firstField = (index: number) => `ingredients.${index}.quantity` as const
 
-export function IngredientsField() {
+export function IngredientsField({
+  recipeId,
+}: Readonly<IngredientsFieldProps>) {
   const listRef = useRef<HTMLDivElement>(null)
   const {
     control,
@@ -55,6 +60,7 @@ export function IngredientsField() {
     say: rows.say,
   })
   const swaps = useIngredientSwaps(listRef, rows.say)
+  const ideas = useRowSwapIdeas({ recipeId, listRef })
 
   // On to the next row's amount, adding a row unless the next is empty
   const next = (index: number) => {
@@ -114,6 +120,7 @@ export function IngredientsField() {
         const amountError = rowErrors?.quantity?.message
         const heading = sections.heading(index)
         const swapCount = swaps.countOf(index)
+        const ideasOpen = recipeId !== undefined && ideas.isOpen(field.id)
 
         return (
           <Fragment key={field.id}>
@@ -161,6 +168,7 @@ export function IngredientsField() {
                   label={`More for ingredient ${index + 1}`}
                   {...sections.menu(index)}
                   onAddSwap={swaps.adder(index)}
+                  onSwapIdeas={ideas.opener(index, field.id)}
                   onRemove={() => rows.removeAt(index, getValues(name))}
                 />
               </div>
@@ -171,6 +179,15 @@ export function IngredientsField() {
                 count={swapCount}
                 onNext={() => next(index)}
                 onRemove={swap => swaps.remove(index, swap)}
+              />
+            )}
+            {ideasOpen && (
+              <RowSwapIdeas
+                recipeId={recipeId}
+                index={index}
+                answers={ideas.answers}
+                onAdd={swap => swaps.addSwap(index, swap)}
+                onClose={() => ideas.close(index)}
               />
             )}
             {amountError && (

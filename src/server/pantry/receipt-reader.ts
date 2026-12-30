@@ -3,7 +3,7 @@ import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { pantryMatch } from './pantry'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
-import { tidyItemName } from '@/utils/shopping-item-name'
+import { couldBeFood, cutTo, visibleName } from '@/server/ai'
 import type { PhotoData } from '@/schemas/photo-schema'
 import type { ReceiptItem, ReceiptRead } from '@/schemas/types'
 
@@ -51,67 +51,6 @@ const OUTPUT = Output.object({
   description: 'The food and drink read from the receipt',
 })
 
-// Control and format characters, such as bidi overrides and zero-width
-// spaces, which tidyItemName keeps, and which could make a name show as
-// something it isn't
-const INVISIBLE = /[\p{Cc}\p{Cf}]/gu
-const LETTER = /\p{L}/u
-// Four digits or more in a row, as card, loyalty and product numbers have,
-// and no food's name does
-const LONG_NUMBER = /\d{4}/
-// A price, such as "$3.99", "12,49", "59¢" or "99p": any currency sign,
-// pennies and cents too
-const PRICE = /\p{Sc}|\d[.,]\d{2}\b|\d\s?[pc]\b/iu
-// What the web addresses stores and surveys use end with. A list, as food
-// names have full stops too, as "Dr. Pepper" and "St. Agur" do.
-const WEB_ENDINGS = [
-  'com',
-  'net',
-  'org',
-  'info',
-  'biz',
-  'shop',
-  'store',
-  'co',
-  'io',
-  'uk',
-  'us',
-  'ca',
-  'au',
-  'nz',
-  'ie',
-  'de',
-  'fr',
-  'es',
-  'it',
-  'nl',
-]
-// Receipts often print a survey's or the store's web address, in capitals,
-// and often without "www." or "http", as "KROGER.COM" or "tesco.co.uk"
-const ADDRESS = new RegExp(
-  String.raw`@|www\.|http|[\p{L}\d-]\.(?:${WEB_ENDINGS.join('|')})\b`,
-  'iu',
-)
-// The first half of a character a cut split in two
-const HALF_A_CHARACTER = /[\uD800-\uDBFF]$/
-
-// A name without what can't be seen, tidied as the pantry tidies what's
-// added. Breaks between words stay spaces.
-const visibleName = (name: string) =>
-  tidyItemName(name.replaceAll(/\s+/g, ' ').replaceAll(INVISIBLE, ''))
-
-// Whether a name could be food: it has a letter, and nothing a receipt
-// prints that isn't, such as a card number, a price or a web address
-const couldBeFood = (name: string) =>
-  LETTER.test(name) &&
-  !LONG_NUMBER.test(name) &&
-  !PRICE.test(name) &&
-  !ADDRESS.test(name)
-
-// A name cut to the length the pantry keeps
-const cut = (name: string) =>
-  name.slice(0, LIMITS.length).replace(HALF_A_CHARACTER, '').trimEnd()
-
 /**
  * The food and drink AI read on a receipt, each once by what the pantry
  * pairs an add by, so "Whole milk" and "Milk" are one, as are "Kosher salt"
@@ -130,7 +69,8 @@ export function toReceiptItems(
   for (const item of output.items) {
     const visible = visibleName(item.name)
     if (!couldBeFood(visible)) continue
-    const name = cut(visible)
+    // Cut to the length the pantry keeps
+    const name = cutTo(visible, LIMITS.length)
     const match = pantryMatch(name)
     if (!match) continue
     const kept = byMatch.get(match)

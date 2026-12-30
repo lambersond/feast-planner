@@ -226,7 +226,7 @@ describe('pantry routes', () => {
     })
     expect(prisma.aiPageRead.create).toHaveBeenCalledTimes(1)
     expect(prisma.aiPageRead.create).toHaveBeenCalledWith({
-      data: { userId: ALEX },
+      data: { userId: ALEX, kind: 'READ' },
       select: { id: true },
     })
   })

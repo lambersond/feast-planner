@@ -1,17 +1,24 @@
-import { YOUR_SWAPS } from './constants'
+import { SWAP_IDEAS, YOUR_SWAPS } from './constants'
 import {
+  asKept,
   factsOf,
   goneLine,
   goneOnSave,
+  ideaLines,
+  ideaNotes,
+  keepLabel,
+  keepNote,
+  keepState,
   orPhrase,
   pantrySentence,
   printedAddressOf,
   swapsIntro,
   swapsToSave,
   valuesOf,
+  withKept,
   yourSwapLine,
 } from './utils'
-import type { RecipeDetail } from '@/schemas/types'
+import type { RecipeDetail, SwapIdea } from '@/schemas/types'
 
 const RECIPE: RecipeDetail = {
   id: 7,
@@ -162,6 +169,154 @@ describe('components/recipe/recipe-details/utils', () => {
       ],
     ])('gives %s', (_case, said, expected) => {
       expect(said()).toEqual(expected)
+    })
+  })
+
+  describe('swap ideas', () => {
+    const NEEDS = [
+      { match: 'ground beef', name: 'Ground beef' },
+      { match: 'sour cream', name: 'Sour cream', use: 'Light sour cream' },
+      { match: 'chicken broth', name: 'Chicken broth' },
+    ]
+    // An idea for a line, kept for the need `insteadOf`, if any
+    const idea = (use: string, insteadOf?: string): SwapIdea => ({
+      line: 0,
+      use,
+      insteadOf,
+    })
+    const BROTH: SwapIdea = {
+      line: 2,
+      use: 'Low-sodium chicken broth',
+      countsAs: 'chicken broth',
+    }
+    const GONE = [{ name: 'Black beans', use: 'Ground turkey' }]
+
+    it.each<[string, () => unknown, unknown]>([
+      [
+        'the kitchen’s swaps with an idea added for a need with none, in the recipe’s order',
+        () => withKept(NEEDS, 'ground beef', 'Ground turkey'),
+        [
+          { insteadOf: 'ground beef', use: 'Ground turkey' },
+          { insteadOf: 'sour cream', use: 'Light sour cream' },
+        ],
+      ],
+      [
+        'the kitchen’s swaps with an idea in place of the one kept, leaving out gone swaps, which aren’t needs',
+        () => withKept(NEEDS, 'sour cream', 'Plain Greek yogurt'),
+        [{ insteadOf: 'sour cream', use: 'Plain Greek yogurt' }],
+      ],
+      [
+        'the needs as the page shows them once swaps are kept',
+        () =>
+          asKept(NEEDS, [{ insteadOf: 'ground beef', use: 'Ground turkey' }]),
+        [
+          { match: 'ground beef', name: 'Ground beef', use: 'Ground turkey' },
+          { match: 'sour cream', name: 'Sour cream' },
+          { match: 'chicken broth', name: 'Chicken broth' },
+        ],
+      ],
+      [
+        'Keep for an idea whose need has no swap',
+        () => keepState(idea('Ground turkey', 'ground beef'), NEEDS),
+        'keep',
+      ],
+      [
+        'Keep instead for one whose need has another',
+        () => keepState(idea('Plain Greek yogurt', 'sour cream'), NEEDS),
+        'instead',
+      ],
+      [
+        'kept for the swap kept, ignoring case',
+        () => keepState(idea('light sour cream', 'sour cream'), NEEDS),
+        'kept',
+      ],
+      [
+        'counts for a lighter version of the line’s own food',
+        () => keepState(BROTH, NEEDS),
+        'counts',
+      ],
+      [
+        'none for one on a line without one need',
+        () => keepState(idea('White pepper'), NEEDS),
+        'none',
+      ],
+      [
+        'none for one whose need the page doesn’t have',
+        () => keepState(idea('Shallot', 'onion'), NEEDS),
+        'none',
+      ],
+      [
+        'what Keep is named',
+        () => keepLabel(idea('Ground turkey'), 'Ground beef', false),
+        'Keep ground turkey as your swap for ground beef',
+      ],
+      [
+        'what Keep instead is named',
+        () => keepLabel(idea('Fat-free sour cream'), 'sour cream', true),
+        'Keep instead: fat-free sour cream as your swap for sour cream',
+      ],
+      [
+        'what a lighter version says, by the need’s name',
+        () => keepNote(BROTH, 'counts', NEEDS),
+        'Your pantry counts it as chicken broth already.',
+      ],
+      [
+        'what a lighter version says by its own match, without the need',
+        () => keepNote(BROTH, 'counts', []),
+        'Your pantry counts it as chicken broth already.',
+      ],
+      [
+        'the swap kept, beside Keep instead',
+        () =>
+          keepNote(idea('Plain Greek yogurt', 'sour cream'), 'instead', NEEDS),
+        'Your swap now: Light sour cream',
+      ],
+      [
+        'nothing beside Keep',
+        () => keepNote(idea('Ground turkey', 'ground beef'), 'keep', NEEDS),
+        '',
+      ],
+      [
+        'no notes when every idea can be kept and nothing’s gone',
+        () => ideaNotes(['keep', 'instead', 'kept'], []),
+        [],
+      ],
+      [
+        'why ideas on a line without one need can’t be kept, with nothing to say of gone swaps without a Keep',
+        () => ideaNotes(['none', 'counts'], GONE),
+        [SWAP_IDEAS.cantKeep],
+      ],
+      [
+        'which gone swaps keeping removes',
+        () => ideaNotes(['counts', 'keep'], GONE),
+        [
+          'Keeping one also removes your swaps that aren’t in this recipe now: Ground turkey for black beans.',
+        ],
+      ],
+    ])('gives %s', (_case, said, expected) => {
+      expect(said()).toEqual(expected)
+    })
+
+    it('gives the first 60 lines as the page shows them, amount and name, with the name', () => {
+      const ingredients = [
+        { quantity: '1 lb', name: 'ground beef' },
+        { quantity: '0.5 cup', name: 'sour cream' },
+        { quantity: '', name: 'Salt' },
+        ...Array.from({ length: 60 }, (_, at) => ({
+          quantity: '1',
+          name: `spice ${at}`,
+        })),
+      ]
+
+      const lines = ideaLines(ingredients)
+
+      expect(lines).toHaveLength(60)
+      expect(lines.slice(0, 3)).toEqual([
+        { label: '1 lb ground beef', name: 'ground beef' },
+        { label: '½ cup sour cream', name: 'sour cream' },
+        { label: 'Salt', name: 'Salt' },
+      ])
+      expect(lines.at(-1)).toEqual({ label: '1 spice 56', name: 'spice 56' })
     })
   })
 

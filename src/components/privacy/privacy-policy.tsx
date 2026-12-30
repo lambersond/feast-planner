@@ -89,8 +89,20 @@ export function PrivacyPolicy() {
             says.
           </li>
           <li>
-            <b>When AI read a page, photo or receipt for you,</b> to keep to the
-            daily limits. These times are deleted within two days.
+            <b>
+              When AI read a page, photo or receipt, or gave swap ideas, for
+              you,
+            </b>{' '}
+            to keep to the daily limits. These times are deleted within two
+            days.
+          </li>
+          <li>
+            <b>Swap ideas AI gave,</b> for 90 days, with a fingerprint of the
+            recipe’s title and ingredients but not who asked, as{' '}
+            <a href='#swap-ideas' className={LINK}>
+              Swap ideas from AI
+            </a>{' '}
+            says.
           </li>
           <li>
             <b>When you added each photo, and its size,</b> to keep to the
@@ -218,6 +230,33 @@ export function PrivacyPolicy() {
             Feast Planner doesn’t keep the photo. It asks the AI for food names
             only, drops anything that looks like a price, a long number or a web
             address, and adds to your pantry only the names you tick.
+          </li>
+        </List>
+      </Section>
+
+      <Section id='swap-ideas' title='Swap ideas from AI'>
+        <List>
+          <li>
+            When you ask for swap ideas on a recipe, Feast Planner’s server
+            sends the recipe’s title and up to 60 of its ingredient lines to an
+            AI model, through Vercel AI Gateway. Nothing about you is sent with
+            it.
+          </li>
+          <li>
+            Feast Planner asks Vercel to send them only to AI companies that
+            have agreed not to train on them. How long the AI company keeps them
+            is up to its own terms and privacy policy.
+          </li>
+          <li>
+            Feast Planner keeps the ideas for 90 days, so the next person who
+            asks the same about a recipe with the same words gets them without
+            asking AI again. They’re kept with a fingerprint of the recipe’s
+            title and ingredients, which could tell which recipe they were for,
+            but not with who asked.
+          </li>
+          <li>
+            An idea you keep becomes one of your swaps. One a recipe’s maker
+            adds becomes part of the recipe.
           </li>
         </List>
       </Section>
@@ -631,8 +670,8 @@ export function PrivacyPolicy() {
           </li>
           <li>
             <b>AI models</b>, through Vercel AI Gateway, which get a page’s
-            address and text, or the photos of recipes and receipts you add, as
-            above.
+            address and text, a recipe’s title and ingredients when you ask for
+            swap ideas, or the photos of recipes and receipts you add, as above.
           </li>
           <li>
             <b>The sites you import from</b>, which see Feast Planner’s server
@@ -674,11 +713,12 @@ export function PrivacyPolicy() {
           until you remove them, or, once checked off, until your next shop.
           Things in your pantry, and the swaps you keep, are kept until you or
           someone in your household takes them out. A swap is deleted with its
-          recipe. The times AI read something for you are deleted within two
-          days. Removing or replacing a recipe’s photo, or deleting the recipe,
-          deletes the photo within two days, and usually straight away. To
-          delete your account and everything in it, including your photos, email{' '}
-          <Email />.
+          recipe. The times AI read something or gave swap ideas for you are
+          deleted within two days. Swap ideas AI gave are deleted within 91 days
+          of when it gave them. Removing or replacing a recipe’s photo, or
+          deleting the recipe, deletes the photo within two days, and usually
+          straight away. To delete your account and everything in it, including
+          your photos, email <Email />.
         </p>
         <p>
           Notices about your household’s meal plan are kept for you: your newest
@@ -834,6 +874,11 @@ export function PrivacyPolicy() {
         <p>
           On December 29, 2026, this page began to cover the swaps you keep for
           recipes.
+        </p>
+        <p>
+          On December 30, 2026, Feast Planner began to send a recipe’s title and
+          ingredients to an AI model, through Vercel AI Gateway, when you ask
+          for swap ideas, and to keep the ideas for 90 days.
         </p>
       </Section>
 

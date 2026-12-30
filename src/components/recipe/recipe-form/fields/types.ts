@@ -1,5 +1,6 @@
+import type { SwapAnswers } from '../../swap-ideas/types'
 import type { RecipeFormInput } from '@/schemas/recipe-schema'
-import type { RecipeDetail } from '@/schemas/types'
+import type { RecipeDetail, SwapIdea } from '@/schemas/types'
 import type { ShrunkPhoto } from '@/utils/types'
 import type { ButtonHTMLAttributes, RefObject } from 'react'
 import type { FieldArrayMethodProps, FieldPath } from 'react-hook-form'
@@ -63,6 +64,8 @@ export type RowMenuProps = {
   onStartSection?: VoidFunction
   /** Adds a box under the row for another ingredient that will do instead. */
   onAddSwap?: VoidFunction
+  /** Opens the row's swap ideas from AI, under it. */
+  onSwapIdeas?: VoidFunction
   /** Removes the row: the menu's last item, in red. */
   onRemove?: VoidFunction
 }
@@ -167,6 +170,49 @@ export type IngredientSwapsProps = {
   onNext: VoidFunction
   /** Removes the row's swap at `swap`. */
   onRemove: (swap: number) => void
+}
+
+export type IngredientsFieldProps = {
+  /** Set when editing a saved recipe, whose rows can then have swap ideas. */
+  recipeId?: number
+}
+
+export type RowSwapIdeasOptions = {
+  /** Set when editing a saved recipe: there are no swap ideas without it. */
+  recipeId?: number
+  /** The list, whose rows' More buttons carry `data-row-menu`. */
+  listRef: RefObject<HTMLElement | null>
+}
+
+/** A row's amount and name, as typed or as saved. */
+export type LineWords = { quantity?: string; name?: string }
+
+/**
+ * Swap ideas from AI for an ingredient row of a saved recipe, under it, to
+ * add to its swaps.
+ */
+export type RowSwapIdeasProps = {
+  recipeId: number
+  /** The row's place in the list, which is the saved line's it's asked of. */
+  index: number
+  /** The answers the form's swap ideas got, kept while it's open. */
+  answers: SwapAnswers
+  /** Adds a swap to the row, as its swaps' boxes have them. */
+  onAdd: (swap: string) => void
+  onClose: VoidFunction
+}
+
+/**
+ * What a swap idea is to its row: one to add, one the row has already, or
+ * one there's no room for, as the row has all the swaps it can.
+ */
+export type AddState = 'add' | 'added' | 'full'
+
+export type AddIdeaProps = {
+  idea: SwapIdea
+  state: AddState
+  /** Adds a swap to the row, as its swaps' boxes have them. */
+  onAdd: (swap: string) => void
 }
 
 /** A button that removes a section's heading, or a swap, from a list. */

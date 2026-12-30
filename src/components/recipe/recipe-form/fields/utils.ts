@@ -1,5 +1,8 @@
-import { MAX_PUBLIC_RECIPES } from '@/constants'
+import { MAX_PUBLIC_RECIPES, RECIPE_LIMITS } from '@/constants'
+import { namesPhrase } from '@/utils/pantry-messages'
 import type {
+  AddState,
+  LineWords,
   ListNoun,
   RowMove,
   RowSection,
@@ -388,4 +391,38 @@ export function textKept({
 export function isPublicLocked(isPublic: boolean, otherPublicRecipes: number) {
   const publicSlotsLeft = Math.max(MAX_PUBLIC_RECIPES - otherPublicRecipes, 0)
   return !isPublic && publicSlotsLeft === 0
+}
+
+// Text as it's compared, without spaces at its ends
+const trimmed = (text?: string) => text?.trim() ?? ''
+
+/**
+ * Whether a row's amount and name are those of the saved line, ignoring
+ * spaces at their ends, so swap ideas asked of that line are for its words.
+ * Not without a saved line, as for a row added since.
+ */
+export const sameAsSaved = (row: LineWords, saved?: LineWords) =>
+  saved !== undefined &&
+  trimmed(row.quantity) === trimmed(saved.quantity) &&
+  trimmed(row.name) === trimmed(saved.name)
+
+/**
+ * What a swap idea is to its row's swaps: added already, as the same words
+ * ignoring case, or else to add while there's room for it.
+ */
+export function addState(use: string, swaps: readonly string[]): AddState {
+  const words = use.toLocaleLowerCase('en')
+  if (swaps.some(swap => trimmed(swap).toLocaleLowerCase('en') === words))
+    return 'added'
+  return swaps.length < RECIPE_LIMITS.swaps ? 'add' : 'full'
+}
+
+/**
+ * A row's swap ideas' heading, naming it mid-sentence, as "Swap ideas for
+ * ground beef", or by its place while it has no name.
+ */
+export function ideasHeading(name: string | undefined, index: number) {
+  const named = trimmed(name)
+  const row = named ? namesPhrase([named]) : `ingredient ${index + 1}`
+  return `Swap ideas for ${row}`
 }

@@ -3,6 +3,7 @@ import { readReceiptFromPhotos } from './receipt-reader'
 import {
   AI_LIMIT_REACHED,
   isAiAccessError,
+  loggedAiError,
   photoModel,
   startAiRead,
 } from '@/server/ai'
@@ -28,18 +29,6 @@ const UNAVAILABLE: ReceiptResult = {
 const FAILED: ReceiptResult = {
   error: 'AI_FAILED',
   message: 'Feast Planner couldn’t read the receipt just now. Try again.',
-}
-
-// What a failed read logs, never the error itself: an AI Gateway error keeps
-// the provider's, which has the request, photos and all, and an answer that
-// didn't fit keeps it whole, which could hold a card number
-function logged(error: unknown) {
-  const { name, statusCode, message } = (error ?? {}) as {
-    name?: unknown
-    statusCode?: unknown
-    message?: unknown
-  }
-  return { name, statusCode, message }
 }
 
 /**
@@ -86,11 +75,11 @@ export async function readReceiptFor(
     if (isAiAccessError(error)) {
       console.error(
         'AI Gateway turned away reading a receipt: check RECIPE_PHOTO_MODEL (or RECIPE_AI_MODEL) and the AI Gateway account',
-        logged(error),
+        loggedAiError(error),
       )
       return UNAVAILABLE
     }
-    console.error('Reading a receipt failed', logged(error))
+    console.error('Reading a receipt failed', loggedAiError(error))
     return FAILED
   }
 }

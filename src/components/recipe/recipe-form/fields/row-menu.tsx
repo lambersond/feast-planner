@@ -7,6 +7,7 @@ import {
   EllipsisVertical,
   Heading,
   type LucideIcon,
+  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { flushSync } from 'react-dom'
@@ -21,6 +22,7 @@ function RowActions({
   onMoveDown,
   onStartSection,
   onAddSwap,
+  onSwapIdeas,
   onRemove,
 }: Readonly<Omit<RowMenuProps, 'label'>>) {
   const { setOpen } = usePopover()
@@ -32,8 +34,8 @@ function RowActions({
     setOpen(false)
     action()
   }
-  // The row, heading or swap's added first, moving focus into it, so the menu
-  // then closes without taking focus back
+  // The row, heading or swap's added first, or swap ideas opened, moving
+  // focus into it, so the menu then closes without taking focus back
   const thenInNew = (action: VoidFunction) => () => {
     flushSync(action)
     setOpen(false)
@@ -75,6 +77,7 @@ function RowActions({
         ),
         ...item('Start a section here', Heading, onStartSection, thenInNew),
         ...item('Add a swap', ArrowLeftRight, onAddSwap, thenInNew),
+        ...item('Swap ideas', Sparkles, onSwapIdeas, thenInNew),
         ...item('Move up', ArrowUp, onMoveUp),
         ...item('Move down', ArrowDown, onMoveDown),
         ...item(`Remove ${noun.one}`, Trash2, onRemove, then, {
@@ -88,8 +91,8 @@ function RowActions({
 
 /**
  * A row's More menu: add a row above or below it, start a section there,
- * add a swap, move it up or down, or remove it. Its button is as tall as a
- * finger needs, and narrow.
+ * add a swap, open swap ideas, move it up or down, or remove it. Its button
+ * is as tall as a finger needs, and narrow.
  */
 export function RowMenu({ label, ...actions }: Readonly<RowMenuProps>) {
   return (

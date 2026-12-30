@@ -50,3 +50,18 @@ export function isAiAccessError(error: unknown) {
     )
   })
 }
+
+/**
+ * What a failed AI call logs, never the error itself: an AI Gateway error
+ * keeps the provider's, which has the request, photos, recipe and all, and
+ * an answer that didn't fit keeps it whole, which could hold a card number.
+ * Only its name, status and message.
+ */
+export function loggedAiError(error: unknown) {
+  const { name, statusCode, message } = (error ?? {}) as {
+    name?: unknown
+    statusCode?: unknown
+    message?: unknown
+  }
+  return { name, statusCode, message }
+}
