@@ -1,5 +1,6 @@
 import 'server-only'
 import { fromStoredDate, toStoredDate } from '../calendar-day'
+import { planScopeFor } from '../household/plan-scope'
 import { householdOf } from '../recipe/recipe-access'
 import {
   firstDayChecked,
@@ -11,15 +12,11 @@ import {
 } from './pantry'
 import * as repository from './pantry-repository'
 import { recipeNeeds } from './recipe-needs'
+import { findSwaps } from './swap-repository'
 import { PANTRY_LIMITS as LIMITS } from '@/constants'
 import { listKey, matchKey } from '@/server/shopping-list'
 import { byName, stillHaveDay } from '@/utils/pantry-items'
-import type {
-  NewPantryRows,
-  PantryFailure,
-  PlanMeal,
-  RecipeLine,
-} from './types'
+import type { NewPantryRows, PantryFailure, PlanMeal } from './types'
 import type { PlanScope } from '../household/types'
 import type {
   PantryAdded,
@@ -260,30 +257,47 @@ export function setDates(
   )
 }
 
+// Rows by their recipe, each recipe's in order. Not Map.groupBy, which
+// Node 20 lacks
+function byRecipe<T extends { recipeId: number }>(rows: T[]) {
+  const grouped = new Map<number, T[]>()
+  for (const row of rows) {
+    const own = grouped.get(row.recipeId)
+    if (own) own.push(row)
+    else grouped.set(row.recipeId, [row])
+  }
+  return grouped
+}
+
 /**
  * What each recipe in someone's library needs, the newest first, to count
  * against their pantry in the browser, as the list's At home pairs: the
  * library is every recipe anyone in their household saved, as GET
- * /api/user lists it, or just theirs when they're in none. Past the most
- * read, the oldest are left out, and `partial` says so. The pantry isn't
- * read: the browser asks only when its pantry has something to count.
+ * /api/user lists it, or just theirs when they're in none. Each need comes
+ * with the swap the pantry's kitchen keeps for it, read once for them all.
+ * Past the most read, the oldest are left out, and `partial` says so. The
+ * pantry isn't read: the browser asks only when its pantry has something
+ * to count.
  */
 export async function getRecipeNeeds(userId: number): Promise<RecipeNeeds> {
-  const people = await householdOf(userId)
-  const { ids, lines, partial } = await repository.findRecipesToMatch(
-    people.map(person => person.userId),
-  )
-  // Each recipe's lines, in order. Not Map.groupBy, which Node 20 lacks
-  const linesOf = new Map<number, RecipeLine[]>()
-  for (const line of lines) {
-    const own = linesOf.get(line.recipeId)
-    if (own) own.push(line)
-    else linesOf.set(line.recipeId, [line])
-  }
+  const [people, scope] = await Promise.all([
+    householdOf(userId),
+    planScopeFor(userId),
+  ])
+  const [{ ids, lines, partial }, kept] = await Promise.all([
+    repository.findRecipesToMatch(people.map(person => person.userId)),
+    findSwaps(scope),
+  ])
+  const linesOf = byRecipe(lines)
+  const keptOf = byRecipe(kept)
   return {
     recipes: ids.map(recipeId => {
       const own = linesOf.get(recipeId) ?? []
-      return { recipeId, listed: own.length > 0, needs: recipeNeeds(own) }
+      return {
+        recipeId,
+        listed: own.length > 0,
+        needs: recipeNeeds(own, keptOf.get(recipeId)),
+      }
     }),
     partial,
   }

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { PrintableRecipeDetails } from '../printable-recipe-details'
 import { ModalProvider } from '@/components/modals/modal-provider'
 import { RecipesProvider } from '@/components/providers/recipes-provider'
-import type { RecipeDetail } from '@/schemas/types'
+import type { RecipeDetail, YourSwapsView } from '@/schemas/types'
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: jest.fn(), push: jest.fn() }),
@@ -56,11 +56,16 @@ const ON_THE_STOVE = [
   '3Top with cheese.',
 ]
 
-function renderPage(recipe: RecipeDetail) {
+function renderPage(recipe: RecipeDetail, yourSwaps?: YourSwapsView) {
   render(
     <ModalProvider>
       <RecipesProvider>
-        <PrintableRecipeDetails recipe={recipe} isAuthor signedIn />
+        <PrintableRecipeDetails
+          recipe={recipe}
+          isAuthor
+          signedIn
+          yourSwaps={yourSwaps}
+        />
       </RecipesProvider>
     </ModalProvider>,
   )
@@ -134,6 +139,29 @@ describe('printing a recipe', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(printed).toEqual([{ dialog: false, steps: ['1Cook.'] }])
+  })
+
+  it('prints the swaps the kitchen keeps under their lines, without the panel to change them', () => {
+    renderPage(SOUP, {
+      household: false,
+      needs: [{ match: 'tomato', name: 'Tomato', use: 'Canned tomatoes' }],
+      byLine: [[{ use: 'Canned tomatoes' }]],
+      gone: [],
+    })
+
+    const printedLines = within(printout()).getAllByRole('listitem')
+    expect(printedLines[0]).toHaveTextContent(
+      '1tomato Your swap: Canned tomatoes',
+    )
+    expect(
+      within(printout()).queryByRole('heading', { name: 'Your swaps' }),
+    ).not.toBeInTheDocument()
+    // The page has it, at the foot of its ingredients
+    expect(
+      within(
+        screen.getAllByRole('region', { name: 'Ingredients' })[0],
+      ).getByRole('heading', { name: 'Your swaps' }),
+    ).toBeInTheDocument()
   })
 
   it('gives the page and its printout ids of their own', () => {

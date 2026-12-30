@@ -136,12 +136,14 @@ export async function findMembers(householdId: number, db: Db = prisma) {
 /**
  * Moves someone's own pantry into a household that has none, so it's the
  * one the household uses. A household that has a pantry keeps it, and theirs
- * stays aside for if they leave. It takes both pantries' locks first, in
- * `db`'s transaction, so an add to either that's under way is in, and seen,
- * before it moves anything. A change to a pantry takes only that pantry's
- * lock, and nothing takes a household's own lock after a pantry's, so none
- * of these can wait on each other. In SQL, as Prisma empties a column only
- * when given null, which this project doesn't write.
+ * stays aside for if they leave. The swaps they keep for recipes move the
+ * same way, on their own test: into a household that keeps none, whatever
+ * its pantry has. It takes both pantries' locks first, in `db`'s
+ * transaction, so an add to either, or a save of swaps, that's under way is
+ * in, and seen, before it moves anything. A change to a pantry takes only
+ * that pantry's lock, and nothing takes a household's own lock after a
+ * pantry's, so none of these can wait on each other. In SQL, as Prisma
+ * empties a column only when given null, which this project doesn't write.
  */
 export async function movePantryIn(
   userId: number,
@@ -155,6 +157,11 @@ export async function movePantryIn(
     WHERE "userId" = ${userId}
       AND NOT EXISTS (
         SELECT 1 FROM "PantryItem" WHERE "householdId" = ${householdId})`
+  await db.$executeRaw`
+    UPDATE "PersonalSwap" SET "userId" = NULL, "householdId" = ${householdId}
+    WHERE "userId" = ${userId}
+      AND NOT EXISTS (
+        SELECT 1 FROM "PersonalSwap" WHERE "householdId" = ${householdId})`
 }
 
 /**

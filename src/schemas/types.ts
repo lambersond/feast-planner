@@ -138,6 +138,11 @@ export type RecentMeal = { recipeId: number; lastHad: string; times: number }
 export type MealPageDish = PlannedMeal & {
   title: string
   recipe?: RecipeDetail
+  /**
+   * The swaps their kitchen keeps for the recipe, when it needs something
+   * or they keep some for it.
+   */
+  yourSwaps?: YourSwapsView
 }
 
 /**
@@ -391,7 +396,38 @@ export type RecipeNeed = {
   name: string
   /** Whether Have it can add `name` so the pantry pairs it with this need. */
   canAdd: boolean
+  /**
+   * The matches of what will do instead, the first to try first, when there
+   * are any: the swap the person's kitchen keeps for it, then the swaps the
+   * recipe offers on every counted line behind it. A thing with one of them
+   * counts as having it.
+   */
+  swaps?: string[]
 }
+
+/**
+ * The swaps someone's kitchen keeps for a recipe, as its pages show them.
+ * Never part of the recipe, so never saved with it, shared or copied.
+ */
+export type YourSwapsView = {
+  /** Whether they're the household's, rather than the person's own. */
+  household: boolean
+  /** Each thing the recipe needs, once, in its order, with the swap kept. */
+  needs: { match: string; name: string; use?: string }[]
+  /**
+   * Each line's kept swaps, by its place in the recipe. `for` names the
+   * need, only on a line that gives more than one.
+   */
+  byLine: { use: string; for?: string }[][]
+  /** Swaps for needs the recipe lacks now, by name when kept; Save drops them. */
+  gone: { name: string; use: string }[]
+}
+
+/**
+ * A swap a kitchen keeps for one thing a recipe needs, as it's sent to be
+ * kept: the need by its match, and what they use instead.
+ */
+export type SwapToSave = { insteadOf: string; use: string }
 
 /** What each recipe in the library needs, to count against a pantry. */
 export type RecipeNeeds = {

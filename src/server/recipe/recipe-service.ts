@@ -84,11 +84,15 @@ function toDetail(
     imported: recipe.imported,
     // Only a copy someone shared says who
     ...(recipe.sharedBy ? { sharedBy: recipe.sharedBy } : {}),
-    ingredients: recipe.ingredients.map(({ quantity, name, section }) => ({
-      quantity,
-      name,
-      ...(section ? { section } : {}),
-    })),
+    ingredients: recipe.ingredients.map(
+      ({ quantity, name, section, swaps }) => ({
+        quantity,
+        name,
+        ...(section ? { section } : {}),
+        // Given only when the line offers some, as a section is
+        ...(swaps?.length ? { swaps } : {}),
+      }),
+    ),
     steps: recipe.steps.map(({ text, section }) => ({
       text,
       ...(section ? { section } : {}),

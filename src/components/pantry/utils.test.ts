@@ -62,7 +62,8 @@ const need = (name: string): RecipeNeed => ({
 })
 
 // A recipe as counted: missing these things, using `used` things that
-// aren't always here, and using these things soon to expire, or past it
+// aren't always here, using these things soon to expire, or past it, and
+// using these things in place of what it needs
 const counted = (
   title: string,
   {
@@ -70,11 +71,13 @@ const counted = (
     used = 1,
     soon = [],
     past = [],
+    swapped = [],
   }: {
     missing?: string[]
     used?: number
     soon?: PantryItem[]
     past?: PantryItem[]
+    swapped?: Suggestion['swapped']
   } = {},
 ): Suggestion => {
   lastId += 1
@@ -100,6 +103,7 @@ const counted = (
     missing: missing.map(name => need(name)),
     soon: dated(soon),
     past: dated(past),
+    swapped,
   }
 }
 
@@ -324,6 +328,22 @@ describe('components/pantry/utils', () => {
           ],
         ],
       ])
+    })
+
+    it('puts a recipe made with a swap in Everything at home, saying what it uses, and says nothing of swaps on one made as written', () => {
+      const [all] = groupSuggestions(
+        [
+          counted('Beef Chili', {
+            swapped: [{ insteadOf: 'Ground beef', using: 'Ground turkey' }],
+          }),
+          counted('Omelette'),
+        ],
+        TODAY,
+      )
+
+      expect(all.heading).toBe('Everything at home (2)')
+      expect(all.cards[0].using).toBe('Using ground turkey for ground beef')
+      expect(all.cards[1]).not.toHaveProperty('using')
     })
 
     it.each([

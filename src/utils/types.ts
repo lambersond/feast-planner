@@ -205,3 +205,9 @@ export type PantryItemsChange = (items: PantryItem[]) => PantryItem[]
  * soon, within a few days.
  */
 export type ExpiryState = 'past' | 'soon'
+
+/**
+ * Why swaps weren't kept, as the page says it: the words to say, and the
+ * need whose box it's about, by its match, when it's one box's.
+ */
+export type SwapsNotSaved = { message: string; insteadOf?: string }

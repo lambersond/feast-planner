@@ -41,6 +41,7 @@ const counted = (
   })),
   soon: [],
   past: [],
+  swapped: [],
 })
 
 const SOUP = recipe(1, 'Tomato Soup')

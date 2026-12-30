@@ -23,6 +23,11 @@ export type Suggestion = {
   soon: DatedThing[]
   /** What it uses that's past its date, which counts as at home. */
   past: DatedThing[]
+  /**
+   * What it needs that's at home only by a swap, named as the list would,
+   * with the pantry's name for the thing it uses instead.
+   */
+  swapped: { insteadOf: string; using: string }[]
 }
 
 /**

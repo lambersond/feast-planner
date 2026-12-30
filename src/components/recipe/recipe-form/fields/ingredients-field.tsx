@@ -1,14 +1,11 @@
-import {
-  type ClipboardEvent,
-  Fragment,
-  type KeyboardEvent,
-  useRef,
-} from 'react'
+import { type ClipboardEvent, Fragment, useRef } from 'react'
 import { useFieldArray } from 'react-hook-form'
-import { isComposing } from './keys'
+import { IngredientSwaps } from './ingredient-swaps'
+import { onEnter } from './keys'
 import { ListActions } from './list-actions'
 import { RowMenu } from './row-menu'
 import { SectionField } from './section-field'
+import { useIngredientSwaps } from './use-ingredient-swaps'
 import { useListRows } from './use-list-rows'
 import { useListSections } from './use-list-sections'
 import { useRecipeForm } from './use-recipe-form'
@@ -22,15 +19,6 @@ const INGREDIENT = { one: 'ingredient', many: 'ingredients' }
 
 // Where a row's typed into first, as when it's added
 const firstField = (index: number) => `ingredients.${index}.quantity` as const
-
-// Enter moves along the row, and never sends the form
-function onEnter(then: VoidFunction) {
-  return (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Enter' || isComposing(event)) return
-    event.preventDefault()
-    then()
-  }
-}
 
 export function IngredientsField() {
   const listRef = useRef<HTMLDivElement>(null)
@@ -66,6 +54,7 @@ export function IngredientsField() {
     firstField,
     say: rows.say,
   })
+  const swaps = useIngredientSwaps(listRef, rows.say)
 
   // On to the next row's amount, adding a row unless the next is empty
   const next = (index: number) => {
@@ -78,7 +67,8 @@ export function IngredientsField() {
   }
 
   // A list pasted into a row fills it if it's empty, and adds the rest after
-  // it. A row with something else in it keeps it, and the list goes after.
+  // it. A row with something else in it, a swap too, keeps it, and the list
+  // goes after.
   const onPaste =
     (index: number, other: 'quantity' | 'name') =>
     (event: ClipboardEvent<HTMLInputElement>) => {
@@ -87,7 +77,8 @@ export function IngredientsField() {
       event.preventDefault()
       const leftEmpty =
         !textKept(event.currentTarget).trim() &&
-        !getValues(`ingredients.${index}.${other}`).trim()
+        !getValues(`ingredients.${index}.${other}`).trim() &&
+        swaps.countOf(index) === 0
       const { section } = sections.sectionOf(index)
       rows.addFrom(
         index,
@@ -122,6 +113,7 @@ export function IngredientsField() {
         const error = rowErrors?.name?.message
         const amountError = rowErrors?.quantity?.message
         const heading = sections.heading(index)
+        const swapCount = swaps.countOf(index)
 
         return (
           <Fragment key={field.id}>
@@ -168,10 +160,19 @@ export function IngredientsField() {
                   noun={INGREDIENT}
                   label={`More for ingredient ${index + 1}`}
                   {...sections.menu(index)}
+                  onAddSwap={swaps.adder(index)}
                   onRemove={() => rows.removeAt(index, getValues(name))}
                 />
               </div>
             </div>
+            {swapCount > 0 && (
+              <IngredientSwaps
+                index={index}
+                count={swapCount}
+                onNext={() => next(index)}
+                onRemove={swap => swaps.remove(index, swap)}
+              />
+            )}
             {amountError && (
               <p id={`${amount}-error`} className='text-xs text-danger italic'>
                 {amountError}

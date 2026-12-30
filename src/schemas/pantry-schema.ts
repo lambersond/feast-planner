@@ -1,7 +1,12 @@
 import { z } from 'zod'
 import { dateKeySchema } from './meal-plan-schema'
 import { photosSchema } from './photo-schema'
-import { DAY_RANGE, MAX_ID, PANTRY_LIMITS as LIMITS } from '@/constants'
+import {
+  DAY_RANGE,
+  MAX_ID,
+  PANTRY_LIMITS as LIMITS,
+  RECIPE_LIMITS,
+} from '@/constants'
 
 /**
  * A whole day the app takes, such as the day something expires on, which
@@ -27,6 +32,23 @@ export const addPantryItemsSchema = z.object({
   always: z.boolean().optional(),
   storedOn: dateKeySchema.optional(),
   expiresOn: appDaySchema.optional(),
+})
+
+/**
+ * The swaps someone's kitchen keeps for one recipe, the whole set, which
+ * replaces what it kept: for each thing the recipe needs, by its match
+ * (`insteadOf`), what they use instead. Empty removes them all. A need's
+ * name isn't sent: it's taken from the recipe's own lines.
+ */
+export const saveSwapsSchema = z.object({
+  swaps: z
+    .array(
+      z.object({
+        insteadOf: z.string().trim().min(1).max(RECIPE_LIMITS.ingredientName),
+        use: z.string().trim().min(1).max(LIMITS.length),
+      }),
+    )
+    .max(RECIPE_LIMITS.ingredients),
 })
 
 /**

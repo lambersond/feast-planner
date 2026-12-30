@@ -1,5 +1,5 @@
 import { recipeNeeds } from './recipe-needs'
-import type { RecipeLine } from './types'
+import type { KeptSwap, RecipeLine } from './types'
 
 const line = (
   quantity: string,
@@ -7,9 +7,20 @@ const line = (
   section?: string,
 ): RecipeLine => ({ quantity, name, section })
 
+// A line that offers these swaps
+const offering = (written: RecipeLine, ...swaps: string[]): RecipeLine => ({
+  ...written,
+  swaps,
+})
+
 // What a recipe of these lines needs, by name
 const namesOf = (lines: RecipeLine[]) =>
   recipeNeeds(lines).map(need => need.name)
+
+// What a recipe of these lines needs, by name, with the swaps of each,
+// and the kitchen's swaps for it when it keeps some
+const needSwaps = (lines: RecipeLine[], kept?: Omit<KeptSwap, 'name'>[]) =>
+  recipeNeeds(lines, kept).map(({ name, swaps }) => [name, swaps])
 
 describe('server/pantry/recipe-needs', () => {
   it.each([
@@ -96,6 +107,107 @@ describe('server/pantry/recipe-needs', () => {
         line('', 'Fresh'),
       ]),
     ).toEqual([])
+  })
+
+  it.each<[string, RecipeLine[], [string, string[]?][]]>([
+    [
+      'the swaps on its only line, in their order, by their matches',
+      [
+        offering(
+          line('1 lb', 'ground beef'),
+          'ground turkey',
+          'Ground chicken',
+        ),
+      ],
+      [['Ground beef', ['ground turkey', 'ground chicken']]],
+    ],
+    [
+      'no swap that only one of two lines behind a need offers',
+      [
+        offering(line('3 tbsp', 'butter, for the sauce'), 'margarine'),
+        line('1 tbsp', 'butter, for the pan'),
+      ],
+      [['Butter', undefined]],
+    ],
+    [
+      'a swap that both lines behind a need offer',
+      [
+        offering(line('3 tbsp', 'butter, for the sauce'), 'margarine'),
+        offering(line('1 tbsp', 'butter, for the pan'), 'Margarine'),
+      ],
+      [['Butter', ['margarine']]],
+    ],
+    [
+      'no swap on a line that gives two needs, for either of them',
+      [offering(line('', 'salt and pepper, to taste'), 'sea salt')],
+      [
+        ['Black pepper', undefined],
+        ['Salt', undefined],
+      ],
+    ],
+    [
+      'no swap on an optional line',
+      [
+        offering(line('', 'sour cream, for serving'), 'plain yogurt'),
+        line('1/2 cup', 'sour cream'),
+      ],
+      [['Sour cream', undefined]],
+    ],
+    [
+      'each swap once, leaving out one that’s the need itself or no food',
+      [
+        offering(
+          line('1 cup', 'sour cream'),
+          'full-fat sour cream',
+          'Fresh',
+          'plain Greek yogurt',
+          'Greek yogurt',
+        ),
+      ],
+      [['Sour cream', ['greek yogurt']]],
+    ],
+    [
+      'a swap matched as its line is, with its amount',
+      [
+        offering(line('1/4 cup', 'chopped cilantro'), 'chopped parsley'),
+        offering(line('1', 'red bell pepper'), 'pepper'),
+      ],
+      [
+        ['Cilantro', ['parsley']],
+        ['Red bell pepper', ['pepper']],
+      ],
+    ],
+  ])('gives a need %s', (_case, lines, swaps) => {
+    expect(needSwaps(lines)).toEqual(swaps)
+  })
+
+  it.each<
+    [string, RecipeLine[], Omit<KeptSwap, 'name'>[], [string, string[]?][]]
+  >([
+    [
+      'the kitchen’s swap first, paired by its match made again',
+      [offering(line('2 cups', 'baby spinach'), 'Swiss chard')],
+      // Kept when the match still had its qualifier, as word lists change
+      [{ insteadOf: 'baby spinach', use: 'Kale' }],
+      [['Baby spinach', ['kale', 'swiss chard']]],
+    ],
+    [
+      'the kitchen’s swap for one of a line’s two needs, only to that one',
+      [line('', 'Salt and pepper to taste')],
+      [{ insteadOf: 'black pepper', use: 'White pepper' }],
+      [
+        ['Black pepper', ['white pepper']],
+        ['Salt', undefined],
+      ],
+    ],
+    [
+      'no swap the kitchen kept for a need the recipe no longer has',
+      [line('1 lb', 'ground chuck')],
+      [{ insteadOf: 'ground beef', use: 'Ground turkey' }],
+      [['Ground chuck', undefined]],
+    ],
+  ])('gives a need %s', (_case, lines, kept, swaps) => {
+    expect(needSwaps(lines, kept)).toEqual(swaps)
   })
 
   it.each([

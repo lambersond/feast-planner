@@ -1,5 +1,5 @@
 import type { PickedPhoto } from '../utils/types'
-import type { RecipeDetail, SharedRecipe } from '@/schemas/types'
+import type { RecipeDetail, SharedRecipe, YourSwapsView } from '@/schemas/types'
 import type { RecipeMethods } from '@/utils/types'
 import type { ReactNode, Ref } from 'react'
 
@@ -80,6 +80,46 @@ export type StepsProps = InPart & {
 
 /** What a recipe's page lists of it: its ingredients. */
 export type IngredientsRecipe = Pick<RecipeDetail, 'ingredients'>
+
+/** Each line's swaps that someone's kitchen keeps, by its place. */
+export type LinesSwaps = YourSwapsView['byLine']
+
+export type IngredientsProps = InPart & {
+  recipe: IngredientsRecipe
+  /** The swaps the person's kitchen keeps, shown under their lines. */
+  yours?: LinesSwaps
+  /** Last in its part, such as a way to change those swaps. */
+  children?: ReactNode
+}
+
+export type YourSwapsProps = {
+  recipeId: number
+  view: YourSwapsView
+  /** Whether the person can edit the recipe, so offer swaps on it too. */
+  editable: boolean
+  /** The level of the Ingredients heading it's under. */
+  level: PartLevel
+}
+
+/** What's typed in each Your swaps box, by its need's match. */
+export type SwapValues = Record<string, string>
+
+/** What a save said is wrong with one Your swaps box. */
+export type BoxProblem = { match: string; message: string }
+
+export type SwapBoxProps = {
+  id: string
+  /** The need it's for, as the shopping list names it. */
+  label: string
+  /** The panel's hint, which says what to write in every box. */
+  hintId: string
+  value: string
+  /** What's wrong with what's in it, as the save said. */
+  problem?: string
+  disabled: boolean
+  boxRef: Ref<HTMLInputElement>
+  onChange: (value: string) => void
+}
 
 /** The facts a recipe's page gives, such as its times and servings. */
 export type FactsRecipe = Pick<
@@ -185,11 +225,21 @@ export type RecipeDetailsProps = {
   isAuthor: boolean
   /** Whether someone's signed in, so has recipes of their own to go back to. */
   signedIn: boolean
+  /**
+   * The swaps their kitchen keeps for it, when it needs something or they
+   * keep some for it.
+   */
+  yourSwaps?: YourSwapsView
 }
 
 export type RecipeArticleProps = {
   recipe: RecipeDetail
   isAuthor: boolean
+  /**
+   * The swaps their kitchen keeps for it, when it needs something or they
+   * keep some for it.
+   */
+  yourSwaps?: YourSwapsView
   /** Its title's heading level; 1 unless it's under a page's own heading. */
   titleLevel?: TitleLevel
   /** Above it, such as a link back to where it was opened from. */
@@ -210,12 +260,16 @@ export type PreloadedPhotosProps = {
 
 export type PrintableRecipeProps = {
   recipe: RecipeDetail
+  /** The swaps the person's kitchen keeps, printed under their lines. */
+  yours?: LinesSwaps
   /** The page it's on, which its printout prints in place of. */
   children: ReactNode
 }
 
 export type RecipePrintProps = {
   recipe: RecipeDetail
+  /** The swaps the person's kitchen keeps, printed under their lines. */
+  yours?: LinesSwaps
   /** Its ways to cook it, when it gives more than one, to print one of. */
   methods?: MethodStepsProps
 }

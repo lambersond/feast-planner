@@ -134,7 +134,13 @@ describe('server/pantry/pantry-repository', () => {
         where: { recipeId: { in: [2, 1] } },
         orderBy: [{ recipeId: 'desc' }, { position: 'asc' }],
         take: 5001,
-        select: { recipeId: true, quantity: true, name: true, section: true },
+        select: {
+          recipeId: true,
+          quantity: true,
+          name: true,
+          section: true,
+          swaps: true,
+        },
       })
     })
 

@@ -253,7 +253,13 @@ export async function findRecipesToMatch(
     where: { recipeId: { in: ids } },
     orderBy: [{ recipeId: 'desc' }, { position: 'asc' }],
     take: LINES_READ + 1,
-    select: { recipeId: true, quantity: true, name: true, section: true },
+    select: {
+      recipeId: true,
+      quantity: true,
+      name: true,
+      section: true,
+      swaps: true,
+    },
   })
   const cut = lines.length > LINES_READ ? lines.at(-1)?.recipeId : undefined
   if (cut === undefined) {

@@ -163,6 +163,16 @@ describe('server/household/household-repository', () => {
       )
       expect(values).toEqual([40, 7, 40])
     })
+
+    it('moves the swaps they keep on their own test, only into a household that keeps none', async () => {
+      await movePantryIn(7, 40, prisma)
+
+      // Under the same locks, whatever either pantry holds
+      expect(ranSql(prisma.$executeRaw, 3)).toEqual({
+        sql: 'UPDATE "PersonalSwap" SET "userId" = NULL, "householdId" = ? WHERE "userId" = ? AND NOT EXISTS ( SELECT 1 FROM "PersonalSwap" WHERE "householdId" = ?)',
+        values: [40, 7, 40],
+      })
+    })
   })
 
   describe('addMember', () => {

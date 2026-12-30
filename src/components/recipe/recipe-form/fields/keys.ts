@@ -9,3 +9,12 @@ import type { KeyboardEvent } from 'react'
 export function isComposing({ nativeEvent }: KeyboardEvent) {
   return nativeEvent.isComposing || nativeEvent.keyCode === 229
 }
+
+/** Enter moves on in a list's row, with `then`, and never sends the form. */
+export function onEnter(then: VoidFunction) {
+  return (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter' || isComposing(event)) return
+    event.preventDefault()
+    then()
+  }
+}

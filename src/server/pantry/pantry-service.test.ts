@@ -747,6 +747,7 @@ describe('server/pantry/pantry-service', () => {
 
     beforeEach(() => {
       recipesRead.mockResolvedValue({ ids: [], lines: [], partial: false })
+      prisma.personalSwap.findMany.mockResolvedValue([])
     })
 
     it.each([
@@ -794,6 +795,41 @@ describe('server/pantry/pantry-service', () => {
         ],
         partial: true,
       })
+    })
+
+    it('reads the kitchen’s swaps once for every recipe, and gives each recipe its own', async () => {
+      prisma.householdMember.findUnique.mockResolvedValue({
+        householdId: HOUSEHOLD,
+      } as never)
+      prisma.household.findUnique.mockResolvedValue({
+        name: 'Home',
+        members: [{ userId: USER, user: { name: 'Sam Rivera', email: '' } }],
+      } as never)
+      recipesRead.mockResolvedValue({
+        ids: [3, 2],
+        lines: [line(3, '1 lb', 'ground beef'), line(2, '1 lb', 'ground beef')],
+        partial: false,
+      })
+      prisma.personalSwap.findMany.mockResolvedValue([
+        {
+          recipeId: 2,
+          insteadOf: 'ground beef',
+          name: 'Ground beef',
+          use: 'Ground turkey',
+        },
+      ] as never)
+
+      const { recipes } = await getRecipeNeeds(USER)
+
+      // The household's, as its pantry is the one counted
+      expect(prisma.personalSwap.findMany).toHaveBeenCalledTimes(1)
+      expect(prisma.personalSwap.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { householdId: HOUSEHOLD } }),
+      )
+      expect(recipes.map(({ needs }) => needs[0].swaps)).toEqual([
+        undefined,
+        ['ground turkey'],
+      ])
     })
   })
 })

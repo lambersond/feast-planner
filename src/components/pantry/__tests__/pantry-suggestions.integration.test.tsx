@@ -636,6 +636,51 @@ describe('what the pantry page suggests', () => {
     expect(needsLoads()).toBe(2)
   })
 
+  it('counts a swap the recipe offers as at home, saying what it uses, after a recipe made as written that’s otherwise the same', async () => {
+    // Both chilis need two things, with ground turkey and onions at home:
+    // the beef chili's beef line offers ground turkey instead
+    items = [stored(1, 'Ground turkey'), stored(2, 'Onions')]
+    const chilis = [recipe(6, 'Beef Chili'), recipe(7, 'Turkey Chili')]
+    const beef = {
+      match: 'ground beef',
+      name: 'Ground beef',
+      canAdd: true,
+      swaps: ['ground turkey'],
+    }
+    globalThis.fetch = jest.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/user') return json({ recipes: [...RECIPES, ...chilis] })
+      if (url === '/api/pantry/recipe-needs') {
+        return json({
+          recipes: [
+            {
+              recipeId: 7,
+              listed: true,
+              needs: needs('Ground turkey', 'Onions'),
+            },
+            { recipeId: 6, listed: true, needs: [beef, ...needs('Onions')] },
+          ],
+          partial: false,
+        })
+      }
+      return answer(url, init)
+    }) as never
+    renderPage()
+
+    await waitFor(() =>
+      within(make()).getByRole('link', { name: 'Beef Chili' }),
+    )
+    expect(headings(make())).toEqual(['Everything at home (2)'])
+    expect(
+      within(make())
+        .getAllByRole('link', { name: /Chili$/ })
+        .map(link => link.textContent),
+    ).toEqual(['Turkey Chili', 'Beef Chili'])
+    expect(card('Beef Chili')).toHaveTextContent(
+      /All 2 at home.*Using ground turkey for ground beef/,
+    )
+    expect(card('Turkey Chili')).not.toHaveTextContent('Using')
+  })
+
   it('keeps what’s pinned in sight as dictation starts', async () => {
     const speech = globalThis as { SpeechRecognition?: unknown }
     speech.SpeechRecognition = FakeRecognition
