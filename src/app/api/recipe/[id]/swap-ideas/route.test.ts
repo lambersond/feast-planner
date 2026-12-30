@@ -33,6 +33,9 @@ const IDEAS = {
   cut: false,
 }
 
+// What the recipe page asks, naming the lines it's about as it has them
+const WHOLE = { goal: 'other', names: ['ground beef'] }
+
 // As the recipe page asks, from Feast Planner itself
 const ask = (body: unknown, id = '3', site = 'same-origin') =>
   POST(
@@ -52,7 +55,11 @@ beforeEach(() => {
 
 describe('app/api/recipe/[id]/swap-ideas', () => {
   it('gives swap ideas for a recipe the person can see, read by its id', async () => {
-    const response = await ask({ goal: 'healthier', line: 0 })
+    const response = await ask({
+      goal: 'healthier',
+      line: 0,
+      names: ['ground beef'],
+    })
 
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual(IDEAS)
@@ -60,11 +67,12 @@ describe('app/api/recipe/[id]/swap-ideas', () => {
     expect(swapIdeasFor).toHaveBeenCalledWith(7, RECIPE, {
       goal: 'healthier',
       line: 0,
+      names: ['ground beef'],
     })
   })
 
   it('turns away an ask from another site', async () => {
-    const response = await ask({ goal: 'healthier' }, '3', 'cross-site')
+    const response = await ask(WHOLE, '3', 'cross-site')
 
     expect(response.status).toBe(403)
     await expect(response.json()).resolves.toEqual({
@@ -80,7 +88,7 @@ describe('app/api/recipe/[id]/swap-ideas', () => {
   ])('answers %s as a recipe not found', async (_case, id) => {
     jest.mocked(recipeService.getRecipe).mockResolvedValue(undefined as never)
 
-    const response = await ask({ goal: 'other' }, id)
+    const response = await ask(WHOLE, id)
 
     expect(response.status).toBe(404)
     await expect(response.json()).resolves.toEqual({
@@ -91,11 +99,13 @@ describe('app/api/recipe/[id]/swap-ideas', () => {
   })
 
   it.each([
-    ['no goal', { line: 0 }],
-    ['a goal that isn’t one', { goal: 'cheaper' }],
-    ['a line before the first', { goal: 'other', line: -1 }],
-    ['a line past the first 60', { goal: 'other', line: 60 }],
-    ['a line that isn’t whole', { goal: 'other', line: 1.5 }],
+    ['no goal', { ...WHOLE, goal: undefined }],
+    ['a goal that isn’t one', { ...WHOLE, goal: 'cheaper' }],
+    ['a line before the first', { ...WHOLE, line: -1 }],
+    ['a line past the first 60', { ...WHOLE, line: 60 }],
+    ['a line that isn’t whole', { ...WHOLE, line: 1.5 }],
+    ['no names of the lines it’s about', { goal: 'other' }],
+    ['two names for one line', { ...WHOLE, line: 0, names: ['a', 'b'] }],
   ])('refuses an ask with %s', async (_case, body) => {
     const response = await ask(body)
 
@@ -116,7 +126,7 @@ describe('app/api/recipe/[id]/swap-ideas', () => {
   ] as const)('says why there are none: %s is %i', async (error, status) => {
     swapIdeasFor.mockResolvedValue({ error, message: 'Why.' })
 
-    const response = await ask({ goal: 'other' })
+    const response = await ask(WHOLE)
 
     expect(response.status).toBe(status)
     await expect(response.json()).resolves.toEqual({ error, message: 'Why.' })

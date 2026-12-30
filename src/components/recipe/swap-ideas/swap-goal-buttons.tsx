@@ -11,13 +11,14 @@ const PRESSED =
 
 /**
  * Healthier and Other options, which ask for swap ideas: the one whose
- * answer is shown is pressed, and while one asks it spins and both wait.
- * They need the internet.
+ * answer is shown is pressed, and while one asks it spins and both wait,
+ * as they do while something else finishes. They need the internet.
  */
 export function SwapGoalButtons({
   pressed,
   asking,
   offline,
+  waiting = false,
   goalRef,
   onAsk,
 }: Readonly<SwapGoalButtonsProps>) {
@@ -31,7 +32,7 @@ export function SwapGoalButtons({
           className={PRESSED}
           aria-pressed={pressed === goal}
           loading={asking === goal}
-          disabled={offline || asking !== undefined}
+          disabled={offline || waiting || asking !== undefined}
           title={offline ? OFFLINE_MESSAGE : undefined}
           onClick={() => onAsk(goal)}
         >

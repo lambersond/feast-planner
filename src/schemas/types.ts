@@ -438,6 +438,14 @@ export type SwapIdeasAsk = {
   line?: number
 }
 
+/**
+ * Swap ideas as they're asked for from a page: what's asked, with the names
+ * of the lines it's about as the page has them, the one asked about or the
+ * first ones for the whole recipe, so no answer is given for other lines
+ * once the recipe's changed. They're only compared, never sent to AI.
+ */
+export type SwapIdeasRequest = SwapIdeasAsk & { names: string[] }
+
 /** A swap AI suggested for one line of a recipe, as the app shows it. */
 export type SwapIdea = {
   /** The line it's for, counted from 0. */

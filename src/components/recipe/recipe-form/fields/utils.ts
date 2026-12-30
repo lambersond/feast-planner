@@ -407,6 +407,13 @@ export const sameAsSaved = (row: LineWords, saved?: LineWords) =>
   trimmed(row.name) === trimmed(saved.name)
 
 /**
+ * Whether a row has room for another swap: fewer than a line can have,
+ * counting its empty boxes too.
+ */
+export const hasRoomForSwap = (swaps: readonly string[]) =>
+  swaps.length < RECIPE_LIMITS.swaps
+
+/**
  * What a swap idea is to its row's swaps: added already, as the same words
  * ignoring case, or else to add while there's room for it.
  */
@@ -414,7 +421,7 @@ export function addState(use: string, swaps: readonly string[]): AddState {
   const words = use.toLocaleLowerCase('en')
   if (swaps.some(swap => trimmed(swap).toLocaleLowerCase('en') === words))
     return 'added'
-  return swaps.length < RECIPE_LIMITS.swaps ? 'add' : 'full'
+  return hasRoomForSwap(swaps) ? 'add' : 'full'
 }
 
 /**

@@ -20,6 +20,8 @@ const LINES: IdeaLine[] = [
   { label: '1 cup sour cream', name: 'sour cream' },
   { label: '2 cups chicken broth', name: 'chicken broth' },
 ]
+// Each asked about by name, so no answer comes for lines it doesn't have
+const NAMES = ['ground beef', 'sour cream', 'chicken broth']
 
 // What the chili needs, with the kitchen's swap for the sour cream
 const VIEW: YourSwapsView = {
@@ -140,7 +142,7 @@ describe('swap ideas on a recipe’s page', () => {
 
     await userEvent.click(panel.getByRole('button', { name: 'Healthier' }))
 
-    expect(sentTo(IDEAS_URL)).toEqual([{ goal: 'healthier' }])
+    expect(sentTo(IDEAS_URL)).toEqual([{ goal: 'healthier', names: NAMES }])
     expect(
       panel.getByRole('button', { name: 'Healthier', pressed: true }),
     ).toHaveFocus()
@@ -207,8 +209,8 @@ describe('swap ideas on a recipe’s page', () => {
     await userEvent.click(healthier)
 
     expect(sentTo(IDEAS_URL)).toEqual([
-      { goal: 'healthier' },
-      { goal: 'other' },
+      { goal: 'healthier', names: NAMES },
+      { goal: 'other', names: NAMES },
     ])
     expect(healthier).toHaveAttribute('aria-pressed', 'true')
     expect(other).toHaveAttribute('aria-pressed', 'false')
@@ -222,7 +224,11 @@ describe('swap ideas on a recipe’s page', () => {
     expect(panel.queryByRole('list')).not.toBeInTheDocument()
     expect(healthier).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(other)
-    expect(sentTo(IDEAS_URL).at(-1)).toEqual({ goal: 'other', line: 2 })
+    expect(sentTo(IDEAS_URL).at(-1)).toEqual({
+      goal: 'other',
+      line: 2,
+      names: ['chicken broth'],
+    })
 
     await userEvent.selectOptions(
       panel.getByRole('combobox', { name: 'For' }),
@@ -298,12 +304,13 @@ describe('swap ideas on a recipe’s page', () => {
     ).toHaveTextContent('Keep instead')
   })
 
-  it('says keeping removes swaps for what the recipe no longer has, and shows why one wasn’t kept under it, with focus back on its Keep', async () => {
+  it('says keeping removes swaps for what the recipe no longer has, asks nothing else while Keep saves, and shows why one wasn’t kept under it, with focus back on its Keep', async () => {
     const full =
       'You’ve kept 300 swaps, the most there can be. Remove some from other recipes to keep more.'
+    const held = heldAnswer()
     const panel = renderPanel(
       { ...VIEW, gone: [{ name: 'Black beans', use: 'Pinto beans' }] },
-      { saved: () => json({ error: 'FULL', message: full }, 422) },
+      { saved: held.answered },
     )
     await userEvent.click(panel.getByRole('button', { name: 'Healthier' }))
 
@@ -316,6 +323,11 @@ describe('swap ideas on a recipe’s page', () => {
       name: 'Keep ground turkey as your swap for ground beef',
     })
     await userEvent.click(keep)
+
+    // So why it fails can't show under another answer's idea
+    expect(panel.getByRole('button', { name: 'Other options' })).toBeDisabled()
+    expect(panel.getByRole('combobox', { name: 'For' })).toBeDisabled()
+    await held.give({ error: 'FULL', message: full }, 422)
 
     expect(
       ideaItem(panel, /^Ground turkey/).getByRole('alert'),

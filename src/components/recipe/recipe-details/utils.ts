@@ -165,13 +165,31 @@ export const ideaLines = (
   }))
 
 /**
- * What a recipe's swap ideas are about: its title and lines, as AI is sent
- * them and as its ideas are checked against them. The panel starts again,
- * without the answers it had, once an edit changes them.
+ * The names of the lines swap ideas are asked about, as the page has them:
+ * the one chosen, or each of the first for the whole recipe.
  */
-export const ideasAbout = (
-  recipe: Pick<RecipeDetail, 'title' | 'ingredients'>,
-) => JSON.stringify([recipe.title, recipe.ingredients])
+export const namesAsked = (lines: IdeaLine[], line?: number) =>
+  lines
+    .filter((_, place) => line === undefined || place === line)
+    .map(({ name }) => name)
+
+/**
+ * What a recipe's swap ideas are about: its title, and its first lines'
+ * amounts and names, as AI is sent them, with their swaps, as its ideas are
+ * checked against them. The panel starts again, without the answers it
+ * had, once an edit changes them, but not for a section's name or a line
+ * past those sent.
+ */
+export const ideasAbout = ({
+  title,
+  ingredients,
+}: Pick<RecipeDetail, 'title' | 'ingredients'>) =>
+  JSON.stringify([
+    title,
+    ingredients
+      .slice(0, SWAP_IDEA_LIMITS.lines)
+      .map(({ quantity, name, swaps }) => [quantity, name, swaps]),
+  ])
 
 /**
  * The kitchen's swaps for a recipe once an idea is kept: what's kept for

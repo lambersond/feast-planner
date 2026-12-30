@@ -32,9 +32,9 @@ export type RawIdeas = { ideas: RawIdea[] }
 export type SwapIdeaLine = SwapTarget & { name: string; swaps: string[] }
 
 /**
- * Why there are no swap ideas: the line asked about is gone, the person's
- * limit, AI not being turned on, paused or available, or anything else,
- * such as taking too long.
+ * Why there are no swap ideas: the lines asked about have changed since the
+ * page loaded, the person's limit, AI not being turned on, paused or
+ * available, or anything else, such as taking too long.
  */
 export type SwapIdeasErrorCode =
   'CHANGED' | 'AI_LIMIT' | 'AI_UNAVAILABLE' | 'AI_FAILED'

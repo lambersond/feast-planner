@@ -1,6 +1,6 @@
 import 'server-only'
 import { KEPT_FOR_DAYS, SWAP_IDEAS_LIMIT_REACHED } from './constants'
-import { checkIdeas, ideasKey, sentOf } from './ideas'
+import { checkIdeas, ideasKey, sameLines, sentOf } from './ideas'
 import { askForSwapIdeas, swapIdeasSchema } from './swap-ideas-reader'
 import * as repository from './swap-ideas-repository'
 import { SWAP_IDEA_LIMITS as LIMITS } from '@/constants'
@@ -19,7 +19,7 @@ import type {
   SwapIdeasRecipe,
   SwapIdeasResult,
 } from './types'
-import type { SwapIdeasAsk } from '@/schemas/types'
+import type { SwapIdeasAsk, SwapIdeasRequest } from '@/schemas/types'
 
 const DAY_MS = 86_400_000
 
@@ -94,22 +94,21 @@ async function answerOf(
 
 /**
  * Swap ideas from AI for a recipe the person can see, healthier or other
- * options, for one of its first lines or the whole recipe. An answer kept
- * for the same ask about the same words is used first, whoever asked: it's
- * free, counts toward no limit, and is there with AI off. Otherwise AI is
- * asked, within the person's daily limit and everyone's, and its answer,
- * empty or not, is kept for the next person. Either way the answer is
- * checked as it's given. Nothing about the person is sent or kept with it.
+ * options, for one of its first lines or the whole recipe, while those
+ * lines are the ones the page that asks has. An answer kept for the same
+ * ask about the same words is used first, whoever asked: it's free, counts
+ * toward no limit, and is there with AI off. Otherwise AI is asked, within
+ * the person's daily limit and everyone's, and its answer, empty or not, is
+ * kept for the next person. Either way the answer is checked as it's
+ * given. Nothing about the person is sent or kept with it.
  */
 export async function swapIdeasFor(
   userId: number,
   recipe: SwapIdeasRecipe,
-  ask: SwapIdeasAsk,
+  ask: SwapIdeasRequest,
 ): Promise<SwapIdeasResult> {
-  // The line asked about was removed since the page loaded
-  if (ask.line !== undefined && ask.line >= recipe.ingredients.length) {
-    return CHANGED
-  }
+  // The lines asked about changed, moved or went since the page loaded
+  if (!sameLines(recipe, ask)) return CHANGED
 
   const sent = sentOf(recipe)
   const key = ideasKey(sent, ask)

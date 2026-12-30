@@ -1,9 +1,9 @@
 /** @jest-environment node */
-import { checkIdeas, ideasKey, sentOf } from './ideas'
+import { checkIdeas, ideasKey, sameLines, sentOf } from './ideas'
 import { type RecipeLine, swapTargets } from '@/server/pantry'
 import type * as Ideas from './ideas'
 import type { RawIdea, SwapIdeaLine } from './types'
-import type { SwapIdea, SwapIdeasAsk } from '@/schemas/types'
+import type { SwapIdea, SwapIdeasAsk, SwapIdeasRequest } from '@/schemas/types'
 
 jest.mock('server-only', () => ({}))
 // The pantry's receipt reading loads the AI SDK, an ES module
@@ -135,6 +135,62 @@ describe('server/swap-ideas/ideas', () => {
     })
   })
 
+  describe('sameLines', () => {
+    // The page loaded these, then the sour cream was removed in another tab
+    const recipe = {
+      title: 'Chili',
+      ingredients: [
+        line('1 lb', 'ground beef'),
+        line('2 cups', 'chicken broth'),
+      ],
+    }
+    const long = {
+      title: 'Big chili',
+      ingredients: Array.from({ length: 61 }, (_, at) =>
+        line('1', `spice ${at}`),
+      ),
+    }
+    const firstNames = long.ingredients.slice(0, 60).map(({ name }) => name)
+
+    it.each<[string, typeof recipe, SwapIdeasRequest, boolean]>([
+      [
+        'the line asked about, named as the page has it',
+        recipe,
+        { goal: 'other', line: 1, names: ['chicken broth'] },
+        true,
+      ],
+      [
+        'the first 60 lines for the whole recipe',
+        long,
+        { goal: 'healthier', names: firstNames },
+        true,
+      ],
+      [
+        'another line where the one asked about was',
+        recipe,
+        { goal: 'other', line: 1, names: ['sour cream'] },
+        false,
+      ],
+      [
+        'a line asked about past the recipe’s',
+        recipe,
+        { goal: 'other', line: 2, names: ['chicken broth'] },
+        false,
+      ],
+      [
+        'the whole recipe with a line gone',
+        recipe,
+        {
+          goal: 'healthier',
+          names: ['ground beef', 'sour cream', 'chicken broth'],
+        },
+        false,
+      ],
+    ])('compares %s', (_case, now, ask, same) => {
+      expect(sameLines(now, ask)).toBe(same)
+    })
+  })
+
   describe('checkIdeas', () => {
     const BEEF = line('1 lb', 'ground beef')
     const BROTH = line('2 cups', 'chicken broth')
@@ -206,6 +262,18 @@ describe('server/swap-ideas/ideas', () => {
           use: 'Ground chicken',
           how: 'same-amount',
           insteadOf: 'ground beef',
+        },
+      ],
+      [
+        'a lighter version on a line the pantry doesn’t count, which can’t be kept',
+        line('2 tbsp', 'butter, optional'),
+        { goal: 'healthier', line: 0 },
+        idea(1, 'Unsalted butter', 'less-salt'),
+        {
+          line: 0,
+          use: 'Unsalted butter',
+          reason: 'less-salt',
+          how: 'same-amount',
         },
       ],
       [
@@ -314,6 +382,26 @@ describe('server/swap-ideas/ideas', () => {
         idea(1, 'Cilantro'),
         undefined,
       ],
+      ...[
+        ['chives', 'Fresh chives'],
+        ['chives', 'Chive'],
+        ['green onion', 'Green onions'],
+        ['Hellmann’s mayo', "Hellmann's mayo"],
+      ].map(
+        ([swap, use]): [
+          string,
+          RecipeLine,
+          SwapIdeasAsk,
+          RawIdea,
+          SwapIdea | undefined,
+        ] => [
+          `nothing for “${use}” on a garnish line offering “${swap}”`,
+          line('', 'sliced scallions, for garnish', { swaps: [swap] }),
+          { goal: 'other', line: 0 },
+          idea(1, use),
+          undefined,
+        ],
+      ),
       [
         'nothing for a healthier idea that says nothing makes it so',
         BEEF,

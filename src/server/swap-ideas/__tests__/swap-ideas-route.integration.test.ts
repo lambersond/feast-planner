@@ -52,7 +52,11 @@ const askAs = (userId: number) => {
     new NextRequest(`http://localhost/api/recipe/${CHILI}/swap-ideas`, {
       method: 'POST',
       headers: { 'sec-fetch-site': 'same-origin' },
-      body: JSON.stringify({ goal: 'healthier' }),
+      // Naming the chili's lines, as its page has them
+      body: JSON.stringify({
+        goal: 'healthier',
+        names: ['ground beef', 'onion, diced'],
+      }),
     }),
     { params: Promise.resolve({ id: String(CHILI) }) },
   )

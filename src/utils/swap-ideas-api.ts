@@ -1,4 +1,4 @@
-import type { SwapIdeas, SwapIdeasAsk } from '@/schemas/types'
+import type { SwapIdeas, SwapIdeasRequest } from '@/schemas/types'
 
 /** What's said when swap ideas can't be had and the API doesn't say why. */
 export const SWAP_IDEAS_FAILED =
@@ -14,13 +14,14 @@ async function failure(response: Response | void) {
 
 /**
  * Swap ideas from AI for a recipe, healthier or other options, for one of
- * its lines or the whole recipe. The server reads the recipe itself, by
- * its id. Throws why there are none, in the API's words when it says, as
- * when the person has asked for as many as they can today.
+ * its lines or the whole recipe, named as the page has them. The server
+ * reads the recipe itself, by its id. Throws why there are none, in the
+ * API's words when it says, as when the person has asked for as many as
+ * they can today, or the lines have changed since the page loaded.
  */
 export async function fetchSwapIdeas(
   recipeId: number,
-  ask: SwapIdeasAsk,
+  ask: SwapIdeasRequest,
 ): Promise<SwapIdeas> {
   const response = await fetch(`/api/recipe/${recipeId}/swap-ideas`, {
     method: 'POST',

@@ -3,7 +3,7 @@ import { recipeNotFound } from '../recipe-response'
 import { fromElsewhere } from '@/app/api/responses'
 import { SWAP_IDEA_LIMITS as LIMITS } from '@/constants'
 import { errorResponse, readJson, withUser } from '@/lib/auth-handlers'
-import { swapIdeasAskSchema } from '@/schemas/swap-ideas-schema'
+import { swapIdeasRequestSchema } from '@/schemas/swap-ideas-schema'
 import { recipeService } from '@/server/recipe'
 import { type SwapIdeasErrorCode, swapIdeasService } from '@/server/swap-ideas'
 import { parseId } from '@/utils/parse-id'
@@ -25,7 +25,8 @@ const STATUS: Record<SwapIdeasErrorCode, number> = {
 /**
  * Swap ideas from AI for a recipe the person can see, healthier or other
  * options, for one of its first lines or the whole recipe. The recipe is
- * read here, by its id: nothing the person types is sent to AI.
+ * read here, by its id: nothing the person types is sent to AI, and the
+ * names of the lines the page sends are only compared with its own.
  */
 export const POST = withUser<IdContext>(
   async (req: NextRequest, { params }, user) => {
@@ -40,7 +41,7 @@ export const POST = withUser<IdContext>(
     const id = parseId(rawId)
     if (!id) return recipeNotFound()
 
-    const parsed = swapIdeasAskSchema.safeParse(await readJson(req))
+    const parsed = swapIdeasRequestSchema.safeParse(await readJson(req))
     if (!parsed.success) {
       return errorResponse(
         'INVALID_ASK',

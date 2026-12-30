@@ -10,18 +10,21 @@ import type {
   SwapIdeasApi,
   SwapIdeasState,
 } from './types'
-import type { SwapIdeasAsk } from '@/schemas/types'
+import type { SwapIdeasRequest } from '@/schemas/types'
 
 const READY: SwapIdeasState = { status: 'ready' }
 
 // AI's answer to an ask, or why there's none
 async function answerTo(
   recipeId: number,
-  ask: SwapIdeasAsk,
+  ask: SwapIdeasRequest,
 ): Promise<SwapIdeasState> {
   try {
     const answer = await fetchSwapIdeas(recipeId, ask)
-    return { status: 'shown', shown: { ...ask, ...answer } }
+    return {
+      status: 'shown',
+      shown: { goal: ask.goal, line: ask.line, ...answer },
+    }
   } catch (error) {
     return {
       status: 'failed',
@@ -39,10 +42,11 @@ const focusStayed = (pressed: Element | null) =>
  * Swap ideas for a recipe: asking for them, by goal and for one line or the
  * whole recipe, and what's shown. Each answer is kept for the visit, in
  * `kept` when it's given, as by a form whose panels come and go, so asking
- * the same again shows it at once, with no request. Only the latest ask's
- * answer shows, and none once what's shown is cleared. Once an ask is
- * answered, focus goes back to its button, which waited meanwhile, unless
- * the person moved it. Asking needs the internet.
+ * the same again shows it at once, with no request; asking the same while
+ * that's still waiting waits for it, sending nothing more. Only the latest
+ * ask's answer shows, and none once what's shown is cleared. Once an ask
+ * is answered, focus goes back to its button, which waited meanwhile,
+ * unless the person moved it. Asking needs the internet.
  */
 export function useSwapIdeas(
   recipeId: number,
@@ -61,20 +65,32 @@ export function useSwapIdeas(
     else goals.current.delete(goal)
   }
 
-  const ask = async (goal: SwapGoal, line?: number) => {
+  // Asks, keeping the ask while it waits, so the same isn't sent again
+  // meanwhile, then its answer for the visit. Why there's none isn't kept,
+  // so it can be asked again
+  const send = (key: string, ask: SwapIdeasRequest) => {
+    const waiting = answerTo(recipeId, ask).then(answer => {
+      if (answer.status === 'shown') answers.set(key, answer.shown)
+      else answers.delete(key)
+      return answer
+    })
+    answers.set(key, waiting)
+    return waiting
+  }
+
+  const ask = async (goal: SwapGoal, names: string[], line?: number) => {
     latest.current += 1
     const asked = latest.current
     const key = askKey(goal, line)
-    const answered = answers.get(key)
-    if (answered) {
-      setState({ status: 'shown', shown: answered })
+    const known = answers.get(key)
+    if (known && !(known instanceof Promise)) {
+      setState({ status: 'shown', shown: known })
       return
     }
 
     const pressed = document.activeElement
     setState({ status: 'asking', goal })
-    const answer = await answerTo(recipeId, { goal, line })
-    if (answer.status === 'shown') answers.set(key, answer.shown)
+    const answer = await (known ?? send(key, { goal, line, names }))
     if (latest.current !== asked) return
     // Shown, with the buttons ready again, before focus goes back
     flushSync(() => setState(answer))

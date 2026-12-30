@@ -6,7 +6,7 @@ import { deleteOldSwapIdeas, swapIdeasFor } from './swap-ideas-service'
 import { startAiRead } from '@/server/ai/ai-reads'
 import { aiModel } from '@/server/ai/models'
 import type { RawIdeas } from './types'
-import type { SwapIdeasAsk } from '@/schemas/types'
+import type { SwapIdeasRequest } from '@/schemas/types'
 
 jest.mock('server-only', () => ({}))
 // The real SDK is an ES module and would call the AI Gateway
@@ -35,7 +35,11 @@ const RECIPE = {
     { quantity: '1', name: 'onion, diced' },
   ],
 }
-const ASK: SwapIdeasAsk = { goal: 'healthier' }
+// As the page asks, naming the lines it has
+const ASK: SwapIdeasRequest = {
+  goal: 'healthier',
+  names: ['ground beef', 'onion, diced'],
+}
 const KEY = ideasKey(sentOf(RECIPE), ASK)
 
 // AI's answer: one idea to show, and the line's own food, which isn't
@@ -229,9 +233,14 @@ describe('server/swap-ideas/swap-ideas-service', () => {
       expect(logs()).not.toContain(WORDS)
     })
 
-    it('says the recipe changed when the line asked about is past its lines, reading nothing', async () => {
+    it('says the recipe changed when another line is where the one asked about was, reading nothing', async () => {
+      // The page still has the sour cream that was removed above the onion
       await expect(
-        swapIdeasFor(7, RECIPE, { goal: 'other', line: 2 }),
+        swapIdeasFor(7, RECIPE, {
+          goal: 'other',
+          line: 1,
+          names: ['sour cream'],
+        }),
       ).resolves.toEqual({
         error: 'CHANGED',
         message: 'This recipe has changed. Refresh the page, then try again.',

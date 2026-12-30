@@ -6,6 +6,7 @@ import {
   goneOnSave,
   ideaLines,
   ideaNotes,
+  ideasAbout,
   keepLabel,
   keepNote,
   keepState,
@@ -317,6 +318,32 @@ describe('components/recipe/recipe-details/utils', () => {
         { label: 'Salt', name: 'Salt' },
       ])
       expect(lines.at(-1)).toEqual({ label: '1 spice 56', name: 'spice 56' })
+    })
+
+    describe('ideasAbout', () => {
+      const ingredients = Array.from({ length: 61 }, (_, at) => ({
+        quantity: '1',
+        name: `spice ${at}`,
+        section: 'Rub',
+        swaps: ['paprika'],
+      }))
+      const about = ideasAbout({ title: 'Chili', ingredients })
+      // The recipe with one of its lines changed
+      const withLine = (at: number, change: object) => ({
+        title: 'Chili',
+        ingredients: ingredients.with(at, { ...ingredients[at], ...change }),
+      })
+
+      it.each([
+        ['the title', { title: 'Chilli', ingredients }, false],
+        ['a line’s amount', withLine(0, { quantity: '2' }), false],
+        ['a line’s name', withLine(59, { name: 'cumin' }), false],
+        ['a line’s swaps', withLine(0, { swaps: [] }), false],
+        ['a section’s name', withLine(0, { section: 'Spices' }), true],
+        ['a line past the first 60', withLine(60, { name: 'cumin' }), true],
+      ])('is the same once %s changes: %s', (_case, changed, same) => {
+        expect(ideasAbout(changed) === about).toBe(same)
+      })
     })
   })
 

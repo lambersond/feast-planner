@@ -12,7 +12,6 @@ import {
 import { RECIPE_LIMITS, SWAP_IDEA_LIMITS as LIMITS } from '@/constants'
 import { couldBeFood, cutTo, plainText, visibleName } from '@/server/ai'
 import { pantryMatch } from '@/server/pantry'
-import { itemNameKey } from '@/utils/shopping-item-name'
 import type {
   RawIdea,
   RawIdeas,
@@ -20,7 +19,7 @@ import type {
   SwapIdeaLine,
   SwapIdeasRecipe,
 } from './types'
-import type { SwapIdea, SwapIdeasAsk } from '@/schemas/types'
+import type { SwapIdea, SwapIdeasAsk, SwapIdeasRequest } from '@/schemas/types'
 
 // An allergen named as left out, as "gluten-free" or "dairy free"
 const ALLERGEN_FREE = new RegExp(
@@ -64,6 +63,27 @@ export function ideasKey(sent: SentRecipe, ask: SwapIdeasAsk) {
     sent.lines,
   ]
   return createHash('sha256').update(JSON.stringify(asked)).digest('base64url')
+}
+
+/**
+ * Whether the lines an ask is about are still those the page that asked
+ * has, by name: the one asked about, or the first ones for the whole
+ * recipe. Not once one's been changed, moved or removed since the page
+ * loaded, as in another tab, as its ideas would then show under, and be
+ * kept for, lines they aren't for.
+ */
+export function sameLines(
+  recipe: SwapIdeasRecipe,
+  { line, names }: SwapIdeasRequest,
+) {
+  const now = recipe.ingredients.slice(
+    line ?? 0,
+    line === undefined ? LIMITS.lines : line + 1,
+  )
+  return (
+    now.length === names.length &&
+    now.every(({ name }, at) => name === names[at])
+  )
 }
 
 /** What AI is given to read: only the recipe, its lines numbered from 1. */
@@ -121,18 +141,20 @@ function addsAWord(name: string, lineName: string) {
   return wordsOf(name).some(word => !line.has(word))
 }
 
-// Whether a name is one of the swaps the recipe offers on a line, word for
-// word, ignoring case, as a garnish or "salt and pepper" line's are, which
-// the pantry doesn't pair as the line's own
-const isOwnSwap = (use: string, swaps: string[]) =>
-  swaps.some(swap => itemNameKey(visibleName(swap)) === itemNameKey(use))
+// Whether a name pairs as one of the swaps the recipe offers on a line, by
+// their own pantry matches, as a garnish or "salt and pepper" line's are,
+// which aren't matched as the line is: "Fresh chives" as "chives"
+const isOwnSwap = (match: string, swaps: string[]) =>
+  swaps.some(swap => pantryMatch(visibleName(swap)) === match)
 
-// What an idea is to its line, if it's worth showing: a lighter version of
-// the line's own food, which only a healthier idea can be, and which the
-// pantry counts as that food already; or another food, which can be kept
-// in place of the line's one need, if it has one. Nothing for the line's
-// own food otherwise, for a swap the recipe offers on the line already,
-// and, for the whole recipe, for one on a line without one need
+// What an idea is to its line, if it's worth showing: on a line with one
+// need, a lighter version of the line's own food, which only a healthier
+// idea can be, and which the pantry counts as that food already, or
+// another food, which can be kept in place of the need; on a line without
+// one, neither, as the pantry doesn't count the line on its own. Nothing
+// for the line's own food otherwise, for a swap the recipe offers on the
+// line already, and, for the whole recipe, for one on a line without one
+// need
 function standingOf(
   { use, match }: { use: string; match: string },
   ask: SwapIdeasAsk,
@@ -140,10 +162,9 @@ function standingOf(
 ): Pick<SwapIdea, 'insteadOf' | 'countsAs'> | undefined {
   const same = line.matches.includes(match)
   if (same && !(ask.goal === 'healthier' && addsAWord(use, line.name))) return
-  if (line.offered.includes(match) || isOwnSwap(use, line.swaps)) return
-  if (ask.line === undefined && !line.need) return
-  if (same) return { countsAs: match }
-  return line.need ? { insteadOf: line.need } : {}
+  if (line.offered.includes(match) || isOwnSwap(match, line.swaps)) return
+  if (!line.need) return ask.line === undefined ? undefined : {}
+  return same ? { countsAs: match } : { insteadOf: line.need }
 }
 
 // What makes a healthier idea so. Other options' reasons are ignored

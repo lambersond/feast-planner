@@ -120,7 +120,9 @@ describe('swap ideas in the recipe form', () => {
     expect(panel.getByRole('button', { name: 'Healthier' })).toHaveFocus()
     await userEvent.click(panel.getByRole('button', { name: 'Other options' }))
     expect(await panel.findByText('Ground chicken')).toBeInTheDocument()
-    expect(sentTo(IDEAS_URL)).toEqual([{ goal: 'other', line: 0 }])
+    expect(sentTo(IDEAS_URL)).toEqual([
+      { goal: 'other', line: 0, names: ['ground beef'] },
+    ])
 
     const add = panel.getByRole('button', {
       name: 'Add ground chicken as a swap',
@@ -198,6 +200,38 @@ describe('swap ideas in the recipe form', () => {
     expect(panel.queryAllByRole('button', { name: /^Add / })).toEqual([])
   })
 
+  it('shows an answer only on the row at the saved line’s place it was for, not once rows have moved and the row has another saved line’s words', async () => {
+    jest.mocked(globalThis.fetch).mockImplementation(
+      () =>
+        json({
+          ideas: [{ ...CHICKEN, line: 1, use: 'Vegetable broth' }],
+          cut: false,
+        }) as never,
+    )
+    await editIngredients()
+    await choose('More for ingredient 2', 'Swap ideas')
+    await userEvent.click(
+      panelFor('chicken broth').getByRole('button', { name: 'Other options' }),
+    )
+    expect(
+      await panelFor('chicken broth').findByText('Vegetable broth'),
+    ).toBeInTheDocument()
+
+    // The broth row moves up a place, then gets the saved first line's words
+    await choose('More for ingredient 1', 'Remove ingredient')
+    await userEvent.clear(textbox('Amount 1'))
+    await userEvent.type(textbox('Amount 1'), '1 lb')
+    await userEvent.clear(textbox('Ingredient 1'))
+    await userEvent.type(textbox('Ingredient 1'), 'ground beef')
+
+    const panel = panelFor('ground beef')
+    expect(panel.queryByRole('list')).toBeNull()
+    expect(
+      panel.getByRole('button', { name: 'Other options', pressed: false }),
+    ).toBeEnabled()
+    expect(sentTo(IDEAS_URL)).toHaveLength(1)
+  })
+
   it('puts focus on ✕ as it opens offline, where it can’t ask', async () => {
     jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     await editIngredients()
@@ -230,7 +264,9 @@ describe('swap ideas in the recipe form', () => {
     const again = panelFor('chicken broth')
     await userEvent.click(again.getByRole('button', { name: 'Healthier' }))
     expect(again.getByText('Ground chicken')).toBeInTheDocument()
-    expect(sentTo(IDEAS_URL)).toEqual([{ goal: 'healthier', line: 1 }])
+    expect(sentTo(IDEAS_URL)).toEqual([
+      { goal: 'healthier', line: 1, names: ['chicken broth'] },
+    ])
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('region')).toBeNull()
     expect(button('More for ingredient 2')).toHaveFocus()

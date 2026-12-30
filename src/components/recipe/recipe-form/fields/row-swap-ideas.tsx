@@ -8,7 +8,7 @@ import { useSwapIdeas } from '../../swap-ideas/use-swap-ideas'
 import { ideaKey, ideasSaid } from '../../swap-ideas/utils'
 import { AddIdea } from './add-idea'
 import { useRecipeForm } from './use-recipe-form'
-import { addState, ideasHeading, sameAsSaved } from './utils'
+import { addState, hasRoomForSwap, ideasHeading, sameAsSaved } from './utils'
 import { Alert } from '@/components/common/alert'
 import { RECIPE_LIMITS } from '@/constants'
 import type { RowSwapIdeasProps } from './types'
@@ -42,19 +42,18 @@ export function RowSwapIdeas({
       `ingredients.${index}.swaps`,
     ],
   })
-  const canAsk = sameAsSaved(
-    { quantity, name },
-    formState.defaultValues?.ingredients?.[index],
-  )
-  const { asking, shown, error, offline, ask, goalRef } = useSwapIdeas(
-    recipeId,
-    answers,
-  )
+  const saved = formState.defaultValues?.ingredients?.[index]
+  const canAsk = sameAsSaved({ quantity, name }, saved)
+  const swapIdeas = useSwapIdeas(recipeId, answers)
+  const { asking, error, offline, ask, goalRef } = swapIdeas
+  // The answer for the saved line at the row's place, not one it got at
+  // another place before the rows around it moved
+  const shown = swapIdeas.shown?.line === index ? swapIdeas.shown : undefined
   const headingId = useId()
   const goalsRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const ideas = shown?.ideas ?? []
-  const full = swaps.length >= RECIPE_LIMITS.swaps
+  const full = !hasRoomForSwap(swaps)
   // Said as it goes, and seen when there are no ideas
   const said = ideasSaid(asking !== undefined, shown)
   const none = shown !== undefined && ideas.length === 0
@@ -110,7 +109,7 @@ export function RowSwapIdeas({
               asking={asking}
               offline={offline}
               goalRef={goalRef}
-              onAsk={goal => ask(goal, index)}
+              onAsk={goal => ask(goal, [saved?.name ?? ''], index)}
             />
           </div>
           <p

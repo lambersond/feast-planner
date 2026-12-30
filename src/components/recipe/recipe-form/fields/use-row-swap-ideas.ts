@@ -9,8 +9,9 @@ import type { SwapAnswers } from '../../swap-ideas/types'
  * with focus going back to that menu's button. A row's kept by its field's
  * id, so its panel stays with it as rows around it move. The answers its
  * panels get are kept while the form's open, so going back to one asks
- * nothing. They're by the saved line's place, which a panel asks about only
- * while its row's words are that line's.
+ * nothing. They're by the saved line's place, which a panel asks about,
+ * and shows the answer for, only while its row is there with that line's
+ * words.
  */
 export function useRowSwapIdeas({ recipeId, listRef }: RowSwapIdeasOptions) {
   const [openRow, setOpenRow] = useState<string>()

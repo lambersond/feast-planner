@@ -9,7 +9,7 @@ import { ideaKey, ideasSaid } from '../swap-ideas/utils'
 import { SWAP_IDEAS } from './constants'
 import { KeepIdea } from './keep-idea'
 import { useKeepIdea } from './use-keep-idea'
-import { ideaNotes, keepState } from './utils'
+import { ideaNotes, keepState, namesAsked } from './utils'
 import { Alert, Select } from '@/components/common'
 import { SWAP_IDEA_LIMITS } from '@/constants'
 import type { SwapIdeasPanelProps } from './types'
@@ -46,6 +46,8 @@ export function SwapIdeasPanel({
   // Said as it goes, and seen when there are no ideas
   const said = ideasSaid(asking !== undefined, shown)
   const none = shown !== undefined && ideas.length === 0
+  // What's asked waits for a Keep, so why it failed shows with its answer
+  const keeping = keeper.keeping !== undefined
 
   // A new choice takes away the answer shown, until a button's pressed
   const choose = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -58,7 +60,7 @@ export function SwapIdeasPanel({
   // Why a Keep failed goes with the answer it was tried on
   const askFor = (goal: SwapGoal) => {
     keeper.clearFailure()
-    return ask(goal, line)
+    return ask(goal, namesAsked(lines, line), line)
   }
 
   return (
@@ -76,6 +78,7 @@ export function SwapIdeasPanel({
           label={SWAP_IDEAS.for}
           size='lg'
           value={line ?? ''}
+          disabled={keeping}
           onChange={choose}
           aria-describedby={firstOnly ? firstId : undefined}
         >
@@ -96,6 +99,7 @@ export function SwapIdeasPanel({
         pressed={shown?.goal}
         asking={asking}
         offline={offline}
+        waiting={keeping}
         goalRef={goalRef}
         onAsk={askFor}
       />
@@ -115,7 +119,7 @@ export function SwapIdeasPanel({
           ))}
           <ul className='flex flex-col divide-y divide-border-light'>
             {ideas.map((idea, at) => {
-              // Past the page's lines only once the recipe has changed
+              // The server answers only while its lines are the page's
               const lineName = lines.at(idea.line)?.name
               return (
                 <SwapIdea key={ideaKey(idea)} idea={idea} lineName={lineName}>

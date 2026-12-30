@@ -1,8 +1,7 @@
 import { flushSync } from 'react-dom'
 import { useWatch } from 'react-hook-form'
 import { useRecipeForm } from './use-recipe-form'
-import { focusField, removedMessage } from './utils'
-import { RECIPE_LIMITS } from '@/constants'
+import { focusField, hasRoomForSwap, removedMessage } from './utils'
 import type { RecipeFormInput } from '@/schemas/recipe-schema'
 import type { RefObject } from 'react'
 
@@ -66,16 +65,14 @@ export function useIngredientSwaps(
     countOf: (index: number) => swapsOf(index).length,
     /** Adds a swap to the row at `index`; none once it has all it can. */
     adder: (index: number) =>
-      swapsOf(index).length < RECIPE_LIMITS.swaps
-        ? () => add(index)
-        : undefined,
+      hasRoomForSwap(swapsOf(index)) ? () => add(index) : undefined,
     /**
      * Adds a box holding `swap` to the row at `index`, leaving focus where
      * it is; none once it has all it can.
      */
     addSwap: (index: number, swap: string) => {
       const swaps = swapsOf(index)
-      if (swaps.length < RECIPE_LIMITS.swaps) setSwaps(index, [...swaps, swap])
+      if (hasRoomForSwap(swaps)) setSwaps(index, [...swaps, swap])
     },
     remove,
   }

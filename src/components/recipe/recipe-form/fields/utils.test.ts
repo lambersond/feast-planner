@@ -1,6 +1,7 @@
 import {
   addedMessage,
   addState,
+  hasRoomForSwap,
   edgeScroll,
   gapAt,
   headingRemoved,
@@ -511,6 +512,16 @@ describe('components/recipe/recipe-form/fields/utils', () => {
       ['Lentils', ['a', 'b', 'c'], 'full'],
     ])('%s with swaps %j is %s', (use, swaps, state) => {
       expect(addState(use, swaps)).toBe(state)
+    })
+  })
+
+  describe('hasRoomForSwap', () => {
+    it.each([
+      [[], true],
+      [['ground turkey', ''], true],
+      [['ground turkey', 'lentils', ''], false],
+    ])('with swaps %j is %s', (swaps, room) => {
+      expect(hasRoomForSwap(swaps)).toBe(room)
     })
   })
 
