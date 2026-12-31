@@ -20,6 +20,7 @@ describe('components/privacy', () => {
       'other-sites',
       'photos',
       'receipts',
+      'swap-ideas',
       'assistant',
       'your-photos',
       'extension',
@@ -628,7 +629,6 @@ describe('components/privacy', () => {
   it('says, on the day it changed, that only an answer in the prompt’s format is labelled “ai drafted”', () => {
     render(<PrivacyPolicy />)
 
-    expect(POLICY_DATE).toBe('December 29, 2026')
     expect(
       section('Writing recipes with your own AI assistant').getByText(
         /^The answer you paste is read in your browser/,
@@ -766,7 +766,7 @@ describe('components/privacy', () => {
     )
   })
 
-  it('says where receipt photos go, what they show, what’s kept, and when AI reads are deleted', () => {
+  it('says where receipt photos go, what they show, what’s kept, and when AI reads and swap ideas are deleted', () => {
     render(<PrivacyPolicy />)
 
     const receipts = section('Reading receipts')
@@ -794,7 +794,7 @@ describe('components/privacy', () => {
     expect(
       keeps.getByText(/^When AI read a page, photo or receipt/).closest('li'),
     ).toHaveTextContent(
-      'When AI read a page, photo or receipt for you, to keep to the daily limits. These times are deleted within two days.',
+      'When AI read a page, photo or receipt, or gave swap ideas, for you, to keep to the daily limits. These times are deleted within two days.',
     )
     expect(keeps.getByText(/^It’s used only to run/)).toHaveTextContent(
       'read recipes from the pages and photos you give it, read the receipts you add to your pantry,',
@@ -805,17 +805,49 @@ describe('components/privacy', () => {
       'which hosts Feast Planner and keeps the photos you add to recipes,',
     )
     expect(whoElse.getByText(/through Vercel AI Gateway/)).toHaveTextContent(
-      'which get a page’s address and text, or the photos of recipes and receipts you add, as above.',
+      'which get a page’s address and text, a recipe’s title and ingredients when you ask for swap ideas, or the photos of recipes and receipts you add, as above.',
     )
     expect(
       section('Keeping and deleting').getByText(/^What you add is kept/),
     ).toHaveTextContent(
-      'The times AI read something for you are deleted within two days.',
+      'The times AI read something or gave swap ideas for you are deleted within two days. Swap ideas AI gave are deleted within 91 days of when it gave them.',
     )
     expect(
       section('Changes').getByText(/began to send the receipt photos/),
     ).toHaveTextContent(
       'On December 26, 2026, Feast Planner began to send the receipt photos you add to an AI model, through Vercel AI Gateway, to read the food on them. It doesn’t keep the photos.',
+    )
+  })
+
+  it('says, on the day it changed, what swap ideas send to AI, what’s kept of them and for how long', () => {
+    render(<PrivacyPolicy />)
+
+    expect(POLICY_DATE).toBe('December 30, 2026')
+    expect(
+      section('Swap ideas from AI')
+        .getAllByRole('listitem')
+        .map(item => item.textContent?.replaceAll(/\s+/g, ' ').trim()),
+    ).toEqual([
+      'When you ask for swap ideas on a recipe, Feast Planner’s server sends the recipe’s title and up to 60 of its ingredient lines to an AI model, through Vercel AI Gateway. Nothing about you is sent with it.',
+      'Feast Planner asks Vercel to send them only to AI companies that have agreed not to train on them. How long the AI company keeps them is up to its own terms and privacy policy.',
+      'Feast Planner keeps the ideas for 90 days, so the next person who asks the same about a recipe with the same words gets them without asking AI again. They’re kept with a fingerprint of the recipe’s title and ingredients, which could tell which recipe they were for, but not with who asked.',
+      'An idea you keep becomes one of your swaps. One a recipe’s maker adds becomes part of the recipe.',
+    ])
+    const kept = section('What Feast Planner keeps')
+      .getByText(/^Swap ideas AI gave,/)
+      .closest('li')
+    expect(kept).toHaveTextContent(
+      'Swap ideas AI gave, for 90 days, with a fingerprint of the recipe’s title and ingredients but not who asked, as Swap ideas from AI says.',
+    )
+    expect(
+      within(kept as HTMLElement).getByRole('link', {
+        name: 'Swap ideas from AI',
+      }),
+    ).toHaveAttribute('href', '#swap-ideas')
+    expect(
+      section('Changes').getByText(/when you ask for swap ideas/),
+    ).toHaveTextContent(
+      'On December 30, 2026, Feast Planner began to send a recipe’s title and ingredients to an AI model, through Vercel AI Gateway, when you ask for swap ideas, and to keep the ideas for 90 days.',
     )
   })
 

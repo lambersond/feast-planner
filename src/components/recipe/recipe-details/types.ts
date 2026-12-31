@@ -1,7 +1,12 @@
 import type { PickedPhoto } from '../utils/types'
-import type { RecipeDetail, SharedRecipe, YourSwapsView } from '@/schemas/types'
+import type {
+  RecipeDetail,
+  SharedRecipe,
+  SwapIdea,
+  YourSwapsView,
+} from '@/schemas/types'
 import type { RecipeMethods } from '@/utils/types'
-import type { ReactNode, Ref } from 'react'
+import type { ReactNode, Ref, RefCallback } from 'react'
 
 export type Step = RecipeDetail['steps'][number]
 
@@ -99,6 +104,61 @@ export type YourSwapsProps = {
   editable: boolean
   /** The level of the Ingredients heading it's under. */
   level: PartLevel
+}
+
+/**
+ * One of a recipe's first lines, as swap ideas are asked about it: as the
+ * page shows it, amount and name, and its name alone.
+ */
+export type IdeaLine = { label: string; name: string }
+
+export type SwapIdeasPanelProps = {
+  recipeId: number
+  /** The recipe's first lines, those AI is sent. */
+  lines: IdeaLine[]
+  /** How many lines the recipe has, to say when only the first are sent. */
+  lineCount: number
+  /** The swaps the person's kitchen keeps for it, when it needs something. */
+  yourSwaps: YourSwapsView
+  /** The level of the Ingredients heading it's under. */
+  level: PartLevel
+}
+
+/**
+ * What a swap idea can be to the person's kitchen: one to keep for its
+ * line's need, with nothing kept for it, or in place of the swap kept, the
+ * swap kept already, a lighter version of the line's own food, which the
+ * pantry counts as it already, or none, on a line without one need.
+ */
+export type KeepState = 'keep' | 'instead' | 'kept' | 'counts' | 'none'
+
+/** Why the idea told apart by `key` wasn't kept. */
+export type KeepFailure = { key: string; message: string }
+
+/** Keeping swap ideas as the person's swaps, one at a time. */
+export type IdeaKeeper = {
+  /**
+   * Each thing the recipe needs, with the swap kept, including one just
+   * kept that the page's data doesn't have yet.
+   */
+  needs: YourSwapsView['needs']
+  /** The idea being kept, by its key, while it is. */
+  keeping?: string
+  failure?: KeepFailure
+  offline: boolean
+  /** Where focus goes for an idea once Keep is done: its Keep, or that it's kept. */
+  actionRef: (key: string) => RefCallback<HTMLElement>
+  keep: (idea: SwapIdea) => Promise<void>
+  /** Takes away why the last Keep failed, as when another answer's shown. */
+  clearFailure: VoidFunction
+}
+
+export type KeepIdeaProps = {
+  idea: SwapIdea
+  state: KeepState
+  /** The name of the line it's for. */
+  lineName?: string
+  keeper: IdeaKeeper
 }
 
 /** What's typed in each Your swaps box, by its need's match. */

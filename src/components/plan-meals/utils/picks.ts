@@ -34,12 +34,6 @@ export function pickRoom(
   return { canSwap, ranOut }
 }
 
-/** The `recipes` that aren't picked yet. */
-export function unpicked(picks: PickedMeal[], recipes: RecipeSummary[]) {
-  const picked = new Set(picks.map(meal => meal.recipe.id))
-  return recipes.filter(recipe => !picked.has(recipe.id))
-}
-
 // What else is planned for the same meal, so moving a pick there is no surprise
 export function sharedWith(
   index: number,

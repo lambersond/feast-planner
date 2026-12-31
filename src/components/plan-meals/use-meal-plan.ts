@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { useSession } from 'next-auth/react'
-import { toAssignments, unpicked } from './utils/picks'
+import { toAssignments } from './utils/picks'
 import { useNow } from '@/hooks/use-now'
 import { useMealTimesTaken } from '@/hooks/use-planned-meals'
 import { useRecipes } from '@/hooks/use-recipes'
@@ -17,7 +17,7 @@ import { dayFrom, openMealTimes, toDateKey } from '@/utils/meal-schedule'
 import { pickMeals, swapMeal } from '@/utils/pick-meals'
 import type { MealPlanSettings, PickedMeal } from './types'
 import type { RecipeSummary } from '@/schemas/types'
-import type { MealTime } from '@/utils/types'
+import type { MealTime, Weigh } from '@/utils/types'
 
 /**
  * The meals picked in the planner, when to have each, and the settings used
@@ -61,17 +61,15 @@ export function useMealPlan() {
     save({ ...changes, picks: toAssignments(next) })
   }
 
-  // The first open meals of the chosen kinds, skipping ones already planned,
-  // or those `busy`
+  // The first open meals of the chosen kinds, skipping ones already planned
   const schedule = (
     meals: RecipeSummary[],
     settings: Pick<MealPlan, 'start' | 'slots'>,
-    busy: readonly MealTime[] = taken,
   ): PickedMeal[] => {
     const times = openMealTimes(meals.length, {
       start: dayFrom(settings.start, today),
       slots: settings.slots,
-      taken: busy,
+      taken,
       now,
     })
     return meals.map((recipe, index) => ({ recipe, ...times[index] }))
@@ -90,34 +88,39 @@ export function useMealPlan() {
     }
   }
 
-  /** Picks meals at random from `candidates` and schedules them. */
-  const pick = (candidates: RecipeSummary[]) => {
-    savePicks(schedule(pickMeals(candidates, plan.count, weigh), plan))
+  // How likely a recipe is to be picked: as variety says, times as the
+  // pantry does, `byPantry`
+  const weighWith =
+    (byPantry: Weigh<RecipeSummary>) => (recipe: RecipeSummary) =>
+      weigh(recipe) * byPantry(recipe)
+
+  /**
+   * Picks meals at random from `candidates`, as likely as variety and the
+   * pantry, `byPantry`, make each, and schedules them.
+   */
+  const pick = (
+    candidates: RecipeSummary[],
+    byPantry: Weigh<RecipeSummary>,
+  ) => {
+    savePicks(
+      schedule(pickMeals(candidates, plan.count, weighWith(byPantry)), plan),
+    )
   }
 
   /**
-   * Keeps every pick and when it's for, and picks the rest at random from
-   * the recipes of `pool` not picked yet, for the next open meals, then
-   * picks from any recipe, all in one save.
+   * Swaps one picked meal for another candidate, as likely as variety and
+   * the pantry, `byPantry`, make each, keeping when it's for.
    */
-  const fill = (pool: RecipeSummary[]) => {
-    const more = pickMeals(
-      unpicked(picks, pool),
-      plan.count - picks.length,
-      weigh,
-    )
-    savePicks([...picks, ...schedule(more, plan, [...taken, ...picks])], {
-      pantry: 'any',
-    })
-  }
-
-  /** Swaps one picked meal for another candidate, keeping when it's for. */
-  const swap = (index: number, candidates: RecipeSummary[]) => {
+  const swap = (
+    index: number,
+    candidates: RecipeSummary[],
+    byPantry: Weigh<RecipeSummary>,
+  ) => {
     const meals = swapMeal(
       picks.map(meal => meal.recipe),
       index,
       candidates,
-      weigh,
+      weighWith(byPantry),
     )
     savePicks(picks.map((meal, at) => ({ ...meal, recipe: meals[at] })))
   }
@@ -135,5 +138,5 @@ export function useMealPlan() {
     save({ picks: [] })
   }
 
-  return { plan, start, picks, update, pick, fill, swap, remove, move, clear }
+  return { plan, start, picks, update, pick, swap, remove, move, clear }
 }

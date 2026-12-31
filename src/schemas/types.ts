@@ -2,7 +2,7 @@ import type { PlanScopeName } from './household-schema'
 import type { MealAssignment } from './meal-plan-schema'
 import type { RecipeInput } from './recipe-schema'
 import type { ItemUses } from './shopping-list-schema'
-import type { MealSlot } from '@/constants'
+import type { MealSlot, SWAP_GOALS, SWAP_HOWS, SWAP_REASONS } from '@/constants'
 import type { SupportTier } from '@/constants/support'
 
 /** Someone in the household, as its members see them. */
@@ -428,6 +428,42 @@ export type YourSwapsView = {
  * kept: the need by its match, and what they use instead.
  */
 export type SwapToSave = { insteadOf: string; use: string }
+
+/**
+ * What swap ideas are asked for: healthier swaps or other options, for one
+ * of a recipe's lines, counted from 0, or for the whole recipe without one.
+ */
+export type SwapIdeasAsk = {
+  goal: (typeof SWAP_GOALS)[number]
+  line?: number
+}
+
+/**
+ * Swap ideas as they're asked for from a page: what's asked, with the names
+ * of the lines it's about as the page has them, the one asked about or the
+ * first ones for the whole recipe, so no answer is given for other lines
+ * once the recipe's changed. They're only compared, never sent to AI.
+ */
+export type SwapIdeasRequest = SwapIdeasAsk & { names: string[] }
+
+/** A swap AI suggested for one line of a recipe, as the app shows it. */
+export type SwapIdea = {
+  /** The line it's for, counted from 0. */
+  line: number
+  /** What to use instead, as a recipe names it. */
+  use: string
+  /** For healthier swaps, what makes it healthier. */
+  reason?: (typeof SWAP_REASONS)[number]
+  /** How much to use, against what the line asks for. */
+  how?: (typeof SWAP_HOWS)[number]
+  /** The need it can be kept for: the line's one counted need's match. */
+  insteadOf?: string
+  /** A lighter version of the line's own food: the need the pantry counts it as. */
+  countsAs?: string
+}
+
+/** Swap ideas for a recipe, and whether it had lines past those sent. */
+export type SwapIdeas = { ideas: SwapIdea[]; cut: boolean }
 
 /** What each recipe in the library needs, to count against a pantry. */
 export type RecipeNeeds = {

@@ -4,7 +4,7 @@ import { RecipeDetails } from './recipe-details'
 import { ModalProvider } from '@/components/modals/modal-provider'
 import { RecipesProvider } from '@/components/providers/recipes-provider'
 import { shrinkPhoto } from '@/utils/shrink-photo'
-import type { RecipeDetail } from '@/schemas/types'
+import type { RecipeDetail, YourSwapsView } from '@/schemas/types'
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: jest.fn(), push: jest.fn() }),
@@ -64,6 +64,9 @@ function holdRequests() {
       waiting.shift()?.(next)
     })
 }
+
+// The Swap ideas panel under the recipe's ingredients
+const ideas = () => within(screen.getByRole('region', { name: 'Swap ideas' }))
 
 function renderPage(recipe = RECIPE) {
   const page = (shown: RecipeDetail) => (
@@ -183,6 +186,97 @@ describe('components/recipe/recipe-details', () => {
 
     expect(screen.queryByText(/’s recipe$/)).not.toBeInTheDocument()
     expect(button('Edit')).toBeInTheDocument()
+  })
+
+  describe('swap ideas', () => {
+    // What the soup needs, with no swap kept for it
+    const NEEDS: YourSwapsView = {
+      household: false,
+      needs: [{ match: 'tomato', name: 'Tomato' }],
+      byLine: [[]],
+      gone: [],
+    }
+    function renderSwaps(yourSwaps?: YourSwapsView) {
+      render(
+        <ModalProvider>
+          <RecipesProvider>
+            <RecipeDetails
+              recipe={RECIPE}
+              isAuthor
+              signedIn
+              yourSwaps={yourSwaps}
+            />
+          </RecipesProvider>
+        </ModalProvider>,
+      )
+    }
+
+    it('are offered after Your swaps, on a recipe that needs something', () => {
+      renderSwaps(NEEDS)
+
+      const yours = screen.getByRole('region', { name: 'Your swaps' })
+      const ideas = screen.getByRole('region', { name: 'Swap ideas' })
+      expect(yours.compareDocumentPosition(ideas)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+    })
+
+    it('start again once an edit changes the recipe’s lines', async () => {
+      globalThis.fetch = jest.fn(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              ideas: [{ line: 0, use: 'Passata', insteadOf: 'tomato' }],
+              cut: false,
+            }),
+        }),
+      ) as never
+      const page = (recipe: RecipeDetail) => (
+        <ModalProvider>
+          <RecipesProvider>
+            <RecipeDetails
+              recipe={recipe}
+              isAuthor
+              signedIn
+              yourSwaps={NEEDS}
+            />
+          </RecipesProvider>
+        </ModalProvider>
+      )
+      const { rerender } = render(page(RECIPE))
+      await userEvent.click(ideas().getByRole('button', { name: 'Healthier' }))
+      expect(await ideas().findByText('Passata for tomato')).toBeVisible()
+
+      // As router.refresh() shows the recipe once an edit's saved
+      rerender(
+        page({
+          ...RECIPE,
+          ingredients: [
+            { quantity: '1', name: 'onion' },
+            { quantity: '1', name: 'tomato' },
+          ],
+        }),
+      )
+      expect(ideas().queryByRole('list')).not.toBeInTheDocument()
+      await userEvent.click(ideas().getByRole('button', { name: 'Healthier' }))
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it.each<[string, YourSwapsView | undefined]>([
+      [
+        'on a recipe that needs nothing, though swaps are kept for it',
+        { ...NEEDS, needs: [], gone: [{ name: 'Tomato', use: 'Passata' }] },
+      ],
+      ['without the kitchen’s swaps, as for someone signed out', undefined],
+    ])('aren’t offered %s', (_case, yourSwaps) => {
+      renderSwaps(yourSwaps)
+
+      expect(
+        screen.queryByRole('region', { name: 'Swap ideas' }),
+      ).not.toBeInTheDocument()
+    })
   })
 
   // The form would open without the photo, and saving it would take it off

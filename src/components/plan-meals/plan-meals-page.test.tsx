@@ -116,6 +116,9 @@ function mockApi({
       return json({ recipes: history })
     }
     if (url === '/api/household' && household) return json(household)
+    // Nothing at home, so the pantry doesn't count; planning from it has
+    // its own test
+    if (url.startsWith('/api/pantry?')) return json({ items: [], scope: 'me' })
     if (url.startsWith('/api/meal-plan?')) {
       const scope = new URL(url, 'https://test').searchParams.get('scope')
       return json({ meals: scope === 'me' && mine ? mine : planned, scope })
@@ -196,7 +199,12 @@ async function setCount(count: number) {
   await userEvent.type(input, String(count))
 }
 
-const pickButton = () => screen.findByRole('button', { name: 'Pick meals' })
+// Once the pantry's loaded, picking no longer waits for it
+async function pickButton() {
+  const button = await screen.findByRole('button', { name: 'Pick meals' })
+  await waitFor(() => expect(button).toBeEnabled())
+  return button
+}
 
 // What a pick's row says about when it was last had
 const noteFor = (title: string) => {
@@ -1082,7 +1090,10 @@ describe('components/plan-meals', () => {
       expect(change).toHaveAttribute('aria-expanded', 'false')
       expect(settings).toHaveClass('max-lg:hidden')
       expect(screen.getByText('7 dinners from today')).toBeInTheDocument()
-      expect(screen.getByText('From all your recipes')).toBeInTheDocument()
+      // Once the pantry's loaded with nothing in it
+      expect(
+        await screen.findByText('From all your recipes'),
+      ).toBeInTheDocument()
 
       await userEvent.click(change)
 

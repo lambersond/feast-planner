@@ -1,13 +1,13 @@
 import {
-  canPickRest,
-  candidatesFor,
-  notesByRecipe,
+  atHomeNotes,
+  panelNotes,
   pantryStatus,
-  quietNotes,
+  pantryWeight,
+  weighByPantry,
 } from './pantry'
-import type { PantryFilter, PantryFilterStatus, PickedMeal } from '../types'
+import type { PantryStatus, PantryStrength } from '../types'
 import type { Suggestion } from '@/components/pantry-suggestions/types'
-import type { RecipeNeeds, RecipeSummary } from '@/schemas/types'
+import type { RecipeSummary } from '@/schemas/types'
 
 const recipe = (id: number, title: string): RecipeSummary => ({
   id,
@@ -29,7 +29,6 @@ const counted = (
   { id, title }: RecipeSummary,
   { used = 1, staples = 0, missing = 0 },
 ): Suggestion => ({
-  // A copy, as the library's own recipe is what's picked from
   recipe: recipe(id, title),
   needed: used + staples + missing,
   atHome: used + staples,
@@ -46,147 +45,136 @@ const counted = (
 
 const SOUP = recipe(1, 'Tomato Soup')
 const CHILI = recipe(2, 'Chili')
-const GAZPACHO = recipe(3, 'Gazpacho')
-const TOAST = recipe(4, 'Toast')
+const TOAST = recipe(3, 'Toast')
 // Left out by the tags
-const STEW = recipe(5, 'Stew')
-const PIE = recipe(6, 'Spinach Pie')
+const STEW = recipe(4, 'Stew')
 
-// The recipes the tags match, in the library's order
-const MATCHES = [SOUP, CHILI, GAZPACHO, TOAST]
-
-// The soup has everything at home; the chili misses 2 things; the gazpacho
-// uses tomatoes but misses 5; the toast uses only staples. Of those the
-// tags leave out, the stew has everything at home, and the pie misses 5
+// The soup has everything at home; the chili uses one thing at home and
+// misses 3; the toast uses only staples; the stew has everything at home
+const SOUP_COUNTED = counted(SOUP, { staples: 1 })
 const COUNTED = [
-  counted(SOUP, { staples: 1 }),
-  counted(CHILI, { missing: 2 }),
-  counted(GAZPACHO, { missing: 5 }),
+  SOUP_COUNTED,
+  counted(CHILI, { missing: 3 }),
   counted(TOAST, { used: 0, staples: 2 }),
   counted(STEW, {}),
-  counted(PIE, { missing: 5 }),
 ]
 
 describe('components/plan-meals/utils/pantry', () => {
-  it.each<[string, Parameters<typeof pantryStatus>, PantryFilterStatus]>([
+  it.each<[string, Parameters<typeof pantryStatus>, PantryStatus]>([
     [
-      'any recipe, whatever else',
-      [false, 'error', true, false, 'error'],
+      'nothing to count, whatever the stop',
+      ['some', 'ready', false, false, 'idle'],
+      'empty',
+    ],
+    [
+      'nothing to count, at Not at all',
+      ['not-at-all', 'ready', false, false, 'idle'],
+      'empty',
+    ],
+    [
+      'Not at all, whatever else',
+      ['not-at-all', 'error', true, true, 'error'],
       'off',
     ],
-    ['the pantry loading', [true, 'loading', false, false, 'idle'], 'checking'],
+    [
+      'Not at all, while the pantry loads offline',
+      ['not-at-all', 'loading', true, false, 'idle'],
+      'off',
+    ],
+    [
+      'the pantry loading',
+      ['some', 'loading', false, false, 'idle'],
+      'checking',
+    ],
     [
       'the pantry loading, offline',
-      [true, 'loading', true, false, 'idle'],
-      'offline',
+      ['a-lot', 'loading', true, false, 'idle'],
+      'unchecked',
     ],
-    ['the pantry failed', [true, 'error', false, false, 'idle'], 'not-loaded'],
     [
-      'the pantry failed, offline',
-      [true, 'error', true, false, 'idle'],
-      'offline',
+      'the pantry failed',
+      ['a-little', 'error', false, false, 'idle'],
+      'unchecked',
     ],
-    ['only what’s always here', [true, 'ready', false, false, 'idle'], 'empty'],
-    ['the needs loading', [true, 'ready', false, true, 'loading'], 'checking'],
-    ['the needs failed', [true, 'ready', false, true, 'error'], 'not-checked'],
+    [
+      'the needs loading',
+      ['some', 'ready', false, true, 'loading'],
+      'checking',
+    ],
+    ['the needs failed', ['some', 'ready', false, true, 'error'], 'unchecked'],
     [
       'the needs waiting for a connection',
-      [true, 'ready', true, true, 'offline'],
-      'offline',
+      ['some', 'ready', true, true, 'offline'],
+      'unchecked',
     ],
-    ['the needs loaded', [true, 'ready', true, true, 'ready'], 'ready'],
+    ['the needs loaded', ['some', 'ready', true, true, 'ready'], 'ready'],
   ])('says where counting is with %s', (_case, given, status) => {
     expect(pantryStatus(...given)).toBe(status)
   })
 
-  it.each<[string, PantryFilter, Suggestion[] | undefined, RecipeSummary[]]>([
-    ['every match with any recipe', 'any', undefined, MATCHES],
-    ['none before they’re counted', 'all-at-home', undefined, []],
+  it.each<[string, PantryStrength, Suggestion | undefined, number]>([
+    ['evenly at Not at all', 'not-at-all', SOUP_COUNTED, 1],
+    ['evenly for a recipe not counted', 'a-lot', undefined, 1],
     [
-      'those using something at home, however much they miss',
-      'some-at-home',
-      COUNTED,
-      [SOUP, CHILI, GAZPACHO],
+      'evenly for one using only staples',
+      'a-lot',
+      counted(TOAST, { used: 0, staples: 2 }),
+      1,
     ],
-    ['those missing up to 3 things', 'few-missing', COUNTED, [SOUP, CHILI]],
-    ['those with everything at home', 'all-at-home', COUNTED, [SOUP]],
-  ])(
-    'picks from %s, never one the tags left out',
-    (_case, filter, given, candidates) => {
-      const picked = candidatesFor(MATCHES, filter, given)
+    [
+      'evenly for one needing nothing',
+      'a-lot',
+      { ...SOUP_COUNTED, needed: 0 },
+      1,
+    ],
+    ['twice, with everything at home, a little', 'a-little', SOUP_COUNTED, 2],
+    ['4 times, with everything at home, some', 'some', SOUP_COUNTED, 4],
+    ['10 times, with everything at home, a lot', 'a-lot', SOUP_COUNTED, 10],
+    ['by the share at home', 'some', counted(CHILI, { missing: 1 }), 2.5],
+    ['no more than all at home', 'some', { ...SOUP_COUNTED, atHome: 5 }, 4],
+  ])('weighs %s', (_case, stop, suggestion, weight) => {
+    expect(pantryWeight(stop, suggestion)).toBe(weight)
+  })
 
-      expect(picked).toEqual(candidates)
-      // The library's own recipes, so a pick is found among them
-      expect(picked.every(recipe => MATCHES.includes(recipe))).toBe(true)
-    },
-  )
+  it('weighs each recipe by its own count, and one not counted evenly', () => {
+    const weigh = weighByPantry('some', COUNTED)
 
-  it('says what the pantry has of each recipe the choice keeps, the tags aside', () => {
-    const notes = notesByRecipe('few-missing', COUNTED, '2026-10-10')
+    expect(
+      [SOUP, CHILI, TOAST, recipe(9, 'Pie')].map(each => weigh(each)),
+    ).toEqual([4, 1.75, 1, 1])
+  })
 
-    expect([...notes.keys()].toSorted((a, b) => a - b)).toEqual([
-      SOUP.id,
-      CHILI.id,
-      STEW.id,
-    ])
+  it('says what the pantry has of each recipe using something at home, the tags aside', () => {
+    const notes = atHomeNotes(COUNTED, '2026-10-10')
+
+    expect([...notes.keys()]).toEqual([SOUP.id, CHILI.id, STEW.id])
     expect(notes.get(CHILI.id)).toBe(
-      '1 of 3 at home · Missing thing 0 and thing 1',
+      '1 of 4 at home · Missing thing 0, thing 1 and thing 2',
     )
   })
 
-  describe('canPickRest', () => {
-    const picked = (...recipes: RecipeSummary[]): PickedMeal[] =>
-      recipes.map(recipe => ({ recipe, date: '2026-10-10', slot: 'dinner' }))
-
-    it.each<[string, PantryFilterStatus, PickedMeal[], boolean]>([
-      ['once counted, with matches not picked', 'ready', picked(SOUP), true],
-      ['before the pantry’s counted', 'checking', picked(SOUP), false],
-      ['with no picks to keep', 'ready', [], false],
-      ['with every match picked', 'ready', picked(...MATCHES), false],
-    ])(
-      'says whether the picks that ran out can be topped up %s',
-      (_case, status, picks, can) => {
-        expect(canPickRest(status, true, picks, MATCHES)).toBe(can)
-      },
-    )
-  })
-
-  describe('quietNotes', () => {
+  describe('panelNotes', () => {
     const SERVING = 'Things for serving and water aren’t counted.'
-    const NEEDS: RecipeNeeds['recipes'] = COUNTED.map(({ recipe }) => ({
-      recipeId: recipe.id,
-      listed: true,
-      needs: [{ match: 'tomato', name: 'Tomato', canAdd: true }],
-    }))
-    it.each<[string, PantryFilter, boolean, string[]]>([
-      [
-        'how many matches need too many things, when missing a few is the choice',
-        'few-missing',
-        false,
-        ['1 more recipe needs more than 3 things.', SERVING],
-      ],
-      [
-        'nothing of those needing too many, which are picked from',
-        'some-at-home',
-        false,
-        [SERVING],
-      ],
-      [
-        'nothing of those needing too many, which aren’t the only ones left out',
-        'all-at-home',
-        false,
-        [SERVING],
-      ],
+
+    // No recipe is left out at any stop, so no note says one is
+    it.each<[string, PantryStatus, boolean, string[]]>([
+      ['only what’s never counted, once counted', 'ready', false, [SERVING]],
       [
         'that the oldest recipes weren’t checked, last',
-        'all-at-home',
+        'ready',
         true,
         [SERVING, 'Your oldest recipes weren’t checked.'],
       ],
-    ])('says %s', (_case, filter, partial, notes) => {
-      expect(quietNotes(filter, NEEDS, COUNTED, MATCHES, partial)).toEqual(
-        notes,
-      )
+      [
+        'only that the pantry couldn’t be checked',
+        'unchecked',
+        true,
+        ['Your pantry couldn’t be checked, so picks aren’t sorted by it.'],
+      ],
+      ['nothing while checking', 'checking', false, []],
+      ['nothing at Not at all', 'off', false, []],
+    ])('says %s', (_case, status, partial, notes) => {
+      expect(panelNotes(status, partial)).toEqual(notes)
     })
   })
 })

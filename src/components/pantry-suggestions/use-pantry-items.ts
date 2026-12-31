@@ -11,11 +11,14 @@ const FAILED: LoadedPantry = { status: 'error' }
  * The pantry as of `today`, to count recipes against, loaded once
  * `enabled`, and again as the connection comes and goes: offline, it's the
  * copy saved before, if there is one, and once back, as it is now. After
- * failing, it's loading again once turned back on or back online.
+ * failing, it's loading again once turned back on or back online, and
+ * `retry` loads it again.
  */
 export function usePantryItems(enabled: boolean, today: string) {
   const offline = useOffline()
   const [pantry, setPantry] = useState<LoadedPantry>(LOADING)
+  // Counts the times it was asked for again after failing
+  const [asks, setAsks] = useState(0)
   // Whether it's asked for, so after failing, turning back on or the
   // connection coming back says it's loading again, as it is
   const asking = enabled && !offline
@@ -42,7 +45,12 @@ export function usePantryItems(enabled: boolean, today: string) {
     return () => {
       cancelled = true
     }
-  }, [enabled, today, offline])
+  }, [enabled, today, offline, asks])
 
-  return pantry
+  const retry = () => {
+    setPantry(LOADING)
+    setAsks(count => count + 1)
+  }
+
+  return { ...pantry, retry }
 }

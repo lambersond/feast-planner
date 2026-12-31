@@ -9,7 +9,14 @@ import { RecipePhoto } from './recipe-photo'
 import { RecipeTabs } from './recipe-tabs'
 import { ShownStepCount } from './shown-step-count'
 import { Steps } from './steps'
-import { countsOf, methodChoiceOf, reportLink } from './utils'
+import { SwapIdeasPanel } from './swap-ideas-panel'
+import {
+  countsOf,
+  ideaLines,
+  ideasAbout,
+  methodChoiceOf,
+  reportLink,
+} from './utils'
 import { YourSwaps } from './your-swaps'
 import type { RecipeArticleProps } from './types'
 
@@ -18,7 +25,8 @@ import type { RecipeArticleProps } from './types'
  * it's another household member's, or who shared it when it's a copy, with
  * what can be done with it, wherever it's shown: on its own page, or as a
  * dish of a meal's. The swaps the person's kitchen keeps for it show under
- * their lines, and are changed at the foot of its ingredients.
+ * their lines, and are changed at the foot of its ingredients, with swap
+ * ideas from AI to keep as theirs when it needs something.
  */
 export function RecipeArticle({
   recipe,
@@ -34,6 +42,8 @@ export function RecipeArticle({
   const choice = methodChoiceOf(recipe)
   // The way chosen is remembered on this device, by the recipe
   const methods = choice && { recipeId: recipe.id, ...choice }
+  // Ideas can be kept only for something the recipe needs
+  const hasNeeds = yourSwaps !== undefined && yourSwaps.needs.length > 0
   const stepCount = choice ? (
     <ShownStepCount
       recipeId={recipe.id}
@@ -75,6 +85,17 @@ export function RecipeArticle({
                 recipeId={recipe.id}
                 view={yourSwaps}
                 editable={canEdit(recipe)}
+                level={level}
+              />
+            )}
+            {hasNeeds && (
+              <SwapIdeasPanel
+                // Its answers are for the lines as they were asked about
+                key={ideasAbout(recipe)}
+                recipeId={recipe.id}
+                lines={ideaLines(recipe.ingredients)}
+                lineCount={recipe.ingredients.length}
+                yourSwaps={yourSwaps}
                 level={level}
               />
             )}

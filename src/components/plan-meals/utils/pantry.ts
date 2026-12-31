@@ -1,163 +1,108 @@
-import { unpicked } from './picks'
+import { PANTRY_FACTORS, PANTRY_UNCHECKED } from '../constants'
 import {
   CHECKING_PANTRY,
   OLDEST_NOT_CHECKED,
-  PANTRY_OFFLINE,
+  SERVING_NOT_COUNTED,
 } from '@/components/pantry-suggestions/constants'
-import {
-  needsTooMany,
-  notIncludedNotes,
-  pantryNote,
-  suggestionsFrom,
-  usesFresh,
-} from '@/components/pantry-suggestions/utils'
-import { PANTRY_NOT_CHECKED, PANTRY_NOT_LOADED } from '@/utils/pantry-api'
-import type {
-  PantryChoiceOn,
-  PantryFilter,
-  PantryFilterStatus,
-  PickedMeal,
-} from '../types'
+import { pantryNote, usesFresh } from '@/components/pantry-suggestions/utils'
+import type { PantryStatus, PantryStrength } from '../types'
 import type {
   LoadedPantry,
   NeedsStatus,
   Suggestion,
 } from '@/components/pantry-suggestions/types'
-import type { RecipeNeeds, RecipeSummary } from '@/schemas/types'
 
 /**
- * Where counting the recipes against the pantry is, for a pantry choice
- * `on`: the pantry loading or failed, unless offline, which says so either
- * way; nothing to count when it has only what's always here, `fresh` being
- * whether it has more, as then the needs aren't asked for; then as the
- * needs are.
+ * Where counting the recipes against the pantry is, at the `stop` chosen:
+ * nothing to count once the pantry's loaded with only what's always here,
+ * `fresh` being whether it has more, whatever the stop; not counted at Not
+ * at all; then checking while the pantry or the needs load, unless
+ * offline; and not checked when either failed, or for want of a
+ * connection.
  */
 export function pantryStatus(
-  on: boolean,
+  stop: PantryStrength,
   pantry: LoadedPantry['status'],
   offline: boolean,
   fresh: boolean,
   needs: NeedsStatus,
-): PantryFilterStatus {
-  if (!on) return 'off'
-  if (pantry === 'loading') return offline ? 'offline' : 'checking'
-  if (pantry === 'error') return offline ? 'offline' : 'not-loaded'
-  if (!fresh) return 'empty'
+): PantryStatus {
+  if (pantry === 'ready' && !fresh) return 'empty'
+  if (stop === 'not-at-all') return 'off'
+  if (pantry === 'loading') return offline ? 'unchecked' : 'checking'
+  if (pantry === 'error') return 'unchecked'
   if (needs === 'ready') return 'ready'
-  if (needs === 'error') return 'not-checked'
-  if (needs === 'offline') return 'offline'
+  if (needs === 'error' || needs === 'offline') return 'unchecked'
   return 'checking'
 }
 
-// The recipes counted that a pantry choice keeps: those using something at
-// home that isn't always here, however much else they're missing; of
-// those, the ones the pantry suggests, missing a few things at most; or of
-// those, the ones missing nothing
-function qualifying(filter: PantryChoiceOn, counted: Suggestion[]) {
-  if (filter === 'some-at-home') {
-    return counted.filter(suggestion => usesFresh(suggestion))
-  }
-  const suggested = suggestionsFrom(counted)
-  return filter === 'all-at-home'
-    ? suggested.filter(({ missing }) => missing.length === 0)
-    : suggested
+/**
+ * How much likelier the pantry makes a recipe to be picked at the `stop`
+ * chosen, by what it has of it, `counted`: 1 at Not at all, for a recipe
+ * not counted, and for one using nothing at home that isn't always here;
+ * otherwise more the more of what it needs is at home, by the stop's
+ * factor, so everything at home against nothing is 2, 4 or 10 times.
+ */
+export function pantryWeight(stop: PantryStrength, counted?: Suggestion) {
+  if (!counted || !usesFresh(counted) || counted.needed <= 0) return 1
+  const share = Math.min(1, Math.max(0, counted.atHome / counted.needed))
+  return 1 + PANTRY_FACTORS[stop] * share
 }
 
 /**
- * The recipes to pick from, of the `matches` for the tags, as the pantry
- * choice `filter` narrows them, by the recipes `counted` against it: all
- * of them with any recipe, and none until they're counted. They're the
- * library's own, in its order, so a pick is found among them.
+ * How likely the pantry makes each recipe to be picked at the `stop`
+ * chosen (pantryWeight), of the recipes `counted` against it.
  */
-export function candidatesFor(
-  matches: RecipeSummary[],
-  filter: PantryFilter,
-  counted?: Suggestion[],
-): RecipeSummary[] {
-  if (filter === 'any') return matches
-  if (!counted) return []
-  const kept = new Set(
-    qualifying(filter, counted).map(({ recipe }) => recipe.id),
+export function weighByPantry(stop: PantryStrength, counted: Suggestion[]) {
+  const byId = new Map(
+    counted.map(suggestion => [suggestion.recipe.id, suggestion]),
   )
-  return matches.filter(({ id }) => kept.has(id))
+  return (recipe: { id: number }) => pantryWeight(stop, byId.get(recipe.id))
 }
 
 /**
- * What the pantry has of each recipe the pantry choice `filter` keeps, of
- * those `counted` against it on `today`, by recipe id, in From your
- * pantry's words, as "7 of 9 at home · Missing dried oregano and lemon
- * juice".
+ * What the pantry has of each recipe `counted` against it that uses
+ * something at home that isn't always here, on `today`, by recipe id, in
+ * From your pantry's words, as "7 of 9 at home · Missing dried oregano and
+ * lemon juice".
  */
-export function notesByRecipe(
-  filter: PantryChoiceOn,
+export function atHomeNotes(
   counted: Suggestion[],
   today: string,
 ): ReadonlyMap<number, string> {
   return new Map(
-    qualifying(filter, counted).map(suggestion => [
-      suggestion.recipe.id,
-      pantryNote(suggestion, today),
-    ]),
+    counted
+      .filter(suggestion => usesFresh(suggestion))
+      .map(suggestion => [suggestion.recipe.id, pantryNote(suggestion, today)]),
   )
 }
 
-// What's said in place of how many recipes match, while they can't be
-// picked from for a pantry choice, and why
-const WAITING: Partial<Record<PantryFilterStatus, string>> = {
+// What's said by the picks while the pantry's checked, or when it couldn't be
+const LINES: Partial<Record<PantryStatus, string>> = {
   checking: CHECKING_PANTRY,
-  empty: 'Add what you have at home to your pantry first',
-  offline: PANTRY_OFFLINE,
-  'not-loaded': PANTRY_NOT_LOADED,
-  'not-checked': PANTRY_NOT_CHECKED,
+  unchecked: PANTRY_UNCHECKED,
 }
 
 /**
- * Why the planner can't pick yet for a pantry choice, as "Checking your
- * pantry", or nothing when it can: with any recipe, or once counted.
+ * What's said of the pantry by the picks, as "Checking your pantry", or
+ * nothing when it's counted or doesn't count.
  */
-export const pantryLine = (status: PantryFilterStatus) => WAITING[status]
+export const pantryLine = (status: PantryStatus) => LINES[status]
+
+const UNCHECKED_NOTES = [PANTRY_UNCHECKED]
+const NO_NOTES: string[] = []
 
 /**
- * The notes under how many recipes match, once they're counted for a
- * pantry choice `filter`, of only the `matches` for the tags: what isn't
- * counted, with how many use something at home but need too many things
- * only when missing a few things is the choice, as that's why they're left
- * out; and when the oldest recipes weren't read, that they weren't checked.
+ * The notes under picking: once the recipes are counted against the
+ * pantry, that things for serving and water aren't, and when the oldest
+ * recipes weren't read, `partial`, that they weren't checked; or that the
+ * pantry couldn't be checked; or none. No recipe is left out at any stop,
+ * so none says one is.
  */
-export function quietNotes(
-  filter: PantryFilter,
-  needs: RecipeNeeds['recipes'],
-  counted: Suggestion[],
-  matches: RecipeSummary[],
-  partial: boolean,
-) {
-  const ids = new Set(matches.map(({ id }) => id))
-  const tooMany =
-    filter === 'few-missing'
-      ? counted.filter(
-          suggestion =>
-            ids.has(suggestion.recipe.id) && needsTooMany(suggestion),
-        ).length
-      : 0
-  const notes = notIncludedNotes(needs, ids, tooMany)
-  if (partial) notes.push(OLDEST_NOT_CHECKED)
-  return notes
+export function panelNotes(status: PantryStatus, partial: boolean) {
+  if (status === 'unchecked') return UNCHECKED_NOTES
+  if (status !== 'ready') return NO_NOTES
+  return partial
+    ? [SERVING_NOT_COUNTED, OLDEST_NOT_CHECKED]
+    : [SERVING_NOT_COUNTED]
 }
-
-/**
- * Whether the rest can be picked from the other recipes with the tags:
- * once the pantry choice is counted, `status`, and the picks hold every
- * recipe it keeps with room for more, `ranOut`, while some of the
- * `matches` for the tags aren't picked. Not with no picks, as there's
- * nothing to keep.
- */
-export const canPickRest = (
-  status: PantryFilterStatus,
-  ranOut: boolean,
-  picks: PickedMeal[],
-  matches: RecipeSummary[],
-) =>
-  status === 'ready' &&
-  ranOut &&
-  picks.length > 0 &&
-  unpicked(picks, matches).length > 0

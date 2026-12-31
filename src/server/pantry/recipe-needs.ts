@@ -76,14 +76,17 @@ export function linesByMatch(lines: RecipeLine[]) {
   return { byMatch, matchesOf }
 }
 
-// The matches of the swaps each line offers, by its place, in its order,
-// each matched as the line is, with the line's amount, which goes for them
-// too: "chopped parsley" on "1/4 cup chopped cilantro" is parsley, and
-// "pepper" on "1 red bell pepper" isn't black pepper. One run over them
-// all. Only a line that gives one need offers any, as which need a "salt
-// and pepper" line's are for can't be told. A swap that gives no match, as
-// "Fresh", or more than one, gives '', which is left out
-function offersOf(lines: RecipeLine[], matchesOf: Set<string>[]) {
+/**
+ * The matches of the swaps each line offers, by its place, in its order,
+ * each matched as the line is, with the line's amount, which goes for them
+ * too: "chopped parsley" on "1/4 cup chopped cilantro" is parsley, and
+ * "pepper" on "1 red bell pepper" isn't black pepper. One run over them
+ * all, given each line's matches from linesByMatch. Only a line that gives
+ * one need offers any, as which need a "salt and pepper" line's are for
+ * can't be told. A swap that gives no match, as "Fresh", or more than one,
+ * gives '', which is to be left out.
+ */
+export function offersOf(lines: RecipeLine[], matchesOf: Set<string>[]) {
   const swaps = lines.flatMap(({ quantity, swaps = [] }, place) =>
     matchesOf[place].size === 1
       ? swaps.map(name => ({ place, quantity, name }))

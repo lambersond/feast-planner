@@ -291,18 +291,45 @@ model RecipeImage {
   @@index([createdAt])
 }
 
-// Each time AI read a page, photos or a receipt for someone, to keep them,
-// and everyone together, to a daily number. The daily cleanup deletes them
+// What AI did for someone: read a page, photos or a receipt, or gave swap
+// ideas. Each counts toward its own daily limits
+enum AiUse {
+  READ
+  SWAP_IDEAS
+}
+
+// Each time AI did something for someone, to keep them, and everyone
+// together, to a daily number of each kind. The daily cleanup deletes them
 // once they're a day old
 model AiPageRead {
   id        Int      @id @default(autoincrement())
   userId    Int
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+  kind      AiUse    @default(READ)
 
-  @@index([userId, createdAt])
-  // Everyone's reads in the last day, for the limit across the whole site,
-  // and the old ones the cleanup deletes
+  // Someone's asks of one kind in the last day, for their limit
+  @@index([userId, kind, createdAt])
+  // Everyone's asks of one kind in the last day, for the site's limit
+  @@index([kind, createdAt])
+  // The old ones the cleanup deletes
+  @@index([createdAt])
+}
+
+// Swap ideas AI gave for a recipe's words, as it answered, kept so the next
+// person who asks the same about the same words gets them without another
+// AI call. Not linked to a person or a recipe. The daily cleanup deletes
+// them at 90 days
+model SwapIdeas {
+  id        Int      @id @default(autoincrement())
+  // sha256 of the instructions' version, the goal, the line asked about
+  // (none for the whole recipe), and the title and lines as sent
+  key       String   @unique
+  // The answer as parsed, before the check, which runs on every read
+  ideas     Json
+  createdAt DateTime @default(now())
+
+  // The old ones the cleanup deletes
   @@index([createdAt])
 }
 

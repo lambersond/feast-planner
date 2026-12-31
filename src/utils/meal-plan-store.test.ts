@@ -17,11 +17,16 @@ beforeEach(async () => {
 })
 
 describe('utils/meal-plan-store', () => {
-  it.each([
-    ['any recipe, from a plan saved before there was a choice', {}, 'any'],
-    ['the choice saved', { pantry: 'all-at-home' }, 'all-at-home'],
-    ['any recipe, for a choice it doesn’t know', { pantry: 'lots' }, 'any'],
-  ])('opens the pantry choice as %s', (_case, plan, pantry) => {
+  it.each<[string, { pantry?: string }, string]>([
+    ['some, from a plan saved before there was a slider', {}, 'some'],
+    ['the stop saved', { pantry: 'a-lot' }, 'a-lot'],
+    ['Not at all, as saved', { pantry: 'not-at-all' }, 'not-at-all'],
+    // The choices of the version before, which narrowed the recipes
+    ['some, for any recipe', { pantry: 'any' }, 'some'],
+    ['some, for some at home', { pantry: 'some-at-home' }, 'some'],
+    ['some, for missing a few', { pantry: 'few-missing' }, 'some'],
+    ['some, for everything at home', { pantry: 'all-at-home' }, 'some'],
+  ])('opens how much the pantry counts as %s', (_case, plan, pantry) => {
     save({ count: 4, ...plan })
 
     expect(store.getPlan(KEY)).toEqual(

@@ -15,14 +15,18 @@ const ingredients = () =>
     .getValues('ingredients')
     .map(({ name, section }) => (section ? `${section}: ${name}` : name))
 
-// Its sections keyed, as the recipe form has them
-function Form({ value }: Readonly<{ value: Ingredients }>) {
+// Its sections keyed, as the recipe form has them, with the saved recipe's
+// id when it's one
+function Form({
+  value,
+  recipeId,
+}: Readonly<{ value: Ingredients; recipeId?: number }>) {
   form = useForm<RecipeFormInput>({
     defaultValues: { ingredients: withSectionKeys(value) },
   })
   return (
     <FormProvider {...form}>
-      <IngredientsField />
+      <IngredientsField recipeId={recipeId} />
     </FormProvider>
   )
 }
@@ -82,6 +86,50 @@ describe('components/recipe/recipe-form/fields/ingredients-field', () => {
       'Remove ingredient',
     ])
     expect(items.at(-1)).toHaveClass('text-danger')
+  })
+
+  it('offers swap ideas after Add a swap on a saved recipe, with sparkles, but not while they’re open', async () => {
+    render(<Form value={SAUCE} recipeId={5} />)
+
+    await openMenu(3)
+    const items = within(screen.getByRole('dialog')).getAllByRole('button')
+    expect(items.map(item => item.textContent)).toEqual([
+      'Add ingredient above',
+      'Add ingredient below',
+      'Start a section here',
+      'Add a swap',
+      'Swap ideas',
+      'Move up',
+      'Remove ingredient',
+    ])
+    expect(button('Swap ideas').querySelector('svg')).toHaveClass(
+      'lucide-sparkles',
+    )
+
+    await userEvent.click(button('Swap ideas'))
+    expect(
+      screen.getByRole('region', { name: 'Swap ideas for cream' }),
+    ).toBeInTheDocument()
+    await openMenu(3)
+    noButton('Swap ideas')
+  })
+
+  it('offers no swap ideas past the 60 lines AI is sent', async () => {
+    render(
+      <Form
+        value={Array.from({ length: 61 }, (_, i) => ({
+          quantity: '1 tsp',
+          name: `spice ${i + 1}`,
+        }))}
+        recipeId={5}
+      />,
+    )
+
+    await openMenu(60)
+    expect(button('Swap ideas')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await openMenu(61)
+    noButton('Swap ideas')
   })
 
   // With the real popover, which gives focus back to its button as it

@@ -62,7 +62,10 @@ describe('components/pantry-suggestions/use-pantry-items', () => {
 
       expect(result.current.status).toBe('loading')
       await waitFor(() =>
-        expect(result.current).toEqual({ status: 'ready', items: [RICE] }),
+        expect(result.current).toMatchObject({
+          status: 'ready',
+          items: [RICE],
+        }),
       )
     },
   )

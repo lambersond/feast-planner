@@ -227,7 +227,7 @@ export function RecipeForm({
               shown={tabs.chosen === 'ingredients'}
               notes={warningsFor(warnings, 'ingredients')}
             >
-              <IngredientsField />
+              <IngredientsField recipeId={recipeId} />
             </PartPanel>
 
             <PartPanel

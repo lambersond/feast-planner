@@ -1,8 +1,7 @@
 import { flushSync } from 'react-dom'
 import { useWatch } from 'react-hook-form'
 import { useRecipeForm } from './use-recipe-form'
-import { focusField, removedMessage } from './utils'
-import { RECIPE_LIMITS } from '@/constants'
+import { focusField, hasRoomForSwap, removedMessage } from './utils'
 import type { RecipeFormInput } from '@/schemas/recipe-schema'
 import type { RefObject } from 'react'
 
@@ -18,8 +17,9 @@ const SWAP = { one: 'swap', many: 'swaps' }
 /**
  * The swaps under the ingredient rows, other ingredients that will do
  * instead: adds an empty box under a row, focused, up to as many as a line
- * can offer, and removes one, saying so with `say`, focus going on to the
- * row's next box, else the one before, else its ingredient.
+ * can offer, or one holding a swap, as from swap ideas, leaving focus where
+ * it is, and removes one, saying so with `say`, focus going on to the row's
+ * next box, else the one before, else its ingredient.
  */
 export function useIngredientSwaps(
   listRef: RefObject<HTMLElement | null>,
@@ -65,9 +65,15 @@ export function useIngredientSwaps(
     countOf: (index: number) => swapsOf(index).length,
     /** Adds a swap to the row at `index`; none once it has all it can. */
     adder: (index: number) =>
-      swapsOf(index).length < RECIPE_LIMITS.swaps
-        ? () => add(index)
-        : undefined,
+      hasRoomForSwap(swapsOf(index)) ? () => add(index) : undefined,
+    /**
+     * Adds a box holding `swap` to the row at `index`, leaving focus where
+     * it is; none once it has all it can.
+     */
+    addSwap: (index: number, swap: string) => {
+      const swaps = swapsOf(index)
+      if (hasRoomForSwap(swaps)) setSwaps(index, [...swaps, swap])
+    },
     remove,
   }
 }

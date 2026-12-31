@@ -1,7 +1,7 @@
 import { pantryMatch } from './pantry'
-import { linesByMatch, recipeNeeds } from './recipe-needs'
+import { linesByMatch, offersOf, recipeNeeds } from './recipe-needs'
 import { matchKey } from '@/server/shopping-list'
-import type { KeptSwap, RecipeLine, SwapFailure } from './types'
+import type { KeptSwap, RecipeLine, SwapFailure, SwapTarget } from './types'
 import type { YourSwapsView } from '@/schemas/types'
 
 // What the kitchen uses instead of each need, by the need's match made
@@ -81,4 +81,27 @@ export function swapProblem(
   const match = pantryMatch(use)
   if (match === '') return 'NOT_A_FOOD'
   if (match === insteadOf) return 'SAME_AS_RECIPE'
+}
+
+/**
+ * Each line of a recipe as a swap for it is judged, by its place: the
+ * matches it gives as the recipe's needs count it, and its name's pantry
+ * match, once each; its need, when it gives exactly one that's counted, so
+ * not an optional line, water, or a "salt and pepper" line, which gives
+ * two; and the matches of the swaps the recipe offers on it, matched as
+ * the line is.
+ */
+export function swapTargets(lines: RecipeLine[]): SwapTarget[] {
+  const { matchesOf } = linesByMatch(lines)
+  const offers = offersOf(lines, matchesOf)
+  const needs = new Set(recipeNeeds(lines).map(({ match }) => match))
+  return lines.map((line, place) => {
+    const given = [...matchesOf[place]]
+    const need = given.length === 1 && needs.has(given[0]) ? given[0] : ''
+    return {
+      matches: [...new Set([...given, pantryMatch(line.name)])].filter(Boolean),
+      ...(need ? { need } : {}),
+      offered: offers[place].filter(Boolean),
+    }
+  })
 }
